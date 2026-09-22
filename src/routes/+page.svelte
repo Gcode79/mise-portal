@@ -1,0 +1,347 @@
+<script>
+</script>
+
+<svelte:head>
+	<title>Mise — The client portal for creative studios</title>
+	<meta name="description" content="Share work, collect approvals, and give every client a sealed workspace that's unmistakably yours." />
+	<link rel="preconnect" href="https://fonts.googleapis.com" crossorigin="anonymous" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+	<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,600;1,500;1,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" crossorigin="anonymous" />
+</svelte:head>
+
+<nav>
+	<div class="wrap nav-in">
+		<a class="brand" href="#">
+			<img src="/images/mise-tunnel-mark-abyss.png" alt="Mise" width="34" height="34" />
+			<span>Mise</span>
+		</a>
+		<div class="links">
+			<a href="#story">Story</a>
+			<a href="#product">Product</a>
+			<a href="#pricing">Pricing</a>
+			<a href="/login">Sign in</a>
+			<a class="btn btn-pri btn-sm" href="/signup">Get started</a>
+		</div>
+	</div>
+</nav>
+
+<header class="hero">
+	<div class="wrap">
+		<span class="eyebrow">EVERYTHING IN ITS PLACE</span>
+		<h1>The client portal for <em class="grad">creative studios.</em></h1>
+		<p class="lede">Share work, collect approvals, and give every client a sealed workspace that's unmistakably yours. Less chasing, more creating.</p>
+		<div class="cta-row">
+			<a class="btn btn-pri" href="/signup">Get started</a>
+			<a class="btn btn-ghost" href="#pricing">See plans</a>
+		</div>
+
+		<div class="browser">
+			<div class="bbar">
+				<div class="dots"><i></i><i></i><i></i></div>
+				<div class="url">app.miseportal.com/acme-foods</div>
+				<div style="width:44px"></div>
+			</div>
+			<div class="bbody">
+				<aside class="side">
+					<div class="sbrand">
+						<img src="/images/mise-tunnel-mark-abyss.png" alt="" width="26" height="26" />
+						<span>Mise</span>
+					</div>
+					<div class="snav">
+						<a href="#" class="on">Projects</a>
+						<a href="#">Approvals <span class="badge">2</span></a>
+						<a href="#">Clients</a>
+					</div>
+				</aside>
+				<div class="smain">
+					<div class="phead">
+						<div><h4>Acme Foods</h4><p>Website redesign · 6 files</p></div>
+						<span class="pill amber">2 AWAITING APPROVAL</span>
+					</div>
+					<div class="frow">
+						<div class="fic">
+							<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+						</div>
+						<div class="fn"><b>Homepage mockup v3.png</b><span>Sent yesterday · viewed 2h ago</span></div>
+						<button class="approve">Approve</button>
+					</div>
+					<div class="frow">
+						<div class="fic">
+							<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+						</div>
+						<div class="fn"><b>Menu photography.zip</b><span>Sent 3 days ago</span></div>
+						<span class="pill green">APPROVED</span>
+					</div>
+					<div class="frow">
+						<div class="fic">
+							<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+						</div>
+						<div class="fn"><b>Brand board v2.pdf</b><span>Sent last week</span></div>
+						<span class="pill green">APPROVED</span>
+					</div>
+					<div class="viewed"><i></i>Client is viewing this project now</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</header>
+
+<div class="band">
+	<img src="/images/mise-tunnel-3d-hero-cropped.png" alt="Mise tunnel" />
+	<div class="cap"><span>Step inside.</span></div>
+</div>
+
+<section class="story" id="story">
+	<div class="wrap">
+		<p class="kicker">WHY "MISE"</p>
+		<h2>Called <em>Mise</em> twice over.</h2>
+		<div class="story-grid">
+			<div class="story-card">
+				<p class="lang">mise en place</p>
+				<p class="pron">FRENCH · "everything in its place"</p>
+				<p>The chef's discipline: every ingredient prepared, every tool ready, before the work begins. A portal where nothing is lost, scattered, or buried in an inbox.</p>
+			</div>
+			<div class="story-card">
+				<p class="lang">mise</p>
+				<p class="pron">IRISH · "mish-eh" · "I / me"</p>
+				<p>The word for self, for identity, for ownership. Your studio's space should never look like someone else's software — it should feel like yours.</p>
+			</div>
+		</div>
+		<p class="fusion">A portal where everything is in its place — <span class="grad">and it's unmistakably yours.</span></p>
+	</div>
+</section>
+
+<section class="product" id="product">
+	<div class="wrap">
+		<p class="kicker">HOW IT WORKS</p>
+		<h2>Three steps. <em>Zero</em> chaos.</h2>
+		<div class="steps">
+			<div class="step">
+				<div class="icon">
+					<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+				</div>
+				<p class="n">01</p>
+				<h3>Every client, sealed off</h3>
+				<p>One link per client, each in their own workspace. They see only their work — never your other clients, never your internals.</p>
+			</div>
+			<div class="step">
+				<div class="icon">
+					<svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+				</div>
+				<p class="n">02</p>
+				<h3>Approvals without the chase</h3>
+				<p>Drop in files and designs; clients approve in the same place. No more digging through email threads for a yes.</p>
+			</div>
+			<div class="step">
+				<div class="icon">
+					<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+				</div>
+				<p class="n">03</p>
+				<h3>One portal, every project</h3>
+				<p>Files, feedback, and approvals live together. Less admin, fewer tools — more time on the work itself.</p>
+			</div>
+		</div>
+	</div>
+</section>
+
+<section class="pricing" id="pricing">
+	<div class="wrap">
+		<div class="head">
+			<p class="kicker">PRICING</p>
+			<h2>Simple plans, <em>serious</em> value.</h2>
+		</div>
+		<div class="plans">
+			<div class="plan">
+				<h3>Solo</h3>
+				<p class="for">For independent studios getting organized.</p>
+				<p class="price">$29<small>/month</small></p>
+				<ul>
+					<li>Your own client portal</li>
+					<li>File sharing &amp; approvals</li>
+					<li>Client workspaces, fully separated</li>
+				</ul>
+				<a class="btn btn-ghost" href="/signup?plan=solo">Choose Solo</a>
+			</div>
+			<div class="plan hot">
+				<span class="tag">MOST POPULAR</span>
+				<h3>Studio</h3>
+				<p class="for">For growing studios with more clients.</p>
+				<p class="price">$49<small>/month</small></p>
+				<ul>
+					<li>Everything in Solo</li>
+					<li>More projects &amp; clients</li>
+					<li>Priority support</li>
+				</ul>
+				<a class="btn btn-pri" href="/signup?plan=studio">Choose Studio</a>
+			</div>
+			<div class="plan">
+				<h3>White-Label</h3>
+				<p class="for">For agencies that want it to look like theirs.</p>
+				<p class="price">$99<small>/month</small></p>
+				<ul>
+					<li>Everything in Studio</li>
+					<li>Your branding on the portal</li>
+					<li>Clients never see "Mise"</li>
+				</ul>
+				<a class="btn btn-ghost" href="/signup?plan=white-label">Choose White-Label</a>
+			</div>
+		</div>
+	</div>
+</section>
+
+<section class="final">
+	<div class="wrap">
+		<img src="/images/mise-tunnel-mark-transparent.png" alt="Mise" width="72" height="72" />
+		<h2>Ready when <em>you</em> are.</h2>
+		<p class="lede" style="margin-bottom:2rem">Set up in minutes. Invite your first client today.</p>
+		<a class="btn btn-pri" href="/signup">Get started</a>
+	</div>
+</section>
+
+<footer>
+	<div class="wrap foot">
+		<a class="brand" href="#">
+			<img src="/images/mise-tunnel-mark-abyss.png" alt="Mise" width="28" height="28" />
+			<span>Mise</span>
+		</a>
+		<p>Everything in its place, unmistakably yours.</p>
+	</div>
+</footer>
+
+<style>
+	:root {
+		--abyss: #070C14;
+		--abyss2: #0A1120;
+		--panel: #0C1322;
+		--ink: #F0F5FA;
+		--cyan: #7DD3FC;
+		--indigo: #6366F1;
+		--muted: rgba(240, 245, 250, 0.62);
+	}
+
+	* { margin: 0; padding: 0; box-sizing: border-box; }
+	body { background: var(--abyss); color: var(--ink); font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; line-height: 1.6; }
+	.wrap { max-width: 1120px; margin: 0 auto; padding: 0 1.5rem; }
+	.grad { background: linear-gradient(135deg, var(--cyan), var(--indigo)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+	em { font-family: 'Fraunces', serif; font-style: italic; }
+
+	/* Nav */
+	nav { position: sticky; top: 0; z-index: 50; backdrop-filter: blur(14px); background: rgba(7, 12, 20, 0.72); border-bottom: 1px solid rgba(125, 211, 252, 0.1); }
+	.nav-in { display: flex; align-items: center; justify-content: space-between; padding: 0.9rem 0; }
+	.brand { display: flex; align-items: center; gap: 0.7rem; text-decoration: none; color: var(--ink); }
+	.brand img { width: 34px; height: 34px; display: block; }
+	.brand span { font-family: 'Fraunces', serif; font-weight: 600; font-size: 1.35rem; letter-spacing: -0.01em; }
+	.links { display: flex; gap: 2rem; align-items: center; }
+	.links a { color: var(--muted); text-decoration: none; font-size: 0.92rem; font-weight: 500; transition: color 0.2s; }
+	.links a:hover { color: var(--ink); }
+	.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; text-decoration: none; font-weight: 600; font-size: 0.95rem; padding: 0.8rem 1.7rem; border-radius: 12px; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+	.btn-pri { background: linear-gradient(135deg, var(--cyan), var(--indigo)); color: #06121f; box-shadow: 0 8px 28px rgba(99, 102, 241, 0.35); }
+	.btn-pri:hover { transform: translateY(-2px); box-shadow: 0 12px 34px rgba(99, 102, 241, 0.5); }
+	.btn-ghost { border: 1px solid rgba(125, 211, 252, 0.3); color: var(--ink); }
+	.btn-ghost:hover { border-color: var(--cyan); }
+	.btn-sm { padding: 0.55rem 1.2rem; font-size: 0.88rem; }
+
+	/* Hero */
+	.hero { padding: 5.5rem 0 4rem; text-align: center; position: relative; overflow: hidden; }
+	.hero::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 60% 45% at 50% 28%, rgba(99, 102, 241, 0.14), transparent 70%); pointer-events: none; }
+	.eyebrow { display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: var(--cyan); border: 1px solid rgba(125, 211, 252, 0.3); border-radius: 999px; padding: 0.45rem 1.1rem; margin-bottom: 1.75rem; }
+	h1 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(2.6rem, 6vw, 4.4rem); letter-spacing: -0.02em; line-height: 1.08; margin-bottom: 1.4rem; }
+	.lede { font-size: 1.15rem; color: var(--muted); max-width: 640px; margin: 0 auto 2.4rem; }
+	.cta-row { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin-bottom: 3.5rem; }
+
+	/* Browser mockup */
+	.browser { max-width: 880px; margin: 0 auto; border-radius: 16px; overflow: hidden; border: 1px solid rgba(125, 211, 252, 0.18); box-shadow: 0 40px 120px rgba(0, 0, 0, 0.6), 0 0 80px rgba(99, 102, 241, 0.1); background: var(--abyss2); text-align: left; }
+	.bbar { display: flex; align-items: center; gap: 0.8rem; padding: 0.7rem 1rem; background: #0D1526; border-bottom: 1px solid rgba(125, 211, 252, 0.1); }
+	.dots { display: flex; gap: 0.4rem; }
+	.dots i { width: 11px; height: 11px; border-radius: 50%; background: rgba(240, 245, 250, 0.18); display: block; }
+	.url { flex: 1; background: rgba(7, 12, 20, 0.8); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 8px; font-size: 0.75rem; color: var(--muted); padding: 0.35rem 0.9rem; text-align: center; }
+	.bbody { display: grid; grid-template-columns: 200px 1fr; min-height: 380px; }
+	.side { background: #0A101D; border-right: 1px solid rgba(125, 211, 252, 0.1); padding: 1.2rem 0.9rem; }
+	.sbrand { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 1.6rem; padding: 0 0.3rem; }
+	.sbrand img { width: 26px; height: 26px; display: block; }
+	.sbrand span { font-family: 'Fraunces', serif; font-weight: 600; font-size: 1.05rem; }
+	.snav { display: flex; flex-direction: column; gap: 0.25rem; }
+	.snav a { display: flex; align-items: center; justify-content: space-between; text-decoration: none; color: var(--muted); font-size: 0.83rem; font-weight: 500; padding: 0.55rem 0.7rem; border-radius: 9px; }
+	.snav a.on { background: rgba(99, 102, 241, 0.16); color: var(--ink); }
+	.badge { font-size: 0.68rem; font-weight: 700; background: linear-gradient(135deg, var(--cyan), var(--indigo)); color: #06121f; border-radius: 999px; padding: 0.1rem 0.5rem; }
+	.smain { padding: 1.4rem 1.5rem; }
+	.phead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.2rem; flex-wrap: wrap; gap: 0.6rem; }
+	.phead h4 { font-family: 'Fraunces', serif; font-size: 1.25rem; font-weight: 600; }
+	.phead p { font-size: 0.78rem; color: var(--muted); }
+	.pill { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; border-radius: 999px; padding: 0.3rem 0.8rem; white-space: nowrap; }
+	.pill.amber { background: rgba(251, 191, 36, 0.14); color: #FBBF24; border: 1px solid rgba(251, 191, 36, 0.3); }
+	.pill.green { background: rgba(52, 211, 153, 0.12); color: #34D399; border: 1px solid rgba(52, 211, 153, 0.3); }
+	.frow { display: flex; align-items: center; gap: 1rem; background: var(--panel); border: 1px solid rgba(125, 211, 252, 0.1); border-radius: 12px; padding: 0.85rem 1rem; margin-bottom: 0.7rem; }
+	.fic { width: 36px; height: 36px; border-radius: 9px; background: rgba(99, 102, 241, 0.14); border: 1px solid rgba(125, 211, 252, 0.2); display: flex; align-items: center; justify-content: center; flex: none; }
+	.fic svg { width: 17px; height: 17px; stroke: var(--cyan); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+	.frow .fn { flex: 1; min-width: 0; }
+	.frow .fn b { display: block; font-size: 0.85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.frow .fn span { font-size: 0.72rem; color: var(--muted); }
+	.approve { font-size: 0.75rem; font-weight: 700; color: #06121f; background: linear-gradient(135deg, var(--cyan), var(--indigo)); border: none; border-radius: 8px; padding: 0.45rem 1rem; cursor: pointer; white-space: nowrap; }
+	.viewed { margin-top: 1rem; font-size: 0.75rem; color: var(--muted); display: flex; align-items: center; gap: 0.5rem; }
+	.viewed i { width: 7px; height: 7px; border-radius: 50%; background: #34D399; box-shadow: 0 0 8px #34D399; }
+
+	/* Brand band */
+	.band { position: relative; margin: 2rem 0 0; overflow: hidden; background: #070C14; }
+	.band img { display: block; width: 100%; height: auto; }
+	.band .cap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+	.band .cap span { font-family: 'Fraunces', serif; font-style: italic; font-size: clamp(1.6rem, 4vw, 2.6rem); text-shadow: 0 4px 30px rgba(0, 0, 0, 0.8); letter-spacing: -0.01em; }
+
+	/* Story */
+	.story { padding: 6rem 0 2rem; }
+	.kicker { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: var(--cyan); margin-bottom: 1rem; }
+	h2 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(1.9rem, 4vw, 2.8rem); letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 1rem; }
+	.story-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 2.5rem 0; }
+	.story-card { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 18px; padding: 2rem; }
+	.story-card .lang { font-family: 'Fraunces', serif; font-style: italic; font-size: 1.5rem; margin-bottom: 0.35rem; }
+	.story-card .pron { font-size: 0.82rem; color: var(--cyan); margin-bottom: 0.9rem; letter-spacing: 0.04em; }
+	.story-card p { color: var(--muted); font-size: 0.95rem; }
+	.fusion { text-align: center; font-family: 'Fraunces', serif; font-size: clamp(1.2rem, 2.6vw, 1.6rem); font-style: italic; color: var(--ink); max-width: 640px; margin: 1rem auto 0; line-height: 1.5; }
+
+	/* Product */
+	.product { padding: 5rem 0; }
+	.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; margin-top: 2.5rem; }
+	.step { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 18px; padding: 2rem; }
+	.step .n { font-family: 'Fraunces', serif; font-style: italic; font-size: 1rem; color: var(--cyan); margin-bottom: 1rem; }
+	.step h3 { font-size: 1.08rem; font-weight: 600; margin-bottom: 0.6rem; }
+	.step p { color: var(--muted); font-size: 0.93rem; }
+	.icon { width: 44px; height: 44px; border-radius: 12px; background: rgba(99, 102, 241, 0.14); border: 1px solid rgba(125, 211, 252, 0.2); display: flex; align-items: center; justify-content: center; margin-bottom: 1.25rem; }
+	.icon svg { width: 22px; height: 22px; stroke: var(--cyan); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+	/* Pricing */
+	.pricing { padding: 5rem 0 6rem; }
+	.pricing .head { text-align: center; margin-bottom: 3rem; }
+	.plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; align-items: stretch; }
+	.plan { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 20px; padding: 2.4rem 2rem; display: flex; flex-direction: column; }
+	.plan.hot { border: 1px solid rgba(125, 211, 252, 0.45); box-shadow: 0 0 50px rgba(99, 102, 241, 0.18); position: relative; }
+	.plan .tag { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg, var(--cyan), var(--indigo)); color: #06121f; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; padding: 0.3rem 0.9rem; border-radius: 999px; white-space: nowrap; }
+	.plan h3 { font-family: 'Fraunces', serif; font-size: 1.35rem; font-weight: 600; margin-bottom: 0.3rem; }
+	.plan .for { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.5rem; }
+	.price { font-family: 'Fraunces', serif; font-size: 2.6rem; font-weight: 600; letter-spacing: -0.02em; }
+	.price small { font-family: 'Inter', sans-serif; font-size: 0.9rem; color: var(--muted); font-weight: 400; }
+	.plan ul { list-style: none; margin: 1.5rem 0 2rem; flex: 1; }
+	.plan li { color: var(--muted); font-size: 0.92rem; padding: 0.45rem 0; display: flex; gap: 0.6rem; align-items: flex-start; }
+	.plan li::before { content: "✓"; color: var(--cyan); font-weight: 700; }
+	.plan .btn { width: 100%; }
+
+	/* Final CTA */
+	.final { text-align: center; padding: 4rem 0 6rem; }
+	.final img { width: 72px; height: 72px; margin-bottom: 1.5rem; }
+
+	/* Footer */
+	footer { border-top: 1px solid rgba(125, 211, 252, 0.1); padding: 2.5rem 0; }
+	.foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+	.foot .brand span { font-size: 1.1rem; }
+	.foot p { color: var(--muted); font-size: 0.85rem; font-family: 'Fraunces', serif; font-style: italic; }
+
+	/* Mobile */
+	@media (max-width: 860px) {
+		.story-grid, .steps, .plans { grid-template-columns: 1fr; }
+		.links a:not(.btn) { display: none; }
+		.hero { padding: 3.5rem 0 2rem; }
+		.bbody { grid-template-columns: 1fr; }
+		.side { display: none; }
+		.wrap { padding: 0 1rem; }
+		.foot { flex-direction: column; text-align: center; }
+	}
+</style>

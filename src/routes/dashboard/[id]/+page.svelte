@@ -1,0 +1,451 @@
+<script>
+    import { enhance } from '$app/forms';
+    
+    let { data, form } = $props();
+    let { project, files, milestones, activities, user, role } = $derived(data);
+    // Agency-side viewer (admin or the owning agency). The server load already
+    // 403s anyone else, so a non-client role here implies management rights.
+    let canManage = $derived(role === 'admin' || role === 'agency');
+
+    let selectedMedia = $state(null);
+    let mediaType = $state(null);
+
+    function openMedia(fileUrl, fileName) {
+        selectedMedia = fileUrl;
+        const ext = fileName.split('.').pop().toLowerCase();
+        if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) mediaType = 'image';
+        else if (ext === 'pdf') mediaType = 'pdf';
+        else if (['mp4', 'webm'].includes(ext)) mediaType = 'video';
+        else mediaType = 'unsupported';
+    }
+
+    function closeMedia() {
+        selectedMedia = null;
+        mediaType = null;
+    }
+
+    let isUploading = false;
+    let fileInput;
+
+    let isDragging = $state(false);
+    let toasts = $state([]);
+
+    function showToast(message, type = 'success') {
+        const id = Math.random().toString(36).substr(2, 9);
+        toasts.push({ id, message, type });
+        setTimeout(() => {
+            toasts = toasts.filter(t => t.id !== id);
+        }, 3000);
+    }
+
+    const formatDate = (dateString) => {
+        return new Date(dateString).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    };
+
+</script>
+
+<div class="app-layout">
+    <header class="glass-nav">
+        <div class="nav-content">
+            <a href="/dashboard" class="back-link">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                Back to Workspaces
+            </a>
+                <div class="user-controls" style="display: flex; gap: 1.5rem; align-items: center;">
+                    {#if role !== 'client'}
+                        <a href="/settings" class="nav-link">Settings</a>
+                    {/if}
+                    <span class="user-email" style="color: rgba(255,255,255,0.6); font-size: 0.875rem;">{data.user.email}</span>
+                    <form method="POST" action="/login?/logout" use:enhance style="margin: 0;">
+                        <button type="submit" class="logout-btn">Log out</button>
+                    </form>
+                </div>
+        </div>
+    </header>
+
+    <main class="main-content fade-in-up" style="--brand-color: {project.brand_color || '#171717'};">
+        <header class="workspace-header">
+            <div class="title-row">
+                {#if project.logo_url}
+                    <img src={project.logo_url} alt="Client Logo" class="client-logo" />
+                {/if}
+                <div class="workspace-header-flex">
+                    <div class="title-group" style="display: flex; align-items: center; gap: 1rem;">
+                        <h1>{project.project_name}</h1>
+                        <div class="status-badge {project.status}">
+                            <span class="pulse-dot"></span>
+                            {project.status.toUpperCase()}
+                        </div>
+                    </div>
+
+                    {#if canManage}
+                        <div class="admin-controls" style="display: flex; gap: 1rem; align-items: center;">
+                            <a href="/dashboard/{project.id}/settings" class="admin-link">⚙️ Edit Workspace</a>
+                            <form method="POST" action="?/archiveWorkspace" use:enhance onsubmit={(e) => { if (!confirm('Archive this workspace? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
+                                <button type="submit" class="danger-btn" style="background: rgba(255,255,255,0.05); color: #A3A3A3; border: 1px solid rgba(255,255,255,0.1); padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8125rem; cursor: pointer;">Archive Workspace</button>
+                            </form>
+                        </div>
+                    {/if}
+                </div>
+            </div>
+            <p class="meta-info">Environment provisioned on {formatDate(project.created_at)}</p>
+        </header>
+
+        <div class="metrics-grid">
+            <div class="metric-card">
+    <div class="card-header-flex">
+        <h3 class="metric-title">Project Roadmap</h3>
+    </div>
+    <div class="metric-body">
+        {#if milestones.length === 0}
+        <div class="empty-state glass-card">
+            <div class="empty-icon">📝</div>
+            <p>Roadmap is being finalized.</p>
+        </div>
+        {:else}
+            <ul class="timeline fade-in-up">
+                {#each milestones as milestone}
+                    <li class="timeline-item {milestone.status}">
+                        <div class="timeline-marker"></div>
+                        <div class="timeline-content">
+                            <h4 class="timeline-title">{milestone.title}</h4>
+                            {#if milestone.due_date}
+                                <span class="timeline-date">Target: {new Date(milestone.due_date).toLocaleDateString('en-US', {timeZone: 'UTC'})}</span>
+                            {/if}
+                            
+                            {#if canManage}
+                                <div class="admin-milestone-controls">
+                                    <form method="POST" action="?/updateMilestone" use:enhance>
+                                        <input type="hidden" name="milestone_id" value={milestone.id} />
+                                        <select name="status" class="status-select {milestone.status}" onchange={(e) => e.currentTarget.form.requestSubmit()}>
+                                            <option value="pending" selected={milestone.status === 'pending'}>Pending</option>
+                                            <option value="in_progress" selected={milestone.status === 'in_progress'}>In Progress</option>
+                                            <option value="completed" selected={milestone.status === 'completed'}>Completed</option>
+                                        </select>
+                                    </form>
+                                </div>
+                            {/if}
+                        </div>
+                    </li>
+                {/each}
+                
+                {#if canManage}
+                    <li class="timeline-item admin-add-milestone">
+                        <div class="timeline-marker add-marker">+</div>
+                        <div class="timeline-content" style="width: 100%;">
+                            <form method="POST" action="?/addMilestone" class="add-milestone-form" use:enhance={() => { return async ({ update }) => { await update({ reset: true }); }; }}>
+                                <input type="text" name="title" placeholder="Add milestone..." required class="admin-input" />
+                                <input type="date" name="due_date" class="admin-input date-input" />
+                                <button type="submit" class="admin-submit-btn">Add</button>
+                            </form>
+                        </div>
+                    </li>
+                {/if}
+            </ul>
+        {/if}
+    </div>
+</div>
+            
+            <div class="metric-card">
+                <div class="card-header-flex">
+                    <h3 class="metric-title">Recent Documents</h3>
+                    <form method="POST" action="?/upload" enctype="multipart/form-data" use:enhance={() => {
+                        isUploading = true;
+                        return async ({ result, update }) => {
+                            isUploading = false;
+                            if (result.type === 'success') {
+                                showToast('✅ Document vaulted securely.');
+                                await update();
+                            } else {
+                                showToast('❌ Upload failed.', 'error');
+                            }
+                        };
+                    }}>
+                        <div 
+                            role="button"
+                            tabindex="0"
+                            class="dropzone {isDragging ? 'dragging' : ''}" 
+                            ondragover={(e) => { e.preventDefault(); isDragging = true; }}
+                            ondragleave={() => { isDragging = false; }}
+                            ondrop={(e) => { 
+                                e.preventDefault(); 
+                                isDragging = false; 
+                                if (e.dataTransfer.files.length) {
+                                    fileInput.files = e.dataTransfer.files;
+                                    e.target.closest('form').requestSubmit();
+                                }
+                            }}
+                        >
+                            <input type="file" name="file" required bind:this={fileInput} class="hidden-input" id="file-upload" onchange={(e) => e.target.closest('form').requestSubmit()} />
+                            <label for="file-upload" class="dropzone-label">
+                                <span class="icon">📄</span>
+                                <span class="text">Drag & drop a file here, or <strong>click to browse</strong></span>
+                            </label>
+                        </div>
+                    </form>
+                </div>
+                
+                <div class="metric-body">
+                    {#if form?.error}
+                        <div class="error-banner">{form.error}</div>
+                    {/if}
+                    
+                    {#if !canManage && files.length === 0}
+                        <div class="empty-state glass-card">
+                            <div class="empty-icon">📁</div>
+                            <p>No files securely shared yet.</p>
+                        </div>
+                    {:else}
+                        <ul class="file-list fade-in-up">
+                            {#each files as file}
+                                <li class="file-item">
+                                    <div class="file-info">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="file-icon"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
+                                        <div class="file-details">
+                                            <button type="button" class="file-link-btn" onclick={() => openMedia(file.fileUrl, file.file_name)} style="background: none; border: none; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; text-decoration: underline;">
+                                                <span class="file-name">{file.file_name}</span>
+                                            </button>
+                                            <span class="file-meta">{(file.file_size / 1024).toFixed(1)} KB &bull; {new Date(file.created_at).toLocaleDateString()}</span>
+                                        </div>
+                                    </div>
+                                    <div class="file-actions">
+                                        <form method="POST" action="?/download">
+                                            <input type="hidden" name="file_path" value={file.file_path} />
+                                            <input type="hidden" name="file_name" value={file.file_name} />
+                                            <button type="submit" class="download-btn">Download</button>
+                                        </form>
+                                        {#if canManage}
+                                            <form method="POST" action="?/deleteFile" use:enhance>
+                                                <input type="hidden" name="file_id" value={file.id} />
+                                                <input type="hidden" name="file_path" value={file.file_path} />
+                                                <button type="submit" class="delete-btn" aria-label="Delete file" title="Delete file">
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+                                                </button>
+                                            </form>
+                                        {/if}
+                                    </div>
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
+                </div>
+            </div>
+            
+            <div class="metric-card">
+                <div class="card-header-flex">
+                    <h3 class="metric-title">Activity Log</h3>
+                </div>
+                <div class="metric-body">
+                    {#if activities.length === 0}
+                        <div class="empty-metric">
+                            <p>No recent activity.</p>
+                        </div>
+                    {:else}
+                        <ul class="activity-list fade-in-up">
+                            {#each activities as activity}
+                                <li class="activity-item">
+                                    <div class="activity-dot"></div>
+                                    <div class="activity-details">
+                                        <p class="activity-desc">{activity.description}</p>
+                                        <span class="activity-time">{new Date(activity.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</span>
+                                    </div>
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
+                </div>
+
+<div class="toast-container">
+    {#each toasts as toast (toast.id)}
+        <div class="toast {toast.type} fade-in-up">
+            {toast.message}
+        </div>
+    {/each}
+</div>
+    </main>
+</div>
+
+{#if selectedMedia}
+    <div class="lightbox-overlay fade-in-up" onclick={closeMedia}>
+        <div class="lightbox-content" onclick={(e) => e.stopPropagation()}>
+            <button class="close-lightbox" onclick={closeMedia}>✕</button>
+            
+            {#if mediaType === 'image'}
+                <img src={selectedMedia} alt="Preview" />
+            {:else if mediaType === 'pdf'}
+                <iframe src={selectedMedia} title="PDF Preview" frameborder="0"></iframe>
+            {:else if mediaType === 'video'}
+                <video src={selectedMedia} controls autoplay></video>
+            {:else}
+                <div class="unsupported-media">
+                    <p>Preview not available for this file type.</p>
+                    <a href={selectedMedia} download class="upload-btn" style="text-decoration: none;">Download File</a>
+                </div>
+            {/if}
+        </div>
+    </div>
+{/if}
+
+<style>
+    /* Top Nav Styling */
+    .nav-link { color: rgba(255,255,255,0.6); text-decoration: none; font-size: 0.875rem; transition: color 0.2s; }
+    .nav-link:hover { color: #FFFFFF; }
+    .logout-btn { background: none; border: none; color: rgba(255,255,255,0.6); font-size: 0.875rem; cursor: pointer; padding: 0; font-family: inherit; transition: color 0.2s; }
+    .logout-btn:hover { color: #FFFFFF; }
+
+    /* Workspace Admin Links */
+    .admin-link { background: rgba(255,255,255,0.05); color: #A3A3A3; border: 1px solid rgba(255,255,255,0.1); padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8125rem; text-decoration: none; transition: all 0.2s; }
+    .admin-link:hover { background: rgba(255,255,255,0.1); color: #FFFFFF; }
+
+    .app-layout { min-height: 100vh; background: #0A0A0A; font-family: "Inter", sans-serif; color: rgba(255,255,255,0.92); }
+
+    .glass-nav { position: sticky; top: 0; z-index: 50; background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255, 255, 255, 0.08); padding: 1rem 2rem; }
+    .nav-content { max-width: 1200px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; }
+
+    .back-link { display: flex; align-items: center; gap: 0.5rem; color: rgba(255,255,255,0.60); text-decoration: none; font-weight: 500; font-size: 0.875rem; transition: color 0.2s; }
+    .back-link:hover { color: rgba(255,255,255,0.92); }
+    .user-email { color: rgba(255,255,255,0.60); font-size: 0.875rem; font-weight: 500; }
+
+    .main-content { max-width: 1200px; margin: 0 auto; padding: 4rem 2rem; }
+    .fade-in-up { animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    @keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+
+    .workspace-header { margin-bottom: 4rem; padding-bottom: 2rem; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .client-logo { height: 32px; width: auto; border-radius: 4px; object-fit: contain; }
+    .title-row { display: flex; align-items: center; gap: 1rem; }
+    .upload-btn { background: var(--brand-color); color: #FFFFFF; }
+    .pulse-dot { background: var(--brand-color); }
+    .status-badge.active .pulse-dot { background: var(--brand-color); }
+    .title-row h1 { font-size: 2.25rem; font-weight: 600; letter-spacing: -0.03em; margin: 0; color: rgba(255,255,255,0.92); }
+
+    .status-badge { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.875rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+    .status-badge.active { background: rgba(16,185,129,0.15); color: #4ADE80; border: 1px solid rgba(16,185,129,0.2); }
+    .status-badge.draft { background: rgba(115,115,115,0.15); color: rgba(255,255,255,0.60); border: 1px solid rgba(115,115,115,0.2); }
+    .pulse-dot { width: 6px; height: 6px; border-radius: 50%; }
+    .active .pulse-dot { background: #10B981; }
+    .draft .pulse-dot { background: #737373; }
+
+    .meta-info { color: rgba(255,255,255,0.60); font-size: 0.875rem; margin: 0; }
+
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 1.5rem; }
+    
+    .metric-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 1.5rem; }
+    .metric-title { font-size: 0.875rem; font-weight: 600; color: rgba(255,255,255,0.92); margin: 0 0 1.5rem 0; text-transform: uppercase; letter-spacing: 0.05em; }
+    
+    .placeholder-skeleton { height: 12px; background: #F5F5F5; border-radius: 4px; margin-bottom: 0.75rem; width: 100%; }
+    .placeholder-skeleton.short { width: 60%; }
+
+    .glass-card { background: rgba(255,255,255,0.02); border: 1px dashed rgba(255,255,255,0.1); border-radius: 12px; padding: 3rem 2rem; text-align: center; }
+    .empty-state.glass-card { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3rem 2rem; margin: 2rem 0; text-align: center; }
+    .empty-icon { font-size: 2rem; margin-bottom: 1rem; opacity: 0.5; }
+    .empty-state.glass-card p { font-size: 0.875rem; color: rgba(255,255,255,0.60); margin: 0; font-weight: 500; }
+
+    .card-header-flex { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
+    .card-header-flex .metric-title { margin-bottom: 0; }
+    .upload-btn { display: flex; align-items: center; gap: 0.35rem; background: var(--brand-color); color: white; padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.75rem; font-weight: 500; cursor: pointer; transition: all 0.2s; border: 1px solid transparent; }
+    .upload-btn:hover:not(.uploading) { filter: brightness(0.9); }
+    .upload-btn.uploading { background: #FAFAFA; color: #737373; border-color: #E5E5E5; cursor: not-allowed; }
+    
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { width: 12px; height: 12px; border: 2px solid #D4D4D4; border-top-color: #737373; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    
+    .error-banner { background: rgba(220,38,38,0.15); color: #F87171; padding: 0.75rem; border-radius: 6px; font-size: 0.875rem; margin-bottom: 1rem; border: 1px solid rgba(220,38,38,0.2); }
+    .file-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+    .file-item { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; background: rgba(255,255,255,0.03); transition: border-color 0.2s; }
+    .file-item:hover { border-color: rgba(255,255,255,0.15); }
+    .file-info { display: flex; align-items: center; gap: 0.75rem; overflow: hidden; }
+    .file-icon { color: rgba(255,255,255,0.60); flex-shrink: 0; }
+    .file-details { display: flex; flex-direction: column; overflow: hidden; }
+    .file-name { font-size: 0.875rem; font-weight: 500; color: rgba(255,255,255,0.92); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-meta { font-size: 0.75rem; color: rgba(255,255,255,0.60); }
+    .download-btn { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 0.35rem 0.75rem; border-radius: 6px; font-size: 0.75rem; font-weight: 500; color: rgba(255,255,255,0.92); cursor: pointer; transition: all 0.2s; }
+    .download-btn:hover { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.15); }
+
+    .timeline { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1.25rem; position: relative; }
+    .timeline::before { content: ''; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; background: rgba(255,255,255,0.1); z-index: 0; }
+    .timeline-item { display: flex; gap: 1rem; position: relative; z-index: 1; }
+    .timeline-marker { width: 16px; height: 16px; border-radius: 50%; background: #171717; border: 2px solid var(--brand-color); flex-shrink: 0; margin-top: 2px; transition: all 0.2s; }
+
+    .timeline-item.completed .timeline-marker { border-color: #10B981; background: #171717; box-shadow: 0 0 0 4px rgba(16,185,129,0.15); }
+    .timeline-item.in_progress .timeline-marker { border-color: #3B82F6; border-width: 4px; background: #171717; }
+    
+    .timeline-content { display: flex; flex-direction: column; gap: 0.25rem; padding-bottom: 0.25rem; }
+    .timeline-title { font-size: 0.875rem; font-weight: 500; color: rgba(255,255,255,0.92); margin: 0; transition: color 0.2s; }
+    .timeline-item.completed .timeline-title { color: rgba(255,255,255,0.60); text-decoration: line-through; }
+    .timeline-date { font-size: 0.75rem; color: rgba(255,255,255,0.60); font-weight: 500; }
+
+    /* Admin Milestone Controls */
+    .admin-milestone-controls { margin-top: 0.5rem; }
+    .status-select { font-size: 0.75rem; padding: 0.2rem 0.4rem; border-radius: 4px; border: 1px solid rgba(255,255,255,0.08); background: #171717; color: rgba(255,255,255,0.92); cursor: pointer; outline: none; font-weight: 500; transition: all 0.2s; }
+    .status-select.completed { background: rgba(16,185,129,0.15); color: #4ADE80; border-color: rgba(16,185,129,0.2); }
+    .status-select.in_progress { background: rgba(59,130,246,0.15); color: #60A5FA; border-color: rgba(59,130,246,0.2); }
+    .status-select:hover { filter: brightness(1.1); }
+
+    .admin-add-milestone { margin-top: 0.5rem; }
+    .add-marker { display: flex; align-items: center; justify-content: center; background: #171717; color: rgba(255,255,255,0.60); font-weight: bold; font-size: 1rem; border: 2px dashed rgba(255,255,255,0.15); line-height: 1; }
+    .add-milestone-form { display: flex; gap: 0.5rem; width: 100%; flex-wrap: wrap; }
+    .admin-input { flex-grow: 1; min-width: 130px; padding: 0.35rem 0.6rem; font-size: 0.8125rem; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; outline: none; transition: border-color 0.2s; background: #171717; color: rgba(255,255,255,0.92); }
+    .admin-input:focus { border-color: var(--brand-color); }
+    .admin-input::placeholder { color: rgba(255,255,255,0.30); }
+    .date-input { flex-grow: 0; width: auto; color: rgba(255,255,255,0.60); }
+    .admin-submit-btn { background: var(--brand-color); color: white; border: none; border-radius: 6px; padding: 0.35rem 0.875rem; font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: filter 0.2s; }
+    .admin-submit-btn:hover { filter: brightness(1.15); }
+
+    .file-actions { display: flex; align-items: center; gap: 0.5rem; }
+    .delete-btn { display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; color: #A3A3A3; padding: 0.35rem; border-radius: 6px; cursor: pointer; transition: all 0.2s; }
+    .delete-btn:hover { background: #FEF2F2; color: #DC2626; border-color: #FCA5A5; }
+
+    .activity-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1rem; }
+    .activity-item { display: flex; gap: 0.75rem; align-items: flex-start; }
+    .activity-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.30); margin-top: 0.35rem; flex-shrink: 0; }
+    .activity-details { display: flex; flex-direction: column; gap: 0.15rem; }
+    .activity-desc { font-size: 0.8125rem; color: rgba(255,255,255,0.92); margin: 0; line-height: 1.4; }
+    .activity-time { font-size: 0.75rem; color: rgba(255,255,255,0.60); }
+
+    .workspace-header-flex { 
+        display: flex; 
+        justify-content: space-between; 
+        align-items: center; 
+        flex-wrap: wrap;
+        gap: 2rem; 
+        margin-bottom: 2rem; 
+    }
+    .workspace-header-flex h1 {
+        margin: 0;
+    }
+    .danger-btn { background: rgba(254,242,242,0.1); color: #F87171; border: 1px solid rgba(252,165,165,0.3); padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: all 0.2s; }
+    .danger-btn:hover { background: rgba(248,113,113,0.15); border-color: rgba(248,113,113,0.5); }
+
+    .dropzone { border: 2px dashed rgba(255,255,255,0.15); border-radius: 12px; padding: 2.5rem 2rem; text-align: center; transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); background: rgba(255,255,255,0.03); position: relative; cursor: pointer; margin-bottom: 1rem; }
+    .dropzone:hover { border-color: var(--brand-color); background: rgba(255,255,255,0.05); }
+    .dropzone.dragging { border-color: var(--brand-color); background: rgba(255,255,255,0.05); transform: scale(1.02); box-shadow: 0 10px 25px -5px rgba(0,0,0,0.2); }
+    .hidden-input { position: absolute; width: 0; height: 0; opacity: 0; overflow: hidden; }
+    .dropzone-label { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; cursor: pointer; color: rgba(255,255,255,0.8) !important; font-size: 0.875rem; width: 100%; height: 100%; }
+    .dropzone span, .dropzone label, .dropzone p { color: rgba(255, 255, 255, 0.6) !important; }
+    .dropzone-label .icon { font-size: 1.75rem; opacity: 0.8; }
+    .dropzone-label strong { color: var(--brand-color); font-weight: 600; }
+
+    .toast-container { position: fixed; bottom: 24px; right: 24px; display: flex; flex-direction: column; gap: 8px; z-index: 9999; }
+    .toast { background: #171717; color: white; padding: 12px 20px; border-radius: 8px; font-size: 0.875rem; font-weight: 500; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); display: flex; align-items: center; gap: 8px; }
+    .toast.error { background: #DC2626; }
+
+    .lightbox-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(12px); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 2rem; box-sizing: border-box; }
+    .lightbox-content { position: relative; max-width: 90vw; max-height: 90vh; background: #171717; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .lightbox-content img, .lightbox-content video { max-width: 100%; max-height: 90vh; object-fit: contain; display: block; }
+    .lightbox-content iframe { width: 80vw; height: 85vh; border: none; }
+    .close-lightbox { position: absolute; top: 1rem; right: 1rem; background: rgba(0,0,0,0.5); color: white; border: 1px solid rgba(255,255,255,0.2); width: 36px; height: 36px; border-radius: 50%; font-size: 1.2rem; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 10; transition: background 0.2s; }
+    .close-lightbox:hover { background: rgba(0,0,0,0.8); }
+    .unsupported-media { padding: 4rem; text-align: center; }
+    .unsupported-media p { color: rgba(255,255,255,0.6); margin-bottom: 1.5rem; }
+
+    @media (max-width: 768px) {
+        .app-layout { padding: 1rem; }
+        .workspace-header-flex, .card-header-flex { flex-direction: column; align-items: flex-start; gap: 1rem; }
+        .danger-btn, .upload-btn, .admin-submit-btn { width: 100%; justify-content: center; }
+        .file-item { flex-direction: column; align-items: flex-start; gap: 1rem; }
+        .file-actions { width: 100%; justify-content: space-between; }
+        .dropzone { padding: 1.5rem 1rem; }
+        .toast-container { bottom: 16px; right: 16px; left: 16px; }
+        .toast { width: 100%; box-sizing: border-box; justify-content: center; }
+    }
+</style>

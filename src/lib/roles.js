@@ -1,0 +1,28 @@
+// Role helpers for multi-tenant access control.
+// Roles: 'admin' (platform owner, sees everything), 'agency' (paying customer,
+// sees only their own clients/projects), 'client' (sees only their own projects).
+import { error } from '@sveltejs/kit';
+
+export const ROLE_ADMIN = 'admin';
+export const ROLE_AGENCY = 'agency';
+export const ROLE_CLIENT = 'client';
+
+/**
+ * Look up the caller's role from public.users.
+ * Returns 'client' when no row exists yet (brand-new user, pre-grant).
+ */
+export async function getUserRole(supabase, user) {
+	if (!user?.id) return null;
+	try {
+		const { data } = await supabase.from('users').select('role').eq('id', user.id).single();
+		return data?.role ?? ROLE_CLIENT;
+	} catch {
+		return ROLE_CLIENT;
+	}
+}
+
+/** Throw 403 unless role is in the allowed list. Returns the role for chaining. */
+export function requireRoles(role, allowed, message = 'Unauthorized') {
+	if (!allowed.includes(role)) throw error(403, message);
+	return role;
+}

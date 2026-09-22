@@ -1,0 +1,36 @@
+import { error, fail, redirect } from '@sveltejs/kit';
+import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+
+export const load = async ({ params, locals: { supabase, user } }) => {
+    const role = await getUserRole(supabase, user);
+
+    const { data: project } = await supabase.from('projects').select('*').eq('id', params.id).single();
+    if (!project) throw error(404, 'Workspace not found');
+
+    const owner = role === ROLE_ADMIN || (role === ROLE_AGENCY && project.agency_id === user?.id);
+    if (!owner) throw redirect(303, `/dashboard/${params.id}`);
+
+    return { project };
+};
+
+export const actions = {
+    updateWorkspace: async ({ request, params, locals: { supabase, user } }) => {
+        const role = await getUserRole(supabase, user);
+        const { data: project } = await supabase.from('projects').select('agency_id').eq('id', params.id).single();
+        const owner = role === ROLE_ADMIN || (role === ROLE_AGENCY && project?.agency_id === user?.id);
+        if (!owner) return fail(403, { error: 'Unauthorized' });
+
+        const formData = await request.formData();
+        const project_name = formData.get('project_name');
+        const client_email = formData.get('client_email') || null;
+        const brand_color = formData.get('brand_color') || '#171717';
+        const logo_url = formData.get('logo_url') || null;
+
+        const { error } = await supabase.from('projects').update({
+            project_name, client_email, brand_color, logo_url
+        }).eq('id', params.id);
+
+        if (error) return fail(500, { error: error.message });
+        throw redirect(303, `/dashboard/${params.id}`);
+    }
+};

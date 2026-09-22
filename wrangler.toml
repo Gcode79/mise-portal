@@ -1,0 +1,37 @@
+# The SvelteKit app worker. Cloudflare serves the UI + HTTP routes here.
+# The adapter writes its generated Worker into `main` and static assets into
+# `assets.directory` on every `npm run build`.
+name = "mise-portal"
+compatibility_date = "2026-09-18"
+compatibility_flags = ["nodejs_als", "nodejs_compat"]
+
+# The adapter overwrites this file at build time (do NOT point this at your own source).
+main = ".svelte-kit/cloudflare/_worker.js"
+
+routes = [
+  { pattern = "miseportal.com", custom_domain = true },
+  { pattern = "www.miseportal.com", custom_domain = true }
+]
+
+# Automatically run the SvelteKit build before `wrangler dev` / `wrangler deploy`.
+build = { command = "npm run build", cwd = ".", watch_dir = "src" }
+
+[assets]
+directory = ".svelte-kit/cloudflare"
+binding = "ASSETS"
+
+# Lets the SvelteKit app call `platform.env.PORTAL_EVENTS_QUEUE.send(payload)`.
+[[queues.producers]]
+binding = "PORTAL_EVENTS_QUEUE"
+queue = "portal-events-queue"
+
+# Public (client-safe) Supabase config. `PUBLIC_`-prefixed values are exposed to
+# the browser by design; the anon key is protected by Row Level Security.
+# SvelteKit surfaces these at runtime via `$env/dynamic/public`.
+# SUPABASE_SERVICE_ROLE_KEY is a secret (server-only) — set via `wrangler secret put SUPABASE_SERVICE_ROLE_KEY`.
+[vars]
+PUBLIC_SUPABASE_URL = "https://zhfpvkiqumzemknpfitp.supabase.co"
+PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpoZnB2a2lxdW16ZW1rbnBmaXRwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk3NjQxNTcsImV4cCI6MjEwNTM0MDE1N30.382c44lFxaUPZ7u_g7Kfg1ZXgtxzXRHZU-QH_Qpcd7g"
+STRIPE_PRICE_SOLO = "price_1UICZcJEpmC55oyTut2s3DoU"
+STRIPE_PRICE_STUDIO = "price_1UICZcJEpmC55oyT2bgYyP0W"
+STRIPE_PRICE_WHITELABEL = "price_1UICZdJEpmC55oyTqA8cN9Yn"

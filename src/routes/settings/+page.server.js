@@ -1,0 +1,187 @@
+import { fail, redirect } from '@sveltejs/kit';
+import Stripe from 'stripe';
+import { env } from '$env/dynamic/private';
+import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
+import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { applyPendingGrants } from '$lib/grants.js';
+
+const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+
+const planKeyFromPriceId = (priceId) =>
+	Object.keys(PLAN_PRICE_ENV).find((k) => env[PLAN_PRICE_ENV[k]] === priceId) ?? null;
+
+/** @type {import('./$types').PageServerLoad} */
+export const load = async ({ locals }) => {
+	const user = locals.user;
+	if (!user) throw redirect(303, '/login');
+
+	// Promote brand-new agencies whose grant is waiting (paid before first login).
+	try {
+		await applyPendingGrants(getAdminClient(), user);
+	} catch (e) {
+		console.error('grant apply failed:', e);
+	}
+
+	const role = await getUserRole(locals.supabase, user);
+	requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY], 'Workspace settings are for agency accounts.');
+
+	const { data: userRecord } = await locals.supabase
+		.from('users')
+		.select('subscription_status, stripe_customer_id, plan')
+		.eq('email', user.email)
+		.single();
+
+	let currentPlan = userRecord?.plan ?? null;
+	let subscription = null;
+
+	if (userRecord?.stripe_customer_id) {
+		try {
+			const subs = await stripe.subscriptions.list({
+				customer: userRecord.stripe_customer_id,
+				limit: 1
+			});
+			if (subs.data.length > 0) {
+				subscription = subs.data[0];
+				currentPlan =
+					subscription.metadata?.plan ??
+					planKeyFromPriceId(subscription.items.data[0]?.price?.id) ??
+					currentPlan;
+			}
+		} catch (err) {
+			console.error('Stripe subscription lookup failed:', err);
+		}
+	}
+
+	return {
+		user,
+		role,
+		plans: PLANS,
+		planOrder: PLAN_ORDER,
+		currentPlan,
+		subscription: subscription
+			? {
+					id: subscription.id,
+					status: subscription.status,
+					current_period_end: subscription.current_period_end,
+					cancel_at_period_end: subscription.cancel_at_period_end
+				}
+			: null
+	};
+};
+
+/** @type {import('./$types').Actions} */
+export const actions = {
+	updateBranding: async ({ request, locals }) => {
+		const role = await getUserRole(locals.supabase, locals.user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+		const formData = await request.formData();
+		const brandColor = formData.get('brand_color');
+		const logoUrl = formData.get('logo_url');
+		if (brandColor && !/^#[0-9A-Fa-f]{6}$/.test(brandColor)) {
+			return fail(400, { error: 'Invalid brand color format.' });
+		}
+		if (logoUrl && logoUrl.length > 500) {
+			return fail(400, { error: 'Logo URL too long.' });
+		}
+		return { success: true, message: 'Branding updated successfully!' };
+	},
+
+	updateWhiteLabel: async ({ request, locals }) => {
+		const role = await getUserRole(locals.supabase, locals.user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+		const formData = await request.formData();
+		const removeBranding = formData.get('remove_mise_branding') === 'on';
+		const customDomain = formData.get('custom_domain');
+		if (customDomain && !/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(customDomain)) {
+			return fail(400, { error: 'Invalid domain format.' });
+		}
+		return { success: true, message: 'White-label settings updated!' };
+	},
+
+	subscribe: async ({ request, locals, url }) => {
+		const user = locals.user;
+		const role = await getUserRole(locals.supabase, user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+
+		const formData = await request.formData();
+		const planKey = (formData.get('plan') || '').toString();
+		if (!PLANS[planKey]) return fail(400, { error: 'Choose a valid plan.' });
+
+		const priceId = env[PLAN_PRICE_ENV[planKey]];
+		if (!priceId) {
+			console.error(`Missing ${PLAN_PRICE_ENV[planKey]} env var`);
+			return fail(500, { error: 'Billing is not configured for this plan yet.' });
+		}
+
+		try {
+			const { data: userRecord } = await locals.supabase
+				.from('users')
+				.select('stripe_customer_id')
+				.eq('email', user.email)
+				.single();
+
+			let customerId = userRecord?.stripe_customer_id;
+			if (!customerId) {
+				const customer = await stripe.customers.create({ email: user.email });
+				customerId = customer.id;
+				await locals.supabase
+					.from('users')
+					.upsert({ email: user.email, stripe_customer_id: customerId }, { onConflict: 'email' });
+			}
+
+			const session = await stripe.checkout.sessions.create({
+				customer: customerId,
+				mode: 'subscription',
+				line_items: [{ price: priceId, quantity: 1 }],
+				success_url: `${url.origin}/settings?success=true`,
+				cancel_url: `${url.origin}/settings?canceled=true`,
+				metadata: { plan: planKey, email: user.email },
+				subscription_data: { metadata: { plan: planKey, email: user.email } }
+			});
+
+			throw redirect(303, session.url);
+		} catch (err) {
+			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
+			console.error('Subscribe error:', err);
+			return fail(500, { error: 'Failed to create checkout session.' });
+		}
+	},
+
+	customerPortal: async ({ locals, url }) => {
+		const user = locals.user;
+		const role = await getUserRole(locals.supabase, user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+
+		try {
+			const { data: userRecord } = await locals.supabase
+				.from('users')
+				.select('stripe_customer_id')
+				.eq('email', user.email)
+				.single();
+
+			let customerId = userRecord?.stripe_customer_id;
+			if (!customerId) {
+				const customers = await stripe.customers.list({ email: user.email, limit: 1 });
+				if (customers.data.length > 0) {
+					customerId = customers.data[0].id;
+					await locals.supabase
+						.from('users')
+						.upsert({ email: user.email, stripe_customer_id: customerId }, { onConflict: 'email' });
+				}
+			}
+
+			if (!customerId) return fail(400, { error: 'No Stripe customer found.' });
+
+			const session = await stripe.billingPortal.sessions.create({
+				customer: customerId,
+				return_url: `${url.origin}/settings`
+			});
+			throw redirect(303, session.url);
+		} catch (err) {
+			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
+			console.error('Portal error:', err);
+			return fail(500, { error: 'Failed to launch billing portal.' });
+		}
+	}
+};

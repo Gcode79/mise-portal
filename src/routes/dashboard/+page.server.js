@@ -1,0 +1,113 @@
+import { redirect, error, fail } from '@sveltejs/kit';
+import Stripe from 'stripe';
+import { env } from '$env/dynamic/private';
+import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { applyPendingGrants } from '$lib/grants.js';
+
+const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+
+/** @type {import('./$types').PageServerLoad} */
+export const load = async ({ locals }) => {
+    const user = locals.user;
+    if (!user) throw redirect(303, '/login');
+
+    // Promote brand-new agencies whose grant is waiting (paid before first login).
+    try {
+        await applyPendingGrants(getAdminClient(), user);
+    } catch (e) {
+        console.error('grant apply failed:', e);
+    }
+
+    const role = await getUserRole(locals.supabase, user);
+
+    const { data: userProfile, error: profileError } = await locals.supabase
+        .from('users')
+        .select('subscription_status, stripe_customer_id, role, plan, email, created_at')
+        .eq('email', user.email)
+        .single();
+
+    if (profileError && profileError.code !== 'PGRST116') {
+        console.error('Dashboard profile load error:', profileError);
+    }
+
+    let query = locals.supabase
+        .from('projects')
+        .select('id, project_name, status, created_at, client_email')
+        .eq('is_archived', false)
+        .order('created_at', { ascending: false });
+
+    if (role === ROLE_ADMIN) {
+        // Platform admin: sees every workspace.
+    } else if (role === ROLE_AGENCY) {
+        query = query.eq('agency_id', user.id);
+    } else {
+        query = query.eq('client_id', user.id);
+    }
+
+    const { data: projects } = await query;
+
+    const { data: activities } = await locals.supabase
+        .from('project_activities')
+        .select('id, action_type, description, created_at, project_id')
+        .order('created_at', { ascending: false })
+        .limit(10);
+
+    return {
+        user,
+        role,
+        userProfile: userProfile || null,
+        projects: projects || [],
+        activities: activities || []
+    };
+};
+
+/** @type {import('./$types').Actions} */
+export const actions = {
+    customerPortal: async ({ request, locals, url }) => {
+        try {
+            const user = locals.user;
+            if (!user) return fail(401, { error: 'Unauthorized' });
+
+            let customerId = null;
+
+            const { data: userRecord } = await locals.supabase
+                .from('users')
+                .select('stripe_customer_id')
+                .eq('email', user.email)
+                .single();
+
+            if (userRecord?.stripe_customer_id) {
+                customerId = userRecord.stripe_customer_id;
+            }
+
+            if (!customerId) {
+                try {
+                    const customers = await stripe.customers.list({ email: user.email, limit: 1 });
+                    if (customers.data.length > 0) {
+                        customerId = customers.data[0].id;
+                        await locals.supabase
+                            .from('users')
+                            .upsert({ email: user.email, stripe_customer_id: customerId });
+                    }
+                } catch {
+                    // customer lookup failed
+                }
+            }
+
+            if (!customerId) {
+                return fail(400, { error: 'No Stripe customer found.' });
+            }
+
+            const session = await stripe.billingPortal.sessions.create({
+                customer: customerId,
+                return_url: `${url.origin}/dashboard`
+            });
+
+            throw redirect(303, session.url);
+        } catch (err) {
+            if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
+            return fail(500, { error: 'Failed to launch portal.' });
+        }
+    }
+};

@@ -1,0 +1,61 @@
+// Agency signup: pick a plan -> Stripe Checkout. The webhook promotes the
+// buyer to role='agency' on payment (immediately, or via a pending grant
+// applied on first login for brand-new users).
+import { fail, redirect } from '@sveltejs/kit';
+import Stripe from 'stripe';
+import { env } from '$env/dynamic/private';
+import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
+
+const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+
+/** @type {import('./$types').PageServerLoad} */
+export const load = async ({ url }) => {
+	const raw = url.searchParams.get('plan') ?? '';
+	const requested = raw.toLowerCase().replace(/-/g, '');
+	const validPlan = Object.hasOwn(PLANS, requested) ? requested : 'studio';
+	return {
+		plans: PLANS,
+		planOrder: PLAN_ORDER,
+		selectedPlan: validPlan
+	};
+};
+
+/** @type {import('./$types').Actions} */
+export const actions = {
+	signup: async ({ request, url }) => {
+		const formData = await request.formData();
+		const email = (formData.get('email') || '').toString().trim().toLowerCase();
+		const planKey = (formData.get('plan') || '').toString();
+
+		if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+			return fail(400, { email, plan: planKey, error: 'Enter a valid email address.' });
+		}
+		if (!PLANS[planKey]) {
+			return fail(400, { email, error: 'Choose a plan to continue.' });
+		}
+
+		const priceId = env[PLAN_PRICE_ENV[planKey]];
+		if (!priceId) {
+			console.error(`Signup blocked: missing ${PLAN_PRICE_ENV[planKey]} env var`);
+			return fail(500, { email, plan: planKey, error: 'Billing is not configured yet. Please try again later.' });
+		}
+
+		try {
+			const customer = await stripe.customers.create({ email });
+			const session = await stripe.checkout.sessions.create({
+				customer: customer.id,
+				mode: 'subscription',
+				line_items: [{ price: priceId, quantity: 1 }],
+				success_url: `${url.origin}/login?welcome=agency`,
+				cancel_url: `${url.origin}/signup?plan=${planKey}`,
+				metadata: { plan: planKey, email },
+				subscription_data: { metadata: { plan: planKey, email } }
+			});
+			throw redirect(303, session.url);
+		} catch (err) {
+			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
+			console.error('Signup checkout error:', err);
+			return fail(500, { email, plan: planKey, error: 'Could not start checkout. Please try again.' });
+		}
+	}
+};

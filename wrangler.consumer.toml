@@ -1,0 +1,18 @@
+# The queue consumer worker. Fully separate from the SvelteKit app.
+# This is the edge process that reads approve events off `portal-events-queue`
+# and fires them into OpenCode / Zapier via the webhook URLs stored in CONFIG KV.
+# Deploy with: npx wrangler deploy --config wrangler.consumer.toml
+name = "mise-portal-consumer"
+compatibility_date = "2026-09-18"
+main = "src/worker.js"
+
+# KV Namespace where ZAPIER_WEBHOOK_URL / OPENCODE_WEBHOOK_URL live.
+[[kv_namespaces]]
+binding = "CONFIG"
+id = "8ffb0b2825aa424a9e19689e31f0ed9d"
+
+# Tells Cloudflare this worker listens on portal-events-queue.
+[[queues.consumers]]
+queue = "portal-events-queue"
+max_batch_size = 50
+max_retries = 10

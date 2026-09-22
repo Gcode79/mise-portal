@@ -1,0 +1,313 @@
+import { error, fail, redirect } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
+import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+
+const sendEmail = async (to, subject, text) => {
+    const apiKey = env.RESEND_API_KEY;
+    if (!apiKey || !to) {
+        console.log('Skipping email: Missing API key or recipient');
+        return;
+    }
+
+    await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            from: 'Mise Portal <auth@miseportal.com>',
+            to: to,
+            subject: subject,
+            text: text
+        })
+    }).catch(err => console.error('Resend fetch error:', err));
+};
+
+/** Agency-side access: admin always; agency only for their own projects. */
+const isOwner = async (locals, project) => {
+    const role = await getUserRole(locals.supabase, locals.user);
+    if (role === ROLE_ADMIN) return true;
+    if (role !== ROLE_AGENCY) return false;
+    return project?.agency_id === locals.user?.id;
+};
+
+export const load = async ({ params, locals }) => {
+    const { id } = params;
+
+    const { data: project, error: projectError } = await locals.supabase
+        .from('projects')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+    if (projectError || !project) {
+        throw error(404, 'Workspace not found or access denied');
+    }
+
+    const owner = await isOwner(locals, project);
+    const isClient = project.client_email === locals.user?.email;
+
+    if (!owner && !isClient) {
+        throw error(403, 'Unauthorized: You do not have access to this workspace.');
+    }
+
+    const role = await getUserRole(locals.supabase, locals.user);
+
+    const { data: files, error: filesError } = await locals.supabase
+        .from('project_files')
+        .select('*')
+        .eq('project_id', id)
+        .order('created_at', { ascending: false });
+
+    if (filesError) {
+        console.error('Files load error:', filesError);
+    }
+
+    const { data: milestones, error: milestonesError } = await locals.supabase
+        .from('project_milestones')
+        .select('*')
+        .eq('project_id', id)
+        .order('created_at', { ascending: true });
+
+    if (milestonesError) {
+        console.error('Milestones load error:', milestonesError);
+    }
+
+    const { data: activities, error: activitiesError } = await locals.supabase
+        .from('project_activities')
+        .select('*')
+        .eq('project_id', id)
+        .order('created_at', { ascending: false });
+
+    if (activitiesError) {
+        console.error('Activities load error:', activitiesError);
+    }
+
+    return {
+        project,
+        files: files || [],
+        milestones: milestones || [],
+        activities: activities || [],
+        user: locals.user,
+        role
+    };
+};
+
+export const actions = {
+    upload: async ({ request, params, locals }) => {
+        const { id } = params;
+        const formData = await request.formData();
+        const file = formData.get('file');
+
+        if (!file || !file.name || file.size === 0) {
+            return fail(400, { error: 'No valid file provided.' });
+        }
+
+        const timestamp = Date.now();
+        const safeName = file.name.replace(/[^a-zA-Z0-9.\-_]/g, '_');
+        const filePath = `${id}/${timestamp}-${safeName}`;
+
+        const { error: uploadError } = await locals.supabase.storage
+            .from('workspace_files')
+            .upload(filePath, file);
+
+        if (uploadError) {
+            console.error('Storage error:', uploadError);
+            return fail(500, { error: 'Failed to vault file.' });
+        }
+
+        const { error: dbError } = await locals.supabase
+            .from('project_files')
+            .insert({
+                project_id: id,
+                file_name: file.name,
+                file_size: file.size,
+                file_path: filePath,
+                uploaded_by: locals.user?.id
+            });
+
+        if (dbError) {
+            console.error('Metadata error:', dbError);
+            return fail(500, { error: 'File vaulted, but metadata failed to sync.' });
+        }
+
+        const { data: project } = await locals.supabase
+            .from('projects')
+            .select('client_email, project_name, agency_id')
+            .eq('id', id)
+            .single();
+
+        const owner = await isOwner(locals, project);
+
+        // 1. Insert Activity Log with identity context
+        await locals.supabase.from('project_activities').insert({
+            project_id: id,
+            action_type: 'upload',
+            description: owner ? `Agency uploaded document: ${file.name}` : `Client uploaded document: ${file.name}`
+        });
+
+        // 2. Smart Email Routing via Resend:
+        //    agency upload -> notify the client; client upload -> notify the agency owner.
+        let recipientEmail = null;
+        if (owner) {
+            recipientEmail = project?.client_email ?? null;
+        } else if (project?.agency_id) {
+            try {
+                const { data: agency } = await getAdminClient()
+                    .from('users')
+                    .select('email')
+                    .eq('id', project.agency_id)
+                    .single();
+                recipientEmail = agency?.email ?? null;
+            } catch (e) {
+                console.error('agency email lookup failed:', e);
+            }
+        }
+
+        const emailSubject = owner ? `New Document Vaulted: ${project?.project_name}` : `Client Uploaded File: ${project?.project_name}`;
+        const emailText = owner
+            ? `A new document (${file.name}) has been securely vaulted for your project. Log in to your portal to view it.`
+            : `Your client just uploaded a new document (${file.name}) to their workspace.`;
+
+        if (env.RESEND_API_KEY && recipientEmail) {
+            await fetch('https://api.resend.com/emails', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${env.RESEND_API_KEY}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    from: 'Mise Portal <auth@miseportal.com>',
+                    to: recipientEmail,
+                    subject: emailSubject,
+                    text: emailText
+                })
+            }).catch(err => console.error('Resend error:', err));
+        }
+
+        return { success: true };
+    },
+
+    download: async ({ request, locals }) => {
+        const formData = await request.formData();
+        const path = formData.get('file_path');
+        const fileName = formData.get('file_name') || true;
+
+        // The { download: fileName } option forces the Content-Disposition: attachment header
+        const { data, error } = await locals.supabase.storage
+            .from('workspace_files')
+            .createSignedUrl(path, 60, { download: fileName });
+
+        if (error || !data) {
+            console.error('Download error:', error);
+            return fail(500, { error: 'Failed to generate secure link.' });
+        }
+
+        throw redirect(303, data.signedUrl);
+    },
+
+    addMilestone: async ({ request, params, locals }) => {
+        const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
+        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+
+        const { id } = params;
+        const formData = await request.formData();
+        const title = formData.get('title');
+        const dueDate = formData.get('due_date');
+
+        if (!title) return fail(400, { error: 'Title is required' });
+
+        const { error } = await locals.supabase.from('project_milestones').insert({
+            project_id: id,
+            title,
+            status: 'pending',
+            due_date: dueDate || null
+        });
+
+        if (error) return fail(500, { error: 'Failed to add milestone' });
+
+        await locals.supabase.from('project_activities').insert({
+            project_id: id,
+            action_type: 'add_milestone',
+            description: 'Added roadmap milestone: ' + title
+        });
+
+        return { success: true };
+    },
+
+    updateMilestone: async ({ request, params, locals }) => {
+        const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
+        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+
+        const { id } = params;
+        const formData = await request.formData();
+        const milestoneId = formData.get('milestone_id');
+        const status = formData.get('status');
+
+        const { error } = await locals.supabase.from('project_milestones')
+            .update({ status })
+            .eq('id', milestoneId);
+
+        if (error) return fail(500, { error: 'Failed to update milestone' });
+
+        await locals.supabase.from('project_activities').insert({
+            project_id: id,
+            action_type: 'update_milestone',
+            description: 'Updated milestone status to ' + status
+        });
+
+        return { success: true };
+    },
+
+    deleteFile: async ({ request, params, locals }) => {
+        const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
+        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+
+        const { id } = params;
+        const formData = await request.formData();
+        const fileId = formData.get('file_id');
+        const filePath = formData.get('file_path');
+
+        if (!fileId || !filePath) return fail(400, { error: 'Missing file identifiers' });
+
+        const { error: storageError } = await locals.supabase.storage
+            .from('workspace_files')
+            .remove([filePath]);
+
+        if (storageError) {
+            console.error('Storage Deletion Error:', storageError);
+            return fail(500, { error: 'Failed to remove file from vault.' });
+        }
+
+        const { error: dbError } = await locals.supabase
+            .from('project_files')
+            .delete()
+            .eq('id', fileId);
+
+        if (dbError) {
+            console.error('Database Deletion Error:', dbError);
+            return fail(500, { error: 'File removed, but metadata cleanup failed.' });
+        }
+
+        await locals.supabase.from('project_activities').insert({
+            project_id: id,
+            action_type: 'delete_file',
+            description: 'Deleted a document from the vault'
+        });
+
+        return { success: true };
+    },
+
+    archiveWorkspace: async ({ params, locals }) => {
+        const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
+        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+        const { id } = params;
+
+        const { error } = await locals.supabase.from('projects').update({ is_archived: true }).eq('id', id);
+        if (error) return fail(500, { error: error.message });
+
+        throw redirect(303, '/dashboard');
+    }
+};

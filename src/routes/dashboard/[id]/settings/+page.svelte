@@ -1,0 +1,58 @@
+<script>
+    import { enhance } from '$app/forms';
+    let { data, form } = $props();
+    let isSubmitting = $state(false);
+</script>
+
+<div class="admin-layout" style="--brand-color: {data.project.brand_color};">
+    <section class="admin-panel fade-in-up">
+        <div class="panel-header">
+            <span class="brand-mark">Workspace Settings</span>
+            <a href="/dashboard/{data.project.id}" class="back-link">Back to Vault</a>
+        </div>
+        
+        <h2>Edit Configuration</h2>
+        <form method="POST" action="?/updateWorkspace" class="provision-form" use:enhance={() => {
+            isSubmitting = true;
+            return async ({ update }) => { await update(); isSubmitting = false; };
+        }}>
+            {#if form?.error}<div class="error-banner">{form.error}</div>{/if}
+
+            <div class="input-group">
+                <label>Workspace Name</label>
+                <input type="text" name="project_name" value={data.project.project_name} required />
+            </div>
+            <div class="input-group">
+                <label>Client Email</label>
+                <input type="email" name="client_email" value={data.project.client_email || ''} />
+            </div>
+            <div class="input-group">
+                <label>Brand Color</label>
+                <input type="color" name="brand_color" value={data.project.brand_color} />
+            </div>
+            <div class="input-group">
+                <label>Logo URL</label>
+                <input type="url" name="logo_url" value={data.project.logo_url || ''} />
+            </div>
+
+            <button type="submit" class="submit-btn" disabled={isSubmitting}>
+                {isSubmitting ? 'Saving...' : 'Save Changes'}
+            </button>
+        </form>
+    </section>
+</div>
+
+<style>
+    .admin-layout { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem; }
+    .admin-panel { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 2.5rem; width: 100%; max-width: 500px; }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+    .brand-mark { font-weight: 700; color: var(--brand-color); }
+    .back-link { font-size: 0.8125rem; color: #A3A3A3; text-decoration: none; }
+    h2 { font-size: 1.5rem; margin: 0 0 1.5rem; color: #FFFFFF; }
+    .provision-form { display: flex; flex-direction: column; gap: 1.5rem; }
+    .input-group { display: flex; flex-direction: column; gap: 0.5rem; }
+    label { font-size: 0.8125rem; font-weight: 500; color: #FFFFFF; }
+    input { background: #171717; border: 1px solid #333; border-radius: 8px; padding: 0.6rem 1rem; color: #FFFFFF; }
+    .submit-btn { background: var(--brand-color); color: white; border: none; padding: 0.75rem; border-radius: 8px; cursor: pointer; }
+    .error-banner { background: rgba(220, 38, 38, 0.15); color: #F87171; padding: 0.75rem; border-radius: 6px; }
+</style>

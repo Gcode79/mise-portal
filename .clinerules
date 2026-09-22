@@ -1,0 +1,4 @@
+CRITICAL CONTEXT: This repository is exclusively Mise Portal, a standalone client portal SaaS.
+STRICT BOUNDARY RULE: You must maintain absolute isolation. There is zero crossover, shared logic, or conceptual merging with 'Sofrito Studio' or any other external agency projects.
+COPY & CONTEXT: Do not generate food-industry specific copy, branding, or logic. Treat this as a strictly agnostic SaaS platform.
+STACK: Always operate in a strict vacuum focused only on the current stack: SvelteKit, Cloudflare Workers, and Supabase.
