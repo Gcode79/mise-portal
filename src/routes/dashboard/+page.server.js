@@ -5,8 +5,6 @@ import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
 
-const stripe = new Stripe(env.STRIPE_SECRET_KEY);
-
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ locals }) => {
     const user = locals.user;
@@ -68,6 +66,15 @@ export const actions = {
         try {
             const user = locals.user;
             if (!user) return fail(401, { error: 'Unauthorized' });
+
+            // Constructed inside the action (not at module scope) so a missing
+            // or invalid key fails here with a friendly message instead of
+            // crashing the whole route at import time.
+            if (!env.STRIPE_SECRET_KEY) {
+                console.error('Dashboard: missing STRIPE_SECRET_KEY env var');
+                return fail(500, { error: 'Billing is not configured yet.' });
+            }
+            const stripe = new Stripe(env.STRIPE_SECRET_KEY);
 
             let customerId = null;
 

@@ -6,8 +6,6 @@ import Stripe from 'stripe';
 import { env } from '$env/dynamic/private';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 
-const stripe = new Stripe(env.STRIPE_SECRET_KEY);
-
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ url }) => {
 	const raw = url.searchParams.get('plan') ?? '';
@@ -39,8 +37,16 @@ export const actions = {
 			console.error(`Signup blocked: missing ${PLAN_PRICE_ENV[planKey]} env var`);
 			return fail(500, { email, plan: planKey, error: 'Billing is not configured yet. Please try again later.' });
 		}
+		if (!env.STRIPE_SECRET_KEY) {
+			console.error('Signup blocked: missing STRIPE_SECRET_KEY env var');
+			return fail(500, { email, plan: planKey, error: 'Billing is not configured yet. Please try again later.' });
+		}
 
 		try {
+			// Constructed inside the action (not at module scope) so a missing
+			// or invalid key fails here with a friendly message instead of
+			// crashing the whole route at import time.
+			const stripe = new Stripe(env.STRIPE_SECRET_KEY);
 			const customer = await stripe.customers.create({ email });
 			const session = await stripe.checkout.sessions.create({
 				customer: customer.id,
@@ -49,7 +55,10 @@ export const actions = {
 				success_url: `${url.origin}/login?welcome=agency`,
 				cancel_url: `${url.origin}/signup?plan=${planKey}`,
 				metadata: { plan: planKey, email },
-				subscription_data: { metadata: { plan: planKey, email } }
+				subscription_data: {
+					trial_period_days: 14,
+					metadata: { plan: planKey, email }
+				}
 			});
 			throw redirect(303, session.url);
 		} catch (err) {

@@ -5,8 +5,6 @@ import { PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { ROLE_ADMIN } from '$lib/roles.js';
 
-const stripe = new Stripe(env.STRIPE_SECRET_KEY);
-
 const planKeyFromPriceId = (priceId) =>
 	Object.keys(PLAN_PRICE_ENV).find((k) => env[PLAN_PRICE_ENV[k]] === priceId) ?? null;
 
@@ -24,6 +22,14 @@ export const POST = async ({ request }) => {
 		console.error('Stripe webhook: Supabase admin not configured:', e.message);
 		return json({ error: 'Server misconfigured' }, { status: 500 });
 	}
+
+	// Constructed per-request (not at module scope) so a missing or invalid
+	// key fails here with a clean 500 instead of crashing the route at import time.
+	if (!env.STRIPE_SECRET_KEY) {
+		console.error('Stripe webhook: missing STRIPE_SECRET_KEY env var');
+		return json({ error: 'Billing is not configured yet.' }, { status: 500 });
+	}
+	const stripe = new Stripe(env.STRIPE_SECRET_KEY);
 
 	let event;
 	try {
