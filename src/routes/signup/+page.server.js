@@ -3,7 +3,7 @@
 // applied on first login for brand-new users).
 import { fail, redirect } from '@sveltejs/kit';
 import Stripe from 'stripe';
-import { env } from '$env/dynamic/private';
+import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 
 /** @type {import('./$types').PageServerLoad} */
@@ -21,6 +21,7 @@ export const load = async ({ url }) => {
 /** @type {import('./$types').Actions} */
 export const actions = {
 	signup: async ({ request, url }) => {
+		const { env } = serverEnv();
 		const formData = await request.formData();
 		const email = (formData.get('email') || '').toString().trim().toLowerCase();
 		const planKey = (formData.get('plan') || '').toString();

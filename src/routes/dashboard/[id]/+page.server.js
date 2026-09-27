@@ -1,9 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 
 const sendEmail = async (to, subject, text) => {
+    // Resolved per-request: `$env/dynamic/private` compiles to an empty object.
+    const { env } = serverEnv();
     const apiKey = env.RESEND_API_KEY;
     if (!apiKey || !to) {
         console.log('Skipping email: Missing API key or recipient');
@@ -97,6 +99,7 @@ export const load = async ({ params, locals }) => {
 
 export const actions = {
     upload: async ({ request, params, locals }) => {
+        const { env } = serverEnv();
         const { id } = params;
         const formData = await request.formData();
         const file = formData.get('file');
@@ -171,8 +174,7 @@ export const actions = {
             ? `A new document (${file.name}) has been securely vaulted for your project. Log in to your portal to view it.`
             : `Your client just uploaded a new document (${file.name}) to their workspace.`;
 
-        if (env.RESEND_API_KEY && recipientEmail) {
-            await fetch('https://api.resend.com/emails', {
+        if (env.RESEND_API_KEY && recipientEmail) {            await fetch('https://api.resend.com/emails', {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${env.RESEND_API_KEY}`,

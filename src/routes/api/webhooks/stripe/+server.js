@@ -1,14 +1,18 @@
 import { json } from '@sveltejs/kit';
 import Stripe from 'stripe';
-import { env } from '$env/dynamic/private';
+import { serverEnv } from '$lib/serverEnv.js';
 import { PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { ROLE_ADMIN } from '$lib/roles.js';
 
-const planKeyFromPriceId = (priceId) =>
+const planKeyFromPriceId = (priceId, env) =>
 	Object.keys(PLAN_PRICE_ENV).find((k) => env[PLAN_PRICE_ENV[k]] === priceId) ?? null;
 
 export const POST = async ({ request }) => {
+	// Resolved per-request: `$env/dynamic/private` compiles to an empty object
+	// in this build, which made every secret read look missing at runtime.
+	const { env } = serverEnv();
+
 	const sig = request.headers.get('stripe-signature');
 	if (!sig) {
 		console.error('Stripe webhook: missing stripe-signature header');
@@ -53,7 +57,7 @@ export const POST = async ({ request }) => {
 					try {
 						const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
 						const subscription = await stripe.subscriptions.retrieve(subId);
-						planKey = subscription.metadata?.plan ?? planKeyFromPriceId(subscription.items.data[0]?.price?.id);
+						planKey = subscription.metadata?.plan ?? planKeyFromPriceId(subscription.items.data[0]?.price?.id, env);
 					} catch (err) {
 						console.error('plan lookup failed:', err);
 					}

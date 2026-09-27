@@ -1,6 +1,6 @@
 import { redirect, error, fail } from '@sveltejs/kit';
 import Stripe from 'stripe';
-import { env } from '$env/dynamic/private';
+import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
@@ -63,6 +63,7 @@ export const load = async ({ locals }) => {
 /** @type {import('./$types').Actions} */
 export const actions = {
     customerPortal: async ({ request, locals, url }) => {
+        const { env } = serverEnv();
         try {
             const user = locals.user;
             if (!user) return fail(401, { error: 'Unauthorized' });

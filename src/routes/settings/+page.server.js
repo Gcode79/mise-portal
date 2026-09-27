@@ -1,16 +1,17 @@
 import { fail, redirect } from '@sveltejs/kit';
 import Stripe from 'stripe';
-import { env } from '$env/dynamic/private';
+import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
 
-const planKeyFromPriceId = (priceId) =>
+const planKeyFromPriceId = (priceId, env) =>
 	Object.keys(PLAN_PRICE_ENV).find((k) => env[PLAN_PRICE_ENV[k]] === priceId) ?? null;
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ locals }) => {
+	const { env } = serverEnv();
 	const user = locals.user;
 	if (!user) throw redirect(303, '/login');
 
@@ -101,6 +102,7 @@ export const actions = {
 	},
 
 	subscribe: async ({ request, locals, url }) => {
+		const { env } = serverEnv();
 		const user = locals.user;
 		const role = await getUserRole(locals.supabase, user);
 		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
@@ -159,6 +161,7 @@ export const actions = {
 	},
 
 	customerPortal: async ({ locals, url }) => {
+		const { env } = serverEnv();
 		const user = locals.user;
 		const role = await getUserRole(locals.supabase, user);
 		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);

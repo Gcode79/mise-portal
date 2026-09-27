@@ -1,6 +1,6 @@
 // src/lib/supabaseClient.js
 import { createServerClient } from '@supabase/ssr';
-import { env } from '$env/dynamic/public'; // Using dynamic env for edge compatibility
+import { serverEnv } from './serverEnv.js';
 
 /**
  * Request-scoped Supabase server client.
@@ -14,6 +14,9 @@ import { env } from '$env/dynamic/public'; // Using dynamic env for edge compati
  * @param {import('@sveltejs/kit').Cookies} cookies
  */
 export function getSupabase(cookies) {
+	// Resolved per-request: `$env/dynamic/public` compiles to an empty object
+	// in this build, so PUBLIC_* reads returned undefined at runtime.
+	const { env } = serverEnv();
 	const supabaseUrl = env.PUBLIC_SUPABASE_URL || '';
 	const supabaseAnonKey = env.PUBLIC_SUPABASE_ANON_KEY || '';
 
