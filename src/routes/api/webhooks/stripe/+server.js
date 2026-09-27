@@ -38,10 +38,20 @@ export const POST = async ({ request }) => {
 	let event;
 	try {
 		const body = await request.text();
-		event = stripe.webhooks.constructEvent(body, sig, env.STRIPE_WEBHOOK_SECRET);
+		// constructEvent is synchronous and cannot use the async SubtleCrypto that
+		// Cloudflare Workers provides, so it throws on the edge runtime. The async
+		// variant is the documented API for Workers.
+		event = await stripe.webhooks.constructEventAsync(body, sig, env.STRIPE_WEBHOOK_SECRET);
 	} catch (err) {
-		console.error('Stripe webhook signature verification failed:', err.message);
-		return json({ error: 'Invalid signature' }, { status: 400 });
+		// Distinguish a genuine bad signature from an SDK/runtime failure. Reporting
+		// both as "Invalid signature" sent debugging after a mismatched whsec_ when
+		// the real fault was the sync WebCrypto call below.
+		if (err instanceof Stripe.errors.StripeSignatureVerificationError) {
+			console.error('Stripe webhook signature verification failed:', err.message);
+			return json({ error: 'Invalid signature' }, { status: 400 });
+		}
+		console.error('Stripe webhook verification error (not a signature problem):', err);
+		return json({ error: 'Webhook verification error' }, { status: 500 });
 	}
 
 	try {
