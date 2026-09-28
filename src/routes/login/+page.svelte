@@ -18,6 +18,10 @@
 
 		<p class="login-subtitle">Log in or create your account with your email.</p>
 
+		{#if data?.linkError}
+			<div class="error-banner">{data.linkError}</div>
+		{/if}
+
 		{#if form?.success && !form?.requireOtp}
 			<div class="success-banner">{form.message}</div>
 		{:else if form?.success && form?.requireOtp}
