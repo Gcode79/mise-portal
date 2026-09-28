@@ -1,4 +1,46 @@
 <script>
+	import { FOUNDING_PAYMENT_URL } from '$lib/config.js';
+
+	let name = $state('');
+	let email = $state('');
+	let submitting = $state(false);
+	let sent = $state(false);
+	let error = $state('');
+
+	async function submitInterest(e) {
+		e.preventDefault();
+		error = '';
+		sent = false;
+
+		if (!name.trim()) {
+			error = 'Please enter your name.';
+			return;
+		}
+		if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+			error = 'Please enter a valid email address.';
+			return;
+		}
+
+		submitting = true;
+		try {
+			const res = await fetch('/api/founding-interest', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ name: name.trim(), email: email.trim() })
+			});
+			if (!res.ok) {
+				error = 'Something went wrong. Please try again.';
+				return;
+			}
+			sent = true;
+			name = '';
+			email = '';
+		} catch {
+			error = 'Something went wrong. Please try again.';
+		} finally {
+			submitting = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -189,6 +231,48 @@
 	</div>
 </section>
 
+<section class="founding" id="founding">
+	<div class="wrap">
+		<div class="head">
+			<p class="kicker">FOUNDING STUDIOS</p>
+			<h2>Lock <em>3%</em> for life.</h2>
+			<p class="lede">Mise takes 3% when your clients pay through the vault. That rate goes up as demand grows — founding studios keep 3% forever.</p>
+		</div>
+		<div class="found-inner">
+			<ul class="found-list">
+				<li>Portal live in a day — we set it up with you.</li>
+				<li>Finals locked until invoices clear, from the first client.</li>
+				<li>Direct line to the roadmap.</li>
+				<li>Founding badge on your portal.</li>
+			</ul>
+			<div class="found-cta">
+				<a class="btn btn-pri" href={FOUNDING_PAYMENT_URL} rel="noopener">Claim a founding spot.</a>
+				<p class="found-note">25 spots. When they're gone, the rate lock goes with them.</p>
+			</div>
+		</div>
+
+		<div class="watch">
+			<h3>Watch the vault work</h3>
+			<form onsubmit={submitInterest} novalidate>
+				<div class="watch-row">
+					<label class="sr-only" for="founding-name">Name</label>
+					<input id="founding-name" name="name" type="text" placeholder="Your name" autocomplete="name" bind:value={name} />
+					<label class="sr-only" for="founding-email">Email</label>
+					<input id="founding-email" name="email" type="email" placeholder="you@studio.com" autocomplete="email" bind:value={email} />
+					<button class="btn btn-ghost" type="submit" disabled={submitting}>
+						{submitting ? 'Sending…' : 'Send it'}
+					</button>
+				</div>
+				{#if error}
+					<p class="watch-msg err" role="alert">{error}</p>
+				{:else if sent}
+					<p class="watch-msg ok" role="status">You're on the list — we'll send the 90-second walkthrough to your inbox.</p>
+				{/if}
+			</form>
+		</div>
+	</div>
+</section>
+
 <section class="final">
 	<div class="wrap">
 		<img src="/images/mise-tunnel-mark-transparent.png" alt="Mise" width="72" height="72" />
@@ -324,6 +408,31 @@
 	.plan li::before { content: "✓"; color: var(--cyan); font-weight: 700; }
 	.plan .btn { width: 100%; }
 
+	/* Founding studios */
+	.founding { padding: 5rem 0 4rem; }
+	.founding .head { text-align: center; margin-bottom: 2.75rem; }
+	.founding .lede { max-width: 620px; }
+	.found-inner { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.25rem; align-items: stretch; }
+	.found-list { list-style: none; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 20px; padding: 2.2rem 2rem; display: flex; flex-direction: column; justify-content: center; gap: 0.85rem; }
+	.found-list li { color: var(--muted); font-size: 0.95rem; display: flex; gap: 0.7rem; align-items: flex-start; }
+	.found-list li::before { content: "✓"; color: var(--cyan); font-weight: 700; flex: none; }
+	.found-cta { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.45); box-shadow: 0 0 50px rgba(99, 102, 241, 0.18); border-radius: 20px; padding: 2.2rem 2rem; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 1rem; }
+	.found-cta .btn { width: 100%; }
+	.found-note { font-family: 'Fraunces', serif; font-style: italic; color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+
+	.watch { margin-top: 1.25rem; background: var(--panel); border: 1px solid rgba(125, 211, 252, 0.1); border-radius: 18px; padding: 1.75rem 2rem; }
+	.watch h3 { font-size: 1.05rem; font-weight: 600; margin-bottom: 1rem; }
+	.watch-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+	.watch-row input { flex: 1; min-width: 180px; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.18); border-radius: 12px; color: var(--ink); font-family: inherit; font-size: 0.95rem; padding: 0.8rem 1rem; }
+	.watch-row input::placeholder { color: rgba(240, 245, 250, 0.38); }
+	.watch-row input:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(125, 211, 252, 0.12); }
+	.watch-row .btn { flex: none; }
+	.watch-row .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+	.watch-msg { margin-top: 0.9rem; font-size: 0.9rem; }
+	.watch-msg.ok { color: #34D399; }
+	.watch-msg.err { color: #FBBF24; }
+	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
 	/* Final CTA */
 	.final { text-align: center; padding: 4rem 0 6rem; }
 	.final img { width: 72px; height: 72px; margin-bottom: 1.5rem; }
@@ -336,7 +445,9 @@
 
 	/* Mobile */
 	@media (max-width: 860px) {
-		.story-grid, .steps, .plans { grid-template-columns: 1fr; }
+		.story-grid, .steps, .plans, .found-inner { grid-template-columns: 1fr; }
+		.watch { padding: 1.5rem 1.25rem; }
+		.watch-row input { min-width: 100%; }
 		.links a:not(.btn) { display: none; }
 		.hero { padding: 3.5rem 0 2rem; }
 		.bbody { grid-template-columns: 1fr; }
