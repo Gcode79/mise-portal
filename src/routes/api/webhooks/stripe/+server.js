@@ -109,7 +109,20 @@ export const POST = async ({ request }) => {
 					const { data: existing } = await admin.from('users').select('role').eq('email', email).maybeSingle();
 					if (existing) {
 						// Returning user: activate + promote to agency (never demote an admin).
-						const updates = { subscription_status: 'active', stripe_customer_id: customerId };
+						// Derive subscription_status from the live Stripe subscription
+						// instead of hardcoding 'active' — a trialing/$0 checkout
+						// (e.g. a 14-day trial) must read as trialing, not active.
+						let subscriptionStatus = 'active';
+						if (session.subscription) {
+							try {
+								const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
+								const liveSub = await stripe.subscriptions.retrieve(subId);
+								if (liveSub?.status) subscriptionStatus = liveSub.status;
+							} catch (err) {
+								console.error('subscription status lookup failed, defaulting to active:', err);
+							}
+						}
+						const updates = { subscription_status: subscriptionStatus, stripe_customer_id: customerId };
 						if (planKey) updates.plan = planKey;
 						if (existing.role !== ROLE_ADMIN) updates.role = 'agency';
 						const { error: updateError } = await admin.from('users').update(updates).eq('email', email);
