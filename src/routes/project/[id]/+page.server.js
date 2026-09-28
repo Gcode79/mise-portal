@@ -1,14 +1,19 @@
 // src/routes/project/[id]/+page.server.js
 import { error, fail } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
-import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 
 /**
  * Entitlement check for a client-facing project.
  *
  * A caller may see a project when they are the platform admin, when they are
- * the owning agency, or when their auth email matches the project's
- * client_email. Mirrors the check in dashboard/[id]/+page.server.js.
+ * the owning agency, or when they are a *client* whose auth email matches the
+ * project's client_email. Mirrors the check in dashboard/[id]/+page.server.js.
+ *
+ * The role gate on the email branch is load-bearing: without it, any
+ * authenticated user whose address happened to be recorded as a project's
+ * client_email would be let in, including an agency or admin that does not own
+ * the project. Admins and owning agencies already returned above.
  *
  * This is deliberately in code as well as in RLS: RLS is the backstop, and a
  * route that trusts it alone is one policy regression away from an IDOR.
@@ -19,6 +24,7 @@ const canAccess = async (supabase, user, project) => {
 	const role = await getUserRole(supabase, user);
 	if (role === ROLE_ADMIN) return true;
 	if (role === ROLE_AGENCY && project?.agency_id === user.id) return true;
+	if (role !== ROLE_CLIENT) return false;
 
 	return !!project?.client_email && project.client_email === user.email;
 };

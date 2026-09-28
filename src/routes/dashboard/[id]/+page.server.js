@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { serverEnv } from '$lib/serverEnv.js';
-import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 
 const sendEmail = async (to, subject, text) => {
@@ -48,14 +48,21 @@ export const load = async ({ params, locals }) => {
         throw error(404, 'Workspace not found or access denied');
     }
 
+    const role = await getUserRole(locals.supabase, locals.user);
     const owner = await isOwner(locals, project);
-    const isClient = project.client_email === locals.user?.email;
+
+    // Role-gated to 'client' on purpose. An unscoped client_email comparison
+    // would admit any authenticated user whose address was recorded as this
+    // project's client_email, including an agency or admin that does not own
+    // it. Admins and owning agencies already returned true via isOwner().
+    const isClient =
+        role === ROLE_CLIENT &&
+        !!project?.client_email &&
+        project.client_email === locals.user?.email;
 
     if (!owner && !isClient) {
         throw error(403, 'Unauthorized: You do not have access to this workspace.');
     }
-
-    const role = await getUserRole(locals.supabase, locals.user);
 
     const { data: files, error: filesError } = await locals.supabase
         .from('project_files')
