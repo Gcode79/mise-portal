@@ -3,8 +3,12 @@
 // (it is created by the handle_new_user trigger on first login), so the
 // webhook parks their grant in pending_agency_grants and this applies it
 // on their first authenticated page load.
-// MUST run with the service-role client: it changes `role`, which normal
-// clients are revoked from updating (see migrations/002_multitenant.sql).
+// MUST run with the service-role client. Since migrations/003_rls_hardening.sql,
+// `authenticated` holds column-level UPDATE on public.users for only
+// (email, stripe_customer_id) — the table-level grant that 002 failed to
+// override has been revoked and the column grant re-applied, so a normal
+// client cannot write `role` at all. RLS alone would not be enough, since
+// `own user update` only checks row identity.
 export async function applyPendingGrants(admin, user) {
 	if (!user?.id || !user?.email) return null;
 	try {

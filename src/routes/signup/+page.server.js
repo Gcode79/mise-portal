@@ -53,7 +53,14 @@ export const actions = {
 				customer: customer.id,
 				mode: 'subscription',
 				line_items: [{ price: priceId, quantity: 1 }],
-				success_url: `${url.origin}/login?welcome=agency`,
+				// Land on /dashboard, not /login. The dashboard load runs
+				// applyPendingGrants(), which is what promotes a brand-new buyer
+				// to role='agency'. Landing on /login stranded them there: that
+				// route has no load, never calls applyPendingGrants, and the
+				// ?welcome=agency param was read by nothing. A returning user with
+				// an active session is redirected to /login by hooks.server.js and
+				// ends up back here, so the grant still applies.
+				success_url: `${url.origin}/dashboard?welcome=agency`,
 				cancel_url: `${url.origin}/signup?plan=${planKey}`,
 				metadata: { plan: planKey, email },
 				subscription_data: {

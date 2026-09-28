@@ -2,8 +2,12 @@
     import { PLANS } from '$lib/pricing.js';
 
     let { data } = $props();
-    let { user, role, userProfile, projects, activities } = $derived(data);
+    let { user, role, userProfile, projects, activities, ownedProjectCount } = $derived(data);
     let isAdmin = $derived(role === 'admin');
+    let isAgency = $derived(role === 'admin' || role === 'agency');
+    // First run: an agency or admin account that owns no projects yet. The
+    // settings cards still render — only the workspace card is replaced.
+    let isFirstRun = $derived(isAgency && (ownedProjectCount ?? 0) === 0);
     let isActive = $derived(userProfile?.subscription_status === 'active');
     let planName = $derived(userProfile?.plan && PLANS[userProfile.plan] ? PLANS[userProfile.plan].name : null);
     let subtitle = $derived(
@@ -40,6 +44,7 @@
             </div>
             <div class="user-controls">
                 {#if role !== 'client'}
+                    <a href="/dashboard/new" class="admin-link">New project</a>
                     <a href="/settings" class="admin-link">Settings</a>
                 {/if}
                 <span class="user-email">{user?.email}</span>
@@ -82,6 +87,22 @@
                         <div class="quick-nav">
                             <a href="/dashboard/{projects[0].id}" class="quick-nav-link">
                                 Open Workspace <span class="arrow">&rarr;</span>
+                            </a>
+                        </div>
+                    {:else if isFirstRun}
+                        <div class="first-run">
+                            <h3>Create your first project</h3>
+                            <p>
+                                A project is a private workspace for one client. Add the client's
+                                email and they'll see only their own work when they sign in.
+                            </p>
+                            <ol class="first-run-steps">
+                                <li>Name the project and add the client's email.</li>
+                                <li>Share the workspace link so they can sign in.</li>
+                                <li>Upload files and collect approvals in one place.</li>
+                            </ol>
+                            <a href="/dashboard/new" class="btn-primary first-run-cta">
+                                Create your first project
                             </a>
                         </div>
                     {:else}
@@ -259,4 +280,12 @@
     .timeline-time { font-size: 0.75rem; color: rgba(255,255,255,0.40); }
 
     .empty-note { font-size: 0.875rem; color: rgba(255,255,255,0.60); margin: 0; }
+
+    .first-run { display: flex; flex-direction: column; align-items: flex-start; gap: 0.875rem; }
+    .first-run h3 { font-size: 1.0625rem; font-weight: 600; color: rgba(255,255,255,0.92); margin: 0; letter-spacing: -0.01em; }
+    .first-run p { font-size: 0.875rem; color: rgba(255,255,255,0.60); margin: 0; line-height: 1.6; }
+    .first-run-steps { margin: 0; padding-left: 1.125rem; display: flex; flex-direction: column; gap: 0.375rem; }
+    .first-run-steps li { font-size: 0.8125rem; color: rgba(255,255,255,0.60); line-height: 1.5; }
+    .first-run-steps li::marker { color: rgba(255,255,255,0.32); }
+    .first-run-cta { width: auto; margin-top: 0.25rem; }
 </style>

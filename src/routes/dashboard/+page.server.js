@@ -56,7 +56,12 @@ export const load = async ({ locals }) => {
         role,
         userProfile: userProfile || null,
         projects: projects || [],
-        activities: activities || []
+        activities: activities || [],
+        // Agencies with nothing to show get a guided first-run state instead of
+        // an empty list. `owned` is the agency/admin-owned count, which is what
+        // the first-run copy is about — a client seeing someone else's project in
+        // the list is not a first-run situation.
+        ownedProjectCount: role === ROLE_ADMIN || role === ROLE_AGENCY ? (projects || []).length : 0
     };
 };
 

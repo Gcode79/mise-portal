@@ -1,0 +1,108 @@
+// Self-serve project creation for agencies (and platform admins).
+//
+// Reached from the dashboard empty state and the "New project" nav link, so a
+// new agency never needs /admin. /admin is left untouched and still works.
+import { fail, redirect } from '@sveltejs/kit';
+import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MAX_NAME = 120;
+const MAX_EMAIL = 254;
+
+/** @type {import('./$types').PageServerLoad} */
+export const load = async ({ locals }) => {
+    const user = locals.user;
+    if (!user) throw redirect(303, '/login');
+
+    // Fail closed before rendering the form. The action repeats this check,
+    // since a load guard alone does not protect the write.
+    const role = await getUserRole(locals.supabase, user);
+    requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY], 'Only studios can create projects.');
+
+    return { user, role };
+};
+
+/** @type {import('./$types').Actions} */
+export const actions = {
+    create: async ({ request, locals }) => {
+        const user = locals.user;
+        if (!user) return fail(401, { error: 'Unauthorized' });
+
+        const role = await getUserRole(locals.supabase, user);
+        requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY], 'Only studios can create projects.');
+
+        const formData = await request.formData();
+        const projectName = (formData.get('project_name') || '').toString().trim();
+        const rawClientEmail = (formData.get('client_email') || '').toString().trim();
+        const brandColor = (formData.get('brand_color') || '#171717').toString().trim();
+        const logoUrl = (formData.get('logo_url') || '').toString().trim();
+
+        const values = {
+            project_name: projectName,
+            client_email: rawClientEmail,
+            brand_color: brandColor,
+            logo_url: logoUrl
+        };
+
+        if (!projectName) {
+            return fail(400, { ...values, error: 'Give the project a name.' });
+        }
+        if (projectName.length > MAX_NAME) {
+            return fail(400, { ...values, error: 'That project name is too long.' });
+        }
+
+        // client_email is how a client gets in: dashboard/[id] and
+        // project/[id] both compare it against the signed-in user's email, and
+        // the pending grant is matched on it too. A project without one is a
+        // dead end, so it is required here rather than optional as in /admin.
+        if (!rawClientEmail) {
+            return fail(400, { ...values, error: "Add the client's email so they can access the project." });
+        }
+        if (rawClientEmail.length > MAX_EMAIL || !EMAIL_RE.test(rawClientEmail)) {
+            return fail(400, { ...values, error: 'Enter a valid client email address.' });
+        }
+
+        const clientEmail = rawClientEmail.toLowerCase();
+        if (clientEmail === user.email?.toLowerCase()) {
+            return fail(400, { ...values, error: "The client email can't be your own address." });
+        }
+
+        if (logoUrl && !/^https?:\/\//i.test(logoUrl)) {
+            return fail(400, { ...values, error: 'Logo URL must start with http:// or https://' });
+        }
+
+        let newProject;
+        try {
+            const { data, error } = await locals.supabase
+                .from('projects')
+                .insert({
+                    project_name: projectName,
+                    client_email: clientEmail,
+                    brand_color: brandColor,
+                    logo_url: logoUrl || null,
+                    status: 'active',
+                    client_id: null,
+                    // Taken from the authenticated session, never from form data.
+                    agency_id: user.id
+                })
+                .select()
+                .single();
+
+            if (error) {
+                console.error('Project insert error:', error.message, error.code);
+                return fail(500, { ...values, error: 'Could not create the project. Please try again.' });
+            }
+            newProject = data;
+        } catch (e) {
+            console.error('Project insert failed:', e?.message);
+            return fail(500, { ...values, error: 'Could not create the project. Please try again.' });
+        }
+
+        if (!newProject?.id) {
+            // RLS can allow the write but withhold the row on RETURNING.
+            return fail(500, { ...values, error: 'Project was created but its id was not returned. Check RLS policies.' });
+        }
+
+        throw redirect(303, `/dashboard/${newProject.id}`);
+    }
+};
