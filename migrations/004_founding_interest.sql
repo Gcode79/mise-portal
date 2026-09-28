@@ -19,11 +19,22 @@
 -- a plain insert, and repeat submissions from the same address should not
 -- error out. No UNIQUE on email.
 --
--- !! NOT APPLIED. This file is committed but deliberately NOT run against the
--- !! remote database — remote apply needs the owner's explicit approval.
--- !! Until it is applied, the endpoint returns 500 on insert ("relation
--- !! public.founding_interest does not exist") and the form shows its error
--- !! message. Apply before, or immediately after, deploying the landing page.
+-- APPLIED 2026-09-27 against the remote database, with the owner's explicit
+-- approval. Applied via the Supabase MCP (the CLI is not linked to the
+-- project, and `supabase migration list --remote` does not exist — the flag
+-- is `--linked`; linking would require a database password). Recorded as
+-- version 004_founding_interest in supabase_migrations.schema_migrations.
+--
+-- Post-apply verification, all confirmed:
+--   table exists ............ yes
+--   columns ................. id bigint identity PK, name text NOT NULL,
+--                             email text NOT NULL, created_at timestamptz
+--                             NOT NULL default now()
+--   RLS enabled ............. true
+--   policies ................ 0 (deny-all, as intended)
+--   service_role grant ...... INSERT, SELECT, UPDATE, DELETE all granted
+--   anon / authenticated ... revoked at the grant level as well as blocked
+--                             by RLS — has_table_privilege false for both
 --
 -- Idempotent: safe to re-run.
 --
