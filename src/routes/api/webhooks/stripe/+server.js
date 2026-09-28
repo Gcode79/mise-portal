@@ -59,18 +59,50 @@ export const POST = async ({ request }) => {
 			case 'checkout.session.completed': {
 				const session = event.data.object;
 				const customerId = typeof session.customer === 'string' ? session.customer : session.customer?.id;
-				const email = session.metadata?.email || session.customer_details?.email || null;
+				// Lowercased to match users.email, which the handle_new_user
+				// trigger stores from the auth record and signup already
+				// normalises. A Payment Link lets a buyer type any casing, and
+				// grants.js looks the grant up by exact email match — without
+				// this, "Josh@Studio.com" parks a grant no login can ever claim.
+				const email = (session.metadata?.email || session.customer_details?.email || '')
+					.trim()
+					.toLowerCase() || null;
 
-				// Resolve the plan: explicit metadata wins, else match the price ID.
+				// Resolve the plan.
+				//
+				// A Stripe Payment Link (used by the founding-cohort offer) sends
+				// NO metadata, so `session.metadata?.plan` is always null there.
+				// The price ID is the only signal, resolved against the same
+				// STRIPE_PRICE_* env vars the app's own checkout uses — so both
+				// entry points converge on one plan key.
+				//
+				// Order: explicit session metadata (app checkout) -> subscription
+				// metadata -> line-item price IDs (Payment Link). Every line item
+				// is checked, not just the first, so a bundled link still resolves.
 				let planKey = session.metadata?.plan ?? null;
 				if (!planKey && session.subscription) {
 					try {
 						const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
 						const subscription = await stripe.subscriptions.retrieve(subId);
-						planKey = subscription.metadata?.plan ?? planKeyFromPriceId(subscription.items.data[0]?.price?.id, env);
+						planKey = subscription.metadata?.plan ?? null;
+						if (!planKey) {
+							for (const item of subscription.items?.data ?? []) {
+								const fromPrice = planKeyFromPriceId(item?.price?.id, env);
+								if (fromPrice) {
+									planKey = fromPrice;
+									break;
+								}
+							}
+						}
 					} catch (err) {
 						console.error('plan lookup failed:', err);
 					}
+				}
+				if (!planKey) {
+					// A live recurring link always yields a subscription, so this is
+					// unexpected. Log it loudly: the buyer still gets role='agency'
+					// below, but with no plan set.
+					console.error('checkout.session.completed: could not resolve plan', event.id);
 				}
 
 				if (email && customerId) {

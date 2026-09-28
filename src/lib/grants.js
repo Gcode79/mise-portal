@@ -11,11 +11,14 @@
 // `own user update` only checks row identity.
 export async function applyPendingGrants(admin, user) {
 	if (!user?.id || !user?.email) return null;
+	// Grants are parked with a lowercased email (see the Stripe webhook), and
+	// lookup must match on the same form or a mixed-case auth email misses.
+	const email = user.email.trim().toLowerCase();
 	try {
 		const { data: grant, error: grantError } = await admin
 			.from('pending_agency_grants')
 			.select('*')
-			.eq('email', user.email)
+			.eq('email', email)
 			.single();
 		if (grantError || !grant) return null;
 
@@ -32,7 +35,7 @@ export async function applyPendingGrants(admin, user) {
 				})
 				.eq('id', user.id);
 		}
-		await admin.from('pending_agency_grants').delete().eq('email', user.email);
+		await admin.from('pending_agency_grants').delete().eq('email', email);
 		return grant.plan;
 	} catch (err) {
 		console.error('applyPendingGrants failed:', err);
