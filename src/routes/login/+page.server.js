@@ -33,7 +33,7 @@ export const actions = {
 				});
 			}
 
-			return { success: true, message: 'Check your email for the 6-digit code.', email, requireOtp: true };
+			return { success: true, message: 'Check your email — click the sign-in link or enter the 6-digit code.', email, requireOtp: true };
 		} catch (err) {
 			console.error('Login action failed:', err);
 			return fail(500, { error: 'Something went wrong. Please try again.' });
@@ -71,7 +71,7 @@ export const actions = {
 				return fail(400, { error: 'Could not create your account. Please try again.', email });
 			}
 
-			return { success: true, message: 'Account created — check your email for the 6-digit code.', email, requireOtp: true };
+			return { success: true, message: 'Check your email — click the sign-in link or enter the 6-digit code.', email, requireOtp: true };
 		} catch (err) {
 			console.error('CreateAccount action failed:', err);
 			return fail(500, { error: 'Something went wrong. Please try again.' });
