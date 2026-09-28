@@ -1,33 +1,27 @@
 // src/routes/project/[id]/+page.server.js
 import { error, fail } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
-import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { canAccessProject } from '$lib/vault.js';
 
 /**
- * Entitlement check for a client-facing project.
+ * Entitlement for this project is decided by canAccessProject() in
+ * $lib/vault.js, which is now the single source of truth shared with
+ * dashboard/[id] and the vault routes. The rule it encodes:
  *
- * A caller may see a project when they are the platform admin, when they are
- * the owning agency, or when they are a *client* whose auth email matches the
- * project's client_email. Mirrors the check in dashboard/[id]/+page.server.js.
+ *   admin     -> always
+ *   agency    -> only the owning agency (project.agency_id === user.id)
+ *   client    -> only when their email matches project.client_email
+ *   otherwise -> denied
  *
- * The role gate on the email branch is load-bearing: without it, any
+ * The role gate on the client_email branch is load-bearing: without it, any
  * authenticated user whose address happened to be recorded as a project's
  * client_email would be let in, including an agency or admin that does not own
- * the project. Admins and owning agencies already returned above.
+ * the project.
  *
  * This is deliberately in code as well as in RLS: RLS is the backstop, and a
  * route that trusts it alone is one policy regression away from an IDOR.
  */
-const canAccess = async (supabase, user, project) => {
-	if (!user) return false;
-
-	const role = await getUserRole(supabase, user);
-	if (role === ROLE_ADMIN) return true;
-	if (role === ROLE_AGENCY && project?.agency_id === user.id) return true;
-	if (role !== ROLE_CLIENT) return false;
-
-	return !!project?.client_email && project.client_email === user.email;
-};
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ params, cookies, locals }) => {
@@ -44,12 +38,13 @@ export const load = async ({ params, cookies, locals }) => {
 	// tenants' rows from this user-scoped client, so this branch means the id
 	// does not exist rather than that it belongs to someone else.
 	if (projectError || !project) {
-		return { project: null, deliverable: null, error: 'Project not found.' };
+		return { project: null, deliverable: null, vaultFiles: [], error: 'Project not found.' };
 	}
 
 	// Defence in depth: RLS already scopes this select, but the route checks
 	// entitlement itself so a policy regression cannot expose other tenants.
-	if (!(await canAccess(supabase, locals.user, project))) {
+	const access = await canAccessProject(supabase, locals.user, project);
+	if (!access.allowed) {
 		throw error(403, 'You do not have access to this project.');
 	}
 
@@ -63,10 +58,24 @@ export const load = async ({ params, cookies, locals }) => {
 		.limit(1)
 		.single();
 
+	// Vault entries for this project. METADATA ONLY - never the bytes, never a
+	// URL. A locked file is listed so the client can see it is coming, but the
+	// byte route at /vault/[projectId]/f/[fileId] refuses them until released.
+	// The admin client is used here because the studio (not the client) needs to
+	// see locked rows too, which the per-user RLS policy would otherwise hide.
+	const { data: vaultRows } = await getAdminClient()
+		.from('project_files')
+		.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at')
+		.eq('project_id', project.id)
+		.eq('is_vault', true)
+		.order('created_at', { ascending: false });
+
 	// It's okay if there's no pending deliverable; the UI handles it.
 	return {
 		project,
-		deliverable: deliverable || null
+		deliverable: deliverable || null,
+		vaultFiles: vaultRows || [],
+		vaultRole: access.role
 	};
 };
 
@@ -93,7 +102,7 @@ export const actions = {
 		if (projectError || !project) {
 			return fail(404, { error: 'Project not found or access denied.' });
 		}
-		if (!(await canAccess(supabase, locals.user, project))) {
+		if (!(await canAccessProject(supabase, locals.user, project)).allowed) {
 			return fail(403, { error: 'You do not have access to this project.' });
 		}
 

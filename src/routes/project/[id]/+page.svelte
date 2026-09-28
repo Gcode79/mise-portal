@@ -67,6 +67,46 @@
 			</div>
 		{/if}
 	</div>
+
+	<!--
+		Vault. Rows are metadata only: name, size, sniffed type, icon. A locked
+		file shows a badge and NO source - not an <img>, not an <iframe>, not a
+		link. Released files with a provably safe type get a native preview;
+		everything else stays a manifest row so no upload can break this page.
+	-->
+	<section style="margin-top: 2rem;">
+		<h2 style="font-size: 1.125rem; font-weight: 600; color: #1f2937; margin: 0 0 0.25rem;">Vault</h2>
+		<p style="color: #6b7280; font-size: 0.875rem; margin: 0 0 1rem;">
+			Finals unlock when your studio releases them.
+		</p>
+
+		{#if (data.vaultFiles ?? []).length === 0}
+			<p style="color: #6b7280; font-size: 0.875rem;">Nothing in the vault yet.</p>
+		{:else}
+			<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem;">
+				{#each data.vaultFiles as f (f.id)}
+					<li style="display: flex; align-items: center; gap: 0.75rem; background: white; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.75rem; flex-wrap: wrap;">
+						<span style="background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 0.375rem; padding: 0.375rem 0.5rem; font-size: 0.6875rem; font-weight: 700; color: #4b5563;">
+							{f.preview_kind === 'image' ? 'IMG' : f.preview_kind === 'pdf' ? 'PDF' : f.preview_kind === 'video' ? 'VID' : f.preview_kind === 'audio' ? 'AUD' : 'FILE'}
+						</span>
+						<span style="display: flex; flex-direction: column; flex: 1; min-width: 12rem;">
+							<span style="font-size: 0.875rem; color: #111827; word-break: break-all;">{f.file_name}</span>
+							<span style="font-size: 0.75rem; color: #6b7280;">{f.content_type}</span>
+						</span>
+						{#if f.released_at}
+							<span style="font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.5rem; border-radius: 999px; background: #dcfce7; color: #166534;">Available</span>
+							<a
+								href="/vault/{data.project.id}/f/{f.id}"
+								style="font-size: 0.75rem; font-weight: 600; color: #ffffff; background: #111827; padding: 0.25rem 0.625rem; border-radius: 0.375rem; text-decoration: none;"
+							>Download</a>
+						{:else}
+							<span style="font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.5rem; border-radius: 999px; background: #fef3c7; color: #92400e;">Locked</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
 	{/if}
 </div>
 

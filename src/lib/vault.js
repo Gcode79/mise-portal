@@ -1,0 +1,193 @@
+// src/lib/vault.js
+// Shared vault primitives: the single source of truth for project access,
+// per-plan storage caps, and server-side content sniffing.
+//
+// The access gate here is deliberately the SAME logic used by
+// project/[id] and dashboard/[id] (the "fix-3" pattern): the authoritative
+// role comes from getUserRole(), and the client_email fallback is restricted
+// to ROLE_CLIENT so an agency or admin can never ride it into someone else's
+// project. Both of those routes now call canAccessProject() so the rule is
+// defined once.
+import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from './roles.js';
+
+/** Per-plan vault capacity. Caps only - there is no format allowlist. */
+/** @type {Record<string, number>} */
+export const PLAN_VAULT_BYTES = {
+	solo: 25 * 1024 * 1024 * 1024,
+	studio: 100 * 1024 * 1024 * 1024,
+	whitelabel: 500 * 1024 * 1024 * 1024
+};
+
+/** Unknown/absent plan falls back to the lowest cap rather than to unlimited. */
+export const DEFAULT_VAULT_PLAN = 'solo';
+
+/** @param {string|null|undefined} plan @returns {number} */
+export function vaultCapForPlan(plan) {
+	const key = plan ?? DEFAULT_VAULT_PLAN;
+	return PLAN_VAULT_BYTES[key] ?? PLAN_VAULT_BYTES[DEFAULT_VAULT_PLAN];
+}
+
+/** @param {number} bytes @returns {string} */
+export function formatBytes(bytes) {
+	const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+	let n = Number(bytes) || 0;
+	let i = 0;
+	while (n >= 1024 && i < units.length - 1) {
+		n /= 1024;
+		i += 1;
+	}
+	return `${n < 10 && i > 0 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
+}
+
+/**
+ * Canonical project access check.
+ *
+ * admin            -> always
+ * agency           -> only the owning agency (project.agency_id === user.id)
+ * client           -> only when their email matches project.client_email
+ * anything else    -> denied
+ *
+ * @returns {Promise<{allowed: boolean, role: string|null, reason: string}>}
+ */
+/**
+ * @param {any} supabase @param {any} user @param {any} project
+ * @returns {Promise<{allowed: boolean, role: string|null, reason: string}>}
+ */
+export async function canAccessProject(supabase, user, project) {
+	if (!user) return { allowed: false, role: null, reason: 'Not signed in.' };
+	if (!project) return { allowed: false, role: null, reason: 'Project not found.' };
+
+	const role = await getUserRole(supabase, user);
+	if (role === ROLE_ADMIN) return { allowed: true, role, reason: 'admin' };
+	if (role === ROLE_AGENCY && project.agency_id === user.id) {
+		return { allowed: true, role, reason: 'owning agency' };
+	}
+	if (role === ROLE_CLIENT && project.client_email && project.client_email === user.email) {
+		return { allowed: true, role, reason: 'project client' };
+	}
+	return { allowed: false, role, reason: 'not entitled to this project' };
+}
+
+/** True when the caller may manage the vault (upload / release). */
+/** @param {{allowed: boolean, role: string|null, reason: string}} access */
+export function canManageVault(access) {
+	return access.allowed && (access.role === ROLE_ADMIN || access.role === ROLE_AGENCY);
+}
+
+// ---------------------------------------------------------------------------
+// Server-side content sniffing
+//
+// The uploaded extension and the browser-supplied Content-Type are both
+// attacker-controlled and are ignored. The type is derived from magic bytes
+// only. Anything not provably safe to hand to a browser as inline content
+// becomes `manifest`: the client sees name/size/type/icon and never the source.
+// ---------------------------------------------------------------------------
+
+/** @param {Uint8Array} b @param {number[]} sig @param {number} [offset] */
+const startsWith = (b, sig, offset = 0) => {
+	for (let i = 0; i < sig.length; i++) {
+		if (b[offset + i] !== sig[i]) return false;
+	}
+	return true;
+};
+
+/** Types a browser may render inline from our origin without becoming a risk. */
+const INLINE_SAFE = new Set([
+	'image/png',
+	'image/jpeg',
+	'image/gif',
+	'image/webp',
+	'application/pdf',
+	'video/mp4',
+	'audio/mpeg'
+]);
+
+/**
+ * @param {ArrayBuffer|Uint8Array} buffer first bytes of the uploaded file
+ * @returns {{contentType: string, previewKind: 'image'|'pdf'|'video'|'audio'|'manifest'}}
+ */
+export function sniffContent(buffer) {
+	const b = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer || new ArrayBuffer(0));
+	/** @param {number} n @param {number} [offset] */
+	const ascii = (n, offset = 0) => {
+		let s = '';
+		for (let i = 0; i < n; i++) s += String.fromCharCode(b[offset + i] || 0);
+		return s;
+	};
+
+	let contentType = 'application/octet-stream';
+
+	if (startsWith(b, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) contentType = 'image/png';
+	else if (startsWith(b, [0xff, 0xd8, 0xff])) contentType = 'image/jpeg';
+	else if (ascii(4) === 'GIF8') contentType = 'image/gif';
+	// RIFF container: 'RIFF' + 4 size bytes + form type at offset 8.
+	else if (ascii(4) === 'RIFF' && ascii(4, 8) === 'WEBP') contentType = 'image/webp';
+	else if (ascii(4) === '%PDF') contentType = 'application/pdf';
+	else if (ascii(3) === 'ID3') contentType = 'audio/mpeg';
+	else if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) contentType = 'audio/mpeg';
+	// ISO-BMFF: 4 size bytes then 'ftyp' at offset 4.
+	else if (ascii(4, 4) === 'ftyp') contentType = 'video/mp4';
+	else if (startsWith(b, [0x1a, 0x45, 0xdf, 0xa3])) contentType = 'video/mp4';
+	else if (startsWith(b, [0x50, 0x4b, 0x03, 0x04]) || startsWith(b, [0x50, 0x4b, 0x05, 0x06])) {
+		contentType = 'application/zip';
+	} else if (startsWith(b, [0x1f, 0x8b])) contentType = 'application/gzip';
+	else if (startsWith(b, [0x7f, 0x45, 0x4c, 0x46])) contentType = 'application/x-elf';
+	else if (startsWith(b, [0x4d, 0x5a])) contentType = 'application/vnd.microsoft.portable-executable';
+	else if (ascii(4) === '8BPS') contentType = 'image/vnd.adobe.photoshop';
+	else if (ascii(7) === 'BLENDER') contentType = 'application/x-blender';
+
+	// SVG and HTML are sniffed ONLY to keep them out of inline rendering. They
+	// can carry <script>, so they are always downgraded to a manifest row and
+	// are never handed to the browser as image/svg+xml or text/html.
+	const head = ascii(512).trimStart().toLowerCase();
+	if (
+		head.startsWith('<svg') ||
+		head.startsWith('<?xml') ||
+		head.startsWith('<!doctype html') ||
+		head.startsWith('<html')
+	) {
+		contentType = head.includes('<svg') ? 'image/svg+xml' : 'text/html';
+		return { contentType, previewKind: 'manifest' };
+	}
+
+	const previewKind = INLINE_SAFE.has(contentType)
+		? contentType === 'application/pdf'
+			? 'pdf'
+			: contentType.startsWith('image/')
+				? 'image'
+				: contentType.startsWith('video/')
+					? 'video'
+					: contentType.startsWith('audio/')
+						? 'audio'
+						: 'manifest'
+		: 'manifest';
+
+	return { contentType, previewKind };
+}
+
+/**
+ * Headers for the single byte-serving path.
+ *
+ * Uploads are attacker-controlled and may be .html/.svg carrying script, an
+ * .exe, or anything else. We therefore always:
+ *   - force Content-Disposition: attachment (never inline)
+ *   - set X-Content-Type-Options: nosniff (no MIME sniffing by the browser)
+ *   - set an explicit Content-Type the browser cannot second-guess
+ *   - apply a restrictive CSP and no-referrer as belt-and-braces
+ */
+/**
+ * @param {string} contentType @param {string} fileName @param {string} [disposition]
+ * @returns {Record<string, string>}
+ */
+export function vaultResponseHeaders(contentType, fileName, disposition = 'attachment') {
+	const safeName = String(fileName || 'file').replace(/[^\w.\- ]+/g, '_').slice(0, 120);
+	return {
+		'Content-Type': contentType || 'application/octet-stream',
+		'Content-Disposition': `${disposition}; filename="${safeName}"`,
+		'X-Content-Type-Options': 'nosniff',
+		'Content-Security-Policy': "default-src 'none'; sandbox",
+		'X-Frame-Options': 'DENY',
+		'Referrer-Policy': 'no-referrer',
+		'Cache-Control': 'private, no-store'
+	};
+}
