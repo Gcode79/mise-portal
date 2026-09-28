@@ -25,6 +25,16 @@ if (!supabaseUrl || !supabaseAnonKey) {
 }
 
 	return createServerClient(supabaseUrl, supabaseAnonKey, {
+		// PKCE explicitly, not by default. flowType is a client option (there is
+		// no dashboard toggle for it). With implicit flow, sign-in/OTP emails
+		// come back as `#access_token=...` fragment tokens, and a Cloudflare
+		// Worker never receives the fragment - so /auth/callback saw no `code`,
+		// skipped the exchange, and bounced the buyer to /login while Supabase
+		// had still confirmed their address. With 'pkce' the email carries
+		// `?code=`, which /auth/callback exchanges via exchangeCodeForSession.
+		// @supabase/ssr persists the code_verifier through the cookie handlers
+		// below, so no manual verifier plumbing is needed.
+		auth: { flowType: 'pkce' },
 		cookies: {
 			getAll: () => cookies.getAll(),
 			setAll: (cookiesToSet) => {
