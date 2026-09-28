@@ -4,6 +4,9 @@
 </script>
 
 <div style="max-width: 56rem; margin: 0 auto; padding: 1.5rem; background-color: #f9fafb; min-height: 100vh; font-family: sans-serif;">
+	{#if data.error}
+		<p class="error-text">{data.error}</p>
+	{:else}
 	<header style="margin-bottom: 2rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 1rem;">
 		<h1 style="font-size: 1.875rem; font-weight: bold; color: #111827; margin: 0;">
 			{data.project?.project_name ?? 'Client Portal Project'}
@@ -64,4 +67,19 @@
 			</div>
 		{/if}
 	</div>
+	{/if}
 </div>
+
+<style>
+	/* Matches this page's light theme, not the dark login shell. */
+	.error-text {
+		background: #fef2f2;
+		border: 1px solid #fecaca;
+		border-radius: 0.5rem;
+		color: #b91c1c;
+		font-size: 0.875rem;
+		line-height: 1.5;
+		margin: 0;
+		padding: 1rem;
+	}
+</style>
