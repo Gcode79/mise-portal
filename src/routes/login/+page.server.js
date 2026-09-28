@@ -12,11 +12,11 @@ export const actions = {
 				return fail(400, { error: 'Email is required', email });
 			}
 
-			// shouldCreateUser:false — OTP codes only go to confirmed accounts.
-			// New users get a clear error routing them to signup instead of a
-			// confusing confirmation link. emailRedirectTo keeps any link-type
-			// email on this deployment's origin (preview vs production), so
-			// preview users are never bounced to the production site.
+			// shouldCreateUser:false — this action is for existing accounts only.
+			// New users use the createAccount action below, which sends the
+			// signup OTP instead. emailRedirectTo keeps any link-type email on
+			// this deployment's origin (preview vs production), so preview
+			// users are never bounced to the production site.
 			const { error } = await locals.supabase.auth.signInWithOtp({
 				email: email,
 				options: {
@@ -28,14 +28,53 @@ export const actions = {
 			if (error) {
 				console.error('Supabase OTP error:', JSON.stringify(error));
 				return fail(400, {
-					error: 'No confirmed account found for this email. If you signed up already, check your inbox for the confirmation link — otherwise create your account first.',
+					error: 'No account found for this email. If you already signed up, check your inbox for the code — otherwise use "Create account" below.',
 					email
 				});
 			}
 
 			return { success: true, message: 'Check your email for the 6-digit code.', email, requireOtp: true };
 		} catch (err) {
-			return fail(500, { error: err?.message || 'Internal server error', rawError: err?.message || 'Internal server error', stack: err?.stack || '' });
+			console.error('Login action failed:', err);
+			return fail(500, { error: 'Something went wrong. Please try again.' });
+		}
+	},
+
+	// Self-serve account creation. This is the missing link for buyers who
+	// paid (Payment Link or /signup checkout) but never had an account: the
+	// webhook parks their agency grant by email, and the dashboard load
+	// applies it on first login via applyPendingGrants(). Without this
+	// action, a non-Google buyer had no way in at all.
+	createAccount: async ({ request, url, locals }) => {
+		try {
+			const formData = await request.formData();
+			const rawEmail = formData.get('email');
+
+			if (!rawEmail || typeof rawEmail !== 'string') {
+				return fail(400, { error: 'Email is required' });
+			}
+			const email = rawEmail.trim().toLowerCase();
+			if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+				return fail(400, { error: 'Enter a valid email address.', email });
+			}
+
+			const { error } = await locals.supabase.auth.signInWithOtp({
+				email,
+				options: {
+					shouldCreateUser: true,
+					emailRedirectTo: `${url.origin}/auth/callback`
+				}
+			});
+
+			if (error) {
+				console.error('Supabase signup OTP error:', JSON.stringify(error));
+				return fail(400, { error: 'Could not create your account. Please try again.', email });
+			}
+
+			return { success: true, message: 'Account created — check your email for the 6-digit code.', email, requireOtp: true };
+		} catch (err) {
+			console.error('CreateAccount action failed:', err);
+			return fail(500, { error: 'Something went wrong. Please try again.' });
 		}
 	},
 
@@ -67,12 +106,13 @@ export const actions = {
 
 			if (error) {
 				console.error('Supabase verify error:', JSON.stringify(error));
-				return fail(500, { error: error?.message || 'Invalid or expired code. Please try again.', rawError: error?.message || 'Invalid or expired code.', stack: JSON.stringify(error) });
+				return fail(400, { error: 'Invalid or expired code. Please try again.' });
 			}
 
 			return { success: true, session: data };
 		} catch (err) {
-			return fail(500, { error: err?.message || 'Internal server error', rawError: err?.message || 'Internal server error', stack: err?.stack || '' });
+			console.error('Verify action failed:', err);
+			return fail(500, { error: 'Something went wrong. Please try again.' });
 		}
 	},
 

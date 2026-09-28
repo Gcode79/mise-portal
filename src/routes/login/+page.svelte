@@ -16,7 +16,7 @@
 	<div class="login-card">
 		<h1 class="login-title">Welcome to Mise</h1>
 
-		<p class="login-subtitle"><a href="/signup" style="color: #EA580C; text-decoration: none; font-weight: 600;">Create an account</a> or log in with your email.</p>
+		<p class="login-subtitle">Log in or create your account with your email.</p>
 
 		{#if form?.success && !form?.requireOtp}
 			<div class="success-banner">{form.message}</div>
@@ -46,12 +46,7 @@
 				</button>
 			</form>
 			<div class="divider"><span>or continue with email</span></div>
-			<form method="POST" action="?/login" class="login-form">
-				{#if form?.rawError}
-					<div class="error-banner">
-						<b>ERROR:</b> {form.rawError}
-					</div>
-				{/if}
+			<form method="POST" class="login-form">
 				<input
 					type="email"
 					name="email"
@@ -62,7 +57,9 @@
 				{#if form?.error}
 					<p class="error-text">{form.error}</p>
 				{/if}
-				<button type="submit" class="cta-btn">Send Code</button>
+				<button type="submit" formaction="?/login" class="cta-btn">Send Code</button>
+				<button type="submit" formaction="?/createAccount" class="secondary-btn">New here? Create account</button>
+				<p class="hint-text">Just paid? Create your account with the same email — your access is applied automatically.</p>
 			</form>
 		{/if}
 	</div>
@@ -89,6 +86,12 @@
     .cta-btn:hover { background: #C2410C; transform: scale(1.02); }
     .cta-btn:focus { outline: none; border-color: #EA580C; box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.2); }
     .cta-btn:disabled { background: #9A3412; color: rgba(255,255,255,0.5); cursor: not-allowed; transform: none; }
+
+    .secondary-btn { background: transparent; color: #EA580C; padding: 0.75rem 2rem; border-radius: 8px; font-weight: 600; font-size: 1rem; transition: transform 0.2s, background 0.2s; border: none; cursor: pointer; }
+    .secondary-btn:hover { background: rgba(234, 88, 12, 0.15); transform: scale(1.02); }
+    .secondary-btn:focus { outline: none; border-color: #EA580C; box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.2); }
+
+    .hint-text { color: rgba(255,255,255,0.5); font-size: 0.8125rem; margin: 0; text-align: center; }
 
     .success-banner { background: rgba(22, 163, 74, 0.15); color: #4ADE80; padding: 0.75rem 1rem; border-radius: 8px; font-size: 0.875rem; margin-bottom: 1.5rem; border: 1px solid rgba(22, 163, 74, 0.2); text-align: center; }
     .error-banner { background: rgba(220, 38, 38, 0.15); color: #F87171; padding: 0.75rem 1rem; border-radius: 8px; font-size: 0.875rem; margin-bottom: 1rem; border: 1px solid rgba(220, 38, 38, 0.2); }
