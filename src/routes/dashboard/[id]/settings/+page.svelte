@@ -34,6 +34,16 @@
                 <label>Logo URL</label>
                 <input type="url" name="logo_url" value={data.project.logo_url || ''} />
             </div>
+            <div class="input-group">
+                <label for="booking_url">Booking link <span class="hint">(Calendly / Cal.com URL)</span></label>
+                <input
+                    type="url"
+                    id="booking_url"
+                    name="booking_url"
+                    value={data.project.booking_url || ''}
+                    placeholder="https://calendly.com/yourstudio/intro"
+                />
+            </div>
 
             <button type="submit" class="submit-btn" disabled={isSubmitting}>
                 {isSubmitting ? 'Saving...' : 'Save Changes'}
@@ -52,6 +62,7 @@
     .provision-form { display: flex; flex-direction: column; gap: 1.5rem; }
     .input-group { display: flex; flex-direction: column; gap: 0.5rem; }
     label { font-size: 0.8125rem; font-weight: 500; color: #FFFFFF; }
+    label .hint { font-weight: 400; color: rgba(255,255,255,0.45); }
     input { background: #171717; border: 1px solid #333; border-radius: 8px; padding: 0.6rem 1rem; color: #FFFFFF; }
     .submit-btn { background: var(--brand-color); color: white; border: none; padding: 0.75rem; border-radius: 8px; cursor: pointer; }
     .error-banner { background: rgba(220, 38, 38, 0.15); color: #F87171; padding: 0.75rem; border-radius: 6px; }

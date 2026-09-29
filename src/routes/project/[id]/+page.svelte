@@ -48,11 +48,23 @@
 	{#if data.error}
 		<p class="error-text">{data.error}</p>
 	{:else}
-	<header style="margin-bottom: 2rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 1rem;">
-		<h1 style="font-size: 1.875rem; font-weight: bold; color: #111827; margin: 0;">
-			{data.project?.project_name ?? 'Client Portal Project'}
-		</h1>
-		<p style="color: #6b7280; margin-top: 0.5rem;">Review your latest uploaded files and documents.</p>
+	<header style="margin-bottom: 2rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 1rem; display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap;">
+		<div>
+			<h1 style="font-size: 1.875rem; font-weight: bold; color: #111827; margin: 0;">
+				{data.project?.project_name ?? 'Client Portal Project'}
+			</h1>
+			<p style="color: #6b7280; margin-top: 0.5rem;">Review your latest uploaded files and documents.</p>
+		</div>
+		{#if data.project?.booking_url}
+			<a
+				href={data.project.booking_url}
+				target="_blank"
+				rel="noopener noreferrer"
+				style="display: inline-flex; align-items: center; gap: 0.5rem; background: #EA580C; color: #fff; font-weight: 600; font-size: 0.875rem; padding: 0.625rem 1.25rem; border-radius: 8px; text-decoration: none;"
+			>
+				Book a call
+			</a>
+		{/if}
 	</header>
 
 	<div style="background-color: white; border-radius: 0.5rem; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1); border: 1px solid #e5e7eb; padding: 1.5rem;">

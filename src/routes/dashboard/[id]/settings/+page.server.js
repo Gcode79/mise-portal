@@ -25,12 +25,25 @@ export const actions = {
         const client_email = formData.get('client_email') || null;
         const brand_color = formData.get('brand_color') || '#171717';
         const logo_url = formData.get('logo_url') || null;
+        const booking_url = (formData.get('booking_url') || '').toString().trim() || null;
+        if (booking_url) {
+            if (booking_url.length > 500) return fail(400, { error: 'Booking link too long.' });
+            if (!/^https:\/\//i.test(booking_url))
+                return fail(400, { error: 'Booking link must start with https://' });
+        }
 
         const { error } = await supabase.from('projects').update({
-            project_name, client_email, brand_color, logo_url
+            project_name, client_email, brand_color, logo_url, booking_url
         }).eq('id', params.id);
 
-        if (error) return fail(500, { error: error.message });
+        if (error) {
+            if (/booking_url/i.test(error.message)) {
+                return fail(500, {
+                    error: 'Booking links need migration 010 applied first — nothing was saved. Apply 010, then retry.'
+                });
+            }
+            return fail(500, { error: error.message });
+        }
         throw redirect(303, `/dashboard/${params.id}`);
     }
 };
