@@ -1,7 +1,9 @@
 -- 007_invoice_payment_rpc.sql
 --
--- STATUS: NOT APPLIED. Committed only — needs Joshua's explicit approval
--- before any remote apply (Supabase SQL editor or migration runner).
+-- STATUS: APPLIED 2026-09-29 via Supabase Dashboard SQL editor
+-- (Mise-Project, project ref zhfpvkiqumzemknpfitp). Both RPCs verified live
+-- in pg_proc. Do not re-run blindly; CREATE OR REPLACE makes re-runs safe
+-- but the migration is recorded as applied.
 --
 -- Atomic, retry-safe invoice payment application.
 --
