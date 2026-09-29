@@ -24,6 +24,10 @@
 		const params = new URLSearchParams(window.location.search);
 		const invoiceState = params.get('invoice');
 		if (invoiceState === 'paid' || invoiceState === 'cancelled') {
+			// The client just came back from Stripe Checkout — put the
+			// confirmation right in front of them instead of leaving it
+			// hidden under another tab.
+			activeTab = 'invoices';
 			const note = /** @type {HTMLElement | null} */ (document.querySelector('[data-invoice-note]'));
 			if (note) {
 				note.textContent =

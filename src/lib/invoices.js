@@ -82,7 +82,7 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 				`${studioName} — invoice for ${project.project_name}`,
 				`Hello,\n\n${studioName} has prepared your invoice for ${project.project_name}.\n\n` +
 					`Amount due: $${amount}\n` +
-					`${dueAt ? `Due: ${new Date(dueAt).toLocaleDateString()}\n` : ''}\n` +
+					`${dueAt ? `Due: ${new Date(dueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}\n` : ''}\n` +
 					`You can review and pay securely through your client portal:\n` +
 					`https://miseportal.com/project/${project.id}\n\n` +
 					`Once your payment is complete, any locked files for this project will be released to you automatically.\n\n` +
