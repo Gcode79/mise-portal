@@ -111,7 +111,15 @@
 			<li class="file-row">
 				<span class="file-kind">FILE</span>
 				<span class="file-meta">
-					<span class="file-name">{data.deliverable.title ?? 'Asset'}</span>
+					{#if data.deliverable.file_url}
+						<button
+							type="button"
+							class="asset-link"
+							onclick={() => (previewOpen = true)}
+						>{data.deliverable.title ?? 'Asset'}</button>
+					{:else}
+						<span class="file-name">{data.deliverable.title ?? 'Asset'}</span>
+					{/if}
 					<span class="file-type">
 						{data.deliverable.status === 'approved' ? 'Approved — in your Living Brand Guide' : 'Awaiting your review'}
 					</span>
@@ -551,6 +559,18 @@
 		font-size: 0.875rem;
 		color: rgba(255, 255, 255, 0.65);
 	}
+	.asset-link {
+		background: none;
+		border: none;
+		padding: 0;
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: var(--brand);
+		cursor: pointer;
+		text-align: left;
+		word-break: break-all;
+	}
+	.asset-link:hover { text-decoration: underline; }
 	.section-title {
 		font-size: 1.125rem;
 		font-weight: 600;
