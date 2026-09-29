@@ -12,8 +12,7 @@
 // Never import from client code: this module reaches the service_role client
 // and the platform Stripe secret.
 import { platformStripe } from '$lib/connect.js';
-import { takeRateBpsForAgency, applicationFeeFor, canTransitionInvoice } from '$lib/billing.js';
-import { releaseLockedVaultFiles } from '$lib/vaultRelease.js';
+import { takeRateBpsForAgency, applicationFeeFor } from '$lib/billing.js';
 import { sendEmail } from '$lib/email.js';
 
 /**
@@ -142,58 +141,6 @@ export async function createCheckoutSession({ admin, invoice, project, origin })
 	if (error) console.error('invoice session id save failed:', error);
 
 	return session.url;
-}
-
-/**
- * Apply a verified payment to an invoice: flip to paid (once), release the
- * project's locked vault files, log the trail. Idempotent — a second call
- * for the same invoice is a no-op.
- *
- * @param {{ admin: any, invoice: any, project: any, paymentIntentId?: string | null, applicationFeeCents?: number | null }} args
- * @returns {Promise<{ alreadyPaid: boolean, releasedCount: number }>}
- */
-export async function applyInvoicePayment({
-	admin,
-	invoice,
-	project,
-	paymentIntentId = null,
-	applicationFeeCents = null
-}) {
-	if (invoice.status === 'paid') return { alreadyPaid: true, releasedCount: 0 };
-	if (!canTransitionInvoice(invoice.status, 'paid')) {
-		throw new Error(`Cannot mark invoice paid from status '${invoice.status}'.`);
-	}
-
-	const { data: updated, error } = await admin
-		.from('invoices')
-		.update({
-			status: 'paid',
-			paid_at: new Date().toISOString(),
-			stripe_payment_intent_id: paymentIntentId,
-			application_fee_cents: applicationFeeCents
-		})
-		.eq('id', invoice.id)
-		.neq('status', 'paid')
-		.select('*')
-		.maybeSingle();
-
-	if (error) throw new Error(`invoice mark-paid failed: ${error.message}`);
-	// Lost a race with another worker that already marked it paid.
-	if (!updated) return { alreadyPaid: true, releasedCount: 0 };
-
-	await admin.from('project_activities').insert({
-		project_id: project.id,
-		action_type: 'invoice_paid',
-		description: `Invoice paid — $${(invoice.amount_cents / 100).toFixed(2)}. Releasing locked files.`
-	});
-
-	const { releasedCount } = await releaseLockedVaultFiles({
-		project,
-		releasedBy: null,
-		reason: `Invoice paid ($${(invoice.amount_cents / 100).toFixed(2)}) — released ${project.project_name} finals automatically`
-	});
-
-	return { alreadyPaid: false, releasedCount };
 }
 
 /**

@@ -8,33 +8,35 @@
 //
 // Security properties:
 //   - Signature verified with constructEventAsync (Workers-safe async path).
-//   - Event id claimed in processed_stripe_events BEFORE any state change:
-//     a Stripe retry or a replayed event is a no-op.
+//   - The payment is applied by the public.apply_invoice_payment RPC, which
+//     does event-claim + mark-paid + vault release + activity trail in ONE
+//     transaction. If anything fails, the claim rolls back with it, so a
+//     Stripe retry re-attempts the whole payment instead of being swallowed.
+//     A duplicate delivery finds its claimed id and is a no-op.
 //   - The event must come from the connected account the invoice was issued
 //     against (event.account match) — a cross-account event cannot mark an
 //     invoice paid.
 //   - session.amount_total must equal the invoice amount — a metadata-only
-//     forgery cannot underpay into a release.
-//   - applyInvoicePayment() is itself idempotent (paid is terminal, release
-//     only touches still-locked rows).
+//     forgery cannot underpay into a release. The RPC re-checks both against
+//     the locked row as defense in depth.
+//   - Permanently invalid events (missing metadata, unknown invoice, account
+//     or amount mismatch) are logged and answered 200 WITHOUT claiming, so
+//     Stripe stops retrying something that can never succeed.
+//   - The client email is sent AFTER the RPC commits (never inside the
+//     transaction) and is best-effort: a failed send never rolls back money.
 import { json } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { applyInvoicePayment } from '$lib/invoices.js';
+import { getProjectInvoice } from '$lib/invoices.js';
+import { notifyClient } from '$lib/vaultRelease.js';
 
-/** Claim an event id. Returns true when this worker owns the event.
- * @param {any} admin @param {{ id: string, type: string }} event */
-async function claimEvent(admin, event) {
-	const { error } = await admin
-		.from('processed_stripe_events')
-		.insert({ event_id: event.id, type: event.type });
-	// Unique violation = another worker (or a replay) already claimed it.
-	if (error) {
-		if (error.code === '23505') return false;
-		throw new Error(`event claim failed: ${error.message}`);
-	}
-	return true;
+/** Deliberately ignored event: log loudly, answer 200, claim nothing.
+ * @param {string} reason
+ * @param {unknown} [detail]
+ */
+function ignore(reason, detail) {
+	console.error(`connect webhook: ignoring event — ${reason}`, detail ?? '');
 }
 
 export const POST = async ({ request }) => {
@@ -79,30 +81,23 @@ export const POST = async ({ request }) => {
 	try {
 		switch (event.type) {
 			case 'checkout.session.completed': {
-				if (!(await claimEvent(admin, event))) break;
-
 				const session = event.data.object;
 				const invoiceId = session.metadata?.invoice_id ?? null;
 				const projectId = session.metadata?.project_id ?? null;
 				if (!invoiceId || !projectId) {
-					console.error('connect checkout.session.completed: missing invoice metadata', event.id);
+					ignore('missing invoice metadata', event.id);
 					break;
 				}
 
-				const { data: invoice } = await admin
-					.from('invoices')
-					.select('*')
-					.eq('id', invoiceId)
-					.eq('project_id', projectId)
-					.maybeSingle();
+				const invoice = await getProjectInvoice(admin, invoiceId, projectId);
 				if (!invoice) {
-					console.error('connect webhook: invoice not found', invoiceId, event.id);
+					ignore('invoice not found', { event: event.id, invoiceId });
 					break;
 				}
 
 				// The event must come from the account the invoice was issued against.
 				if (event.account && invoice.stripe_connected_account_id !== event.account) {
-					console.error('connect webhook: account mismatch', {
+					ignore('account mismatch', {
 						event: event.id,
 						eventAccount: event.account,
 						invoiceAccount: invoice.stripe_connected_account_id
@@ -112,11 +107,17 @@ export const POST = async ({ request }) => {
 
 				// The paid amount must match the invoice. No underpay-into-release.
 				if (session.amount_total !== invoice.amount_cents) {
-					console.error('connect webhook: amount mismatch', {
+					ignore('amount mismatch', {
 						event: event.id,
 						paid: session.amount_total,
 						invoiced: invoice.amount_cents
 					});
+					break;
+				}
+
+				if (invoice.status === 'paid') break; // Already handled — no work to do.
+				if (!['sent', 'overdue'].includes(invoice.status)) {
+					ignore('invoice not payable', { event: event.id, status: invoice.status });
 					break;
 				}
 
@@ -126,13 +127,14 @@ export const POST = async ({ request }) => {
 					.eq('id', projectId)
 					.maybeSingle();
 				if (!project) {
-					console.error('connect webhook: project not found', projectId, event.id);
+					ignore('project not found', { event: event.id, projectId });
 					break;
 				}
 
 				// Read the actual fee captured rather than trusting our math.
 				let applicationFeeCents = null;
-				const piId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
+				const piId =
+					typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
 				if (piId) {
 					try {
 						const pi = await stripe.paymentIntents.retrieve(
@@ -148,31 +150,61 @@ export const POST = async ({ request }) => {
 					}
 				}
 
-				const { alreadyPaid, releasedCount } = await applyInvoicePayment({
-					admin,
-					invoice,
-					project,
-					paymentIntentId: piId ?? null,
-					applicationFeeCents
+				// Atomic: claim + mark-paid + release + activity in one transaction.
+				// A throw here returns 5xx and Stripe retries; the claim rolls
+				// back with the transaction, so the retry re-runs everything.
+				const { data, error } = await admin.rpc('apply_invoice_payment', {
+					p_event_id: event.id,
+					p_event_type: event.type,
+					p_invoice_id: invoiceId,
+					p_project_id: projectId,
+					p_connected_account_id: event.account ?? null,
+					p_amount_cents: session.amount_total,
+					p_payment_intent_id: piId ?? null,
+					p_application_fee_cents: applicationFeeCents
 				});
+				if (error) throw new Error(`apply_invoice_payment RPC failed: ${error.message}`);
+
+				const row = data?.[0];
+				if (!row?.claimed) {
+					console.log(`connect webhook: duplicate event ${event.id} — already handled`);
+					break;
+				}
+				if (row.already_paid) {
+					console.log(`connect webhook: invoice ${invoiceId} was already paid (race resolved)`);
+					break;
+				}
+
+				// Post-commit, best-effort: tell the client their files are ready.
+				if (row.released_count > 0 && row.file_names?.length > 0) {
+					try {
+						await notifyClient(project, row.file_names);
+					} catch (err) {
+						console.error('connect webhook: release email failed:', err);
+					}
+				}
 				console.log(
-					`connect webhook: invoice ${invoiceId} paid (alreadyPaid=${alreadyPaid}, released=${releasedCount})`
+					`connect webhook: invoice ${invoiceId} paid, released ${row.released_count} file(s)`
 				);
 				break;
 			}
 
 			case 'payment_intent.payment_failed': {
-				if (!(await claimEvent(admin, event))) break;
 				const pi = event.data.object;
 				const invoiceId = pi.metadata?.invoice_id ?? null;
 				const projectId = pi.metadata?.project_id ?? null;
-				if (invoiceId && projectId) {
-					await admin.from('project_activities').insert({
-						project_id: projectId,
-						action_type: 'invoice_payment_failed',
-						description: `A payment attempt failed for invoice ${invoiceId.slice(0, 8)}… — no files were released.`
-					});
+				if (!invoiceId || !projectId) {
+					ignore('missing invoice metadata', event.id);
+					break;
 				}
+				const { data, error } = await admin.rpc('record_invoice_payment_failed', {
+					p_event_id: event.id,
+					p_event_type: event.type,
+					p_project_id: projectId,
+					p_invoice_id: invoiceId
+				});
+				if (error) throw new Error(`record_invoice_payment_failed RPC failed: ${error.message}`);
+				if (!data) console.log(`connect webhook: duplicate event ${event.id} — already logged`);
 				break;
 			}
 
