@@ -85,7 +85,11 @@
     let mediaType = $state(null);
 
     function openMedia(fileUrl, fileName) {
-        if (!data.mediaLightbox) return;
+        if (!fileUrl) return;
+        if (!data.mediaLightbox) {
+            window.open(fileUrl, '_blank', 'noopener');
+            return;
+        }
         selectedMedia = fileUrl;
         const ext = fileName.split('.').pop().toLowerCase();
         if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) mediaType = 'image';
@@ -114,7 +118,7 @@
     }
 
     const formatDate = (dateString) => {
-        return new Date(dateString).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+        return new Date(dateString).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     };
 
 </script>
@@ -124,7 +128,7 @@
         <div class="nav-content">
             <a href="/dashboard" class="back-link">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-                Back to Workspaces
+                Back to Projects
             </a>
                 <div class="user-controls" style="display: flex; gap: 1.5rem; align-items: center;">
                     {#if role !== 'client'}
@@ -156,9 +160,9 @@
                     {#if canManage}
                         <div class="admin-controls" style="display: flex; gap: 1rem; align-items: center;">
                             <a href="/project/{project.id}" target="_blank" rel="noopener" class="admin-link" title="Open the client portal exactly as your client sees it">👁️ Preview client portal</a>
-                            <a href="/dashboard/{project.id}/settings" class="admin-link">⚙️ Edit Workspace</a>
-                            <form method="POST" action="?/archiveWorkspace" use:enhance onsubmit={(e) => { if (!confirm('Archive this workspace? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
-                                <button type="submit" class="danger-btn" style="background: rgba(255,255,255,0.05); color: #A3A3A3; border: 1px solid rgba(255,255,255,0.1); padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8125rem; cursor: pointer;">Archive Workspace</button>
+                            <a href="/dashboard/{project.id}/settings" class="admin-link">⚙️ Edit Project</a>
+                            <form method="POST" action="?/archiveWorkspace" use:enhance onsubmit={(e) => { if (!confirm('Archive this project? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
+                                <button type="submit" class="danger-btn" style="background: rgba(255,255,255,0.05); color: #A3A3A3; border: 1px solid rgba(255,255,255,0.1); padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8125rem; cursor: pointer;">Archive Project</button>
                             </form>
                         </div>
                     {/if}
@@ -241,7 +245,7 @@
                         <div class="timeline-content">
                             <h4 class="timeline-title">{milestone.title}</h4>
                             {#if milestone.due_date}
-                                <span class="timeline-date">Target: {new Date(milestone.due_date).toLocaleDateString('en-US', {timeZone: 'UTC'})}</span>
+                                <span class="timeline-date">Target: {new Date(milestone.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</span>
                             {/if}
                             
                             {#if canManage}
@@ -339,10 +343,10 @@
                                     <div class="file-info">
                                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="file-icon"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
                                         <div class="file-details">
-                                            <button type="button" class="file-link-btn" onclick={() => openMedia(file.fileUrl, file.file_name)} style="background: none; border: none; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; text-decoration: underline;">
+                                            <button type="button" class="file-link-btn" onclick={() => openMedia(file.previewUrl, file.file_name)} style="background: none; border: none; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; text-decoration: underline;">
                                                 <span class="file-name">{file.file_name}</span>
                                             </button>
-                                            <span class="file-meta">{(file.file_size / 1024).toFixed(1)} KB &bull; {new Date(file.created_at).toLocaleDateString()}</span>
+                                            <span class="file-meta">{(file.file_size / 1024).toFixed(1)} KB &bull; {new Date(file.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                                         </div>
                                     </div>
                                     <div class="file-actions">
@@ -384,7 +388,7 @@
                                     <div class="activity-dot"></div>
                                     <div class="activity-details">
                                         <p class="activity-desc">{activity.description}</p>
-                                        <span class="activity-time">{new Date(activity.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</span>
+                                        <span class="activity-time">{new Date(activity.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</span>
                                     </div>
                                 </li>
                             {/each}

@@ -75,6 +75,27 @@ export const load = async ({ params, locals }) => {
         console.error('Files load error:', filesError);
     }
 
+    // Premium touch: every file name opens an instant preview. The bucket is
+    // private, so mint a short-lived inline signed URL per file here — the
+    // lightbox opens with zero additional round-trips when clicked.
+    const admin = getAdminClient();
+    const filesWithPreview = await Promise.all(
+        (files || []).map(async (f) => {
+            let previewUrl = null;
+            if (f.file_path) {
+                try {
+                    const { data: signed } = await admin.storage
+                        .from('workspace_files')
+                        .createSignedUrl(f.file_path, 3600);
+                    previewUrl = signed?.signedUrl ?? null;
+                } catch (err) {
+                    console.error('preview URL failed for', f.id, err);
+                }
+            }
+            return { ...f, previewUrl };
+        })
+    );
+
     const { data: milestones, error: milestonesError } = await locals.supabase
         .from('project_milestones')
         .select('*')
@@ -97,7 +118,7 @@ export const load = async ({ params, locals }) => {
 
     return {
         project,
-        files: files || [],
+        files: filesWithPreview,
         milestones: milestones || [],
         activities: activities || [],
         user: locals.user,

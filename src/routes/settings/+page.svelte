@@ -89,6 +89,10 @@
 
 <section class="settings-page">
     <div class="settings-inner">
+        <a href="/dashboard" class="back-link">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            Back to dashboard
+        </a>
         <header class="settings-header">
             <p class="eyebrow">Workspace</p>
             <h1>Settings</h1>
@@ -152,7 +156,7 @@
                             <select id="plan" name="plan" class="plan-select">
                                 {#each data.planOrder as key}
                                     {@const p = data.plans[key]}
-                                    <option value={key} selected={key === 'studio'}>
+                                    <option value={key} selected={key === (m.planKey ?? 'studio')}>
                                         {p.name} — ${p.price}/mo
                                     </option>
                                 {/each}
@@ -998,5 +1002,20 @@
         .plan-name {
             font-size: 1.5rem;
         }
+    }
+
+    .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 1.5rem;
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--text-secondary, #a1a1aa);
+        text-decoration: none;
+        transition: color 0.15s ease;
+    }
+    .back-link:hover {
+        color: var(--text-primary, #fafafa);
     }
 </style>

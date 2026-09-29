@@ -70,7 +70,7 @@
         <div class="dashboard-grid">
             <section class="card workspace-status">
                 <div class="card-head">
-                    <h2>Active Workspace</h2>
+                    <h2>Active Project</h2>
                 </div>
                 <div class="card-body">
                     {#if projects.length > 0}
@@ -86,7 +86,7 @@
                         </div>
                         <div class="quick-nav">
                             <a href="/dashboard/{projects[0].id}" class="quick-nav-link">
-                                Open Workspace <span class="arrow">&rarr;</span>
+                                Open Project <span class="arrow">&rarr;</span>
                             </a>
                         </div>
                     {:else if isFirstRun}
@@ -106,7 +106,13 @@
                             </a>
                         </div>
                     {:else}
-                        <p class="empty-note">No active workspace yet.</p>
+                        <p class="empty-note">
+                            {#if activities.length > 0}
+                                No active project right now — create one to get started.
+                            {:else}
+                                No active project yet.
+                            {/if}
+                        </p>
                     {/if}
                 </div>
             </section>

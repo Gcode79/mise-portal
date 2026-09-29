@@ -7,8 +7,8 @@
 <div class="admin-layout" style="--brand-color: {data.project.brand_color};">
     <section class="admin-panel fade-in-up">
         <div class="panel-header">
-            <span class="brand-mark">Workspace Settings</span>
-            <a href="/dashboard/{data.project.id}" class="back-link">Back to Vault</a>
+            <span class="brand-mark">Project Settings</span>
+            <a href="/dashboard/{data.project.id}" class="back-link">Back to Project</a>
         </div>
         
         <h2>Edit Configuration</h2>
@@ -19,7 +19,7 @@
             {#if form?.error}<div class="error-banner">{form.error}</div>{/if}
 
             <div class="input-group">
-                <label>Workspace Name</label>
+                <label>Project Name</label>
                 <input type="text" name="project_name" value={data.project.project_name} required />
             </div>
             <div class="input-group">

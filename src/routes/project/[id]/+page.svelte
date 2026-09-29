@@ -376,9 +376,9 @@
 						</span>
 						<span class="invoice-meta">
 							{#if inv.status === 'paid' && inv.paid_at}
-								Paid {new Date(inv.paid_at).toLocaleDateString()}
+								Paid {new Date(inv.paid_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
 							{:else if inv.due_at}
-								Due {new Date(inv.due_at).toLocaleDateString()}
+								Due {new Date(inv.due_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
 							{:else}
 								Due on receipt
 							{/if}
