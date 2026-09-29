@@ -19,14 +19,27 @@ export const load = async ({ locals }) => {
 
     const role = await getUserRole(locals.supabase, user);
 
-    const { data: userProfile, error: profileError } = await locals.supabase
-        .from('users')
-        .select('subscription_status, stripe_customer_id, role, plan, email, created_at')
-        .eq('email', user.email)
-        .single();
-
-    if (profileError && profileError.code !== 'PGRST116') {
-        console.error('Dashboard profile load error:', profileError);
+    let userProfile = null;
+    {
+        const withColumn = await locals.supabase
+            .from('users')
+            .select('subscription_status, stripe_customer_id, role, plan, email, created_at, subscription_past_due_since')
+            .eq('email', user.email)
+            .single();
+        if (!withColumn.error) {
+            userProfile = withColumn.data;
+        } else {
+            // Migration 013 pending: fall back without the new column.
+            const withoutColumn = await locals.supabase
+                .from('users')
+                .select('subscription_status, stripe_customer_id, role, plan, email, created_at')
+                .eq('email', user.email)
+                .single();
+            if (withoutColumn.error && withoutColumn.error.code !== 'PGRST116') {
+                console.error('Dashboard profile load error:', withoutColumn.error);
+            }
+            userProfile = withoutColumn.data;
+        }
     }
 
     let query = locals.supabase

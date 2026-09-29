@@ -6,6 +6,7 @@ import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { createInvite, listInvites } from '$lib/invites.js';
+import { studioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
 
 async function ownProject(/** @type {any} */ locals, /** @type {string} */ projectId) {
 	const user = locals.user;
@@ -42,6 +43,18 @@ export const GET = async ({ params, locals }) => {
 
 export const POST = async ({ params, locals, request, url }) => {
 	await ownProject(locals, params.id);
+
+	// Subscription gate: a studio past grace can't invite new clients.
+	{
+		const role = await getUserRole(locals.supabase, locals.user);
+		const profile = await loadSubscriptionProfile(locals.supabase, locals.user.id);
+		const access = studioWriteAccess({
+			role,
+			subscription_status: profile?.subscription_status,
+			subscription_past_due_since: profile?.subscription_past_due_since
+		});
+		if (!access.allowed) throw error(403, access.message);
+	}
 	let /** @type {{ maxUses?: unknown, ttlDays?: unknown }} */ body = {};
 	try {
 		body = await request.json();

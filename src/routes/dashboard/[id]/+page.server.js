@@ -3,6 +3,7 @@ import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { listInvites, listMembers } from '$lib/invites.js';
+import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
 
 const sendEmail = async (to, subject, text) => {
     // Resolved per-request: `$env/dynamic/private` compiles to an empty object.
@@ -206,6 +207,18 @@ export const actions = {
             .single();
 
         const owner = await isOwner(locals, project);
+
+        // Subscription gate: a studio past grace can't upload new deliverables.
+        // Client uploads (briefs, assets) are never gated.
+        if (owner) {
+            const role = await getUserRole(locals.supabase, locals.user);
+            const profile = await loadSubscriptionProfile(locals.supabase, locals.user.id);
+            const blocked = requireStudioWriteAccess(
+                { role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+                fail
+            );
+            if (blocked) return blocked;
+        }
 
         // Vault lock applies to studio deliverables only. Client uploads
         // (briefs, assets) stay visible — locking a client's own file until

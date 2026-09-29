@@ -23,6 +23,8 @@ export const load = async ({ locals }) => {
 };
 
 /** @type {import('./$types').Actions} */
+import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
+
 export const actions = {
     create: async ({ request, locals }) => {
         const user = locals.user;
@@ -30,6 +32,15 @@ export const actions = {
 
         const role = await getUserRole(locals.supabase, user);
         requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY], 'Only studios can create projects.');
+
+        // Subscription gate: past-due beyond grace / canceled / never-subscribed
+        // studios can't start new projects.
+        const profile = await loadSubscriptionProfile(locals.supabase, user.id);
+        const blocked = requireStudioWriteAccess(
+            { role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+            fail
+        );
+        if (blocked) return blocked;
 
         const formData = await request.formData();
         const projectName = (formData.get('project_name') || '').toString().trim();

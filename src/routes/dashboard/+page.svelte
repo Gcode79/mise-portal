@@ -1,5 +1,6 @@
 <script>
     import { PLANS } from '$lib/pricing.js';
+    import { studioWriteAccess, GRACE_PERIOD_DAYS } from '$lib/subscription.js';
 
     let { data, form } = $props();
     let { user, role, userProfile, projects, activities, ownedProjectCount } = $derived(data);
@@ -10,6 +11,14 @@
     let isFirstRun = $derived(isAgency && (ownedProjectCount ?? 0) === 0);
     let isActive = $derived(userProfile?.subscription_status === 'active');
     let planName = $derived(userProfile?.plan && PLANS[userProfile.plan] ? PLANS[userProfile.plan].name : null);
+    // Subscription enforcement state: drives the grace banner and read-only notice.
+    let access = $derived(
+        studioWriteAccess({
+            role,
+            subscription_status: userProfile?.subscription_status,
+            subscription_past_due_since: userProfile?.subscription_past_due_since
+        })
+    );
     let subtitle = $derived(
         role === 'admin' ? 'Platform overview across all agencies.'
         : role === 'agency' ? 'Your agency workspace overview.'
@@ -66,6 +75,24 @@
                 {isActive ? `Active${planName ? ` — ${planName}` : ''}` : 'Not subscribed'}
             </div>
         </section>
+
+        {#if isAgency && !access.allowed}
+            <div class="billing-banner billing-banner-locked">
+                <div>
+                    <strong>Your studio is read-only.</strong>
+                    <span>{access.message}</span>
+                </div>
+                <a href="/settings" class="btn-secondary">Fix billing</a>
+            </div>
+        {:else if isAgency && access.status === 'past_due' && access.graceDaysLeft != null}
+            <div class="billing-banner billing-banner-warning">
+                <div>
+                    <strong>Your last payment failed.</strong>
+                    <span>Update your payment method within {access.graceDaysLeft} {access.graceDaysLeft === 1 ? 'day' : 'days'} to avoid interruption.</span>
+                </div>
+                <a href="/settings" class="btn-secondary">Update payment</a>
+            </div>
+        {/if}
 
         <div class="dashboard-grid">
             <section class="card workspace-status">
@@ -229,6 +256,17 @@
     .status-badge.active { background: rgba(22, 163, 74, 0.15); color: #4ADE80; border-color: rgba(22, 163, 74, 0.30); }
     .status-badge.inactive { background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.60); }
     .badge-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    .billing-banner {
+        display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+        padding: 1rem 1.25rem; border-radius: 12px; margin-bottom: 1.5rem;
+        font-size: 0.875rem; border: 1px solid;
+    }
+    .billing-banner strong { display: block; margin-bottom: 0.15rem; color: #FFFFFF; }
+    .billing-banner span { color: rgba(255,255,255,0.70); }
+    .billing-banner-warning { background: rgba(251, 191, 36, 0.08); border-color: rgba(251, 191, 36, 0.30); }
+    .billing-banner-locked { background: rgba(220, 38, 38, 0.08); border-color: rgba(220, 38, 38, 0.30); }
+    .billing-banner .btn-secondary { flex-shrink: 0; }
 
     .dashboard-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
     @media (max-width: 1024px) { .dashboard-grid { grid-template-columns: 1fr; } }

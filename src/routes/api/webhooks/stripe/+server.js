@@ -147,11 +147,71 @@ export const POST = async ({ request }) => {
 				const invoice = event.data.object;
 				const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
 				if (customerId) {
+					const updates = { subscription_status: 'past_due' };
+					// Date the grace period from the failed payment itself.
+					// Wrapped separately: migration 013 may not be applied yet,
+					// and a missing column must never break the status flip.
 					const { error } = await admin
 						.from('users')
-						.update({ subscription_status: 'past_due' })
+						.update(updates)
 						.eq('stripe_customer_id', customerId);
 					if (error) console.error('past_due update failed:', error);
+					try {
+						await admin
+							.from('users')
+							.update({ subscription_past_due_since: new Date(event.created * 1000).toISOString() })
+							.eq('stripe_customer_id', customerId);
+					} catch (e) {
+						console.warn('past_due_since stamp skipped (migration 013 pending?):', e?.message);
+					}
+				}
+				break;
+			}
+
+			case 'invoice.payment_succeeded': {
+				// Recovery: Stripe retried a past_due subscription and got paid.
+				// Without this, a studio that recovers stays past_due forever.
+				const invoice = event.data.object;
+				const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
+				if (customerId) {
+					const { data: user } = await admin
+						.from('users')
+						.select('subscription_status')
+						.eq('stripe_customer_id', customerId)
+						.maybeSingle();
+					if (user?.subscription_status === 'past_due') {
+						const { error } = await admin
+							.from('users')
+							.update({ subscription_status: 'active', subscription_past_due_since: null })
+							.eq('stripe_customer_id', customerId);
+						if (error) console.error('recovery update failed:', error);
+					}
+				}
+				break;
+			}
+
+			case 'customer.subscription.updated': {
+				// Keep plan + status in sync after checkout: upgrades,
+				// downgrades, trial conversions, pauses.
+				const subscription = event.data.object;
+				const customerId = typeof subscription.customer === 'string' ? subscription.customer : subscription.customer?.id;
+				if (customerId) {
+					const updates = { subscription_status: subscription.status };
+					let planKey = subscription.metadata?.plan ?? null;
+					if (!planKey) {
+						for (const item of subscription.items?.data ?? []) {
+							const fromPrice = planKeyFromPriceId(item?.price?.id, env);
+							if (fromPrice) {
+								planKey = fromPrice;
+								break;
+							}
+						}
+					}
+					if (planKey) updates.plan = planKey;
+					// Leaving past_due clears the grace clock.
+					if (subscription.status !== 'past_due') updates.subscription_past_due_since = null;
+					const { error } = await admin.from('users').update(updates).eq('stripe_customer_id', customerId);
+					if (error) console.error('subscription sync failed:', error);
 				}
 				break;
 			}
@@ -162,7 +222,7 @@ export const POST = async ({ request }) => {
 				if (customerId) {
 					const { error } = await admin
 						.from('users')
-						.update({ subscription_status: 'canceled', plan: 'none' })
+						.update({ subscription_status: 'canceled', plan: 'none', subscription_past_due_since: null })
 						.eq('stripe_customer_id', customerId);
 					if (error) console.error('canceled update failed:', error);
 				}

@@ -6,6 +6,8 @@ import { canAccessProject, canManageVault } from '$lib/vault.js';
 import { getInvoiceAgency, issueInvoice } from '$lib/invoices.js';
 import { getConnectState } from '$lib/connect.js';
 import { sendEmail } from '$lib/email.js';
+import { getUserRole } from '$lib/roles.js';
+import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
 
 /**
  * Entitlement for this project is decided by canAccessProject() in
@@ -282,6 +284,17 @@ export const actions = {
 		const access = await canAccessProject(supabase, locals.user, project);
 		if (!canManageVault(access)) {
 			return fail(403, { error: 'Only the owning studio can issue invoices.' });
+		}
+
+		// Subscription gate: a studio past grace can't issue new invoices.
+		{
+			const role = await getUserRole(supabase, locals.user);
+			const profile = await loadSubscriptionProfile(supabase, locals.user.id);
+			const blocked = requireStudioWriteAccess(
+				{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+				fail
+			);
+			if (blocked) return blocked;
 		}
 
 		const formData = await request.formData();
