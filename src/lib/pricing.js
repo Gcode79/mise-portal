@@ -23,7 +23,7 @@ export const PLANS = {
 		price: 99,
 		clientLimit: null,
 		tagline: 'Your brand, front and center',
-		features: ['Unlimited clients', 'Custom domain', 'Remove Mise branding', 'Onboarding call']
+		features: ['Unlimited clients', 'Remove Mise branding', 'Onboarding call']
 	}
 };
 
