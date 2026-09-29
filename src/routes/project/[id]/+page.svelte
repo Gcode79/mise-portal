@@ -226,11 +226,21 @@
 				>✕</button>
 			</div>
 			<div class="preview-body">
-				<img
-					src={data.deliverable.file_url}
-					alt="Deliverable preview"
-					class="preview-img"
-				/>
+				<div class="preview-img-wrap">
+					<img
+						src={data.deliverable.file_url}
+						alt="Deliverable preview"
+						class="preview-img"
+						draggable="false"
+					/>
+					{#if data.deliverable.status === 'pending_approval'}
+						<div class="watermark" aria-hidden="true">
+							{#each Array(12) as _}
+								<span>Mise</span>
+							{/each}
+						</div>
+					{/if}
+				</div>
 			</div>
 			<div class="preview-foot">
 				{#if data.deliverable.status === 'pending_approval' && !form?.deliverableId}
@@ -548,6 +558,34 @@
 		border-radius: 0.75rem;
 		border: 1px solid rgba(255, 255, 255, 0.12);
 		box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.5);
+		display: block;
+	}
+	.preview-img-wrap {
+		position: relative;
+		display: inline-block;
+		max-width: 100%;
+	}
+	.watermark {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		display: flex;
+		flex-wrap: wrap;
+		align-content: space-evenly;
+		justify-content: space-evenly;
+		pointer-events: none;
+		user-select: none;
+		border-radius: 0.75rem;
+	}
+	.watermark span {
+		font-size: 1.375rem;
+		font-weight: 800;
+		letter-spacing: 0.08em;
+		color: rgba(255, 255, 255, 0.22);
+		text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+		transform: rotate(-28deg);
+		padding: 1.25rem 1.75rem;
+		white-space: nowrap;
 	}
 	.preview-foot {
 		padding: 1.25rem;
