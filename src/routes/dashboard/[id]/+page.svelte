@@ -313,10 +313,12 @@
                                 <span class="text">Drag & drop a file here, or <strong>click to browse</strong></span>
                             </label>
                         </div>
+                        {#if canManage}
                         <label class="lock-toggle">
                             <input type="checkbox" name="lock_until_paid" value="1" checked />
                             <span>🔒 Lock until the client pays</span>
                         </label>
+                        {/if}
                     </form>
                 </div>
                 

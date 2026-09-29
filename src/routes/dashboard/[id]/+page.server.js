@@ -178,22 +178,6 @@ export const actions = {
             return fail(500, { error: 'Failed to vault file.' });
         }
 
-        const { error: dbError } = await locals.supabase
-            .from('project_files')
-            .insert({
-                project_id: id,
-                file_name: file.name,
-                file_size: file.size,
-                file_path: filePath,
-                is_vault: lockUntilPaid,
-                uploaded_by: locals.user?.id
-            });
-
-        if (dbError) {
-            console.error('Metadata error:', dbError);
-            return fail(500, { error: 'File vaulted, but metadata failed to sync.' });
-        }
-
         const { data: project } = await locals.supabase
             .from('projects')
             .select('client_email, project_name, agency_id')
@@ -202,12 +186,33 @@ export const actions = {
 
         const owner = await isOwner(locals, project);
 
+        // Vault lock applies to studio deliverables only. Client uploads
+        // (briefs, assets) stay visible — locking a client's own file until
+        // they pay makes no sense.
+        const vaultLocked = owner && lockUntilPaid;
+
+        const { error: dbError } = await locals.supabase
+            .from('project_files')
+            .insert({
+                project_id: id,
+                file_name: file.name,
+                file_size: file.size,
+                file_path: filePath,
+                is_vault: vaultLocked,
+                uploaded_by: locals.user?.id
+            });
+
+        if (dbError) {
+            console.error('Metadata error:', dbError);
+            return fail(500, { error: 'File vaulted, but metadata failed to sync.' });
+        }
+
         // 1. Insert Activity Log with identity context
         await locals.supabase.from('project_activities').insert({
             project_id: id,
             action_type: 'upload',
             description: owner
-                ? `Agency uploaded document: ${file.name}${lockUntilPaid ? ' — locked until paid' : ''}`
+                ? `Agency uploaded document: ${file.name}${vaultLocked ? ' — locked until paid' : ''}`
                 : `Client uploaded document: ${file.name}`
         });
 
