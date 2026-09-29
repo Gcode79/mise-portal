@@ -155,6 +155,7 @@
 
                     {#if canManage}
                         <div class="admin-controls" style="display: flex; gap: 1rem; align-items: center;">
+                            <a href="/project/{project.id}" target="_blank" rel="noopener" class="admin-link" title="Open the client portal exactly as your client sees it">👁️ Preview client portal</a>
                             <a href="/dashboard/{project.id}/settings" class="admin-link">⚙️ Edit Workspace</a>
                             <form method="POST" action="?/archiveWorkspace" use:enhance onsubmit={(e) => { if (!confirm('Archive this workspace? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
                                 <button type="submit" class="danger-btn" style="background: rgba(255,255,255,0.05); color: #A3A3A3; border: 1px solid rgba(255,255,255,0.1); padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8125rem; cursor: pointer;">Archive Workspace</button>
