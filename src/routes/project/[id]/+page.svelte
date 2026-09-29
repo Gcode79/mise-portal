@@ -250,6 +250,9 @@
 				{#if form?.issued}
 					<p style="color: #065f46; font-size: 0.875rem; font-weight: 500;">Invoice issued — the client has been notified.</p>
 				{/if}
+				{#if form?.warning}
+					<p style="color: #92400e; background: #fef3c7; border: 1px solid #fcd34d; border-radius: 0.5rem; padding: 0.6rem 0.8rem; font-size: 0.8125rem; font-weight: 500;">⚠️ {form.warning}</p>
+				{/if}
 				{#if form?.error && !form?.issued}
 					<p style="color: #ef4444; font-size: 0.875rem; font-weight: 500;">{form.error}</p>
 				{/if}

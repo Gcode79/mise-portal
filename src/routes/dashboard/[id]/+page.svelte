@@ -312,6 +312,10 @@
                                 <span class="text">Drag & drop a file here, or <strong>click to browse</strong></span>
                             </label>
                         </div>
+                        <label class="lock-toggle">
+                            <input type="checkbox" name="lock_until_paid" value="1" checked />
+                            <span>🔒 Lock until the client pays</span>
+                        </label>
                     </form>
                 </div>
                 
@@ -574,6 +578,8 @@
     .dropzone span, .dropzone label, .dropzone p { color: rgba(255, 255, 255, 0.6) !important; }
     .dropzone-label .icon { font-size: 1.75rem; opacity: 0.8; }
     .dropzone-label strong { color: var(--brand-color); font-weight: 600; }
+    .lock-toggle { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; font-size: 0.8rem; color: rgba(255,255,255,0.75); cursor: pointer; }
+    .lock-toggle input { accent-color: var(--brand-color); width: 1rem; height: 1rem; cursor: pointer; }
 
     .toast-container { position: fixed; bottom: 24px; right: 24px; display: flex; flex-direction: column; gap: 8px; z-index: 9999; }
     .toast { background: #171717; color: white; padding: 12px 20px; border-radius: 8px; font-size: 0.875rem; font-weight: 500; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); display: flex; align-items: center; gap: 8px; }

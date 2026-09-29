@@ -236,6 +236,32 @@ export const actions = {
 		const agency = await getInvoiceAgency(admin, project.agency_id);
 		if (!agency) return fail(400, { error: 'Studio account not found.' });
 
+		// Guardrail: if the project has files but none are vault-locked, the
+		// client will pay and nothing will unlock. Warn the studio instead
+		// of failing silently (2026-09-29: $400 paid, zero files released).
+		let vaultWarning = null;
+		try {
+			const { count: totalFiles } = await admin
+				.from('project_files')
+				.select('id', { count: 'exact', head: true })
+				.eq('project_id', params.id);
+			if (totalFiles > 0) {
+				const { count: vaultFiles } = await admin
+					.from('project_files')
+					.select('id', { count: 'exact', head: true })
+					.eq('project_id', params.id)
+					.eq('is_vault', true)
+					.is('released_at', null);
+				if (vaultFiles === 0) {
+					vaultWarning =
+						'No locked files on this project — the client will pay but nothing will unlock. ' +
+						'Upload deliverables with "Lock until the client pays" checked, or release manually from the vault.';
+				}
+			}
+		} catch (e) {
+			console.error('vault guardrail check failed:', e);
+		}
+
 		try {
 			const invoice = await issueInvoice({
 				admin,
@@ -244,7 +270,7 @@ export const actions = {
 				amountCents: Math.round(amountDollars * 100),
 				dueAt
 			});
-			return { success: true, invoiceId: invoice.id, issued: true };
+			return { success: true, invoiceId: invoice.id, issued: true, warning: vaultWarning };
 		} catch (err) {
 			const message = err instanceof Error ? err.message : 'Could not issue invoice.';
 			console.error('issue invoice failed:', message);

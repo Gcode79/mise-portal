@@ -154,6 +154,12 @@ export const actions = {
         const { id } = params;
         const formData = await request.formData();
         const file = formData.get('file');
+        // "Lock until paid" checkbox from the upload form (default checked).
+        // Checked → the file lands in the vault (is_vault = true) and the
+        // payment-triggered release will unlock it. Unchecked → a plain
+        // visible file (contracts, briefs). An unchecked checkbox sends no
+        // field at all, so presence = locked.
+        const lockUntilPaid = formData.has('lock_until_paid');
 
         if (!file || !file.name || file.size === 0) {
             return fail(400, { error: 'No valid file provided.' });
@@ -179,6 +185,7 @@ export const actions = {
                 file_name: file.name,
                 file_size: file.size,
                 file_path: filePath,
+                is_vault: lockUntilPaid,
                 uploaded_by: locals.user?.id
             });
 
@@ -199,7 +206,9 @@ export const actions = {
         await locals.supabase.from('project_activities').insert({
             project_id: id,
             action_type: 'upload',
-            description: owner ? `Agency uploaded document: ${file.name}` : `Client uploaded document: ${file.name}`
+            description: owner
+                ? `Agency uploaded document: ${file.name}${lockUntilPaid ? ' — locked until paid' : ''}`
+                : `Client uploaded document: ${file.name}`
         });
 
         // 2. Smart Email Routing via Resend:
