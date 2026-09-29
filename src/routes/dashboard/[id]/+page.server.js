@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { listInvites, listMembers } from '$lib/invites.js';
 
 const sendEmail = async (to, subject, text) => {
     // Resolved per-request: `$env/dynamic/private` compiles to an empty object.
@@ -100,8 +101,29 @@ export const load = async ({ params, locals }) => {
         milestones: milestones || [],
         activities: activities || [],
         user: locals.user,
-        role
+        role,
+        invites: owner ? await loadInvites(id) : [],
+        members: owner ? await loadMembers(id) : []
     };
+};
+
+/** Best-effort invite/member lists for the studio. Never fails the page. */
+const loadInvites = async (projectId) => {
+    try {
+        return await listInvites(getAdminClient(), projectId);
+    } catch (e) {
+        console.error('invites load failed:', e);
+        return [];
+    }
+};
+
+const loadMembers = async (projectId) => {
+    try {
+        return await listMembers(getAdminClient(), projectId);
+    } catch (e) {
+        console.error('members load failed:', e);
+        return [];
+    }
 };
 
 export const actions = {

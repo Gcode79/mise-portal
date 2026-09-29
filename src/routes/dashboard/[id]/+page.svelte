@@ -3,9 +3,83 @@
     
     let { data, form } = $props();
     let { project, files, milestones, activities, user, role } = $derived(data);
+    /** @type {Array<{id: string, expires_at: string, revoked_at: string | null, max_uses: number, uses: number, created_at: string}>} */
+    let invites = $derived(data.invites ?? []);
+    /** @type {Array<{user_id: string, email: string | null, joined_at: string}>} */
+    let members = $derived(data.members ?? []);
     // Agency-side viewer (admin or the owning agency). The server load already
     // 403s anyone else, so a non-client role here implies management rights.
     let canManage = $derived(role === 'admin' || role === 'agency');
+
+    // Invite-link studio UI state.
+    let newInviteUrl = $state('');
+    let inviteBusy = $state(false);
+    let inviteError = $state('');
+
+    async function createInviteLink() {
+        inviteBusy = true;
+        inviteError = '';
+        newInviteUrl = '';
+        try {
+            const res = await fetch(`/api/projects/${project.id}/invites`, { method: 'POST' });
+            const body = await res.json();
+            if (!res.ok) throw new Error(body?.message || 'Could not create invite.');
+            newInviteUrl = body.url;
+            invites = [
+                {
+                    id: body.invite.id,
+                    expires_at: body.invite.expires_at,
+                    revoked_at: null,
+                    max_uses: body.invite.max_uses,
+                    uses: body.invite.uses,
+                    created_at: new Date().toISOString()
+                },
+                ...invites
+            ];
+        } catch (e) {
+            inviteError = e instanceof Error ? e.message : 'Could not create invite.';
+        } finally {
+            inviteBusy = false;
+        }
+    }
+
+    async function copyInviteLink() {
+        try {
+            await navigator.clipboard.writeText(newInviteUrl);
+            showToast('Invite link copied.');
+        } catch {
+            showToast('Copy failed — select the link manually.', 'error');
+        }
+    }
+
+    async function revokeInvite(inviteId) {
+        if (!confirm('Revoke this invite link? It will stop working immediately.')) return;
+        const res = await fetch(`/api/projects/${project.id}/invites/${inviteId}`, { method: 'DELETE' });
+        if (res.ok) {
+            invites = invites.map((i) => (i.id === inviteId ? { ...i, revoked_at: new Date().toISOString() } : i));
+            showToast('Invite revoked.');
+        } else {
+            showToast('Could not revoke invite.', 'error');
+        }
+    }
+
+    async function removeMember(userId, email) {
+        if (!confirm(`Remove ${email || 'this member'} from the project?`)) return;
+        const res = await fetch(`/api/projects/${project.id}/members/${userId}`, { method: 'DELETE' });
+        if (res.ok) {
+            members = members.filter((m) => m.user_id !== userId);
+            showToast('Member removed.');
+        } else {
+            showToast('Could not remove member.', 'error');
+        }
+    }
+
+    function inviteStatus(inv) {
+        if (inv.revoked_at) return 'revoked';
+        if (new Date(inv.expires_at) <= new Date()) return 'expired';
+        if (inv.uses >= inv.max_uses) return 'used up';
+        return 'active';
+    }
 
     let selectedMedia = $state(null);
     let mediaType = $state(null);
@@ -90,6 +164,61 @@
             </div>
             <p class="meta-info">Environment provisioned on {formatDate(project.created_at)}</p>
         </header>
+
+        {#if canManage}
+            <div class="metric-card invite-card">
+                <div class="card-header-flex">
+                    <h3 class="metric-title">Client invites</h3>
+                    <button class="invite-btn" onclick={createInviteLink} disabled={inviteBusy}>
+                        {inviteBusy ? 'Creating…' : 'New invite link'}
+                    </button>
+                </div>
+                <p class="invite-lede">
+                    Share a link — no email needed. The client signs in and joins this project.
+                    Links expire after 14 days and allow up to 5 joins.
+                </p>
+
+                {#if inviteError}
+                    <p class="invite-error">{inviteError}</p>
+                {/if}
+
+                {#if newInviteUrl}
+                    <div class="invite-new">
+                        <input type="text" readonly value={newInviteUrl} class="invite-url" onclick={(e) => e.currentTarget.select()} />
+                        <button class="invite-btn" onclick={copyInviteLink}>Copy</button>
+                    </div>
+                    <p class="invite-note">Copy it now — the full link is never shown again.</p>
+                {/if}
+
+                {#if invites.filter((i) => !i.revoked_at).length > 0}
+                    <ul class="invite-list">
+                        {#each invites.filter((i) => !i.revoked_at) as inv (inv.id)}
+                            <li class="invite-row">
+                                <span class="invite-meta">
+                                    {inv.uses}/{inv.max_uses} joins · expires {formatDate(inv.expires_at)} ·
+                                    <span class="invite-status {inviteStatus(inv)}">{inviteStatus(inv)}</span>
+                                </span>
+                                {#if inviteStatus(inv) === 'active'}
+                                    <button class="link-btn danger" onclick={() => revokeInvite(inv.id)}>Revoke</button>
+                                {/if}
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+
+                {#if members.length > 0}
+                    <h4 class="members-title">Members ({members.length})</h4>
+                    <ul class="invite-list">
+                        {#each members as m (m.user_id)}
+                            <li class="invite-row">
+                                <span class="invite-meta">{m.email || m.user_id} · joined {formatDate(m.joined_at)}</span>
+                                <button class="link-btn danger" onclick={() => removeMember(m.user_id, m.email)}>Remove</button>
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+            </div>
+        {/if}
 
         <div class="metrics-grid">
             <div class="metric-card">
@@ -330,6 +459,26 @@
     .metrics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 1.5rem; }
     
     .metric-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 1.5rem; }
+    .invite-card { margin-bottom: 1.5rem; }
+    .invite-lede { font-size: 0.875rem; color: rgba(255,255,255,0.55); margin: 0 0 1rem; line-height: 1.5; }
+    .invite-error { font-size: 0.875rem; color: #F87171; margin: 0 0 1rem; }
+    .invite-note { font-size: 0.8125rem; color: rgba(255,255,255,0.45); margin: 0.5rem 0 1rem; }
+    .invite-new { display: flex; gap: 0.5rem; }
+    .invite-url { flex: 1; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.8125rem; color: rgba(255,255,255,0.9); font-family: monospace; min-width: 0; }
+    .invite-btn { background: #EA580C; color: #fff; border: none; border-radius: 8px; padding: 0.5rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .invite-btn:hover:not(:disabled) { background: #C2410C; }
+    .invite-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .invite-list { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+    .invite-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.5rem 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .invite-row:last-child { border-bottom: none; }
+    .invite-meta { font-size: 0.8125rem; color: rgba(255,255,255,0.6); }
+    .invite-status { font-weight: 600; }
+    .invite-status.active { color: #4ADE80; }
+    .invite-status.expired, .invite-status.revoked, .invite-status.used\ up { color: rgba(255,255,255,0.4); }
+    .members-title { font-size: 0.875rem; font-weight: 600; color: rgba(255,255,255,0.8); margin: 1rem 0 0.5rem; }
+    .link-btn { background: none; border: none; font-size: 0.8125rem; cursor: pointer; padding: 0; }
+    .link-btn.danger { color: #F87171; }
+    .link-btn.danger:hover { text-decoration: underline; }
     .metric-title { font-size: 0.875rem; font-weight: 600; color: rgba(255,255,255,0.92); margin: 0 0 1.5rem 0; text-transform: uppercase; letter-spacing: 0.05em; }
     
     .placeholder-skeleton { height: 12px; background: #F5F5F5; border-radius: 4px; margin-bottom: 0.75rem; width: 100%; }

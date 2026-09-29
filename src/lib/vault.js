@@ -9,6 +9,7 @@
 // project. Both of those routes now call canAccessProject() so the rule is
 // defined once.
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from './roles.js';
+import { getAdminClient } from './supabaseAdmin.js';
 
 /** Per-plan vault capacity. Caps only - there is no format allowlist. */
 /** @type {Record<string, number>} */
@@ -64,6 +65,21 @@ export async function canAccessProject(supabase, user, project) {
 	}
 	if (role === ROLE_CLIENT && project.client_email && project.client_email === user.email) {
 		return { allowed: true, role, reason: 'project client' };
+	}
+	// Invite members: a signed-in user who accepted a magic invite link for
+	// this project. Checked via the admin client because project_members is
+	// deny-by-default under RLS. This is additive — the legacy client_email
+	// match above keeps working for projects created before invites existed.
+	try {
+		const { data: membership } = await getAdminClient()
+			.from('project_members')
+			.select('project_id')
+			.eq('project_id', project.id)
+			.eq('user_id', user.id)
+			.maybeSingle();
+		if (membership) return { allowed: true, role, reason: 'project member' };
+	} catch (e) {
+		console.error('canAccessProject membership check failed:', e);
 	}
 	return { allowed: false, role, reason: 'not entitled to this project' };
 }
