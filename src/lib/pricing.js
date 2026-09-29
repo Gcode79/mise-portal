@@ -5,6 +5,7 @@ export const PLANS = {
 		key: 'solo',
 		name: 'Solo',
 		price: 29,
+		clientLimit: 5,
 		tagline: 'For freelancers getting started',
 		features: ['Up to 5 active clients', 'Branded client portal', 'File vault & milestones', 'Email support']
 	},
@@ -12,6 +13,7 @@ export const PLANS = {
 		key: 'studio',
 		name: 'Studio',
 		price: 49,
+		clientLimit: 25,
 		tagline: 'For growing agencies',
 		features: ['Up to 25 active clients', 'Everything in Solo', 'Priority support']
 	},
@@ -19,6 +21,7 @@ export const PLANS = {
 		key: 'whitelabel',
 		name: 'White-Label',
 		price: 99,
+		clientLimit: null,
 		tagline: 'Your brand, front and center',
 		features: ['Unlimited clients', 'Custom domain', 'Remove Mise branding', 'Onboarding call']
 	}
