@@ -110,16 +110,15 @@ export const POST = async ({ request }) => {
 				}
 
 				// Read the actual fee captured rather than trusting our math.
+				// The payment intent lives on the PLATFORM account (destination
+				// charge), so no stripeAccount header — that was the direct-charge
+				// pattern Stripe blocks for new platforms.
 				let applicationFeeCents = null;
 				const piId =
 					typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
 				if (piId) {
 					try {
-						const pi = await stripe.paymentIntents.retrieve(
-							piId,
-							{},
-							{ stripeAccount: invoice.stripe_connected_account_id }
-						);
+						const pi = await stripe.paymentIntents.retrieve(piId);
 						if (typeof pi.application_fee_amount === 'number') {
 							applicationFeeCents = pi.application_fee_amount;
 						}

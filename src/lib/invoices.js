@@ -109,30 +109,31 @@ export async function createCheckoutSession({ admin, invoice, project, origin })
 	const stripe = platformStripe();
 	const fee = applicationFeeFor(invoice.amount_cents, invoice.take_rate_bps);
 
-	const session = await stripe.checkout.sessions.create(
-		{
-			mode: 'payment',
-			line_items: [
-				{
-					price_data: {
-						currency: invoice.currency || 'usd',
-						product_data: { name: `Invoice — ${project.project_name}` },
-						unit_amount: invoice.amount_cents
-					},
-					quantity: 1
-				}
-			],
-			payment_intent_data: {
-				application_fee_amount: fee,
-				metadata: { invoice_id: invoice.id, project_id: project.id }
-			},
-			metadata: { invoice_id: invoice.id, project_id: project.id },
-			customer_email: project.client_email || undefined,
-			success_url: `${origin}/project/${project.id}?invoice=paid`,
-			cancel_url: `${origin}/project/${project.id}?invoice=cancelled`
+	// Destination charge: the session is created on the PLATFORM account and
+	// the studio's connected account receives the funds via transfer_data.
+	// Direct charges (stripeAccount) are blocked by Stripe for new platforms.
+	const session = await stripe.checkout.sessions.create({
+		mode: 'payment',
+		line_items: [
+			{
+				price_data: {
+					currency: invoice.currency || 'usd',
+					product_data: { name: `Invoice — ${project.project_name}` },
+					unit_amount: invoice.amount_cents
+				},
+				quantity: 1
+			}
+		],
+		payment_intent_data: {
+			application_fee_amount: fee,
+			transfer_data: { destination: invoice.stripe_connected_account_id },
+			metadata: { invoice_id: invoice.id, project_id: project.id }
 		},
-		{ stripeAccount: invoice.stripe_connected_account_id }
-	);
+		metadata: { invoice_id: invoice.id, project_id: project.id },
+		customer_email: project.client_email || undefined,
+		success_url: `${origin}/project/${project.id}?invoice=paid`,
+		cancel_url: `${origin}/project/${project.id}?invoice=cancelled`
+	});
 
 	const { error } = await admin
 		.from('invoices')
