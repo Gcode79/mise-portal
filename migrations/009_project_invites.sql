@@ -1,7 +1,8 @@
 -- 009_project_invites.sql
 --
--- STATUS: NOT APPLIED. Committed only — needs Joshua's explicit approval
--- before any remote apply (Supabase SQL editor or migration runner).
+-- STATUS: APPLIED 2026-09-29 via Supabase Dashboard SQL editor
+-- (Mise-Project). Tables verified live in information_schema.
+-- All statements are IF NOT EXISTS — re-runs are safe.
 --
 -- Magic invite links: the studio generates an unguessable link per project
 -- and shares it however they like (text, DM, email, QR). The client opens

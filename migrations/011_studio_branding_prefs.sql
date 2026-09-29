@@ -1,7 +1,8 @@
 -- 011_studio_branding_prefs.sql
 --
--- STATUS: NOT APPLIED. Committed only — needs Joshua's explicit approval
--- before any remote apply (Supabase SQL editor or migration runner).
+-- STATUS: APPLIED 2026-09-29 via Supabase Dashboard SQL editor
+-- (Mise-Project). Columns verified live in information_schema.
+-- ADD COLUMN IF NOT EXISTS — re-runs are safe.
 --
 -- Studio identity + white-label + a real preference, all on public.users:
 --   studio_name         display name shown on client portals
