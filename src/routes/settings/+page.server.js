@@ -6,6 +6,7 @@ import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.j
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
 import { getConnectState } from '$lib/connect.js';
+import { takeRateBpsForAgency } from '$lib/billing.js';
 
 const planKeyFromPriceId = (priceId, env) =>
 	Object.keys(PLAN_PRICE_ENV).find((k) => env[PLAN_PRICE_ENV[k]] === priceId) ?? null;
@@ -28,7 +29,7 @@ export const load = async ({ locals }) => {
 
 	const { data: userRecord } = await locals.supabase
 		.from('users')
-		.select('subscription_status, stripe_customer_id, plan')
+		.select('subscription_status, stripe_customer_id, plan, is_founding, founding_take_rate_bps, take_rate_bps')
 		.eq('email', user.email)
 		.single();
 
@@ -72,12 +73,62 @@ export const load = async ({ locals }) => {
 		console.error('connect state lookup failed:', err);
 	}
 
+	// Usage: active clients (distinct client emails across the agency's
+	// projects) and vault storage used. Best-effort — a failure leaves the
+	// usage section empty rather than failing the whole settings page.
+	let usage = { clients: 0, storageBytes: 0 };
+	try {
+		const admin = getAdminClient();
+		const { data: projects } = await admin
+			.from('projects')
+			.select('id, client_email')
+			.eq('agency_id', user.id);
+		const emails = new Set(
+			(projects ?? [])
+				.map((p) => (p.client_email || '').toLowerCase().trim())
+				.filter(Boolean)
+		);
+		let storageBytes = 0;
+		const projectIds = (projects ?? []).map((p) => p.id);
+		if (projectIds.length > 0) {
+			const { data: files } = await admin
+				.from('project_files')
+				.select('file_size')
+				.in('project_id', projectIds);
+			for (const f of files ?? []) storageBytes += f.file_size ?? 0;
+		}
+		usage = { clients: emails.size, storageBytes };
+	} catch (err) {
+		console.error('settings usage lookup failed:', err);
+	}
+
+	const planDef = currentPlan ? PLANS[currentPlan] : null;
+	const membership = {
+		planKey: currentPlan,
+		planName: planDef?.name ?? null,
+		planPrice: planDef?.price ?? null,
+		clientLimit: planDef?.clientLimit ?? null,
+		takeRateBps: takeRateBpsForAgency({
+			is_founding: userRecord?.is_founding,
+			founding_take_rate_bps: userRecord?.founding_take_rate_bps,
+			plan: currentPlan
+		}),
+		isFounding: userRecord?.is_founding === true,
+		subscriptionStatus: userRecord?.subscription_status ?? 'none',
+		billingPeriodEnd: subscription?.current_period_end
+			? new Date(subscription.current_period_end * 1000).toISOString()
+			: null,
+		cancelAtPeriodEnd: subscription?.cancel_at_period_end ?? false
+	};
+
 	return {
 		user,
 		role,
 		plans: PLANS,
 		planOrder: PLAN_ORDER,
 		currentPlan,
+		membership,
+		usage,
 		connectState,
 		subscription: subscription
 			? {

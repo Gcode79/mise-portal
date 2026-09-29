@@ -29,6 +29,7 @@ import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getProjectInvoice } from '$lib/invoices.js';
+import { classifyCheckoutEvent } from '$lib/connectWebhook.js';
 import { notifyClient } from '$lib/vaultRelease.js';
 
 /** Deliberately ignored event: log loudly, answer 200, claim nothing.
@@ -84,42 +85,19 @@ export const POST = async ({ request }) => {
 				const session = event.data.object;
 				const invoiceId = session.metadata?.invoice_id ?? null;
 				const projectId = session.metadata?.project_id ?? null;
-				if (!invoiceId || !projectId) {
-					ignore('missing invoice metadata', event.id);
-					break;
-				}
+				const invoice =
+					invoiceId && projectId ? await getProjectInvoice(admin, invoiceId, projectId) : null;
 
-				const invoice = await getProjectInvoice(admin, invoiceId, projectId);
-				if (!invoice) {
-					ignore('invoice not found', { event: event.id, invoiceId });
+				const decision = classifyCheckoutEvent({
+					session,
+					eventAccount: event.account ?? null,
+					invoice
+				});
+				if (decision.action === 'ignore') {
+					ignore(decision.reason, event.id);
 					break;
 				}
-
-				// The event must come from the account the invoice was issued against.
-				if (event.account && invoice.stripe_connected_account_id !== event.account) {
-					ignore('account mismatch', {
-						event: event.id,
-						eventAccount: event.account,
-						invoiceAccount: invoice.stripe_connected_account_id
-					});
-					break;
-				}
-
-				// The paid amount must match the invoice. No underpay-into-release.
-				if (session.amount_total !== invoice.amount_cents) {
-					ignore('amount mismatch', {
-						event: event.id,
-						paid: session.amount_total,
-						invoiced: invoice.amount_cents
-					});
-					break;
-				}
-
-				if (invoice.status === 'paid') break; // Already handled — no work to do.
-				if (!['sent', 'overdue'].includes(invoice.status)) {
-					ignore('invoice not payable', { event: event.id, status: invoice.status });
-					break;
-				}
+				if (decision.action === 'noop') break; // Already paid — nothing to do.
 
 				const { data: project } = await admin
 					.from('projects')

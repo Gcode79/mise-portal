@@ -6,27 +6,57 @@
     let isBranding = $state(false);
     let isWhiteLabel = $state(false);
 
+    // Live brand preview state (mirrors the branding form inputs).
+    let previewName = $state('');
+    let previewColor = $state('#EA580C');
+    let previewLogo = $state('');
+
     const successMsg = data.success === 'true';
     const canceledMsg = data.canceled === 'true';
 
-    const billingDate = data.billingPeriodEnd
-        ? new Date(data.billingPeriodEnd).toLocaleDateString('en-US', {
+    const m = data.membership ?? {};
+    const usage = data.usage ?? { clients: 0, storageBytes: 0 };
+
+    const billingDate = m.billingPeriodEnd
+        ? new Date(m.billingPeriodEnd).toLocaleDateString('en-US', {
               year: 'numeric',
               month: 'long',
               day: 'numeric'
           })
         : null;
 
-    const statusColors = {
-        active: { bg: 'rgba(22, 163, 74, 0.1)', border: 'rgba(22, 163, 74, 0.3)', text: '#16A34A' },
-        none: { bg: 'rgba(100, 116, 139, 0.1)', border: 'rgba(100, 116, 139, 0.2)', text: '#64748B' },
-        canceled: { bg: 'rgba(239, 68, 68, 0.1)', border: 'rgba(239, 68, 68, 0.3)', text: '#EF4444' }
+    const takeRatePct = (m.takeRateBps / 100).toFixed(m.takeRateBps % 100 === 0 ? 0 : 1);
+    const clientLimitLabel = m.clientLimit == null ? 'Unlimited' : m.clientLimit;
+    const clientPct =
+        m.clientLimit == null || m.clientLimit === 0
+            ? 0
+            : Math.min(100, Math.round((usage.clients / m.clientLimit) * 100));
+
+    /** @param {number} bytes */
+    function formatBytes(bytes) {
+        if (!bytes) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+        return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+    }
+
+    const statusStyles = {
+        active: { bg: 'rgba(22, 163, 74, 0.12)', border: 'rgba(22, 163, 74, 0.35)', text: '#4ADE80' },
+        none: { bg: 'rgba(100, 116, 139, 0.12)', border: 'rgba(100, 116, 139, 0.3)', text: '#94A3B8' },
+        canceled: { bg: 'rgba(239, 68, 68, 0.12)', border: 'rgba(239, 68, 68, 0.35)', text: '#F87171' }
     };
 
     /** @param {string} status */
     function getStatusStyle(status) {
-        return statusColors[status] || statusColors.none;
+        return statusStyles[status] || statusStyles.none;
     }
+
+    const statusLabel =
+        m.subscriptionStatus === 'active'
+            ? 'Active'
+            : m.subscriptionStatus === 'none'
+              ? 'No subscription'
+              : m.subscriptionStatus;
 
     // Stripe Connect onboarding: POST for a fresh onboarding link, then hand
     // the browser to Stripe. Runs once after mount.
@@ -55,105 +85,150 @@
 </script>
 
 <section class="settings-page">
-    <div class="settings-header">
-        <h1>Workspace Settings</h1>
-        <p>Manage your subscription, branding, and workspace preferences.</p>
+    <div class="settings-inner">
+        <header class="settings-header">
+            <p class="eyebrow">Workspace</p>
+            <h1>Settings</h1>
+            <p class="lede">Your membership, brand, and how your studio gets paid.</p>
 
-        {#if successMsg}
-            <div class="banner banner-success">
-                Subscription active! Your workspace is fully operational.
-            </div>
-        {/if}
-        {#if canceledMsg}
-            <div class="banner banner-error">
-                Checkout was canceled. No charges were made.
-            </div>
-        {/if}
-    </div>
+            {#if successMsg}
+                <div class="banner banner-success">
+                    Subscription active — your workspace is fully operational.
+                </div>
+            {/if}
+            {#if canceledMsg}
+                <div class="banner banner-error">Checkout was canceled. No charges were made.</div>
+            {/if}
+        </header>
 
-    <div class="cards-grid">
-        <!-- Card 1: Billing -->
-        <div class="card">
-            <h2>Billing &amp; Plan</h2>
-            <div class="card-body">
-                <div class="billing-row">
-                    <span class="billing-label">Plan</span>
-                    <span class="billing-value">{data.planName ? data.planName : 'Not subscribed'}</span>
-                </div>
-                <div class="billing-row">
-                    <span class="billing-label">Price</span>
-                    <span class="billing-value">{data.planPrice ? data.planPrice : '—'}</span>
-                </div>
-                {#if billingDate}
-                    <div class="billing-row">
-                        <span class="billing-label">Renews</span>
-                        <span class="billing-value">{billingDate}</span>
+        <!-- Membership hero -->
+        <section class="membership" aria-label="Membership">
+            <div class="membership-main">
+                <div>
+                    <p class="eyebrow">Membership</p>
+                    {#if m.planName}
+                        <h2 class="plan-name">{m.planName}</h2>
+                        <p class="plan-price">${m.planPrice}<span>/month</span></p>
+                    {:else}
+                        <h2 class="plan-name">No plan yet</h2>
+                        <p class="plan-price muted">Choose a plan below to unlock invoicing and the vault.</p>
+                    {/if}
+                    <div class="membership-meta">
+                        <span
+                            class="status-badge"
+                            style="background: {getStatusStyle(m.subscriptionStatus).bg}; border: 1px solid {getStatusStyle(
+                                m.subscriptionStatus
+                            ).border}; color: {getStatusStyle(m.subscriptionStatus).text};"
+                        >
+                            {statusLabel}
+                        </span>
+                        {#if m.isFounding}
+                            <span class="founding-badge" title="Your take rate is locked at 3% for life.">
+                                Founding Studio · {takeRatePct}% locked for life
+                            </span>
+                        {:else if m.planName}
+                            <span class="take-rate">Mise take: {takeRatePct}% per client payment</span>
+                        {/if}
+                        {#if billingDate}
+                            <span class="renews">Renews {billingDate}</span>
+                        {/if}
+                        {#if m.cancelAtPeriodEnd}
+                            <span class="renews warn">Cancels at period end</span>
+                        {/if}
                     </div>
-                {/if}
-                <div class="billing-row">
-                    <span class="billing-label">Status</span>
-                    <span class="status-badge" style="background: {getStatusStyle(data.subscriptionStatus).bg}; border: 1px solid {getStatusStyle(data.subscriptionStatus).border}; color: {getStatusStyle(data.subscriptionStatus).text}; padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.8125rem; font-weight: 500;">
-                        {data.subscriptionStatus === 'active' ? 'Active' : data.subscriptionStatus === 'none' ? 'No Subscription' : data.subscriptionStatus}
-                    </span>
                 </div>
-
-                {#if data.subscriptionStatus === 'active'}
-                    <form method="POST" action="?/customerPortal">
-                        <button type="submit" class="btn btn-primary">Open Customer Portal</button>
-                    </form>
-                {:else}
-                    <form method="POST" action="?/subscribe">
-                        <input type="hidden" name="action" value="subscribe" />
-                        <div class="form-group">
-                            <label for="plan">Choose a plan</label>
+                <div class="membership-actions">
+                    {#if m.subscriptionStatus === 'active'}
+                        <form method="POST" action="?/customerPortal">
+                            <button type="submit" class="btn btn-primary">Manage billing</button>
+                        </form>
+                    {:else}
+                        <form method="POST" action="?/subscribe" class="subscribe-form">
+                            <input type="hidden" name="action" value="subscribe" />
+                            <label class="field-label" for="plan">Plan</label>
                             <select id="plan" name="plan" class="plan-select">
-                                <option value="solo">Solo — $29/mo (up to 5 clients)</option>
-                                <option value="studio" selected>Studio — $49/mo (up to 25 clients)</option>
-                                <option value="whitelabel">White-Label — $99/mo (unlimited clients)</option>
+                                {#each data.planOrder as key}
+                                    {@const p = data.plans[key]}
+                                    <option value={key} selected={key === 'studio'}>
+                                        {p.name} — ${p.price}/mo
+                                    </option>
+                                {/each}
                             </select>
+                            <button type="submit" class="btn btn-primary btn-subscribe-cta">
+                                Start subscription
+                            </button>
+                        </form>
+                    {/if}
+                </div>
+            </div>
+        </section>
+
+        <!-- Usage -->
+        {#if m.planName}
+            <section class="panel" aria-label="Usage">
+                <p class="eyebrow">Usage</p>
+                <div class="usage-grid">
+                    <div class="usage-item">
+                        <div class="usage-top">
+                            <span class="usage-label">Active clients</span>
+                            <span class="usage-value">{usage.clients} / {clientLimitLabel}</span>
                         </div>
-                        <button type="submit" class="btn btn-primary btn-subscribe-cta">Start Subscription</button>
-                    </form>
-                    <form method="POST" action="?/customerPortal" class="customer-portal-disabled">
-                        <button type="submit" class="btn btn-primary" disabled>Customer Portal</button>
-                    </form>
-                {/if}
-            </div>
-        </div>
-
-        <!-- Card: Client Payments (Stripe Connect) -->
-        <div class="card">
-            <h2>Client Payments</h2>
-            <div class="card-body">
-                <p style="font-size: 0.875rem; color: #94a3b8; margin: 0 0 1rem;">
-                    Connect Stripe to invoice clients and get paid through the portal.
-                    Paid invoices unlock the project's locked files automatically.
-                </p>
-                {#if data.connectState?.onboarded}
-                    <div class="banner banner-success" style="margin: 0;">
-                        Payouts connected — you can issue invoices from any project.
+                        {#if m.clientLimit != null}
+                            <div class="meter" role="progressbar" aria-valuenow={clientPct} aria-valuemin="0" aria-valuemax="100">
+                                <div class="meter-fill" style="width: {clientPct}%"></div>
+                            </div>
+                        {:else}
+                            <p class="usage-note">Unlimited on {m.planName}.</p>
+                        {/if}
                     </div>
-                {:else}
-                    <p style="font-size: 0.875rem; color: #94a3b8; margin: 0 0 1rem;">
-                        {data.connectState?.accountId
-                            ? 'Finish Stripe onboarding to start accepting payments.'
-                            : 'Set up your Stripe payout account (takes a few minutes).'}
-                    </p>
-                    <button type="button" class="btn btn-primary" data-connect-btn>
-                        {data.connectState?.accountId ? 'Finish Stripe setup' : 'Connect Stripe'}
-                    </button>
-                    <p data-connect-error style="display: none; font-size: 0.875rem; color: #f87171; margin-top: 0.75rem;"></p>
-                {/if}
-            </div>
-        </div>
+                    <div class="usage-item">
+                        <div class="usage-top">
+                            <span class="usage-label">Vault storage</span>
+                            <span class="usage-value">{formatBytes(usage.storageBytes)}</span>
+                        </div>
+                        <p class="usage-note">Across all projects. Every file format is welcome.</p>
+                    </div>
+                </div>
+            </section>
+        {/if}
 
-        <!-- Card 2: Branding -->
-        <div class="card">
-            <h2>Agency Branding &amp; White-Labeling</h2>
-            <div class="card-body">
+        <!-- Client payments -->
+        <section class="panel" aria-label="Client payments">
+            <p class="eyebrow">Money in</p>
+            <h2>Client payments</h2>
+            <p class="panel-lede">
+                Connect Stripe to invoice clients and get paid through the portal. Paid invoices
+                unlock the project's locked files automatically.
+            </p>
+            {#if data.connectState?.onboarded}
+                <div class="banner banner-success" style="margin: 0;">
+                    Payouts connected — you can issue invoices from any project.
+                </div>
+            {:else}
+                <p class="panel-lede">
+                    {data.connectState?.accountId
+                        ? 'Finish Stripe onboarding to start accepting payments.'
+                        : 'Set up your Stripe payout account (takes a few minutes).'}
+                </p>
+                <button type="button" class="btn btn-primary" data-connect-btn>
+                    {data.connectState?.accountId ? 'Finish Stripe setup' : 'Connect Stripe'}
+                </button>
+                <p data-connect-error class="form-error" style="display: none;"></p>
+            {/if}
+        </section>
+
+        <!-- Branding -->
+        <section class="panel" aria-label="Branding">
+            <p class="eyebrow">Brand</p>
+            <h2>Studio branding</h2>
+            <p class="panel-lede">
+                This is what your clients see on their portal — your name, your color, your logo.
+            </p>
+            <div class="brand-grid">
                 <form
                     method="POST"
                     action="?/updateBranding"
+                    class="brand-form"
                     use:enhance={() => {
                         isBranding = true;
                         return async ({ update }) => {
@@ -163,222 +238,479 @@
                     }}
                 >
                     <div class="form-group">
-                        <label for="agency_name">Agency Name</label>
-                        <input type="text" id="agency_name" name="agency_name" placeholder="e.g., Acme Agency" required disabled={isBranding} />
+                        <label for="agency_name">Studio name</label>
+                        <input
+                            type="text"
+                            id="agency_name"
+                            name="agency_name"
+                            placeholder="e.g., Acme Studio"
+                            bind:value={previewName}
+                            disabled={isBranding}
+                        />
                     </div>
-
                     <div class="form-group">
-                        <label for="support_email">Support Email</label>
-                        <input type="email" id="support_email" name="support_email" placeholder="support@agency.com" disabled={isBranding} />
+                        <label for="support_email">Support email</label>
+                        <input
+                            type="email"
+                            id="support_email"
+                            name="support_email"
+                            placeholder="hello@yourstudio.com"
+                            disabled={isBranding}
+                        />
                     </div>
-
                     <div class="form-group">
-                        <label for="brand_primary">Brand Primary Hex Color</label>
+                        <label for="brand_color">Brand color</label>
                         <div class="color-input-row">
-                            <input type="color" id="brand_primary" name="brand_primary" value="#171717" disabled={isBranding} />
-                            <input type="text" name="brand_primary_text" placeholder="#171717" disabled={isBranding} />
+                            <input
+                                type="color"
+                                id="brand_color"
+                                name="brand_color"
+                                bind:value={previewColor}
+                                disabled={isBranding}
+                            />
+                            <input
+                                type="text"
+                                name="brand_color_text"
+                                placeholder="#EA580C"
+                                bind:value={previewColor}
+                                disabled={isBranding}
+                            />
                         </div>
                     </div>
-
                     <div class="form-group">
                         <label for="logo_url">Logo URL</label>
-                        <input type="url" id="logo_url" name="logo_url" placeholder="https://agency.com/logo.png" disabled={isBranding} />
+                        <input
+                            type="url"
+                            id="logo_url"
+                            name="logo_url"
+                            placeholder="https://yourstudio.com/logo.png"
+                            bind:value={previewLogo}
+                            disabled={isBranding}
+                        />
                     </div>
 
                     {#if form?.error}
                         <div class="banner banner-error">{form.error}</div>
                     {/if}
                     {#if form?.success}
-                        <div class="banner banner-success">Branding saved successfully.</div>
+                        <div class="banner banner-success">Branding saved.</div>
                     {/if}
 
                     <button type="submit" class="btn btn-primary" disabled={isBranding}>
-                        {#if isBranding}Saving...{:else}Save Branding{/if}
+                        {#if isBranding}Saving…{:else}Save branding{/if}
                     </button>
                 </form>
-            </div>
-        </div>
 
-        <!-- Card 3: Security -->
-        <div class="card">
-            <h2>Security &amp; Access Control</h2>
-            <div class="card-body">
-                <div class="info-row">
-                    <span class="info-label">Authorized Administrator</span>
-                    <span class="info-value">{data.user?.email || 'N/A'}</span>
-                </div>
-                <div class="info-row">
-                    <span class="info-label">Environment</span>
-                    <span class="info-value">Production</span>
-                </div>
-                <div class="info-row">
-                    <span class="info-label">Authentication</span>
-                    <span class="info-value">Email + Password</span>
-                </div>
-                <div class="info-row">
-                    <span class="info-label">2FA Status</span>
-                    <span class="status-badge" style="background: rgba(22, 163, 74, 0.1); border: 1px solid rgba(22, 163, 74, 0.3); color: #16A34A; padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.8125rem; font-weight: 500;">
-                        Not Enrolled
-                    </span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Card 4: Anti-Bloat -->
-        <div class="card">
-            <h2>Anti-Bloat Module Toggles</h2>
-            <div class="card-body">
-                <form
-                    method="POST"
-                    action="?/updateWhiteLabel"
-                    use:enhance={() => {
-                        isWhiteLabel = true;
-                        return async ({ update }) => {
-                            await update();
-                            isWhiteLabel = false;
-                        };
-                    }}
-                >
-                    <label class="toggle-row">
-                        <div class="toggle-text">
-                            <span class="toggle-title">Media Lightbox</span>
-                            <span class="toggle-desc">Enable the media browsing and preview module.</span>
+                <div class="brand-preview" aria-label="Client portal preview">
+                    <p class="preview-caption">Client preview</p>
+                    <div class="preview-portal">
+                        <div class="preview-bar" style="border-color: {previewColor}">
+                            {#if previewLogo}
+                                <img src={previewLogo} alt="" class="preview-logo" />
+                            {:else}
+                                <span class="preview-mark" style="background: {previewColor}">M</span>
+                            {/if}
+                            <span class="preview-name">{previewName || 'Your Studio'}</span>
                         </div>
-                        <input type="checkbox" name="enable_media_lightbox" class="toggle-checkbox" />
-                    </label>
-
-                    <label class="toggle-row">
-                        <div class="toggle-text">
-                            <span class="toggle-title">Soft Archive Engine</span>
-                            <span class="toggle-desc">Enable soft delete and archive functionality.</span>
+                        <div class="preview-body">
+                            <div class="preview-line" style="width: 55%"></div>
+                            <div class="preview-line" style="width: 80%"></div>
+                            <div class="preview-cta" style="background: {previewColor}">Pay invoice</div>
                         </div>
-                        <input type="checkbox" name="enable_soft_archive" class="toggle-checkbox" />
-                    </label>
-
-                    {#if form?.error}
-                        <div class="banner banner-error">{form.error}</div>
-                    {/if}
-                    {#if form?.success}
-                        <div class="banner banner-success">Preferences saved successfully.</div>
-                    {/if}
-
-                    <button type="submit" class="btn btn-primary" disabled={isWhiteLabel}>
-                        {#if isWhiteLabel}Saving...{:else}Save Preferences{/if}
-                    </button>
-                </form>
+                    </div>
+                </div>
             </div>
-        </div>
+        </section>
+
+        <!-- Preferences -->
+        <section class="panel" aria-label="Preferences">
+            <p class="eyebrow">Workspace</p>
+            <h2>Preferences</h2>
+            <form
+                method="POST"
+                action="?/updateWhiteLabel"
+                use:enhance={() => {
+                    isWhiteLabel = true;
+                    return async ({ update }) => {
+                        await update();
+                        isWhiteLabel = false;
+                    };
+                }}
+            >
+                <label class="toggle-row">
+                    <div class="toggle-text">
+                        <span class="toggle-title">Media lightbox</span>
+                        <span class="toggle-desc">Full-screen browsing and previews for vault files.</span>
+                    </div>
+                    <input type="checkbox" name="enable_media_lightbox" class="toggle-checkbox" />
+                </label>
+                <label class="toggle-row">
+                    <div class="toggle-text">
+                        <span class="toggle-title">Soft archive</span>
+                        <span class="toggle-desc">Archived projects stay recoverable instead of deleted.</span>
+                    </div>
+                    <input type="checkbox" name="enable_soft_archive" class="toggle-checkbox" />
+                </label>
+
+                {#if form?.error}
+                    <div class="banner banner-error">{form.error}</div>
+                {/if}
+                {#if form?.success}
+                    <div class="banner banner-success">Preferences saved.</div>
+                {/if}
+
+                <button type="submit" class="btn btn-primary" disabled={isWhiteLabel}>
+                    {#if isWhiteLabel}Saving…{:else}Save preferences{/if}
+                </button>
+            </form>
+        </section>
+
+        <!-- Security -->
+        <section class="panel" aria-label="Security">
+            <p class="eyebrow">Security</p>
+            <h2>Sign-in &amp; access</h2>
+            <div class="info-row">
+                <span class="info-label">Administrator</span>
+                <span class="info-value">{data.user?.email || '—'}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Sign-in method</span>
+                <span class="info-value">Supabase Auth</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Environment</span>
+                <span class="info-value">Production</span>
+            </div>
+        </section>
     </div>
 </section>
 
 <style>
     .settings-page {
         min-height: 100vh;
-        background: #0A0A0A;
+        background: #0a0a0a;
         color: rgba(255, 255, 255, 0.92);
-        padding: 2rem 2rem 4rem 2rem;
+        padding: 2.5rem 1.25rem 5rem;
     }
 
-    .settings-header {
-        max-width: 900px;
-        margin: 0 auto 2rem auto;
+    .settings-inner {
+        max-width: 880px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
     }
 
-    h1 {
+    .eyebrow {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #ea580c;
+        margin: 0 0 0.5rem;
+        font-family: 'Inter', sans-serif;
+    }
+
+    .settings-header h1 {
         font-family: Georgia, 'Times New Roman', serif;
-        font-size: 2rem;
+        font-size: 2.25rem;
         font-weight: 700;
         letter-spacing: -0.025em;
-        color: #FFFFFF;
-        margin: 0 0 0.5rem 0;
+        color: #fff;
+        margin: 0 0 0.25rem;
     }
 
-    .settings-header > p {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    .lede {
         font-size: 1rem;
-        color: rgba(255, 255, 255, 0.6);
-        line-height: 1.6;
-        margin: 0 0 1.5rem 0;
+        color: rgba(255, 255, 255, 0.55);
+        margin: 0;
+        font-family: 'Inter', sans-serif;
     }
 
-    .banner {
-        padding: 0.75rem 1rem;
-        border-radius: 8px;
+    /* Membership hero */
+    .membership {
+        border-radius: 16px;
+        padding: 1px;
+        background: linear-gradient(135deg, rgba(234, 88, 12, 0.55), rgba(234, 88, 12, 0.06) 45%, rgba(255, 255, 255, 0.1));
+    }
+
+    .membership-main {
+        background: #101010;
+        border-radius: 15px;
+        padding: 1.75rem;
+        display: flex;
+        justify-content: space-between;
+        gap: 2rem;
+        flex-wrap: wrap;
+    }
+
+    .plan-name {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 1.75rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: #fff;
+        margin: 0;
+    }
+
+    .plan-price {
+        font-size: 1.125rem;
+        color: rgba(255, 255, 255, 0.85);
+        margin: 0.25rem 0 0;
+        font-family: 'Inter', sans-serif;
+    }
+
+    .plan-price span {
         font-size: 0.875rem;
-        font-family: 'Inter', -apple-system, sans-serif;
-        margin-bottom: 1rem;
+        color: rgba(255, 255, 255, 0.5);
     }
 
-    .banner-success {
-        background: rgba(22, 163, 74, 0.15);
-        border: 1px solid rgba(22, 163, 74, 0.4);
-        color: #16A34A;
+    .plan-price.muted {
+        font-size: 0.9375rem;
+        color: rgba(255, 255, 255, 0.5);
     }
 
-    .banner-error {
-        background: rgba(239, 68, 68, 0.15);
-        border: 1px solid rgba(239, 68, 68, 0.4);
-        color: #EF4444;
+    .membership-meta {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        flex-wrap: wrap;
+        margin-top: 1rem;
     }
 
-    .cards-grid {
-        display: grid;
-        gap: 1.5rem;
-        max-width: 900px;
-        margin: 0 auto;
+    .status-badge {
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 0.3rem 0.8rem;
+        font-family: 'Inter', sans-serif;
     }
 
-    .card {
-        background: rgba(255, 255, 255, 0.03);
+    .founding-badge {
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 0.3rem 0.8rem;
+        font-family: 'Inter', sans-serif;
+        color: #1a1206;
+        background: linear-gradient(135deg, #f5c86b, #d99a2b);
+        box-shadow: 0 2px 10px rgba(217, 154, 43, 0.35);
+    }
+
+    .take-rate,
+    .renews {
+        font-size: 0.8125rem;
+        color: rgba(255, 255, 255, 0.55);
+        font-family: 'Inter', sans-serif;
+    }
+
+    .renews.warn {
+        color: #f87171;
+    }
+
+    .membership-actions {
+        display: flex;
+        align-items: center;
+    }
+
+    .subscribe-form {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        min-width: 240px;
+    }
+
+    .field-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.5);
+        font-family: 'Inter', sans-serif;
+    }
+
+    /* Panels */
+    .panel {
+        background: rgba(255, 255, 255, 0.025);
         border: 1px solid rgba(255, 255, 255, 0.08);
-        backdrop-filter: blur(12px);
-        border-radius: 12px;
-        padding: 1.5rem;
-        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.2);
-        transition: box-shadow 0.2s ease, transform 0.2s ease;
+        border-radius: 14px;
+        padding: 1.75rem;
     }
 
-    .card:hover {
-        box-shadow: 0 8px 12px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.3);
-        transform: translateY(-1px);
-    }
-
-    .card h2 {
+    .panel h2 {
         font-family: Georgia, 'Times New Roman', serif;
         font-size: 1.25rem;
         font-weight: 600;
         letter-spacing: -0.015em;
-        color: #FFFFFF;
-        margin: 0 0 1rem 0;
-        padding-bottom: 0.75rem;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        color: #fff;
+        margin: 0 0 0.5rem;
     }
 
-    .card-body {
+    .panel-lede {
+        font-size: 0.875rem;
+        color: rgba(255, 255, 255, 0.55);
+        line-height: 1.6;
+        margin: 0 0 1.25rem;
+        font-family: 'Inter', sans-serif;
+        max-width: 60ch;
+    }
+
+    /* Usage */
+    .usage-grid {
+        display: grid;
+        gap: 1.5rem;
+    }
+
+    @media (min-width: 640px) {
+        .usage-grid {
+            grid-template-columns: 1fr 1fr;
+        }
+    }
+
+    .usage-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 0.625rem;
+    }
+
+    .usage-label {
+        font-size: 0.875rem;
+        color: rgba(255, 255, 255, 0.6);
+        font-family: 'Inter', sans-serif;
+    }
+
+    .usage-value {
+        font-size: 0.9375rem;
+        font-weight: 600;
+        color: #fff;
+        font-family: 'Inter', sans-serif;
+    }
+
+    .usage-note {
+        font-size: 0.8125rem;
+        color: rgba(255, 255, 255, 0.45);
+        margin: 0.5rem 0 0;
+        font-family: 'Inter', sans-serif;
+    }
+
+    .meter {
+        height: 8px;
+        border-radius: 9999px;
+        background: rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+    }
+
+    .meter-fill {
+        height: 100%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #ea580c, #f5a623);
+        transition: width 0.4s ease;
+    }
+
+    /* Branding */
+    .brand-grid {
+        display: grid;
+        gap: 1.75rem;
+    }
+
+    @media (min-width: 720px) {
+        .brand-grid {
+            grid-template-columns: 1fr 1fr;
+            align-items: start;
+        }
+    }
+
+    .brand-form {
         display: flex;
         flex-direction: column;
         gap: 1rem;
     }
 
-    .billing-row {
+    .brand-preview {
+        position: sticky;
+        top: 1rem;
+    }
+
+    .preview-caption {
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.45);
+        margin: 0 0 0.625rem;
+        font-family: 'Inter', sans-serif;
+    }
+
+    .preview-portal {
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 12px;
+        overflow: hidden;
+        background: #0d0d0d;
+    }
+
+    .preview-bar {
         display: flex;
-        justify-content: space-between;
         align-items: center;
+        gap: 0.625rem;
+        padding: 0.75rem 1rem;
+        border-bottom: 2px solid #ea580c;
+        background: rgba(255, 255, 255, 0.03);
     }
 
-    .billing-label {
+    .preview-mark {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
         font-size: 0.875rem;
-        color: rgba(255, 255, 255, 0.6);
+        color: #fff;
         font-family: 'Inter', sans-serif;
     }
 
-    .billing-value {
+    .preview-logo {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        object-fit: contain;
+        background: #fff;
+    }
+
+    .preview-name {
         font-size: 0.875rem;
-        font-weight: 500;
-        color: rgba(255, 255, 255, 0.92);
+        font-weight: 600;
+        color: #fff;
         font-family: 'Inter', sans-serif;
     }
 
+    .preview-body {
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.625rem;
+    }
+
+    .preview-line {
+        height: 10px;
+        border-radius: 9999px;
+        background: rgba(255, 255, 255, 0.08);
+    }
+
+    .preview-cta {
+        margin-top: 0.375rem;
+        align-self: flex-start;
+        padding: 0.5rem 1rem;
+        border-radius: 8px;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: #fff;
+        font-family: 'Inter', sans-serif;
+    }
+
+    /* Forms */
     .form-group {
         display: flex;
         flex-direction: column;
@@ -398,32 +730,27 @@
         background: rgba(255, 255, 255, 0.05);
         border: 1px solid rgba(255, 255, 255, 0.1);
         border-radius: 8px;
-        padding: 0.5rem 0.75rem;
+        padding: 0.625rem 0.875rem;
         font-size: 0.875rem;
         font-family: 'Inter', sans-serif;
         color: rgba(255, 255, 255, 0.92);
         outline: none;
         transition: border-color 0.2s, box-shadow 0.2s;
+        width: 100%;
+        box-sizing: border-box;
     }
 
-    input[type='text']::placeholder,
-    input[type='email']::placeholder,
-    input[type='url']::placeholder {
+    input::placeholder {
         color: rgba(255, 255, 255, 0.3);
     }
 
-    input[type='text']:focus,
-    input[type='email']:focus,
-    input[type='url']:focus {
-        border-color: #EA580C;
+    input:focus {
+        border-color: #ea580c;
         box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.15);
     }
 
-    input[type='text']:disabled,
-    input[type='email']:disabled,
-    input[type='url']:disabled {
-        background: rgba(255, 255, 255, 0.03);
-        color: rgba(255, 255, 255, 0.35);
+    input:disabled {
+        opacity: 0.5;
         cursor: not-allowed;
     }
 
@@ -434,18 +761,13 @@
     }
 
     input[type='color'] {
-        width: 48px;
-        height: 36px;
-        padding: 0;
+        width: 52px;
+        height: 40px;
+        padding: 2px;
         border: 1px solid rgba(255, 255, 255, 0.1);
         border-radius: 8px;
         cursor: pointer;
         background: rgba(255, 255, 255, 0.05);
-    }
-
-    input[type='color']:disabled {
-        cursor: not-allowed;
-        opacity: 0.5;
     }
 
     .color-input-row input[type='text'] {
@@ -456,7 +778,7 @@
         background: rgba(255, 255, 255, 0.05);
         border: 1px solid rgba(255, 255, 255, 0.1);
         border-radius: 8px;
-        padding: 0.5rem 0.75rem;
+        padding: 0.625rem 0.875rem;
         font-size: 0.875rem;
         font-family: 'Inter', sans-serif;
         color: rgba(255, 255, 255, 0.92);
@@ -466,20 +788,25 @@
     }
 
     .plan-select:focus {
-        border-color: #EA580C;
+        border-color: #ea580c;
         box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.15);
     }
 
     .plan-select option {
         background: #171717;
-        color: #FFFFFF;
+        color: #fff;
     }
 
     .info-row {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 0.5rem 0;
+        padding: 0.625rem 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .info-row:last-child {
+        border-bottom: none;
     }
 
     .info-label {
@@ -499,8 +826,10 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 1rem;
         cursor: pointer;
-        padding: 0.5rem 0;
+        padding: 0.875rem 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     }
 
     .toggle-text {
@@ -518,7 +847,7 @@
 
     .toggle-desc {
         font-size: 0.8125rem;
-        color: rgba(255, 255, 255, 0.6);
+        color: rgba(255, 255, 255, 0.55);
         font-family: 'Inter', sans-serif;
         line-height: 1.4;
     }
@@ -527,13 +856,8 @@
         width: 1.25rem;
         height: 1.25rem;
         cursor: pointer;
-        accent-color: #EA580C;
+        accent-color: #ea580c;
         flex-shrink: 0;
-    }
-
-    .toggle-checkbox:focus {
-        outline: 2px solid #EA580C;
-        outline-offset: 2px;
     }
 
     .btn {
@@ -552,36 +876,23 @@
     }
 
     .btn-primary {
-        background: #EA580C;
-        color: #FFFFFF;
+        background: #ea580c;
+        color: #fff;
         box-shadow: 0 1px 2px rgba(234, 88, 12, 0.3);
     }
 
     .btn-primary:hover:not(:disabled) {
-        background: #C2410C;
+        background: #c2410c;
         transform: translateY(-1px);
         box-shadow: 0 2px 4px rgba(234, 88, 12, 0.4);
     }
 
-    .btn-primary:focus:not(:disabled) {
-        outline: 2px solid #EA580C;
-        outline-offset: 2px;
-    }
-
-    .btn-primary:active:not(:disabled) {
-        transform: translateY(0);
-        box-shadow: 0 1px 2px rgba(234, 88, 12, 0.3);
-    }
-
     .btn-primary:disabled {
-        background: rgba(234, 88, 12, 0.4);
+        opacity: 0.6;
         cursor: not-allowed;
-        opacity: 0.7;
     }
 
     .btn-subscribe-cta {
-        background: #EA580C;
-        color: #FFFFFF;
         font-size: 1rem;
         font-weight: 600;
         padding: 0.875rem 2rem;
@@ -590,18 +901,8 @@
     }
 
     .btn-subscribe-cta:hover:not(:disabled) {
-        background: #C2410C;
         transform: translateY(-2px);
         box-shadow: 0 6px 16px rgba(234, 88, 12, 0.45);
-    }
-
-    .btn-subscribe-cta:focus:not(:disabled) {
-        outline: 2px solid #EA580C;
-        outline-offset: 2px;
-    }
-
-    .btn-subscribe-cta:active:not(:disabled) {
-        transform: translateY(0);
     }
 
     @keyframes pulse-cta {
@@ -609,71 +910,49 @@
         50% { box-shadow: 0 4px 20px rgba(234, 88, 12, 0.55); }
     }
 
-    .customer-portal-disabled {
-        margin-top: 0.5rem;
+    .banner {
+        padding: 0.75rem 1rem;
+        border-radius: 8px;
+        font-size: 0.875rem;
+        font-family: 'Inter', sans-serif;
+        margin-bottom: 1rem;
     }
 
-    .status-badge {
-        border-radius: 9999px;
-        font-size: 0.8125rem;
-        font-weight: 500;
-        padding: 0.25rem 0.75rem;
+    .banner-success {
+        background: rgba(22, 163, 74, 0.12);
+        border: 1px solid rgba(22, 163, 74, 0.35);
+        color: #4ade80;
     }
 
-    @media (min-width: 768px) {
+    .banner-error {
+        background: rgba(239, 68, 68, 0.12);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        color: #f87171;
+    }
+
+    .form-error {
+        font-size: 0.875rem;
+        color: #f87171;
+        margin-top: 0.75rem;
+        font-family: 'Inter', sans-serif;
+    }
+
+    @media (max-width: 640px) {
         .settings-page {
-            padding: 3rem 2rem 5rem 2rem;
+            padding: 1.5rem 1rem 4rem;
         }
 
-        h1 {
-            font-size: 2.5rem;
+        .settings-header h1 {
+            font-size: 1.75rem;
         }
 
-        .cards-grid {
-            grid-template-columns: repeat(2, 1fr);
-            gap: 1.5rem;
-        }
-
-        .card {
-            padding: 2rem;
-        }
-
-        .card:first-child {
-            grid-column: span 2;
-        }
-    }
-
-    @media (max-width: 767px) {
-        .settings-page {
-            padding: 1rem 1rem 3rem 1rem;
-        }
-
-        h1 {
-            font-size: 1.5rem;
-        }
-
-        .card h2 {
-            font-size: 1.125rem;
-        }
-
-        .card {
+        .membership-main,
+        .panel {
             padding: 1.25rem;
         }
 
-        .billing-row {
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 0.25rem;
-        }
-
-        .info-row {
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 0.25rem;
-        }
-
-        .color-input-row {
-            flex-direction: row;
+        .plan-name {
+            font-size: 1.5rem;
         }
     }
 </style>
