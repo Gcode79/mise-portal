@@ -19,7 +19,7 @@
 						? 'Payment received — your files are unlocking now.'
 						: 'Checkout was cancelled — no charge was made. You can try again below.';
 				note.style.fontWeight = '600';
-				note.style.color = invoiceState === 'paid' ? '#065f46' : '#92400e';
+				note.style.color = invoiceState === 'paid' ? '#4ADE80' : '#FBBF24';
 			}
 			window.history.replaceState({}, '', window.location.pathname);
 		}
@@ -47,32 +47,34 @@
 	});
 </script>
 
-<div style="max-width: 56rem; margin: 0 auto; padding: 1.5rem; background-color: #f9fafb; min-height: 100vh; font-family: sans-serif; --brand: {brand.brandColor};">
+<div class="portal-page" style="--brand: {brand.brandColor};">
+	<div class="background-mesh"></div>
+	<div class="portal-inner">
 	{#if data.error}
 		<p class="error-text">{data.error}</p>
 	{:else}
-	<header style="margin-bottom: 1.5rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 1rem;">
-		<div style="display: flex; align-items: center; gap: 0.625rem; margin-bottom: 1rem;">
+	<header class="portal-header">
+		<div class="brand-row">
 			{#if brand.logoUrl}
-				<img src={brand.logoUrl} alt="" style="height: 1.75rem; width: auto; max-width: 8rem; object-fit: contain;" />
+				<img src={brand.logoUrl} alt="" class="brand-logo-img" />
 			{/if}
-			<span style="font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #6b7280;">
+			<span class="brand-eyebrow">
 				{brand.studioName || 'Client Portal'}
 			</span>
 		</div>
-		<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap;">
+		<div class="title-row">
 			<div>
-				<h1 style="font-size: 1.875rem; font-weight: bold; color: #111827; margin: 0;">
+				<h1 class="project-title">
 					{data.project?.project_name ?? 'Client Portal Project'}
 				</h1>
-				<p style="color: #6b7280; margin-top: 0.5rem;">Everything for your project, in one place.</p>
+				<p class="project-sub">Everything for your project, in one place.</p>
 			</div>
 			{#if data.project?.booking_url}
 				<a
 					href={data.project.booking_url}
 					target="_blank"
 					rel="noopener noreferrer"
-					style="display: inline-flex; align-items: center; gap: 0.5rem; background: var(--brand); color: #fff; font-weight: 600; font-size: 0.875rem; padding: 0.625rem 1.25rem; border-radius: 8px; text-decoration: none;"
+					class="btn-brand"
 				>
 					Book a call
 				</a>
@@ -93,55 +95,55 @@
 
 	<div hidden={activeTab !== 'vault'}>
 
-	<div style="background-color: white; border-radius: 0.5rem; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1); border: 1px solid #e5e7eb; padding: 1.5rem;">
-		<h2 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 1rem; color: #1f2937; margin-top: 0;">
+	<div class="card">
+		<h2 class="card-title">
 			{data.deliverable?.title ?? 'Primary Logo v1'}
 		</h2>
 
 		<!-- The Asset Viewer -->
-		<div style="background-color: #f3f4f6; border-radius: 0.5rem; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; margin-bottom: 1.5rem; overflow: hidden;">
+		<div class="asset-viewer">
 			{#if data.deliverable?.file_url}
-				<img src={data.deliverable.file_url} alt="Deliverable Preview" style="object-fit: contain; width: 100%; height: 100%;" />
+				<img src={data.deliverable.file_url} alt="Deliverable Preview" class="asset-img" />
 			{:else}
-				<span style="color: #9ca3af;">Loading asset preview...</span>
+				<span class="muted">Loading asset preview...</span>
 			{/if}
 		</div>
 
 		<!-- The Approval Engine -->
 		{#if data.deliverable?.status === 'pending_approval' && !form?.success}
-			<div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
-				<p style="font-size: 0.875rem; color: #4b5563; margin: 0; max-width: 60%;">
+			<div class="approval-row">
+				<p class="approval-text">
 					Please review the asset above. If it meets your requirements, click approve.
 				</p>
 
-				<form method="POST" action="?/approve" style="display: flex; gap: 1rem; margin: 0;">
+				<form method="POST" action="?/approve" class="approval-form">
 					<input type="hidden" name="deliverable_id" value={data.deliverable?.id} />
 
-					<button type="button" style="padding: 0.5rem 1.5rem; border: 1px solid #d1d5db; border-radius: 0.25rem; color: #374151; font-weight: 500; background-color: transparent; cursor: pointer;">
+					<button type="button" class="btn-ghost">
 						Request Revision
 					</button>
 					<!-- Submitting this triggers the server action, updating the DB and firing the Queue -->
-					<button type="submit" style="padding: 0.5rem 1.5rem; background-color: var(--brand); color: white; font-weight: 600; border-radius: 0.25rem; border: none; cursor: pointer;">
+					<button type="submit" class="btn-brand">
 						Approve Asset
 					</button>
 				</form>
 			</div>
 
 			{#if form?.error}
-				<p style="color: #ef4444; margin-top: 1rem; font-size: 0.875rem; font-weight: 500;">{form.error}</p>
+				<p class="form-error">{form.error}</p>
 			{/if}
 
 		{:else if form?.success || data.deliverable?.status === 'approved'}
 			<!-- Post-Approval "Living Brand Guide" View -->
-			<div style="display: flex; align-items: center; gap: 0.75rem; background-color: #f0fdf4; border: 1px solid #bbf7d0; padding: 1rem; border-radius: 0.5rem;">
-				<div style="background-color: #d1fae5; color: #065f46; padding: 0.25rem 0.75rem; border-radius: 9999px; font-weight: bold; font-size: 0.875rem;">
+			<div class="approved-banner">
+				<div class="pill pill-success">
 					✓ Approved
 				</div>
-				<p style="font-size: 0.875rem; color: #065f46; margin: 0;">This asset has been approved and moved to your Living Brand Guide.</p>
+				<p class="approved-text">This asset has been approved and moved to your Living Brand Guide.</p>
 			</div>
 		{:else}
 			<!-- Fallback if no pending deliverable is found -->
-			<div style="padding: 2rem; text-align: center; color: #6b7280; font-size: 0.875rem;">
+			<div class="empty-state">
 				No pending assets to review for this project.
 			</div>
 		{/if}
@@ -153,33 +155,33 @@
 		link. Released files with a provably safe type get a native preview;
 		everything else stays a manifest row so no upload can break this page.
 	-->
-	<section style="margin-top: 2rem;">
-		<h2 style="font-size: 1.125rem; font-weight: 600; color: #1f2937; margin: 0 0 0.25rem;">Vault</h2>
-		<p style="color: #6b7280; font-size: 0.875rem; margin: 0 0 1rem;">
+	<section class="vault-section">
+		<h2 class="section-title">Vault</h2>
+		<p class="section-sub">
 			Finals unlock when your studio releases them.
 		</p>
 
 		{#if (data.vaultFiles ?? []).length === 0}
-			<p style="color: #6b7280; font-size: 0.875rem;">Nothing in the vault yet.</p>
+			<p class="muted-sm">Nothing in the vault yet.</p>
 		{:else}
-			<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem;">
+			<ul class="file-list">
 				{#each data.vaultFiles as f (f.id)}
-					<li style="display: flex; align-items: center; gap: 0.75rem; background: white; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.75rem; flex-wrap: wrap;">
-						<span style="background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 0.375rem; padding: 0.375rem 0.5rem; font-size: 0.6875rem; font-weight: 700; color: #4b5563;">
+					<li class="file-row">
+						<span class="file-kind">
 							{f.preview_kind === 'image' ? 'IMG' : f.preview_kind === 'pdf' ? 'PDF' : f.preview_kind === 'video' ? 'VID' : f.preview_kind === 'audio' ? 'AUD' : 'FILE'}
 						</span>
-						<span style="display: flex; flex-direction: column; flex: 1; min-width: 12rem;">
-							<span style="font-size: 0.875rem; color: #111827; word-break: break-all;">{f.file_name}</span>
-							<span style="font-size: 0.75rem; color: #6b7280;">{f.content_type}</span>
+						<span class="file-meta">
+							<span class="file-name">{f.file_name}</span>
+							<span class="file-type">{f.content_type}</span>
 						</span>
 						{#if f.released_at}
-							<span style="font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.5rem; border-radius: 999px; background: #dcfce7; color: #166534;">Available</span>
+							<span class="pill pill-success">Available</span>
 							<a
 								href="/vault/{data.project.id}/f/{f.id}"
-								style="font-size: 0.75rem; font-weight: 600; color: #ffffff; background: #111827; padding: 0.25rem 0.625rem; border-radius: 0.375rem; text-decoration: none;"
+								class="btn-download"
 							>Download</a>
 						{:else}
-							<span style="font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.5rem; border-radius: 999px; background: #fef3c7; color: #92400e;">Locked</span>
+							<span class="pill pill-warning">Locked</span>
 						{/if}
 					</li>
 				{/each}
@@ -189,22 +191,22 @@
 	</div>
 
 	<div hidden={activeTab !== 'bookings'}>
-		<section style="background: white; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 1.5rem;">
-			<h2 style="font-size: 1.125rem; font-weight: 600; color: #1f2937; margin: 0 0 0.25rem;">Bookings</h2>
+		<section class="card">
+			<h2 class="section-title">Bookings</h2>
 			{#if data.project?.booking_url}
-				<p style="color: #6b7280; font-size: 0.875rem; margin: 0 0 1rem;">
+				<p class="section-sub">
 					Need time with your studio? Grab a slot on their calendar.
 				</p>
 				<a
 					href={data.project.booking_url}
 					target="_blank"
 					rel="noopener noreferrer"
-					style="display: inline-flex; align-items: center; gap: 0.5rem; background: var(--brand); color: #fff; font-weight: 600; font-size: 0.875rem; padding: 0.75rem 1.5rem; border-radius: 8px; text-decoration: none;"
+					class="btn-brand btn-lg"
 				>
 					Book a call
 				</a>
 			{:else}
-				<p style="color: #6b7280; font-size: 0.875rem; margin: 0;">
+				<p class="muted-sm">
 					Your studio hasn't shared a booking link yet.
 				</p>
 			{/if}
@@ -217,61 +219,60 @@
 		Stripe Checkout. A verified payment flips the invoice to paid and
 		releases the project's locked vault files automatically.
 	-->
-	<section style="margin-top: 0;">
-		<h2 style="font-size: 1.125rem; font-weight: 600; color: #1f2937; margin: 0 0 0.25rem;">Invoices</h2>
-		<p style="color: #6b7280; font-size: 0.875rem; margin: 0 0 1rem;" data-invoice-note>
+	<section>
+		<h2 class="section-title">Invoices</h2>
+		<p class="section-sub" data-invoice-note>
 			Paying an invoice unlocks the project's locked files automatically.
 		</p>
 
 		{#if data.canIssueInvoice}
 			{#if !data.connectOnboarded}
-				<div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 0.5rem; padding: 1rem; margin-bottom: 1rem;">
-					<p style="font-size: 0.875rem; color: #92400e; margin: 0 0 0.5rem;">
+				<div class="notice-warning">
+					<p class="notice-text">
 						Connect Stripe to issue invoices and get paid through the portal.
 					</p>
-					<a href="/settings" style="font-size: 0.875rem; font-weight: 600; color: #b45309;">Go to Settings →</a>
+					<a href="/settings" class="notice-link">Go to Settings →</a>
 				</div>
 			{:else}
-				<form method="POST" action="?/issueInvoice" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: end; background: white; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 1rem; margin-bottom: 1rem;">
-					<label style="display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; font-weight: 600; color: #4b5563;">
+				<form method="POST" action="?/issueInvoice" class="invoice-form">
+					<label class="field">
 						Amount (USD)
 						<input type="number" name="amount" min="1" step="0.01" required placeholder="500.00"
-							style="padding: 0.5rem; border: 1px solid #d1d5db; border-radius: 0.375rem; font-size: 0.875rem; width: 10rem;" />
+							class="input" style="width: 10rem;" />
 					</label>
-					<label style="display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; font-weight: 600; color: #4b5563;">
+					<label class="field">
 						Due date
-						<input type="date" name="due_date"
-							style="padding: 0.5rem; border: 1px solid #d1d5db; border-radius: 0.375rem; font-size: 0.875rem;" />
+						<input type="date" name="due_date" class="input" />
 					</label>
-					<button type="submit" style="padding: 0.5rem 1.25rem; background-color: #111827; color: white; font-weight: 600; border-radius: 0.375rem; border: none; cursor: pointer; font-size: 0.875rem;">
+					<button type="submit" class="btn-dark">
 						Issue invoice
 					</button>
 				</form>
 				{#if form?.issued}
-					<p style="color: #065f46; font-size: 0.875rem; font-weight: 500;">Invoice issued — the client has been notified.</p>
+					<p class="form-success">Invoice issued — the client has been notified.</p>
 				{/if}
 				{#if form?.warning}
-					<p style="color: #92400e; background: #fef3c7; border: 1px solid #fcd34d; border-radius: 0.5rem; padding: 0.6rem 0.8rem; font-size: 0.8125rem; font-weight: 500;">⚠️ {form.warning}</p>
+					<p class="form-warning">⚠️ {form.warning}</p>
 				{/if}
 				{#if form?.error && !form?.issued}
-					<p style="color: #ef4444; font-size: 0.875rem; font-weight: 500;">{form.error}</p>
+					<p class="form-error">{form.error}</p>
 				{/if}
 			{/if}
 		{/if}
 
 		{#if (data.invoices ?? []).length === 0}
-			<p style="color: #6b7280; font-size: 0.875rem;">No invoices yet.</p>
+			<p class="muted-sm">No invoices yet.</p>
 		{:else}
-			<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem;">
+			<ul class="file-list">
 				{#each data.invoices as inv (inv.id)}
-					<li style="display: flex; align-items: center; gap: 0.75rem; background: white; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.75rem; flex-wrap: wrap;">
-						<span style="font-size: 1rem; font-weight: 700; color: #111827;">
+					<li class="file-row">
+						<span class="invoice-amount">
 							${(inv.amount_cents / 100).toFixed(2)}
 						</span>
-						<span style="font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.5rem; border-radius: 999px; background: {inv.status === 'paid' ? '#dcfce7' : inv.status === 'overdue' ? '#fee2e2' : inv.status === 'sent' ? '#dbeafe' : '#f3f4f6'}; color: {inv.status === 'paid' ? '#166534' : inv.status === 'overdue' ? '#991b1b' : inv.status === 'sent' ? '#1e40af' : '#4b5563'};">
+						<span class="pill {inv.status === 'paid' ? 'pill-success' : inv.status === 'overdue' ? 'pill-error' : inv.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
 							{inv.status}
 						</span>
-						<span style="font-size: 0.75rem; color: #6b7280; flex: 1; min-width: 10rem;">
+						<span class="invoice-meta">
 							{#if inv.status === 'paid' && inv.paid_at}
 								Paid {new Date(inv.paid_at).toLocaleDateString()}
 							{:else if inv.due_at}
@@ -285,7 +286,7 @@
 								type="button"
 								data-pay-invoice={inv.id}
 								data-project-id={data.project.id}
-								style="font-size: 0.75rem; font-weight: 600; color: #ffffff; background: var(--brand); padding: 0.375rem 0.875rem; border-radius: 0.375rem; border: none; cursor: pointer;"
+								class="btn-brand btn-sm"
 							>Pay now</button>
 						{/if}
 					</li>
@@ -296,19 +297,80 @@
 	</div>
 
 	{#if !brand.whiteLabel}
-		<footer style="margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid #e5e7eb; text-align: center;">
-			<span style="font-size: 0.75rem; color: #9ca3af;">Powered by <strong style="color: #6b7280;">Mise</strong></span>
+		<footer class="portal-footer">
+			<span class="powered">Powered by <strong>Mise</strong></span>
 		</footer>
 	{/if}
 	{/if}
+	</div>
 </div>
 
 <style>
+	.portal-page {
+		background: #0a0a0a;
+		min-height: 100vh;
+		font-family: 'Inter', -apple-system, sans-serif;
+		color: #fff;
+		position: relative;
+	}
+	.background-mesh {
+		position: fixed;
+		inset: 0;
+		pointer-events: none;
+		background: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.03) 0%, rgba(10,10,10,0) 100%);
+	}
+	.portal-inner {
+		max-width: 56rem;
+		margin: 0 auto;
+		padding: 1.5rem;
+		position: relative;
+	}
+	.portal-header {
+		margin-bottom: 1.5rem;
+		border-bottom: 1px solid rgba(255,255,255,0.08);
+		padding-bottom: 1rem;
+	}
+	.brand-row {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		margin-bottom: 1rem;
+	}
+	.brand-logo-img {
+		height: 1.75rem;
+		width: auto;
+		max-width: 8rem;
+		object-fit: contain;
+	}
+	.brand-eyebrow {
+		font-size: 0.8125rem;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: rgba(255,255,255,0.6);
+	}
+	.title-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: 1rem;
+		flex-wrap: wrap;
+	}
+	.project-title {
+		font-size: 1.875rem;
+		font-weight: bold;
+		color: #fff;
+		margin: 0;
+	}
+	.project-sub {
+		color: rgba(255,255,255,0.6);
+		margin-top: 0.5rem;
+	}
 	.portal-tabs {
 		display: flex;
 		gap: 0.25rem;
 		margin-bottom: 1.5rem;
-		border-bottom: 1px solid #e5e7eb;
+		border-bottom: 1px solid rgba(255,255,255,0.08);
 	}
 	.portal-tab {
 		background: none;
@@ -316,19 +378,304 @@
 		padding: 0.625rem 1rem;
 		font-size: 0.875rem;
 		font-weight: 600;
-		color: #6b7280;
+		color: rgba(255,255,255,0.6);
 		cursor: pointer;
 		border-bottom: 2px solid transparent;
 		margin-bottom: -1px;
+		font-family: inherit;
 	}
-	.portal-tab:hover { color: #111827; }
+	.portal-tab:hover { color: #fff; }
 	.portal-tab.active { color: var(--brand); border-bottom-color: var(--brand); }
-	/* Matches this page's light theme, not the dark login shell. */
-	.error-text {
-		background: #fef2f2;
-		border: 1px solid #fecaca;
+	.card {
+		background: rgba(255,255,255,0.03);
+		border: 1px solid rgba(255,255,255,0.08);
 		border-radius: 0.5rem;
-		color: #b91c1c;
+		padding: 1.5rem;
+	}
+	.card-title {
+		font-size: 1.25rem;
+		font-weight: 600;
+		margin: 0 0 1rem;
+		color: #fff;
+	}
+	.asset-viewer {
+		background: rgba(255,255,255,0.03);
+		border: 1px solid rgba(255,255,255,0.08);
+		border-radius: 0.5rem;
+		aspect-ratio: 16 / 9;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin-bottom: 1.5rem;
+		overflow: hidden;
+	}
+	.asset-img {
+		object-fit: contain;
+		width: 100%;
+		height: 100%;
+	}
+	.approval-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 1rem;
+	}
+	.approval-text {
+		font-size: 0.875rem;
+		color: rgba(255,255,255,0.6);
+		margin: 0;
+		max-width: 60%;
+	}
+	.approval-form {
+		display: flex;
+		gap: 1rem;
+		margin: 0;
+	}
+	.vault-section { margin-top: 2rem; }
+	.section-title {
+		font-size: 1.125rem;
+		font-weight: 600;
+		color: #fff;
+		margin: 0 0 0.25rem;
+	}
+	.section-sub {
+		color: rgba(255,255,255,0.6);
+		font-size: 0.875rem;
+		margin: 0 0 1rem;
+	}
+	.muted { color: rgba(255,255,255,0.4); }
+	.muted-sm {
+		color: rgba(255,255,255,0.6);
+		font-size: 0.875rem;
+	}
+	.file-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.file-row {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		background: rgba(255,255,255,0.03);
+		border: 1px solid rgba(255,255,255,0.08);
+		border-radius: 0.5rem;
+		padding: 0.75rem;
+		flex-wrap: wrap;
+	}
+	.file-kind {
+		background: rgba(255,255,255,0.06);
+		border: 1px solid rgba(255,255,255,0.1);
+		border-radius: 0.375rem;
+		padding: 0.375rem 0.5rem;
+		font-size: 0.6875rem;
+		font-weight: 700;
+		color: rgba(255,255,255,0.7);
+	}
+	.file-meta {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-width: 12rem;
+	}
+	.file-name {
+		font-size: 0.875rem;
+		color: #fff;
+		word-break: break-all;
+	}
+	.file-type {
+		font-size: 0.75rem;
+		color: rgba(255,255,255,0.5);
+	}
+	.invoice-amount {
+		font-size: 1rem;
+		font-weight: 700;
+		color: #fff;
+	}
+	.invoice-meta {
+		font-size: 0.75rem;
+		color: rgba(255,255,255,0.6);
+		flex: 1;
+		min-width: 10rem;
+	}
+	.pill {
+		font-size: 0.6875rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		padding: 0.25rem 0.5rem;
+		border-radius: 999px;
+		border: 1px solid transparent;
+	}
+	.pill-success { background: rgba(22,163,74,0.15); color: #4ADE80; border-color: rgba(22,163,74,0.3); }
+	.pill-warning { background: rgba(245,158,11,0.15); color: #FBBF24; border-color: rgba(245,158,11,0.3); }
+	.pill-error { background: rgba(239,68,68,0.15); color: #F87171; border-color: rgba(239,68,68,0.3); }
+	.pill-info { background: rgba(59,130,246,0.15); color: #60A5FA; border-color: rgba(59,130,246,0.3); }
+	.pill-neutral { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.6); border-color: rgba(255,255,255,0.1); }
+	.btn-brand {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		background: var(--brand);
+		color: #fff;
+		font-weight: 600;
+		font-size: 0.875rem;
+		padding: 0.625rem 1.25rem;
+		border-radius: 8px;
+		text-decoration: none;
+		border: none;
+		cursor: pointer;
+		font-family: inherit;
+	}
+	.btn-brand:hover { filter: brightness(1.1); }
+	.btn-brand:disabled { opacity: 0.6; cursor: wait; }
+	.btn-brand.btn-lg { padding: 0.75rem 1.5rem; }
+	.btn-brand.btn-sm {
+		font-size: 0.75rem;
+		padding: 0.375rem 0.875rem;
+		border-radius: 0.375rem;
+	}
+	.btn-ghost {
+		padding: 0.5rem 1.5rem;
+		border: 1px solid rgba(255,255,255,0.15);
+		border-radius: 0.25rem;
+		color: rgba(255,255,255,0.8);
+		font-weight: 500;
+		background: transparent;
+		cursor: pointer;
+		font-family: inherit;
+	}
+	.btn-ghost:hover { background: rgba(255,255,255,0.06); }
+	.btn-dark {
+		padding: 0.5rem 1.25rem;
+		background: rgba(255,255,255,0.1);
+		color: #fff;
+		font-weight: 600;
+		border-radius: 0.375rem;
+		border: 1px solid rgba(255,255,255,0.12);
+		cursor: pointer;
+		font-size: 0.875rem;
+		font-family: inherit;
+	}
+	.btn-dark:hover { background: rgba(255,255,255,0.16); }
+	.btn-download {
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: #fff;
+		background: rgba(255,255,255,0.1);
+		border: 1px solid rgba(255,255,255,0.12);
+		padding: 0.25rem 0.625rem;
+		border-radius: 0.375rem;
+		text-decoration: none;
+	}
+	.btn-download:hover { background: rgba(255,255,255,0.18); }
+	.approved-banner {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		background: rgba(22,163,74,0.1);
+		border: 1px solid rgba(22,163,74,0.3);
+		padding: 1rem;
+		border-radius: 0.5rem;
+	}
+	.approved-text {
+		font-size: 0.875rem;
+		color: #4ADE80;
+		margin: 0;
+	}
+	.empty-state {
+		padding: 2rem;
+		text-align: center;
+		color: rgba(255,255,255,0.5);
+		font-size: 0.875rem;
+	}
+	.notice-warning {
+		background: rgba(245,158,11,0.1);
+		border: 1px solid rgba(245,158,11,0.3);
+		border-radius: 0.5rem;
+		padding: 1rem;
+		margin-bottom: 1rem;
+	}
+	.notice-text {
+		font-size: 0.875rem;
+		color: #FBBF24;
+		margin: 0 0 0.5rem;
+	}
+	.notice-link {
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: #FBBF24;
+	}
+	.invoice-form {
+		display: flex;
+		gap: 0.75rem;
+		flex-wrap: wrap;
+		align-items: end;
+		background: rgba(255,255,255,0.03);
+		border: 1px solid rgba(255,255,255,0.08);
+		border-radius: 0.5rem;
+		padding: 1rem;
+		margin-bottom: 1rem;
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: rgba(255,255,255,0.6);
+	}
+	.input {
+		padding: 0.5rem;
+		border: 1px solid rgba(255,255,255,0.15);
+		border-radius: 0.375rem;
+		font-size: 0.875rem;
+		background: rgba(255,255,255,0.05);
+		color: #fff;
+		font-family: inherit;
+		color-scheme: dark;
+	}
+	.input::placeholder { color: rgba(255,255,255,0.3); }
+	.form-error {
+		color: #F87171;
+		margin-top: 1rem;
+		font-size: 0.875rem;
+		font-weight: 500;
+	}
+	.form-success {
+		color: #4ADE80;
+		font-size: 0.875rem;
+		font-weight: 500;
+	}
+	.form-warning {
+		color: #FBBF24;
+		background: rgba(245,158,11,0.1);
+		border: 1px solid rgba(245,158,11,0.3);
+		border-radius: 0.5rem;
+		padding: 0.6rem 0.8rem;
+		font-size: 0.8125rem;
+		font-weight: 500;
+	}
+	.portal-footer {
+		margin-top: 2.5rem;
+		padding-top: 1rem;
+		border-top: 1px solid rgba(255,255,255,0.08);
+		text-align: center;
+	}
+	.powered {
+		font-size: 0.75rem;
+		color: rgba(255,255,255,0.4);
+	}
+	.powered strong { color: rgba(255,255,255,0.6); }
+	.error-text {
+		background: rgba(239,68,68,0.1);
+		border: 1px solid rgba(239,68,68,0.3);
+		border-radius: 0.5rem;
+		color: #F87171;
 		font-size: 0.875rem;
 		line-height: 1.5;
 		margin: 0;
