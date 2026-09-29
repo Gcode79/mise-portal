@@ -1,7 +1,7 @@
 <script>
     import { PLANS } from '$lib/pricing.js';
 
-    let { data } = $props();
+    let { data, form } = $props();
     let { user, role, userProfile, projects, activities, ownedProjectCount } = $derived(data);
     let isAdmin = $derived(role === 'admin');
     let isAgency = $derived(role === 'admin' || role === 'agency');
@@ -133,8 +133,11 @@
                             <a href="/settings" class="btn-secondary">Manage Settings</a>
                         {/if}
                         <form action="?/customerPortal" method="POST">
-                            <button type="submit" class="btn-primary">Launch Portal</button>
+                            <button type="submit" class="btn-primary">Manage Billing</button>
                         </form>
+                        {#if form?.error}
+                            <p class="form-error">{form.error}</p>
+                        {/if}
                     </div>
                 </div>
             </section>
@@ -256,6 +259,7 @@
     .billing-value.status-inactive { color: rgba(255,255,255,0.60); }
 
     .billing-actions { display: flex; flex-direction: column; gap: 0.75rem; margin-top: auto; }
+    .form-error { color: #F87171; font-size: 0.8125rem; margin: 0; }
     .btn-secondary {
         display: inline-flex; justify-content: center; align-items: center;
         background: rgba(255,255,255,0.08); color: #FFFFFF; text-decoration: none;
