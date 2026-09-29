@@ -24,7 +24,7 @@ export async function getInvoiceAgency(admin, agencyId) {
 	const { data, error } = await admin
 		.from('users')
 		.select(
-			'id, email, plan, is_founding, founding_take_rate_bps, stripe_connect_account_id, stripe_connect_onboarded'
+			'id, email, plan, is_founding, founding_take_rate_bps, stripe_connect_account_id, stripe_connect_onboarded, studio_name'
 		)
 		.eq('id', agencyId)
 		.maybeSingle();
@@ -75,12 +75,19 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 	// Best-effort: a failed send is logged, never thrown.
 	if (project.client_email) {
 		try {
+			const studioName = agency.studio_name || 'Your studio';
+			const amount = (invoice.amount_cents / 100).toFixed(2);
 			await sendEmail(
 				project.client_email,
-				`Invoice for ${project.project_name} — $${(invoice.amount_cents / 100).toFixed(2)}`,
-				`Your studio sent an invoice for ${project.project_name}.\n\n` +
-					`Amount due: $${(invoice.amount_cents / 100).toFixed(2)}\n` +
-					`Sign in to your portal to pay:\nhttps://miseportal.com/project/${project.id}\n`
+				`${studioName} — invoice for ${project.project_name}`,
+				`Hello,\n\n${studioName} has prepared your invoice for ${project.project_name}.\n\n` +
+					`Amount due: $${amount}\n` +
+					`${dueAt ? `Due: ${new Date(dueAt).toLocaleDateString()}\n` : ''}\n` +
+					`You can review and pay securely through your client portal:\n` +
+					`https://miseportal.com/project/${project.id}\n\n` +
+					`Once your payment is complete, any locked files for this project will be released to you automatically.\n\n` +
+					`Thank you,\n${studioName}\n` +
+					`Powered by Mise`
 			);
 		} catch (err) {
 			console.error('invoice email failed:', err);

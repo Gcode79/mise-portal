@@ -5,6 +5,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, canManageVault } from '$lib/vault.js';
 import { getInvoiceAgency, issueInvoice } from '$lib/invoices.js';
 import { getConnectState } from '$lib/connect.js';
+import { sendEmail } from '$lib/email.js';
 
 /**
  * Entitlement for this project is decided by canAccessProject() in
@@ -197,6 +198,74 @@ export const actions = {
 		}
 
 		return { success: true, deliverableId };
+	},
+
+	requestRevision: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const formData = await request.formData();
+		const deliverableId = formData.get('deliverable_id');
+		const notes = (formData.get('notes') || '').toString().trim();
+
+		if (!deliverableId || typeof deliverableId !== 'string') {
+			return fail(400, { error: 'Missing deliverable ID' });
+		}
+		if (!notes) {
+			return fail(400, { error: 'Please describe the changes you would like.' });
+		}
+
+		const { data: project, error: projectError } = await supabase
+			.from('projects')
+			.select('*')
+			.eq('id', params.id)
+			.single();
+
+		if (projectError || !project) {
+			return fail(404, { error: 'Project not found or access denied.' });
+		}
+		if (!(await canAccessProject(supabase, locals.user, project)).allowed) {
+			return fail(403, { error: 'You do not have access to this project.' });
+		}
+
+		// Confirm the deliverable belongs to this project before touching it.
+		const { data: deliverable } = await supabase
+			.from('deliverables')
+			.select('id, title')
+			.eq('id', deliverableId)
+			.eq('project_id', project.id)
+			.maybeSingle();
+		if (!deliverable) {
+			return fail(404, { error: 'Deliverable not found.' });
+		}
+
+		const admin = getAdminClient();
+		await admin.from('project_activities').insert({
+			project_id: project.id,
+			action_type: 'revision_requested',
+			description: `Revision requested on "${deliverable.title || 'deliverable'}": ${notes}`
+		});
+
+		// Notify the studio — best-effort, never fails the client's request.
+		try {
+			const { data: agency } = await admin
+				.from('users')
+				.select('email, studio_name')
+				.eq('id', project.agency_id)
+				.maybeSingle();
+			if (agency?.email) {
+				const studioName = agency.studio_name || 'Studio';
+				await sendEmail(
+					agency.email,
+					`Revision requested — ${project.project_name}`,
+					`Hello ${studioName},\n\nYour client has requested revisions on "${deliverable.title || 'a deliverable'}" for ${project.project_name}.\n\n` +
+						`Their notes:\n"${notes}"\n\n` +
+						`Review the project:\nhttps://miseportal.com/dashboard/${project.id}\n`
+				);
+			}
+		} catch (err) {
+			console.error('revision notification failed:', err);
+		}
+
+		return { success: true, revisionSent: true };
 	},
 
 	issueInvoice: async ({ request, params, cookies, locals }) => {

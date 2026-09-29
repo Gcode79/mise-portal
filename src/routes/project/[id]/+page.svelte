@@ -5,6 +5,17 @@
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#EA580C', logoUrl: null, whiteLabel: false });
 	let activeTab = $state('vault');
 	let previewOpen = $state(false);
+	let showRevisionForm = $state(false);
+
+	// After the studio issues an invoice, the form POST reloads the page and
+	// activeTab would reset to 'vault', hiding the confirmation. Keep the
+	// studio on the Invoices tab so they actually see it. Same for a sent
+	// revision request — reopen the preview panel so the confirmation is
+	// visible instead of buried in a closed panel.
+	$effect(() => {
+		if (form?.issued) activeTab = 'invoices';
+		if (form?.revisionSent) previewOpen = true;
+	});
 
 	// Payment return banners + pay-now buttons. Runs once after mount ($effect
 	// with no reactive dependencies); the page itself stays server-rendered,
@@ -185,7 +196,7 @@
 			<h2 class="section-title">Bookings</h2>
 			{#if data.project?.booking_url}
 				<p class="section-sub">
-					Need time with your studio? Grab a slot on their calendar.
+					Schedule time with your studio.
 				</p>
 				<a
 					href={data.project.booking_url}
@@ -244,20 +255,58 @@
 			</div>
 			<div class="preview-foot">
 				{#if data.deliverable.status === 'pending_approval' && !form?.deliverableId}
-					<p class="preview-hint">
-						If this meets your requirements, approve it below.
-					</p>
-					<form method="POST" action="?/approve" class="approval-form">
-						<input type="hidden" name="deliverable_id" value={data.deliverable.id} />
-						<button type="button" class="btn-ghost">
-							Request Revision
-						</button>
-						<button type="submit" class="btn-brand">
-							Approve Asset
-						</button>
-					</form>
-					{#if form?.error}
-						<p class="form-error">{form.error}</p>
+					{#if form?.revisionSent}
+						<p class="form-success">Your revision notes are on their way — your studio will respond shortly.</p>
+					{:else if showRevisionForm}
+						<form method="POST" action="?/requestRevision" class="revision-form">
+							<input type="hidden" name="deliverable_id" value={data.deliverable.id} />
+							<label class="revision-label" for="revision-notes">
+								Describe the changes you'd like:
+							</label>
+							<textarea
+								id="revision-notes"
+								name="notes"
+								rows="4"
+								required
+								placeholder="e.g. The headline feels too small — could we try a bolder weight?"
+								class="revision-notes"
+							></textarea>
+							<div class="revision-actions">
+								<button
+									type="button"
+									class="btn-ghost"
+									onclick={() => (showRevisionForm = false)}
+								>
+									Cancel
+								</button>
+								<button type="submit" class="btn-brand">
+									Send to Studio
+								</button>
+							</div>
+						</form>
+						{#if form?.error}
+							<p class="form-error">{form.error}</p>
+						{/if}
+					{:else}
+						<p class="preview-hint">
+							If this meets your requirements, approve it below.
+						</p>
+						<form method="POST" action="?/approve" class="approval-form">
+							<input type="hidden" name="deliverable_id" value={data.deliverable.id} />
+							<button
+								type="button"
+								class="btn-ghost"
+								onclick={() => (showRevisionForm = true)}
+							>
+								Request Revision
+							</button>
+							<button type="submit" class="btn-brand">
+								Approve Asset
+							</button>
+						</form>
+						{#if form?.error}
+							<p class="form-error">{form.error}</p>
+						{/if}
 					{/if}
 				{:else}
 					<p class="preview-hint">This asset has been approved and moved to your Living Brand Guide.</p>
@@ -484,6 +533,38 @@
 		display: flex;
 		gap: 1rem;
 		margin: 0;
+	}
+	.revision-form {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		margin: 0;
+	}
+	.revision-label {
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: var(--text-primary, #1a1a1a);
+	}
+	.revision-notes {
+		width: 100%;
+		padding: 0.75rem;
+		border: 1px solid var(--border, #e2e2e2);
+		border-radius: 8px;
+		font-size: 0.9rem;
+		font-family: inherit;
+		resize: vertical;
+		background: var(--bg-input, #fff);
+		color: var(--text-primary, #1a1a1a);
+	}
+	.revision-notes:focus {
+		outline: none;
+		border-color: var(--brand, #6c4cf1);
+		box-shadow: 0 0 0 3px rgba(108, 76, 241, 0.12);
+	}
+	.revision-actions {
+		display: flex;
+		gap: 0.75rem;
+		justify-content: flex-end;
 	}
 	.vault-section { margin-top: 2rem; }
 	.deliverable-section { margin-bottom: 0; }

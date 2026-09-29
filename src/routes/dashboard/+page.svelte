@@ -131,10 +131,10 @@
                     <div class="billing-actions">
                         {#if role !== 'client'}
                             <a href="/settings" class="btn-secondary">Manage Settings</a>
+                            <form action="?/customerPortal" method="POST">
+                                <button type="submit" class="btn-primary">Manage Billing</button>
+                            </form>
                         {/if}
-                        <form action="?/customerPortal" method="POST">
-                            <button type="submit" class="btn-primary">Manage Billing</button>
-                        </form>
                         {#if form?.error}
                             <p class="form-error">{form.error}</p>
                         {/if}

@@ -114,13 +114,33 @@ async function logRelease(admin, projectId, description) {
  */
 export async function notifyClient(project, fileNames) {
 	if (!project.client_email || fileNames.length === 0) return;
+	const admin = getAdminClient();
+	let studioName = 'Your studio';
+	try {
+		const { data: agency } = await admin
+			.from('users')
+			.select('studio_name')
+			.eq('id', project.agency_id)
+			.maybeSingle();
+		if (agency?.studio_name) studioName = agency.studio_name;
+	} catch {
+		// fall back to generic studio name
+	}
 	const subject =
 		fileNames.length === 1
-			? `${fileNames[0]} is ready — ${project.project_name}`
-			: `${fileNames.length} files are ready — ${project.project_name}`;
+			? `${studioName} released ${fileNames[0]} — ${project.project_name}`
+			: `${studioName} released ${fileNames.length} files — ${project.project_name}`;
+	const fileList =
+		fileNames.length === 1
+			? fileNames[0]
+			: fileNames.map((n) => `• ${n}`).join('\n');
 	const body =
-		`Your studio released ${fileNames.length === 1 ? fileNames[0] : `${fileNames.length} files`} for ${project.project_name}.\n\n` +
-		`Sign in to your portal to download:\nhttps://miseportal.com/project/${project.id}\n`;
+		`Hello,\n\nGreat news — ${studioName} has released your files for ${project.project_name}:\n\n` +
+		`${fileList}\n\n` +
+		`Download them anytime from your client portal:\n` +
+		`https://miseportal.com/project/${project.id}\n\n` +
+		`Thank you for your business,\n${studioName}\n` +
+		`Powered by Mise`;
 	try {
 		await sendEmail(project.client_email, subject, body);
 	} catch (err) {
