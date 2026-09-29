@@ -102,12 +102,34 @@ export const load = async ({ params, locals }) => {
         activities: activities || [],
         user: locals.user,
         role,
+        mediaLightbox: await loadMediaLightboxPref(project?.agency_id),
         invites: owner ? await loadInvites(id) : [],
         members: owner ? await loadMembers(id) : []
     };
 };
 
-/** Best-effort invite/member lists for the studio. Never fails the page. */
+/** Studio's lightbox preference. Best-effort: defaults to on pre-011.
+ * @param {string | null | undefined} agencyId
+ */
+const loadMediaLightboxPref = async (agencyId) => {
+    if (!agencyId) return true;
+    try {
+        const { data, error } = await getAdminClient()
+            .from('users')
+            .select('pref_media_lightbox')
+            .eq('id', agencyId)
+            .maybeSingle();
+        if (error) return true;
+        return data?.pref_media_lightbox !== false;
+    } catch (e) {
+        console.error('lightbox pref load failed:', e);
+        return true;
+    }
+};
+
+/** Best-effort invite/member lists for the studio. Never fails the page.
+ * @param {string} projectId
+ */
 const loadInvites = async (projectId) => {
     try {
         return await listInvites(getAdminClient(), projectId);
@@ -117,7 +139,7 @@ const loadInvites = async (projectId) => {
     }
 };
 
-const loadMembers = async (projectId) => {
+const loadMembers = async (/** @type {string} */ projectId) => {
     try {
         return await listMembers(getAdminClient(), projectId);
     } catch (e) {

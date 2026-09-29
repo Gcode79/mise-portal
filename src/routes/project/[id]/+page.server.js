@@ -90,6 +90,27 @@ export const load = async ({ params, cookies, locals }) => {
 		connectOnboarded = agency?.stripe_connect_onboarded === true;
 	}
 
+	// Studio branding for the client portal. Best-effort: before migration
+	// 011 these columns do not exist, so a failed select falls back to
+	// neutral branding rather than failing the page.
+	let studioName = null;
+	let whiteLabel = false;
+	try {
+		const { data: agencyRow, error: agencyErr } = await admin
+			.from('users')
+			.select('studio_name, hide_mise_branding, plan')
+			.eq('id', project.agency_id)
+			.maybeSingle();
+		if (!agencyErr && agencyRow) {
+			studioName = agencyRow.studio_name ?? null;
+			// The toggle only takes effect on the White-Label plan — enforced
+			// here, not just in the settings UI.
+			whiteLabel = agencyRow.hide_mise_branding === true && agencyRow.plan === 'whitelabel';
+		}
+	} catch (err) {
+		console.error('agency branding lookup failed:', err);
+	}
+
 	return {
 		project,
 		deliverable: deliverable || null,
@@ -97,7 +118,13 @@ export const load = async ({ params, cookies, locals }) => {
 		vaultRole: access.role,
 		invoices: invoiceRows || [],
 		canIssueInvoice: canIssue,
-		connectOnboarded
+		connectOnboarded,
+		branding: {
+			studioName,
+			brandColor: project.brand_color || '#EA580C',
+			logoUrl: project.logo_url || null,
+			whiteLabel
+		}
 	};
 };
 

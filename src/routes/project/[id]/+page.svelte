@@ -2,6 +2,9 @@
 <script>
 	let { data, form } = $props();
 
+	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#EA580C', logoUrl: null, whiteLabel: false });
+	let activeTab = $state('vault');
+
 	// Payment return banners + pay-now buttons. Runs once after mount ($effect
 	// with no reactive dependencies); the page itself stays server-rendered,
 	// with JS only where Stripe Checkout needs it.
@@ -44,28 +47,51 @@
 	});
 </script>
 
-<div style="max-width: 56rem; margin: 0 auto; padding: 1.5rem; background-color: #f9fafb; min-height: 100vh; font-family: sans-serif;">
+<div style="max-width: 56rem; margin: 0 auto; padding: 1.5rem; background-color: #f9fafb; min-height: 100vh; font-family: sans-serif; --brand: {brand.brandColor};">
 	{#if data.error}
 		<p class="error-text">{data.error}</p>
 	{:else}
-	<header style="margin-bottom: 2rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 1rem; display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap;">
-		<div>
-			<h1 style="font-size: 1.875rem; font-weight: bold; color: #111827; margin: 0;">
-				{data.project?.project_name ?? 'Client Portal Project'}
-			</h1>
-			<p style="color: #6b7280; margin-top: 0.5rem;">Review your latest uploaded files and documents.</p>
+	<header style="margin-bottom: 1.5rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 1rem;">
+		<div style="display: flex; align-items: center; gap: 0.625rem; margin-bottom: 1rem;">
+			{#if brand.logoUrl}
+				<img src={brand.logoUrl} alt="" style="height: 1.75rem; width: auto; max-width: 8rem; object-fit: contain;" />
+			{/if}
+			<span style="font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #6b7280;">
+				{brand.studioName || 'Client Portal'}
+			</span>
 		</div>
-		{#if data.project?.booking_url}
-			<a
-				href={data.project.booking_url}
-				target="_blank"
-				rel="noopener noreferrer"
-				style="display: inline-flex; align-items: center; gap: 0.5rem; background: #EA580C; color: #fff; font-weight: 600; font-size: 0.875rem; padding: 0.625rem 1.25rem; border-radius: 8px; text-decoration: none;"
-			>
-				Book a call
-			</a>
-		{/if}
+		<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap;">
+			<div>
+				<h1 style="font-size: 1.875rem; font-weight: bold; color: #111827; margin: 0;">
+					{data.project?.project_name ?? 'Client Portal Project'}
+				</h1>
+				<p style="color: #6b7280; margin-top: 0.5rem;">Everything for your project, in one place.</p>
+			</div>
+			{#if data.project?.booking_url}
+				<a
+					href={data.project.booking_url}
+					target="_blank"
+					rel="noopener noreferrer"
+					style="display: inline-flex; align-items: center; gap: 0.5rem; background: var(--brand); color: #fff; font-weight: 600; font-size: 0.875rem; padding: 0.625rem 1.25rem; border-radius: 8px; text-decoration: none;"
+				>
+					Book a call
+				</a>
+			{/if}
+		</div>
 	</header>
+
+	<nav class="portal-tabs" aria-label="Project sections">
+		{#each [['vault', 'Vault'], ['bookings', 'Bookings'], ['invoices', 'Invoices']] as [key, label]}
+			<button
+				type="button"
+				class="portal-tab"
+				class:active={activeTab === key}
+				onclick={() => (activeTab = key)}
+			>{label}</button>
+		{/each}
+	</nav>
+
+	<div hidden={activeTab !== 'vault'}>
 
 	<div style="background-color: white; border-radius: 0.5rem; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1); border: 1px solid #e5e7eb; padding: 1.5rem;">
 		<h2 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 1rem; color: #1f2937; margin-top: 0;">
@@ -95,7 +121,7 @@
 						Request Revision
 					</button>
 					<!-- Submitting this triggers the server action, updating the DB and firing the Queue -->
-					<button type="submit" style="padding: 0.5rem 1.5rem; background-color: #2563eb; color: white; font-weight: 600; border-radius: 0.25rem; border: none; cursor: pointer;">
+					<button type="submit" style="padding: 0.5rem 1.5rem; background-color: var(--brand); color: white; font-weight: 600; border-radius: 0.25rem; border: none; cursor: pointer;">
 						Approve Asset
 					</button>
 				</form>
@@ -160,13 +186,38 @@
 			</ul>
 		{/if}
 	</section>
+	</div>
 
+	<div hidden={activeTab !== 'bookings'}>
+		<section style="background: white; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 1.5rem;">
+			<h2 style="font-size: 1.125rem; font-weight: 600; color: #1f2937; margin: 0 0 0.25rem;">Bookings</h2>
+			{#if data.project?.booking_url}
+				<p style="color: #6b7280; font-size: 0.875rem; margin: 0 0 1rem;">
+					Need time with your studio? Grab a slot on their calendar.
+				</p>
+				<a
+					href={data.project.booking_url}
+					target="_blank"
+					rel="noopener noreferrer"
+					style="display: inline-flex; align-items: center; gap: 0.5rem; background: var(--brand); color: #fff; font-weight: 600; font-size: 0.875rem; padding: 0.75rem 1.5rem; border-radius: 8px; text-decoration: none;"
+				>
+					Book a call
+				</a>
+			{:else}
+				<p style="color: #6b7280; font-size: 0.875rem; margin: 0;">
+					Your studio hasn't shared a booking link yet.
+				</p>
+			{/if}
+		</section>
+	</div>
+
+	<div hidden={activeTab !== 'invoices'}>
 	<!--
 		Invoices. The studio issues against the project; the client pays through
 		Stripe Checkout. A verified payment flips the invoice to paid and
 		releases the project's locked vault files automatically.
 	-->
-	<section style="margin-top: 2rem;">
+	<section style="margin-top: 0;">
 		<h2 style="font-size: 1.125rem; font-weight: 600; color: #1f2937; margin: 0 0 0.25rem;">Invoices</h2>
 		<p style="color: #6b7280; font-size: 0.875rem; margin: 0 0 1rem;" data-invoice-note>
 			Paying an invoice unlocks the project's locked files automatically.
@@ -231,7 +282,7 @@
 								type="button"
 								data-pay-invoice={inv.id}
 								data-project-id={data.project.id}
-								style="font-size: 0.75rem; font-weight: 600; color: #ffffff; background: #2563eb; padding: 0.375rem 0.875rem; border-radius: 0.375rem; border: none; cursor: pointer;"
+								style="font-size: 0.75rem; font-weight: 600; color: #ffffff; background: var(--brand); padding: 0.375rem 0.875rem; border-radius: 0.375rem; border: none; cursor: pointer;"
 							>Pay now</button>
 						{/if}
 					</li>
@@ -239,10 +290,36 @@
 			</ul>
 		{/if}
 	</section>
+	</div>
+
+	{#if !brand.whiteLabel}
+		<footer style="margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid #e5e7eb; text-align: center;">
+			<span style="font-size: 0.75rem; color: #9ca3af;">Powered by <strong style="color: #6b7280;">Mise</strong></span>
+		</footer>
+	{/if}
 	{/if}
 </div>
 
 <style>
+	.portal-tabs {
+		display: flex;
+		gap: 0.25rem;
+		margin-bottom: 1.5rem;
+		border-bottom: 1px solid #e5e7eb;
+	}
+	.portal-tab {
+		background: none;
+		border: none;
+		padding: 0.625rem 1rem;
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: #6b7280;
+		cursor: pointer;
+		border-bottom: 2px solid transparent;
+		margin-bottom: -1px;
+	}
+	.portal-tab:hover { color: #111827; }
+	.portal-tab.active { color: var(--brand); border-bottom-color: var(--brand); }
 	/* Matches this page's light theme, not the dark login shell. */
 	.error-text {
 		background: #fef2f2;

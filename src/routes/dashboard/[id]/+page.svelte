@@ -85,6 +85,7 @@
     let mediaType = $state(null);
 
     function openMedia(fileUrl, fileName) {
+        if (!data.mediaLightbox) return;
         selectedMedia = fileUrl;
         const ext = fileName.split('.').pop().toLowerCase();
         if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) mediaType = 'image';

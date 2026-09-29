@@ -7,7 +7,10 @@
     let isWhiteLabel = $state(false);
 
     // Live brand preview state (mirrors the branding form inputs).
-    let previewName = $state('');
+    // nameDraft starts untouched so the field shows the saved value; once
+    // the user types, the draft wins. Reset after save picks up fresh data.
+    let /** @type {string | undefined} */ nameDraft = $state(undefined);
+    const displayName = $derived(nameDraft ?? data.branding?.studioName ?? '');
     let previewColor = $state('#EA580C');
     let previewLogo = $state('');
 
@@ -222,7 +225,9 @@
             <p class="eyebrow">Brand</p>
             <h2>Studio branding</h2>
             <p class="panel-lede">
-                This is what your clients see on their portal — your name, your color, your logo.
+                Your studio name appears on every client portal. The color and logo
+                below apply to all your projects at once — fine-tune per project in
+                each workspace's settings.
             </p>
             <div class="brand-grid">
                 <form
@@ -233,6 +238,7 @@
                         isBranding = true;
                         return async ({ update }) => {
                             await update();
+                            nameDraft = undefined;
                             isBranding = false;
                         };
                     }}
@@ -244,7 +250,8 @@
                             id="agency_name"
                             name="agency_name"
                             placeholder="e.g., Acme Studio"
-                            bind:value={previewName}
+                            value={displayName}
+                            oninput={(e) => (nameDraft = e.currentTarget.value)}
                             disabled={isBranding}
                         />
                     </div>
@@ -310,7 +317,7 @@
                             {:else}
                                 <span class="preview-mark" style="background: {previewColor}">M</span>
                             {/if}
-                            <span class="preview-name">{previewName || 'Your Studio'}</span>
+                            <span class="preview-name">{displayName || 'Your Studio'}</span>
                         </div>
                         <div class="preview-body">
                             <div class="preview-line" style="width: 55%"></div>
@@ -320,6 +327,43 @@
                     </div>
                 </div>
             </div>
+
+            <form
+                method="POST"
+                action="?/updateWhiteLabel"
+                class="whitelabel-form"
+                use:enhance={() => {
+                    isWhiteLabel = true;
+                    return async ({ update }) => {
+                        await update();
+                        isWhiteLabel = false;
+                    };
+                }}
+            >
+                {#if data.currentPlan === 'whitelabel'}
+                    <label class="toggle-row">
+                        <div class="toggle-text">
+                            <span class="toggle-title">Remove Mise branding</span>
+                            <span class="toggle-desc">Hide the “Powered by Mise” badge on your client portals.</span>
+                        </div>
+                        <input
+                            type="checkbox"
+                            name="remove_mise_branding"
+                            class="toggle-checkbox"
+                            checked={data.branding?.hideMiseBranding}
+                            disabled={isWhiteLabel}
+                        />
+                    </label>
+                    <button type="submit" class="btn btn-primary" disabled={isWhiteLabel}>
+                        {#if isWhiteLabel}Saving…{:else}Save white-label{/if}
+                    </button>
+                {:else}
+                    <p class="upsell-note">
+                        Removing Mise branding from client portals is a
+                        <strong>White-Label</strong> plan feature.
+                    </p>
+                {/if}
+            </form>
         </section>
 
         <!-- Preferences -->
@@ -328,7 +372,7 @@
             <h2>Preferences</h2>
             <form
                 method="POST"
-                action="?/updateWhiteLabel"
+                action="?/updatePreferences"
                 use:enhance={() => {
                     isWhiteLabel = true;
                     return async ({ update }) => {
@@ -342,14 +386,12 @@
                         <span class="toggle-title">Media lightbox</span>
                         <span class="toggle-desc">Full-screen browsing and previews for vault files.</span>
                     </div>
-                    <input type="checkbox" name="enable_media_lightbox" class="toggle-checkbox" />
-                </label>
-                <label class="toggle-row">
-                    <div class="toggle-text">
-                        <span class="toggle-title">Soft archive</span>
-                        <span class="toggle-desc">Archived projects stay recoverable instead of deleted.</span>
-                    </div>
-                    <input type="checkbox" name="enable_soft_archive" class="toggle-checkbox" />
+                    <input
+                        type="checkbox"
+                        name="enable_media_lightbox"
+                        class="toggle-checkbox"
+                        checked={data.branding?.mediaLightbox}
+                    />
                 </label>
 
                 {#if form?.error}
@@ -831,6 +873,8 @@
         padding: 0.875rem 0;
         border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     }
+    .whitelabel-form { margin-top: 1.5rem; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 0.5rem; }
+    .upsell-note { font-size: 0.875rem; color: rgba(255, 255, 255, 0.55); margin: 1rem 0 0; }
 
     .toggle-text {
         display: flex;

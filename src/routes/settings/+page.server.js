@@ -33,6 +33,27 @@ export const load = async ({ locals }) => {
 		.eq('email', user.email)
 		.single();
 
+	// Studio identity for the branding section. Best-effort: before migration
+	// 011 is applied these columns do not exist, so a failed select leaves
+	// the form empty rather than failing the page.
+	let branding = { studioName: '', hideMiseBranding: false, mediaLightbox: true };
+	try {
+		const { data: brandRow, error: brandErr } = await getAdminClient()
+			.from('users')
+			.select('studio_name, hide_mise_branding, pref_media_lightbox')
+			.eq('id', user.id)
+			.maybeSingle();
+		if (!brandErr && brandRow) {
+			branding = {
+				studioName: brandRow.studio_name ?? '',
+				hideMiseBranding: brandRow.hide_mise_branding === true,
+				mediaLightbox: brandRow.pref_media_lightbox !== false
+			};
+		}
+	} catch (err) {
+		console.error('branding lookup failed:', err);
+	}
+
 	let currentPlan = userRecord?.plan ?? null;
 	let subscription = null;
 
@@ -130,6 +151,7 @@ export const load = async ({ locals }) => {
 		membership,
 		usage,
 		connectState,
+		branding,
 		subscription: subscription
 			? {
 					id: subscription.id,
@@ -147,13 +169,44 @@ export const actions = {
 		const role = await getUserRole(locals.supabase, locals.user);
 		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
 		const formData = await request.formData();
-		const brandColor = formData.get('brand_color');
-		const logoUrl = formData.get('logo_url');
+		const studioName = (formData.get('agency_name') || '').toString().trim() || null;
+		const brandColor = (formData.get('brand_color') || '').toString().trim() || null;
+		const logoUrl = (formData.get('logo_url') || '').toString().trim() || null;
+		if (studioName && studioName.length > 120) {
+			return fail(400, { error: 'Studio name too long (120 characters max).' });
+		}
 		if (brandColor && !/^#[0-9A-Fa-f]{6}$/.test(brandColor)) {
 			return fail(400, { error: 'Invalid brand color format.' });
 		}
 		if (logoUrl && logoUrl.length > 500) {
 			return fail(400, { error: 'Logo URL too long.' });
+		}
+		if (logoUrl && !/^https:\/\//i.test(logoUrl)) {
+			return fail(400, { error: 'Logo URL must start with https://' });
+		}
+		const admin = getAdminClient();
+		// Studio name is studio-wide. Color + logo apply to every project so
+		// the whole client base rebrands at once; per-project overrides stay
+		// in each workspace's settings.
+		const { error: nameErr } = await admin
+			.from('users')
+			.update({ studio_name: studioName })
+			.eq('id', locals.user.id);
+		if (nameErr) {
+			if (/studio_name/i.test(nameErr.message)) {
+				return fail(500, { error: 'Studio names need migration 011 applied first.' });
+			}
+			return fail(500, { error: nameErr.message });
+		}
+		if (brandColor || logoUrl) {
+			const patch = {};
+			if (brandColor) patch.brand_color = brandColor;
+			if (logoUrl) patch.logo_url = logoUrl;
+			const { error: projErr } = await admin
+				.from('projects')
+				.update(patch)
+				.eq('agency_id', locals.user.id);
+			if (projErr) return fail(500, { error: projErr.message });
 		}
 		return { success: true, message: 'Branding updated successfully!' };
 	},
@@ -161,13 +214,46 @@ export const actions = {
 	updateWhiteLabel: async ({ request, locals }) => {
 		const role = await getUserRole(locals.supabase, locals.user);
 		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+		const admin = getAdminClient();
+		const { data: planRow } = await admin
+			.from('users')
+			.select('plan')
+			.eq('id', locals.user.id)
+			.maybeSingle();
+		if (planRow?.plan !== 'whitelabel' && role !== ROLE_ADMIN) {
+			return fail(403, { error: 'Removing Mise branding is a White-Label plan feature.' });
+		}
 		const formData = await request.formData();
-		const removeBranding = formData.get('remove_mise_branding') === 'on';
-		const customDomain = formData.get('custom_domain');
-		if (customDomain && !/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(customDomain)) {
-			return fail(400, { error: 'Invalid domain format.' });
+		const hide = formData.get('remove_mise_branding') === 'on';
+		const { error } = await admin
+			.from('users')
+			.update({ hide_mise_branding: hide })
+			.eq('id', locals.user.id);
+		if (error) {
+			if (/hide_mise_branding/i.test(error.message)) {
+				return fail(500, { error: 'White-label settings need migration 011 applied first.' });
+			}
+			return fail(500, { error: error.message });
 		}
 		return { success: true, message: 'White-label settings updated!' };
+	},
+
+	updatePreferences: async ({ request, locals }) => {
+		const role = await getUserRole(locals.supabase, locals.user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+		const formData = await request.formData();
+		const lightbox = formData.get('enable_media_lightbox') === 'on';
+		const { error } = await getAdminClient()
+			.from('users')
+			.update({ pref_media_lightbox: lightbox })
+			.eq('id', locals.user.id);
+		if (error) {
+			if (/pref_media_lightbox/i.test(error.message)) {
+				return fail(500, { error: 'Preferences need migration 011 applied first.' });
+			}
+			return fail(500, { error: error.message });
+		}
+		return { success: true, message: 'Preferences saved.' };
 	},
 
 	subscribe: async ({ request, locals, url }) => {
