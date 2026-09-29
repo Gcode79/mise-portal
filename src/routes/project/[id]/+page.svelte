@@ -4,6 +4,7 @@
 
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#EA580C', logoUrl: null, whiteLabel: false });
 	let activeTab = $state('vault');
+	let previewOpen = $state(false);
 
 	// Payment return banners + pay-now buttons. Runs once after mount ($effect
 	// with no reactive dependencies); the page itself stays server-rendered,
@@ -46,6 +47,12 @@
 		});
 	});
 </script>
+
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key === 'Escape') previewOpen = false;
+	}}
+/>
 
 <div class="portal-page" style="--brand: {brand.brandColor};">
 	<div class="background-mesh"></div>
@@ -96,59 +103,32 @@
 	<div hidden={activeTab !== 'vault'}>
 
 	{#if data.deliverable}
-	<div class="card">
-		<h2 class="card-title">
-			{data.deliverable.title ?? 'Primary Logo v1'}
-		</h2>
-
-		<!-- The Asset Viewer -->
-		<div class="asset-viewer">
-			{#if data.deliverable.file_url}
-				<img src={data.deliverable.file_url} alt="Deliverable Preview" class="asset-img" />
-			{:else}
-				<span class="muted">No asset submitted for review yet.</span>
-			{/if}
-		</div>
-
-		<!-- The Approval Engine -->
-		{#if data.deliverable?.status === 'pending_approval' && !form?.deliverableId}
-			<div class="approval-row">
-				<p class="approval-text">
-					Please review the asset above. If it meets your requirements, click approve.
-				</p>
-
-				<form method="POST" action="?/approve" class="approval-form">
-					<input type="hidden" name="deliverable_id" value={data.deliverable?.id} />
-
-					<button type="button" class="btn-ghost">
-						Request Revision
-					</button>
-					<!-- Submitting this triggers the server action, updating the DB and firing the Queue -->
-					<button type="submit" class="btn-brand">
-						Approve Asset
-					</button>
-				</form>
-			</div>
-
-			{#if form?.error}
-				<p class="form-error">{form.error}</p>
-			{/if}
-
-		{:else if form?.deliverableId || data.deliverable?.status === 'approved'}
-			<!-- Post-Approval "Living Brand Guide" View -->
-			<div class="approved-banner">
-				<div class="pill pill-success">
-					✓ Approved
-				</div>
-				<p class="approved-text">This asset has been approved and moved to your Living Brand Guide.</p>
-			</div>
-		{:else}
-			<!-- Fallback if no pending deliverable is found -->
-			<div class="empty-state">
-				No pending assets to review for this project.
-			</div>
-		{/if}
-	</div>
+	<!-- Deliverable, invoice-row style. The preview opens as a slide-out panel. -->
+	<section class="deliverable-section">
+		<h2 class="section-title">Deliverable</h2>
+		<p class="section-sub">Review and approve your studio's latest asset.</p>
+		<ul class="file-list">
+			<li class="file-row">
+				<span class="file-kind">FILE</span>
+				<span class="file-meta">
+					<span class="file-name">{data.deliverable.title ?? 'Asset'}</span>
+					<span class="file-type">
+						{data.deliverable.status === 'approved' ? 'Approved — in your Living Brand Guide' : 'Awaiting your review'}
+					</span>
+				</span>
+				<span class="pill {data.deliverable.status === 'approved' ? 'pill-success' : 'pill-warning'}">
+					{data.deliverable.status === 'approved' ? 'Approved' : 'Review'}
+				</span>
+				{#if data.deliverable.file_url}
+					<button
+						type="button"
+						class="btn-brand btn-sm"
+						onclick={() => (previewOpen = true)}
+					>Preview</button>
+				{/if}
+			</li>
+		</ul>
+	</section>
 	{/if}
 
 	<!--
@@ -214,6 +194,59 @@
 			{/if}
 		</section>
 	</div>
+
+	<!-- Asset preview: slide-out panel, checkout-card style -->
+	{#if previewOpen && data.deliverable?.file_url}
+		<div
+			class="preview-backdrop"
+			role="presentation"
+			onclick={() => (previewOpen = false)}
+		></div>
+		<aside class="preview-panel" role="dialog" aria-modal="true" aria-label="Asset preview">
+			<div class="preview-head">
+				<div>
+					<h3 class="preview-title">{data.deliverable.title ?? 'Asset'}</h3>
+					<span class="pill {data.deliverable.status === 'approved' ? 'pill-success' : 'pill-warning'}">
+						{data.deliverable.status === 'approved' ? 'Approved' : 'Awaiting review'}
+					</span>
+				</div>
+				<button
+					type="button"
+					class="preview-close"
+					aria-label="Close preview"
+					onclick={() => (previewOpen = false)}
+				>✕</button>
+			</div>
+			<div class="preview-body">
+				<img
+					src={data.deliverable.file_url}
+					alt="Deliverable preview"
+					class="preview-img"
+				/>
+			</div>
+			<div class="preview-foot">
+				{#if data.deliverable.status === 'pending_approval' && !form?.deliverableId}
+					<p class="preview-hint">
+						If this meets your requirements, approve it below.
+					</p>
+					<form method="POST" action="?/approve" class="approval-form">
+						<input type="hidden" name="deliverable_id" value={data.deliverable.id} />
+						<button type="button" class="btn-ghost">
+							Request Revision
+						</button>
+						<button type="submit" class="btn-brand">
+							Approve Asset
+						</button>
+					</form>
+					{#if form?.error}
+						<p class="form-error">{form.error}</p>
+					{/if}
+				{:else}
+					<p class="preview-hint">This asset has been approved and moved to your Living Brand Guide.</p>
+				{/if}
+			</div>
+		</aside>
+	{/if}
 
 	<div hidden={activeTab !== 'invoices'}>
 	<!--
@@ -435,6 +468,89 @@
 		margin: 0;
 	}
 	.vault-section { margin-top: 2rem; }
+	.deliverable-section { margin-bottom: 0; }
+
+	/* Asset preview slide-out panel */
+	.preview-backdrop {
+		position: fixed;
+		inset: 0;
+		background: rgba(0, 0, 0, 0.65);
+		backdrop-filter: blur(2px);
+		z-index: 90;
+	}
+	.preview-panel {
+		position: fixed;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		width: min(30rem, 94vw);
+		background: #101010;
+		border-left: 1px solid rgba(255, 255, 255, 0.1);
+		box-shadow: -1.5rem 0 4rem rgba(0, 0, 0, 0.6);
+		z-index: 100;
+		display: flex;
+		flex-direction: column;
+		animation: preview-slide-in 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+	}
+	@keyframes preview-slide-in {
+		from { transform: translateX(100%); }
+		to { transform: translateX(0); }
+	}
+	.preview-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 1.25rem 1.25rem 1rem;
+		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+	}
+	.preview-title {
+		margin: 0 0 0.5rem;
+		font-size: 1.0625rem;
+		font-weight: 600;
+		color: #fff;
+	}
+	.preview-close {
+		flex-shrink: 0;
+		width: 2rem;
+		height: 2rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		background: rgba(255, 255, 255, 0.06);
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		border-radius: 0.5rem;
+		color: rgba(255, 255, 255, 0.8);
+		font-size: 0.875rem;
+		cursor: pointer;
+		transition: background 0.2s;
+	}
+	.preview-close:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+	.preview-body {
+		flex: 1;
+		overflow-y: auto;
+		padding: 1.25rem;
+		display: flex;
+		align-items: flex-start;
+		justify-content: center;
+	}
+	.preview-img {
+		max-width: 100%;
+		height: auto;
+		border-radius: 0.75rem;
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.5);
+	}
+	.preview-foot {
+		padding: 1.25rem;
+		border-top: 1px solid rgba(255, 255, 255, 0.08);
+		background: rgba(255, 255, 255, 0.02);
+	}
+	.preview-hint {
+		margin: 0 0 0.875rem;
+		font-size: 0.875rem;
+		color: rgba(255, 255, 255, 0.65);
+	}
 	.section-title {
 		font-size: 1.125rem;
 		font-weight: 600;
