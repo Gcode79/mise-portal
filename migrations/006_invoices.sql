@@ -2,8 +2,13 @@
 -- Phase 1 money loop: client invoices, Stripe Connect take, payment-triggered
 -- vault release.
 --
--- STATUS: NOT APPLIED. Committed only — needs Joshua's explicit approval
--- before any remote apply (Supabase SQL editor or migration runner).
+-- STATUS: APPLIED 2026-09-29 to production (Mise-Project, zhfpvkiqumzemknpfitp)
+-- via Supabase Dashboard SQL editor. Verified: invoices +
+-- processed_stripe_events tables exist, users columns present,
+-- RLS enabled on both new tables, 4 indexes created.
+-- Note: applied via SQL editor, so it is NOT recorded in
+-- supabase_migrations.schema_migrations. The file is idempotent
+-- (all statements use IF NOT EXISTS), so re-running is safe.
 --
 -- Design notes:
 --  * invoices.status is the state machine: draft -> sent -> paid | overdue | void.
