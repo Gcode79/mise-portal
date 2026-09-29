@@ -105,12 +105,12 @@
 			{#if data.deliverable?.file_url}
 				<img src={data.deliverable.file_url} alt="Deliverable Preview" class="asset-img" />
 			{:else}
-				<span class="muted">Loading asset preview...</span>
+				<span class="muted">No asset submitted for review yet.</span>
 			{/if}
 		</div>
 
 		<!-- The Approval Engine -->
-		{#if data.deliverable?.status === 'pending_approval' && !form?.success}
+		{#if data.deliverable?.status === 'pending_approval' && !form?.deliverableId}
 			<div class="approval-row">
 				<p class="approval-text">
 					Please review the asset above. If it meets your requirements, click approve.
@@ -133,7 +133,7 @@
 				<p class="form-error">{form.error}</p>
 			{/if}
 
-		{:else if form?.success || data.deliverable?.status === 'approved'}
+		{:else if form?.deliverableId || data.deliverable?.status === 'approved'}
 			<!-- Post-Approval "Living Brand Guide" View -->
 			<div class="approved-banner">
 				<div class="pill pill-success">
