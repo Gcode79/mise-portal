@@ -1,6 +1,47 @@
 <!-- src/routes/project/[id]/+page.svelte -->
 <script>
 	let { data, form } = $props();
+
+	// Payment return banners + pay-now buttons. Runs once after mount ($effect
+	// with no reactive dependencies); the page itself stays server-rendered,
+	// with JS only where Stripe Checkout needs it.
+	$effect(() => {
+		const params = new URLSearchParams(window.location.search);
+		const invoiceState = params.get('invoice');
+		if (invoiceState === 'paid' || invoiceState === 'cancelled') {
+			const note = /** @type {HTMLElement | null} */ (document.querySelector('[data-invoice-note]'));
+			if (note) {
+				note.textContent =
+					invoiceState === 'paid'
+						? 'Payment received — your files are unlocking now.'
+						: 'Checkout was cancelled — no charge was made. You can try again below.';
+				note.style.fontWeight = '600';
+				note.style.color = invoiceState === 'paid' ? '#065f46' : '#92400e';
+			}
+			window.history.replaceState({}, '', window.location.pathname);
+		}
+		document.querySelectorAll('[data-pay-invoice]').forEach((el) => {
+			const btn = /** @type {HTMLButtonElement} */ (el);
+			btn.addEventListener('click', async () => {
+				btn.disabled = true;
+				btn.textContent = 'Starting checkout…';
+				try {
+					const res = await fetch(`/api/invoices/${btn.dataset.payInvoice}/checkout`, {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ project_id: btn.dataset.projectId })
+					});
+					const resData = await res.json();
+					if (!res.ok) throw new Error(resData?.message || 'Checkout failed.');
+					window.location.href = resData.url;
+				} catch (err) {
+					btn.disabled = false;
+					btn.textContent = 'Pay now';
+					alert(err instanceof Error ? err.message : 'Checkout failed.');
+				}
+			});
+		});
+	});
 </script>
 
 <div style="max-width: 56rem; margin: 0 auto; padding: 1.5rem; background-color: #f9fafb; min-height: 100vh; font-family: sans-serif;">
@@ -101,6 +142,85 @@
 							>Download</a>
 						{:else}
 							<span style="font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.5rem; border-radius: 999px; background: #fef3c7; color: #92400e;">Locked</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+
+	<!--
+		Invoices. The studio issues against the project; the client pays through
+		Stripe Checkout. A verified payment flips the invoice to paid and
+		releases the project's locked vault files automatically.
+	-->
+	<section style="margin-top: 2rem;">
+		<h2 style="font-size: 1.125rem; font-weight: 600; color: #1f2937; margin: 0 0 0.25rem;">Invoices</h2>
+		<p style="color: #6b7280; font-size: 0.875rem; margin: 0 0 1rem;" data-invoice-note>
+			Paying an invoice unlocks the project's locked files automatically.
+		</p>
+
+		{#if data.canIssueInvoice}
+			{#if !data.connectOnboarded}
+				<div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 0.5rem; padding: 1rem; margin-bottom: 1rem;">
+					<p style="font-size: 0.875rem; color: #92400e; margin: 0 0 0.5rem;">
+						Connect Stripe to issue invoices and get paid through the portal.
+					</p>
+					<a href="/settings" style="font-size: 0.875rem; font-weight: 600; color: #b45309;">Go to Settings →</a>
+				</div>
+			{:else}
+				<form method="POST" action="?/issueInvoice" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: end; background: white; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 1rem; margin-bottom: 1rem;">
+					<label style="display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; font-weight: 600; color: #4b5563;">
+						Amount (USD)
+						<input type="number" name="amount" min="1" step="0.01" required placeholder="500.00"
+							style="padding: 0.5rem; border: 1px solid #d1d5db; border-radius: 0.375rem; font-size: 0.875rem; width: 10rem;" />
+					</label>
+					<label style="display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; font-weight: 600; color: #4b5563;">
+						Due date
+						<input type="date" name="due_date"
+							style="padding: 0.5rem; border: 1px solid #d1d5db; border-radius: 0.375rem; font-size: 0.875rem;" />
+					</label>
+					<button type="submit" style="padding: 0.5rem 1.25rem; background-color: #111827; color: white; font-weight: 600; border-radius: 0.375rem; border: none; cursor: pointer; font-size: 0.875rem;">
+						Issue invoice
+					</button>
+				</form>
+				{#if form?.issued}
+					<p style="color: #065f46; font-size: 0.875rem; font-weight: 500;">Invoice issued — the client has been notified.</p>
+				{/if}
+				{#if form?.error && !form?.issued}
+					<p style="color: #ef4444; font-size: 0.875rem; font-weight: 500;">{form.error}</p>
+				{/if}
+			{/if}
+		{/if}
+
+		{#if (data.invoices ?? []).length === 0}
+			<p style="color: #6b7280; font-size: 0.875rem;">No invoices yet.</p>
+		{:else}
+			<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem;">
+				{#each data.invoices as inv (inv.id)}
+					<li style="display: flex; align-items: center; gap: 0.75rem; background: white; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.75rem; flex-wrap: wrap;">
+						<span style="font-size: 1rem; font-weight: 700; color: #111827;">
+							${(inv.amount_cents / 100).toFixed(2)}
+						</span>
+						<span style="font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.5rem; border-radius: 999px; background: {inv.status === 'paid' ? '#dcfce7' : inv.status === 'overdue' ? '#fee2e2' : inv.status === 'sent' ? '#dbeafe' : '#f3f4f6'}; color: {inv.status === 'paid' ? '#166534' : inv.status === 'overdue' ? '#991b1b' : inv.status === 'sent' ? '#1e40af' : '#4b5563'};">
+							{inv.status}
+						</span>
+						<span style="font-size: 0.75rem; color: #6b7280; flex: 1; min-width: 10rem;">
+							{#if inv.status === 'paid' && inv.paid_at}
+								Paid {new Date(inv.paid_at).toLocaleDateString()}
+							{:else if inv.due_at}
+								Due {new Date(inv.due_at).toLocaleDateString()}
+							{:else}
+								Due on receipt
+							{/if}
+						</span>
+						{#if (inv.status === 'sent' || inv.status === 'overdue') && !data.canIssueInvoice}
+							<button
+								type="button"
+								data-pay-invoice={inv.id}
+								data-project-id={data.project.id}
+								style="font-size: 0.75rem; font-weight: 600; color: #ffffff; background: #2563eb; padding: 0.375rem 0.875rem; border-radius: 0.375rem; border: none; cursor: pointer;"
+							>Pay now</button>
 						{/if}
 					</li>
 				{/each}

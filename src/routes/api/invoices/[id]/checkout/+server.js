@@ -1,0 +1,44 @@
+// POST /api/invoices/[id]/checkout
+// Returns a fresh Stripe Checkout URL for a sent/overdue invoice.
+// Entitlement: the caller must access the invoice's project (studio, owning
+// agency, or the project client). The invoice is looked up scoped to the
+// project id supplied in the body — the URL id alone is never trusted.
+import { json, error } from '@sveltejs/kit';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { canAccessProject } from '$lib/vault.js';
+import { getProjectInvoice, createCheckoutSession } from '$lib/invoices.js';
+
+/** @type {import('./$types').RequestHandler} */
+export const POST = async ({ params, request, locals, url }) => {
+	if (!locals.user) throw error(401, 'Not signed in.');
+
+	let body;
+	try {
+		body = await request.json();
+	} catch {
+		throw error(400, 'Invalid request.');
+	}
+	const projectId = body?.project_id;
+	if (!projectId || typeof projectId !== 'string') {
+		throw error(400, 'Missing project id.');
+	}
+
+	const client = locals.supabase;
+	const { data: project } = await client.from('projects').select('*').eq('id', projectId).single();
+	if (!project) throw error(404, 'Not found.');
+
+	const access = await canAccessProject(client, locals.user, project);
+	if (!access.allowed) throw error(403, 'You do not have access to this project.');
+
+	const admin = getAdminClient();
+	const invoice = await getProjectInvoice(admin, params.id, project.id);
+	if (!invoice) throw error(404, 'Invoice not found.');
+
+	try {
+		const checkoutUrl = await createCheckoutSession({ admin, invoice, project, origin: url.origin });
+		return json({ url: checkoutUrl });
+	} catch (err) {
+		console.error('invoice checkout failed:', err);
+		throw error(400, err instanceof Error ? err.message : 'Could not start checkout.');
+	}
+};

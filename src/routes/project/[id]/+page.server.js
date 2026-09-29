@@ -2,7 +2,9 @@
 import { error, fail } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { canAccessProject } from '$lib/vault.js';
+import { canAccessProject, canManageVault } from '$lib/vault.js';
+import { getInvoiceAgency, issueInvoice } from '$lib/invoices.js';
+import { getConnectState } from '$lib/connect.js';
 
 /**
  * Entitlement for this project is decided by canAccessProject() in
@@ -71,11 +73,31 @@ export const load = async ({ params, cookies, locals }) => {
 		.order('created_at', { ascending: false });
 
 	// It's okay if there's no pending deliverable; the UI handles it.
+	// Invoices for this project (metadata only). Served via the admin client
+	// like the vault rows; entitlement was already checked above.
+	const admin = getAdminClient();
+	const { data: invoiceRows } = await admin
+		.from('invoices')
+		.select('id, amount_cents, currency, status, due_at, sent_at, paid_at, created_at')
+		.eq('project_id', project.id)
+		.order('created_at', { ascending: false });
+
+	// The studio's Connect state gates the "issue invoice" form.
+	const canIssue = canManageVault(access);
+	let connectOnboarded = false;
+	if (canIssue && project.agency_id) {
+		const agency = await getInvoiceAgency(admin, project.agency_id);
+		connectOnboarded = agency?.stripe_connect_onboarded === true;
+	}
+
 	return {
 		project,
 		deliverable: deliverable || null,
 		vaultFiles: vaultRows || [],
-		vaultRole: access.role
+		vaultRole: access.role,
+		invoices: invoiceRows || [],
+		canIssueInvoice: canIssue,
+		connectOnboarded
 	};
 };
 
@@ -148,5 +170,58 @@ export const actions = {
 		}
 
 		return { success: true, deliverableId };
+	},
+
+	issueInvoice: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { data: project, error: projectError } = await supabase
+			.from('projects')
+			.select('*')
+			.eq('id', params.id)
+			.single();
+
+		if (projectError || !project) {
+			return fail(404, { error: 'Project not found or access denied.' });
+		}
+		const access = await canAccessProject(supabase, locals.user, project);
+		if (!canManageVault(access)) {
+			return fail(403, { error: 'Only the owning studio can issue invoices.' });
+		}
+
+		const formData = await request.formData();
+		const amountRaw = (formData.get('amount') || '').toString().trim();
+		const dueRaw = (formData.get('due_date') || '').toString().trim();
+
+		const amountDollars = Number(amountRaw);
+		if (!Number.isFinite(amountDollars) || amountDollars <= 0) {
+			return fail(400, { error: 'Enter an invoice amount greater than zero.' });
+		}
+		let dueAt = null;
+		if (dueRaw) {
+			const parsed = new Date(`${dueRaw}T00:00:00`);
+			if (Number.isNaN(parsed.getTime())) {
+				return fail(400, { error: 'Invalid due date.' });
+			}
+			dueAt = parsed.toISOString();
+		}
+
+		const admin = getAdminClient();
+		const agency = await getInvoiceAgency(admin, project.agency_id);
+		if (!agency) return fail(400, { error: 'Studio account not found.' });
+
+		try {
+			const invoice = await issueInvoice({
+				admin,
+				project,
+				agency,
+				amountCents: Math.round(amountDollars * 100),
+				dueAt
+			});
+			return { success: true, invoiceId: invoice.id, issued: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not issue invoice.';
+			console.error('issue invoice failed:', message);
+			return fail(400, { error: message });
+		}
 	}
 };

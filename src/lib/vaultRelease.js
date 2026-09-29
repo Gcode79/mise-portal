@@ -1,0 +1,131 @@
+// src/lib/vaultRelease.js
+//
+// SERVER-ONLY. The single release path for the vault.
+//
+// Two triggers, one implementation:
+//   - manual: the studio clicks "Mark paid & release" (vault +page.server.js)
+//   - automatic: a verified Stripe webhook (Connect invoice payment)
+// Both funnel through these functions so the guarded update, the activity
+// trail, and the client email can never drift apart.
+//
+// Never import from client code: this module reaches the service_role client.
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { sendEmail } from '$lib/email.js';
+
+/**
+ * Release one locked vault file. Idempotent: the UPDATE only touches the row
+ * when it is still locked (released_at IS NULL), so a double call — manual
+ * click plus webhook, or a replayed webhook — releases exactly once.
+ *
+ * @param {{ project: any, fileId: string, releasedBy: string | null, reason?: string }} args
+ * @returns {Promise<{ released: boolean, fileName: string | null }>}
+ */
+export async function releaseVaultFile({ project, fileId, releasedBy, reason }) {
+	const admin = getAdminClient();
+
+	const { data: file } = await admin
+		.from('project_files')
+		.select('id, file_name')
+		.eq('id', fileId)
+		.eq('project_id', project.id)
+		.eq('is_vault', true)
+		.maybeSingle();
+
+	if (!file) throw new Error('File not found in this vault.');
+
+	const { data: updated, error: relErr } = await admin
+		.from('project_files')
+		.update({ released_at: new Date().toISOString(), released_by: releasedBy })
+		.eq('id', fileId)
+		.eq('project_id', project.id)
+		.eq('is_vault', true)
+		.is('released_at', null)
+		.select('id');
+
+	if (relErr) throw new Error(`vault release failed: ${relErr.message}`);
+
+	// updated is empty when the row was already released — idempotent no-op.
+	if (!updated || updated.length === 0) {
+		return { released: false, fileName: file.file_name };
+	}
+
+	await logRelease(admin, project.id, reason ?? `Released ${file.file_name} — the client can now download it`);
+	await notifyClient(project, [file.file_name]);
+
+	return { released: true, fileName: file.file_name };
+}
+
+/**
+ * Release every locked vault file on a project. Used by the payment webhook:
+ * a paid invoice releases the project's finals. Idempotent for the same
+ * reason as releaseVaultFile — only still-locked rows move.
+ *
+ * @param {{ project: any, releasedBy?: string | null, reason?: string }} args
+ * @returns {Promise<{ releasedCount: number, fileNames: string[] }>}
+ */
+export async function releaseLockedVaultFiles({ project, releasedBy = null, reason }) {
+	const admin = getAdminClient();
+
+	const { data: locked, error: listErr } = await admin
+		.from('project_files')
+		.select('id, file_name')
+		.eq('project_id', project.id)
+		.eq('is_vault', true)
+		.is('released_at', null);
+
+	if (listErr) throw new Error(`vault release lookup failed: ${listErr.message}`);
+	if (!locked || locked.length === 0) return { releasedCount: 0, fileNames: [] };
+
+	const now = new Date().toISOString();
+	const { error: relErr } = await admin
+		.from('project_files')
+		.update({ released_at: now, released_by: releasedBy })
+		.eq('project_id', project.id)
+		.eq('is_vault', true)
+		.is('released_at', null);
+
+	if (relErr) throw new Error(`vault release failed: ${relErr.message}`);
+
+	const names = locked.map(/** @param {{ file_name: string }} f */ (f) => f.file_name);
+	await logRelease(
+		admin,
+		project.id,
+		reason ??
+			`Released ${locked.length} file${locked.length === 1 ? '' : 's'} (${names.join(', ')}) — the client can now download`
+	);
+	await notifyClient(project, names);
+
+	return { releasedCount: locked.length, fileNames: names };
+}
+
+/** @param {any} admin @param {string} projectId @param {string} description */
+async function logRelease(admin, projectId, description) {
+	const { error } = await admin.from('project_activities').insert({
+		project_id: projectId,
+		action_type: 'vault_release',
+		description
+	});
+	if (error) console.error('vault release activity log failed:', error);
+}
+
+/**
+ * Email the client that files are ready. Best-effort: a failed send is
+ * logged, never thrown — the release itself must not roll back because
+ * Resend had a bad minute.
+ * @param {any} project @param {string[]} fileNames
+ */
+async function notifyClient(project, fileNames) {
+	if (!project.client_email || fileNames.length === 0) return;
+	const subject =
+		fileNames.length === 1
+			? `${fileNames[0]} is ready — ${project.project_name}`
+			: `${fileNames.length} files are ready — ${project.project_name}`;
+	const body =
+		`Your studio released ${fileNames.length === 1 ? fileNames[0] : `${fileNames.length} files`} for ${project.project_name}.\n\n` +
+		`Sign in to your portal to download:\nhttps://miseportal.com/project/${project.id}\n`;
+	try {
+		await sendEmail(project.client_email, subject, body);
+	} catch (err) {
+		console.error('vault release email failed:', err);
+	}
+}

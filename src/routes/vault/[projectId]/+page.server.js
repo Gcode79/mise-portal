@@ -13,7 +13,7 @@ import {
 	vaultCapForPlan,
 	formatBytes
 } from '$lib/vault.js';
-import { sendEmail } from '$lib/email.js';
+import { releaseVaultFile } from '$lib/vaultRelease.js';
 
 const BUCKET = 'workspace_files';
 const SNIFF_BYTES = 512;
@@ -190,7 +190,6 @@ export const actions = {
 		if (!user) throw error(401, 'Not signed in.');
 		const client = locals.supabase;
 		const project = await requireVaultManager(client, locals, params.projectId);
-		const admin = getAdminClient();
 
 		const formData = await request.formData();
 		const fileId = formData.get('file_id');
@@ -198,46 +197,24 @@ export const actions = {
 			return fail(400, { error: 'Missing file id.' });
 		}
 
-		const { data: file } = await admin
-			.from('project_files')
-			.select('*')
-			.eq('id', fileId)
-			.eq('project_id', project.id)
-			.eq('is_vault', true)
-			.maybeSingle();
-
-		if (!file) return fail(404, { error: 'File not found in this vault.' });
-		if (file.released_at) return fail(400, { error: 'That file is already released.' });
-
-		const { error: relErr } = await admin
-			.from('project_files')
-			.update({ released_at: new Date().toISOString(), released_by: user.id })
-			.eq('id', fileId)
-			.eq('project_id', project.id)
-			.is('released_at', null);
-
-		if (relErr) {
-			console.error('vault release failed:', relErr);
+		// Single release path (see $lib/vaultRelease.js): the guarded update,
+		// activity trail, and client email live there, shared with the
+		// payment webhook so the two triggers can never drift apart.
+		try {
+			const { released, fileName } = await releaseVaultFile({
+				project,
+				fileId,
+				releasedBy: user.id
+			});
+			if (!released) return fail(400, { error: 'That file is already released.' });
+			return { success: true, releasedId: fileId, fileName };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not release that file.';
+			console.error('vault release failed:', message);
+			if (message === 'File not found in this vault.') {
+				return fail(404, { error: message });
+			}
 			return fail(500, { error: 'Could not release that file.' });
 		}
-
-		// Event log, then client notification. Both of the mechanisms the app
-		// already had: the activity feed the dashboard already renders, and
-		// Resend via the extracted helper.
-		await admin.from('project_activities').insert({
-			project_id: project.id,
-			action_type: 'vault_release',
-			description: `Released ${file.file_name} — the client can now download it`
-		});
-
-		if (project.client_email) {
-			await sendEmail(
-				project.client_email,
-				`${file.file_name} is ready — ${project.project_name}`,
-				`Your studio released ${file.file_name} for ${project.project_name}.\n\nSign in to your portal to download it:\nhttps://miseportal.com/project/${project.id}\n`
-			);
-		}
-
-		return { success: true, releasedId: fileId };
 	}
 };

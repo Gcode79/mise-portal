@@ -5,6 +5,7 @@ import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
+import { getConnectState } from '$lib/connect.js';
 
 const planKeyFromPriceId = (priceId, env) =>
 	Object.keys(PLAN_PRICE_ENV).find((k) => env[PLAN_PRICE_ENV[k]] === priceId) ?? null;
@@ -55,12 +56,29 @@ export const load = async ({ locals }) => {
 		}
 	}
 
+	// Connect state: whether the studio can accept client payments yet.
+	// Best-effort — a lookup failure leaves the card in the unconnected state
+	// rather than failing the whole settings page.
+	let connectState = { onboarded: false, accountId: null };
+	try {
+		const row = await getConnectState(getAdminClient(), user.email);
+		if (row) {
+			connectState = {
+				onboarded: row.stripe_connect_onboarded === true,
+				accountId: row.stripe_connect_account_id
+			};
+		}
+	} catch (err) {
+		console.error('connect state lookup failed:', err);
+	}
+
 	return {
 		user,
 		role,
 		plans: PLANS,
 		planOrder: PLAN_ORDER,
 		currentPlan,
+		connectState,
 		subscription: subscription
 			? {
 					id: subscription.id,

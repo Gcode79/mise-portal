@@ -27,6 +27,31 @@
     function getStatusStyle(status) {
         return statusColors[status] || statusColors.none;
     }
+
+    // Stripe Connect onboarding: POST for a fresh onboarding link, then hand
+    // the browser to Stripe. Runs once after mount.
+    $effect(() => {
+        const btn = /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-connect-btn]'));
+        if (!btn) return;
+        btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            btn.textContent = 'Opening Stripe…';
+            const errEl = /** @type {HTMLElement | null} */ (document.querySelector('[data-connect-error]'));
+            try {
+                const res = await fetch('/api/connect/onboard', { method: 'POST' });
+                const body = await res.json();
+                if (!res.ok) throw new Error(body?.message || 'Could not start onboarding.');
+                window.location.href = body.url;
+            } catch (err) {
+                btn.disabled = false;
+                btn.textContent = 'Connect Stripe';
+                if (errEl) {
+                    errEl.textContent = err instanceof Error ? err.message : 'Could not start onboarding.';
+                    errEl.style.display = 'block';
+                }
+            }
+        });
+    });
 </script>
 
 <section class="settings-page">
@@ -92,6 +117,32 @@
                     <form method="POST" action="?/customerPortal" class="customer-portal-disabled">
                         <button type="submit" class="btn btn-primary" disabled>Customer Portal</button>
                     </form>
+                {/if}
+            </div>
+        </div>
+
+        <!-- Card: Client Payments (Stripe Connect) -->
+        <div class="card">
+            <h2>Client Payments</h2>
+            <div class="card-body">
+                <p style="font-size: 0.875rem; color: #94a3b8; margin: 0 0 1rem;">
+                    Connect Stripe to invoice clients and get paid through the portal.
+                    Paid invoices unlock the project's locked files automatically.
+                </p>
+                {#if data.connectState?.onboarded}
+                    <div class="banner banner-success" style="margin: 0;">
+                        Payouts connected — you can issue invoices from any project.
+                    </div>
+                {:else}
+                    <p style="font-size: 0.875rem; color: #94a3b8; margin: 0 0 1rem;">
+                        {data.connectState?.accountId
+                            ? 'Finish Stripe onboarding to start accepting payments.'
+                            : 'Set up your Stripe payout account (takes a few minutes).'}
+                    </p>
+                    <button type="button" class="btn btn-primary" data-connect-btn>
+                        {data.connectState?.accountId ? 'Finish Stripe setup' : 'Connect Stripe'}
+                    </button>
+                    <p data-connect-error style="display: none; font-size: 0.875rem; color: #f87171; margin-top: 0.75rem;"></p>
                 {/if}
             </div>
         </div>
