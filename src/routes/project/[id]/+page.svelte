@@ -95,14 +95,15 @@
 
 	<div hidden={activeTab !== 'vault'}>
 
+	{#if data.deliverable}
 	<div class="card">
 		<h2 class="card-title">
-			{data.deliverable?.title ?? 'Primary Logo v1'}
+			{data.deliverable.title ?? 'Primary Logo v1'}
 		</h2>
 
 		<!-- The Asset Viewer -->
 		<div class="asset-viewer">
-			{#if data.deliverable?.file_url}
+			{#if data.deliverable.file_url}
 				<img src={data.deliverable.file_url} alt="Deliverable Preview" class="asset-img" />
 			{:else}
 				<span class="muted">No asset submitted for review yet.</span>
@@ -148,6 +149,7 @@
 			</div>
 		{/if}
 	</div>
+	{/if}
 
 	<!--
 		Vault. Rows are metadata only: name, size, sniffed type, icon. A locked
