@@ -1,76 +1,192 @@
 <script>
     import { enhance } from '$app/forms';
-    
-    let { form } = $props();
+
+    let { data, form } = $props();
     let isSubmitting = false;
+
+    const money = $derived(data.money ?? { rows: [], totals: {} });
+    const fmt = (cents) =>
+        '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 </script>
 
 <div class="admin-layout" style="--brand-color: #171717;">
-    <section class="admin-panel fade-in-up">
+    <div class="admin-inner fade-in-up">
         <div class="panel-header">
             <span class="brand-mark">Mise Admin</span>
             <a href="/dashboard" class="back-link">Return to Dashboard</a>
         </div>
-        
-        <h2>Provision New Workspace</h2>
-        <p class="subtitle">Deploy a secure client environment.</p>
 
-        <form method="POST" action="?/create" class="provision-form" use:enhance={() => {
-            isSubmitting = true;
-            return async ({ update }) => {
-                await update();
-                isSubmitting = false;
-            };
-        }}>
-            {#if form?.error}
-                <div class="error-banner">{form.error}</div>
-            {/if}
+        <h2>Revenue Overview</h2>
+        <p class="subtitle">Every subscriber, their clients, and where the money stands.</p>
 
-            <div class="input-group">
-                <label for="project_name">Workspace Name</label>
-                <input type="text" id="project_name" name="project_name" placeholder="e.g., Acme Corp Implementation" required disabled={isSubmitting} />
+        <div class="stat-grid">
+            <div class="stat-card">
+                <span class="stat-label">MRR</span>
+                <span class="stat-value">${money.totals.mrr ?? 0}/mo</span>
+                <span class="stat-sub">{money.totals.activeSubscriberCount ?? 0} active subscribers</span>
             </div>
-
-            <div class="input-group">
-                <label for="client_email">Client Email (Optional)</label>
-                <input type="email" id="client_email" name="client_email" placeholder="client@company.com" disabled={isSubmitting} />
+            <div class="stat-card">
+                <span class="stat-label">Invoice volume paid</span>
+                <span class="stat-value">{fmt(money.totals.paidCents ?? 0)}</span>
+                <span class="stat-sub">lifetime through the platform</span>
             </div>
-
-            <div class="input-group">
-                <label for="brand_color">Brand Color (Hex)</label>
-                <input type="color" id="brand_color" name="brand_color" value="#171717" disabled={isSubmitting} />
+            <div class="stat-card highlight">
+                <span class="stat-label">Take earned</span>
+                <span class="stat-value">{fmt(money.totals.takeCents ?? 0)}</span>
+                <span class="stat-sub">platform share of paid invoices</span>
             </div>
-
-            <div class="input-group">
-                <label for="logo_url">Client Logo URL (Optional)</label>
-                <input type="url" id="logo_url" name="logo_url" placeholder="https://..." disabled={isSubmitting} />
+            <div class="stat-card warning">
+                <span class="stat-label">Outstanding</span>
+                <span class="stat-value">{fmt(money.totals.pendingCents ?? 0)}</span>
+                <span class="stat-sub">{money.totals.pendingCount ?? 0} unpaid invoices</span>
             </div>
+            <div class="stat-card">
+                <span class="stat-label">Active clients</span>
+                <span class="stat-value">{money.totals.clientCount ?? 0}</span>
+                <span class="stat-sub">across {money.totals.subscriberCount ?? 0} studios</span>
+            </div>
+        </div>
 
-            <button type="submit" class="submit-btn" disabled={isSubmitting}>
-                {#if isSubmitting}
-                    <span class="spinner"></span> Provisioning...
-                {:else}
-                    Create Workspace
+        <h3 class="table-title">Subscribers</h3>
+        {#if money.rows.length === 0}
+            <p class="empty-note">No subscribing studios yet.</p>
+        {:else}
+            <div class="table-wrap">
+                <table class="money-table">
+                    <thead>
+                        <tr>
+                            <th>Studio</th>
+                            <th>Plan</th>
+                            <th>Status</th>
+                            <th class="num">Clients</th>
+                            <th class="num">Pending</th>
+                            <th class="num">Paid volume</th>
+                            <th class="num">Take earned</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each money.rows as r}
+                            <tr>
+                                <td>
+                                    <div class="studio-name">{r.studioName}</div>
+                                    <div class="studio-email">{r.email}</div>
+                                </td>
+                                <td>{r.plan}</td>
+                                <td>
+                                    <span class="pill {r.subscriptionStatus === 'active' ? 'pill-success' : 'pill-muted'}">
+                                        {r.subscriptionStatus}
+                                    </span>
+                                </td>
+                                <td class="num">{r.clientCount}</td>
+                                <td class="num">
+                                    {#if r.pendingCount > 0}
+                                        <span class="pending-amt">{fmt(r.pendingCents)}</span>
+                                        <span class="pending-count">{r.pendingCount} open</span>
+                                    {:else}
+                                        <span class="muted">—</span>
+                                    {/if}
+                                </td>
+                                <td class="num">{fmt(r.paidCents)}</td>
+                                <td class="num take">{fmt(r.takeCents)}</td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
+
+        <div class="provision-block">
+            <h2>Provision New Workspace</h2>
+            <p class="subtitle">Deploy a secure client environment.</p>
+
+            <form method="POST" action="?/create" class="provision-form" use:enhance={() => {
+                isSubmitting = true;
+                return async ({ update }) => {
+                    await update();
+                    isSubmitting = false;
+                };
+            }}>
+                {#if form?.error}
+                    <div class="error-banner">{form.error}</div>
                 {/if}
-            </button>
-        </form>
-    </section>
+
+                <div class="input-group">
+                    <label for="project_name">Workspace Name</label>
+                    <input type="text" id="project_name" name="project_name" placeholder="e.g., Acme Corp Implementation" required disabled={isSubmitting} />
+                </div>
+
+                <div class="input-group">
+                    <label for="client_email">Client Email (Optional)</label>
+                    <input type="email" id="client_email" name="client_email" placeholder="client@company.com" disabled={isSubmitting} />
+                </div>
+
+                <div class="input-group">
+                    <label for="brand_color">Brand Color (Hex)</label>
+                    <input type="color" id="brand_color" name="brand_color" value="#171717" disabled={isSubmitting} />
+                </div>
+
+                <div class="input-group">
+                    <label for="logo_url">Client Logo URL (Optional)</label>
+                    <input type="url" id="logo_url" name="logo_url" placeholder="https://..." disabled={isSubmitting} />
+                </div>
+
+                <button type="submit" class="submit-btn" disabled={isSubmitting}>
+                    {#if isSubmitting}
+                        <span class="spinner"></span> Provisioning...
+                    {:else}
+                        Create Workspace
+                    {/if}
+                </button>
+            </form>
+        </div>
+    </div>
 </div>
 
 <style>
-    .admin-layout { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at top, #171717 0%, #0A0A0A 60%); padding: 2rem; }
-    .admin-panel { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 2.5rem; width: 100%; max-width: 500px; }
+    .admin-layout { min-height: 100vh; display: flex; justify-content: center; background: radial-gradient(circle at top, #171717 0%, #0A0A0A 60%); padding: 2rem; }
+    .admin-inner { width: 100%; max-width: 1080px; }
     .fade-in-up { animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
     @keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 
     .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
-    .brand-mark { font-weight: 700; font-size: 1.125rem; color: var(--brand-color); letter-spacing: -0.01em; }
+    .brand-mark { font-weight: 700; font-size: 1.125rem; color: #FFFFFF; letter-spacing: -0.01em; }
     .back-link { font-size: 0.8125rem; color: #A3A3A3; text-decoration: none; transition: color 0.2s; }
     .back-link:hover { color: #FFFFFF; }
 
     h2 { font-size: 1.5rem; margin: 0 0 0.25rem 0; color: #FFFFFF; letter-spacing: -0.02em; }
+    h3.table-title { font-size: 1.125rem; color: #FFFFFF; margin: 2.5rem 0 1rem 0; letter-spacing: -0.01em; }
     .subtitle { font-size: 0.875rem; color: #A3A3A3; margin: 0 0 2rem 0; }
+    .empty-note { font-size: 0.875rem; color: rgba(255,255,255,0.60); }
+    .muted { color: rgba(255,255,255,0.35); }
 
+    .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 0.5rem; }
+    .stat-card { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
+    .stat-card.highlight { border-color: rgba(74, 222, 128, 0.25); }
+    .stat-card.warning { border-color: rgba(251, 191, 36, 0.25); }
+    .stat-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: #A3A3A3; }
+    .stat-value { font-size: 1.5rem; font-weight: 700; color: #FFFFFF; letter-spacing: -0.02em; }
+    .stat-card.highlight .stat-value { color: #4ADE80; }
+    .stat-card.warning .stat-value { color: #FBBF24; }
+    .stat-sub { font-size: 0.75rem; color: #737373; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; background: rgba(255, 255, 255, 0.02); }
+    .money-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    .money-table th { text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: #A3A3A3; font-weight: 600; padding: 0.875rem 1rem; border-bottom: 1px solid rgba(255, 255, 255, 0.08); white-space: nowrap; }
+    .money-table td { padding: 0.875rem 1rem; border-bottom: 1px solid rgba(255, 255, 255, 0.04); color: #E5E5E5; vertical-align: middle; }
+    .money-table tbody tr:last-child td { border-bottom: none; }
+    .money-table tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
+    .money-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .money-table th.num { text-align: right; }
+    .studio-name { font-weight: 600; color: #FFFFFF; }
+    .studio-email { font-size: 0.75rem; color: #737373; }
+    .pending-amt { color: #FBBF24; font-weight: 600; display: block; }
+    .pending-count { font-size: 0.75rem; color: #737373; }
+    .take { color: #4ADE80; font-weight: 600; }
+    .pill { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px; }
+    .pill-success { background: rgba(74, 222, 128, 0.12); color: #4ADE80; }
+    .pill-muted { background: rgba(255, 255, 255, 0.06); color: #A3A3A3; }
+
+    .provision-block { margin-top: 3rem; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 2.5rem; max-width: 500px; }
     .provision-form { display: flex; flex-direction: column; gap: 1.5rem; }
     .input-group { display: flex; flex-direction: column; gap: 0.5rem; }
     label { font-size: 0.8125rem; font-weight: 500; color: #FFFFFF; }
@@ -87,8 +203,8 @@
     .error-banner { background: rgba(220, 38, 38, 0.15); color: #F87171; padding: 0.75rem; border-radius: 6px; font-size: 0.875rem; border: 1px solid rgba(220, 38, 38, 0.2); }
 
     @media (max-width: 768px) {
-        .admin-layout, .admin-panel { padding: 1rem; }
-        .admin-panel { padding: 1.5rem; }
+        .admin-layout { padding: 1rem; }
+        .provision-block { padding: 1.5rem; }
         .panel-header { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
     }
 </style>
