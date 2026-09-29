@@ -24,6 +24,17 @@
 -- after the RPC commits, using the returned file_names. A failed send must
 -- never roll back a payment.
 --
+-- Idempotency notes (verified by code review 2026-09-29):
+--   * INSERT ... ON CONFLICT DO NOTHING leaves FOUND=false on conflict
+--     (documented PostgreSQL behavior), so the duplicate-delivery branch
+--     is reliable.
+--   * A second, distinct event against an already-paid invoice IS claimed
+--     permanently: the event was examined and classified, and retrying it
+--     could never change the outcome. The caller logs it for review
+--     (possible double charge -> manual refund), it is not retried.
+--   * Duplicate deliveries of the SAME event return claimed=false and are
+--     a pure no-op for the caller.
+--
 -- Security: SECURITY DEFINER with a locked search_path, EXECUTE granted
 -- only to service_role — the same convention as the deny-all RLS tables
 -- (server code only, never anon/authenticated).
@@ -63,7 +74,9 @@ begin
 	values (p_event_id, p_event_type)
 	on conflict (event_id) do nothing;
 	if not found then
-		return query select false, true, 0, array[]::text[];
+		-- Duplicate delivery: this exact event was already handled. It says
+		-- nothing about the invoice's payment state, so already_paid=false.
+		return query select false, false, 0, array[]::text[];
 		return;
 	end if;
 
