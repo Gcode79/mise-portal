@@ -81,7 +81,7 @@
 
 	<section class="usage">
 		<div class="usage-row">
-			<span>{data.usage.usedLabel} of {data.usage.capLabel} used</span>
+			<span>{data.usage.usedLabel} of {data.usage.capLabel} used across all projects</span>
 			<span class="plan">{data.usage.plan}</span>
 		</div>
 		<div class="bar"><div class="fill" style="width:{pct}%"></div></div>

@@ -4,6 +4,8 @@
 // new agency never needs /admin. /admin is left untouched and still works.
 import { fail, redirect } from '@sveltejs/kit';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { clientCapForPlan, planLabel } from '$lib/vault.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MAX_NAME = 120;
@@ -101,6 +103,22 @@ export const actions = {
 
             if (error) {
                 console.error('Project insert error:', error.message, error.code);
+                // The trg_client_cap trigger (migration 015) enforces the
+                // per-plan client cap atomically. Map its rejection to a
+                // message that names the limit and the way past it.
+                if (/CLIENT_CAP_EXCEEDED/.test(error.message || '')) {
+                    const { data: me } = await getAdminClient()
+                        .from('users')
+                        .select('plan')
+                        .eq('id', user.id)
+                        .maybeSingle();
+                    const cap = clientCapForPlan(me?.plan);
+                    const label = planLabel(me?.plan);
+                    return fail(400, {
+                        ...values,
+                        error: `Your ${label} plan includes ${cap} clients. Upgrade your plan to take on more.`
+                    });
+                }
                 return fail(500, { ...values, error: 'Could not create the project. Please try again.' });
             }
             newProject = data;

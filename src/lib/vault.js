@@ -22,6 +22,58 @@ export const PLAN_VAULT_BYTES = {
 /** Unknown/absent plan falls back to the lowest cap rather than to unlimited. */
 export const DEFAULT_VAULT_PLAN = 'solo';
 
+/**
+ * Per-plan client cap: distinct client_email values across the studio's
+ * projects. null = unlimited. Enforced atomically by the trg_client_cap
+ * trigger (migration 015) — never count-then-insert in app code.
+ * @type {Record<string, number | null>}
+ */
+export const PLAN_CLIENT_CAP = {
+	solo: 5,
+	studio: 25,
+	whitelabel: null
+};
+
+/** @type {Record<string, string>} */
+export const PLAN_LABEL = {
+	solo: 'Solo',
+	studio: 'Studio',
+	whitelabel: 'White-Label'
+};
+
+/**
+ * @param {string|null|undefined} plan @returns {number|null} null = unlimited
+ */
+export function clientCapForPlan(plan) {
+	const key = plan ?? DEFAULT_VAULT_PLAN;
+	return key in PLAN_CLIENT_CAP ? PLAN_CLIENT_CAP[key] : PLAN_CLIENT_CAP[DEFAULT_VAULT_PLAN];
+}
+
+/** @param {string|null|undefined} plan @returns {string} */
+export function planLabel(plan) {
+	const key = plan ?? DEFAULT_VAULT_PLAN;
+	return PLAN_LABEL[key] ?? PLAN_LABEL[DEFAULT_VAULT_PLAN];
+}
+
+/**
+ * Studio-wide storage usage in bytes: sum of file_size across EVERY project
+ * the studio owns. Released files and client uploads count — bytes are
+ * bytes. This is the number the 25/100/500 GB tier caps apply to.
+ * @param {any} admin @param {string} agencyId @returns {Promise<number>}
+ */
+export async function studioUsage(admin, agencyId) {
+	const { data, error } = await admin
+		.from('project_files')
+		.select('file_size, projects!inner(agency_id)')
+		.eq('projects.agency_id', agencyId);
+	if (error) throw new Error(`studio usage lookup failed: ${error.message}`);
+	return (data || []).reduce(
+		/** @param {number} sum @param {{file_size: number}} r */
+		(sum, r) => sum + Number(r.file_size || 0),
+		0
+	);
+}
+
 /** @param {string|null|undefined} plan @returns {number} */
 export function vaultCapForPlan(plan) {
 	const key = plan ?? DEFAULT_VAULT_PLAN;

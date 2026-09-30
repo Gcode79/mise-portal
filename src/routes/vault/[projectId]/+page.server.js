@@ -11,6 +11,7 @@ import {
 	canManageVault,
 	sniffContent,
 	vaultCapForPlan,
+	studioUsage,
 	formatBytes
 } from '$lib/vault.js';
 import { releaseVaultFile } from '$lib/vaultRelease.js';
@@ -45,24 +46,6 @@ async function requireVaultManager(client, locals, projectId) {
 	return project;
 }
 
-/**
- * Current vault usage for a project, in bytes.
- * @param {any} admin @param {string} projectId
- */
-async function vaultUsage(admin, projectId) {
-	const { data, error: err } = await admin
-		.from('project_files')
-		.select('file_size')
-		.eq('project_id', projectId)
-		.eq('is_vault', true);
-	if (err) throw new Error(`vault usage lookup failed: ${err.message}`);
-	return (data || []).reduce(
-		/** @param {number} sum @param {{file_size: number}} r */
-		(sum, r) => sum + Number(r.file_size || 0),
-		0
-	);
-}
-
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ params, locals }) => {
 	const client = locals.supabase;
@@ -87,7 +70,9 @@ export const load = async ({ params, locals }) => {
 		: { data: null };
 	const plan = agency?.plan ?? 'solo';
 	const cap = vaultCapForPlan(plan);
-	const used = await vaultUsage(admin, project.id);
+	// Studio-wide aggregate usage, not per-project: the 25/100/500 GB tier
+	// caps apply to the studio's total bytes across every project.
+	const used = await studioUsage(admin, project.agency_id);
 
 	const { data: files } = await admin
 		.from('project_files')
@@ -137,16 +122,18 @@ export const actions = {
 			return fail(400, { error: 'Choose a file to upload.' });
 		}
 
-		// Enforce the cap BEFORE writing bytes.
+		// Enforce the studio-wide cap BEFORE writing bytes. The trg_storage_cap
+		// trigger (migration 015) is the atomic backstop; this pre-check
+		// gives the friendly message without a wasted upload.
 		const { data: agency } = project.agency_id
 			? await admin.from('users').select('plan').eq('id', project.agency_id).maybeSingle()
 			: { data: null };
 		const cap = vaultCapForPlan(agency?.plan ?? 'solo');
-		const used = await vaultUsage(admin, project.id);
+		const used = await studioUsage(admin, project.agency_id);
 
 		if (used + file.size > cap) {
 			return fail(413, {
-				error: `Vault full. This upload is ${formatBytes(file.size)}, which would exceed the ${formatBytes(cap)} ${agency?.plan ?? 'solo'} cap (${formatBytes(used)} already used).`,
+				error: `Storage full. This upload is ${formatBytes(file.size)}, which would exceed your ${formatBytes(cap)} ${agency?.plan ?? 'solo'} studio cap (${formatBytes(used)} already used across all projects).`,
 				used,
 				cap
 			});
@@ -190,6 +177,12 @@ export const actions = {
 			// Do not leave an orphaned object behind if the row failed.
 			await admin.storage.from(BUCKET).remove([objectPath]);
 			console.error('vault row insert failed:', insErr);
+			// The trg_storage_cap trigger is the atomic backstop behind the
+			// pre-check above; a concurrent upload may have filled the cap
+			// between the check and this insert.
+			if (/STORAGE_CAP_EXCEEDED/.test(insErr.message || '')) {
+				return fail(413, { error: 'Storage full — your studio cap was reached. Upgrade your plan for more space.' });
+			}
 			return fail(500, { error: 'Upload could not be recorded. Please try again.' });
 		}
 

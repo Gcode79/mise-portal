@@ -156,6 +156,9 @@ export const actions = {
 
             if (error) {
                 console.error('Project Insert Error:', error);
+                if (/CLIENT_CAP_EXCEEDED/.test(error.message || '')) {
+                    return fail(400, { error: 'Client cap reached for this studio (migration 015).' });
+                }
                 return fail(500, { error: `Database Error: ${error.message} (Code: ${error.code})` });
             }
 

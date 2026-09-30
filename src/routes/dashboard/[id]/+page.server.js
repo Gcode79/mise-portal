@@ -4,6 +4,7 @@ import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { listInvites, listMembers } from '$lib/invites.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
+import { vaultCapForPlan, studioUsage, formatBytes } from '$lib/vault.js';
 
 const sendEmail = async (to, subject, text) => {
     // Resolved per-request: `$env/dynamic/private` compiles to an empty object.
@@ -213,6 +214,24 @@ export const actions = {
         const safeName = file.name.replace(/[^a-zA-Z0-9.\-_]/g, '_');
         const filePath = `${id}/${timestamp}-${safeName}`;
 
+        // Studio-wide storage cap, enforced BEFORE bytes hit storage. The
+        // trg_storage_cap trigger (migration 015) is the atomic backstop;
+        // this pre-check avoids a wasted upload and names the numbers.
+        // Client uploads count too — the bytes land in the studio's storage.
+        {
+            const admin = getAdminClient();
+            const { data: agency } = project.agency_id
+                ? await admin.from('users').select('plan').eq('id', project.agency_id).maybeSingle()
+                : { data: null };
+            const cap = vaultCapForPlan(agency?.plan ?? 'solo');
+            const used = await studioUsage(admin, project.agency_id);
+            if (used + file.size > cap) {
+                return fail(413, {
+                    error: `Storage full. This upload is ${formatBytes(file.size)}, which would exceed the studio's ${formatBytes(cap)} cap (${formatBytes(used)} already used across all projects).`
+                });
+            }
+        }
+
         const { error: uploadError } = await locals.supabase.storage
             .from('workspace_files')
             .upload(filePath, file);
@@ -246,6 +265,12 @@ export const actions = {
                 .from('workspace_files')
                 .remove([filePath]);
             if (cleanupError) console.error('Orphan cleanup failed:', cleanupError);
+            // The trg_storage_cap trigger is the atomic backstop behind the
+            // pre-check above; a concurrent upload may have filled the cap
+            // between the check and this insert.
+            if (/STORAGE_CAP_EXCEEDED/.test(dbError.message || '')) {
+                return fail(413, { error: 'Storage full — the studio cap was reached. Upgrade the plan for more space.' });
+            }
             return fail(500, { error: 'Failed to vault file.' });
         }
 
