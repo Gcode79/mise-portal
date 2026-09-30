@@ -211,10 +211,14 @@
                         </div>
                     {:else}
                         <p class="empty-note">
-                            {#if activities.length > 0}
-                                No active project right now — create one to get started.
+                            {#if isAgency}
+                                {#if activities.length > 0}
+                                    No active project right now — create one to get started.
+                                {:else}
+                                    No active project yet.
+                                {/if}
                             {:else}
-                                No active project yet.
+                                No projects have been shared with you yet. Your studio will add you when your project is ready.
                             {/if}
                         </p>
                     {/if}

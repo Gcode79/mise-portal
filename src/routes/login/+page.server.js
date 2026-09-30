@@ -1,13 +1,24 @@
 // src/routes/login/+page.server.js
 import { fail, redirect } from '@sveltejs/kit';
 
+/**
+ * Post-login destination. Same-origin paths only — never an absolute URL
+ * (open-redirect guard). Accepts `redirect` as an alias because the invite
+ * flow links /login?redirect=... — without this, invited clients signed in
+ * and were never returned to accept their invite.
+ */
+function safeNext(url) {
+	const raw = url.searchParams.get('next') ?? url.searchParams.get('redirect');
+	// Single leading slash, never // or /\ (browsers normalize backslashes).
+	// Mirrors the sink validation in auth/callback/+server.js.
+	return raw && /^\/[^/\\]/.test(raw) ? raw : null;
+}
+
 /** @type {import('./$types').Actions} */
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ url }) => {
 	// Post-login destination, threaded through from the auth guard (?next=).
-	// Same-origin paths only — never an absolute URL (open-redirect guard).
-	const rawNext = url.searchParams.get('next');
-	const next = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
+	const next = safeNext(url);
 	// /auth/callback lands here when a sign-in link could not complete. Without
 	// this the user saw a bare /login?error=... with no explanation and no next
 	// step. See the diagnosis in auth/callback/+server.js.
@@ -42,12 +53,15 @@ export const actions = {
 			// New users use the createAccount action below, which sends the
 			// signup OTP instead. emailRedirectTo keeps any link-type email on
 			// this deployment's origin (preview vs production), so preview
-			// users are never bounced to the production site.
+			// users are never bounced to the production site. The validated
+			// ?next= rides along so the callback can return the user to their
+			// deep link (e.g. an invoice) after the link sign-in.
+			const next = safeNext(url);
 			const { error } = await locals.supabase.auth.signInWithOtp({
 				email: email,
 				options: {
 					shouldCreateUser: false,
-					emailRedirectTo: `${url.origin}/auth/callback`
+					emailRedirectTo: `${url.origin}/auth/callback${next ? `?next=${encodeURIComponent(next)}` : ''}`
 				}
 			});
 
@@ -84,11 +98,12 @@ export const actions = {
 				return fail(400, { error: 'Enter a valid email address.', email });
 			}
 
+			const next = safeNext(url);
 			const { error } = await locals.supabase.auth.signInWithOtp({
 				email,
 				options: {
 					shouldCreateUser: true,
-					emailRedirectTo: `${url.origin}/auth/callback`
+					emailRedirectTo: `${url.origin}/auth/callback${next ? `?next=${encodeURIComponent(next)}` : ''}`
 				}
 			});
 
@@ -143,10 +158,13 @@ export const actions = {
 	},
 
 	googleAuth: async ({ url, locals: { supabase } }) => {
+		// The validated ?next= rides along so the callback can return the
+		// user to their deep link after the OAuth round-trip.
+		const next = safeNext(url);
 		const { data, error } = await supabase.auth.signInWithOAuth({
 			provider: 'google',
 			options: {
-				redirectTo: `${url.origin}/auth/callback`
+				redirectTo: `${url.origin}/auth/callback${next ? `?next=${encodeURIComponent(next)}` : ''}`
 			}
 		});
 

@@ -3,11 +3,13 @@
 // SERVER-ONLY. Invoice lifecycle: issue -> pay -> release.
 //
 // The studio issues an invoice against a project. The client pays through a
-// Stripe Checkout Session created as a DIRECT CHARGE on the studio's Connect
-// account, with the platform take baked in as application_fee_amount. A
-// verified webhook (see api/webhooks/stripe-connect) flips the invoice to
-// paid and releases the project's locked vault files through the single
-// release path in $lib/vaultRelease.js.
+// Stripe Checkout Session created as a DESTINATION CHARGE on the platform
+// account, with the funds routed to the studio's Connect account via
+// transfer_data.destination and the platform take baked in as
+// application_fee_amount. A verified webhook (see
+// api/webhooks/stripe-connect) flips the invoice to paid and releases the
+// project's locked vault files through the single release path in
+// $lib/vaultRelease.js.
 //
 // Never import from client code: this module reaches the service_role client
 // and the platform Stripe secret.
@@ -180,13 +182,26 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
 		throw new Error(`A ${invoice.status} invoice cannot be voided.`);
 	}
 
-	const { error } = await admin
+	const { data: voided, error } = await admin
 		.from('invoices')
 		.update({ status: 'void' })
 		.eq('id', invoiceId)
 		.eq('project_id', projectId)
-		.in('status', ['sent', 'overdue']);
+		.in('status', ['sent', 'overdue'])
+		.select('id');
 	if (error) throw new Error(`invoice void failed: ${error.message}`);
+	if (!voided || voided.length === 0) {
+		// The guarded update matched nothing: the invoice changed under us
+		// between the read above and this write (most likely the webhook just
+		// marked it paid). Re-read and report the truth instead of writing a
+		// void activity/email for an invoice that is actually live or paid.
+		const fresh = await getProjectInvoice(admin, invoiceId, projectId);
+		throw new Error(
+			fresh
+				? `Invoice is now ${fresh.status}; the void did not apply.`
+				: 'Invoice not found on this project.'
+		);
+	}
 
 	// Expire the open Checkout session so the voided invoice can't be paid
 	// after the fact. A client with the Stripe tab still open lands on a
@@ -227,7 +242,8 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
 					`If a corrected invoice is needed, ${studioName} will send a new one.\n\n` +
 					`Thank you,\n${studioName}` +
 					(whiteLabel ? '' : '\nPowered by Mise'),
-				whiteLabel ? studioName : 'Mise Portal'
+				whiteLabel ? studioName : 'Mise Portal',
+				agency?.email ?? null
 			);
 		} catch (err) {
 			console.error('invoice void email failed:', err);
@@ -239,13 +255,15 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
 
 /**
  * Create a fresh Checkout Session for a sent/overdue invoice and record the
- * session id. Direct charge on the studio's Connect account; the platform
- * take rides along as application_fee_amount.
+ * session id. Destination charge: the session is created on the PLATFORM
+ * account and the studio's connected account receives the funds via
+ * transfer_data.destination; the platform take rides along as
+ * application_fee_amount.
  *
- * @param {{ admin: any, invoice: any, project: any, origin: string }} args
+ * @param {{ admin: any, invoice: any, project: any, origin: string, _idemRetried?: boolean }} args
  * @returns {Promise<string | null>} the Checkout URL (null when Stripe gives none)
  */
-export async function createCheckoutSession({ admin, invoice, project, origin }) {
+export async function createCheckoutSession({ admin, invoice, project, origin, _idemRetried = false }) {
 	if (!['sent', 'overdue'].includes(invoice.status)) {
 		throw new Error(`Invoice is ${invoice.status}; only sent or overdue invoices can be paid.`);
 	}
@@ -258,16 +276,26 @@ export async function createCheckoutSession({ admin, invoice, project, origin })
 	// Idempotency: a payment may already be in flight (the client clicked Pay,
 	// went to Stripe, and came back before the webhook landed). Re-present the
 	// still-open session instead of minting a second one — a second session is
-	// a second real charge for the same invoice. A completed or expired stored
+	// a second real charge for the same invoice. A session that already
+	// completed means the webhook just hasn't flipped the invoice yet: report
+	// processing instead of minting another payable session. An expired stored
 	// session falls through to a fresh one below.
 	if (invoice.stripe_checkout_session_id) {
+		let existing = null;
 		try {
-			const existing = await stripe.checkout.sessions.retrieve(invoice.stripe_checkout_session_id);
+			existing = await stripe.checkout.sessions.retrieve(invoice.stripe_checkout_session_id);
+		} catch (err) {
+			console.error('in-flight checkout session lookup failed; minting fresh:', err);
+		}
+		if (existing) {
 			if (existing.status === 'open' && existing.url) {
 				return existing.url;
 			}
-		} catch (err) {
-			console.error('in-flight checkout session lookup failed; minting fresh:', err);
+			if (existing.status === 'complete') {
+				throw new Error(
+					'A payment for this invoice is already processing — your files will unlock automatically once it is confirmed.'
+				);
+			}
 		}
 	}
 
@@ -281,36 +309,92 @@ export async function createCheckoutSession({ admin, invoice, project, origin })
 	// Destination charge: the session is created on the PLATFORM account and
 	// the studio's connected account receives the funds via transfer_data.
 	// Direct charges (stripeAccount) are blocked by Stripe for new platforms.
-	const session = await stripe.checkout.sessions.create({
-		mode: 'payment',
-		line_items: [
+	//
+	// Stripe idempotency key: stable while no session is stored, so two
+	// concurrent POSTs (double-click, retry after a lost response) that both
+	// read a null session id get the SAME session back from Stripe instead of
+	// two live sessions (a double charge). It rotates once a session id is
+	// recorded, so a legitimately fresh session after expiry/completion gets
+	// its own key.
+	const idempotencyKey = `mise-checkout-${invoice.id}-${invoice.stripe_checkout_session_id ?? 'none'}`;
+	let session;
+	try {
+		session = await stripe.checkout.sessions.create(
 			{
-				price_data: {
-					currency: invoice.currency || 'usd',
-					product_data: { name: `Invoice — ${project.project_name}` },
-					unit_amount: invoice.amount_cents
+				mode: 'payment',
+				line_items: [
+					{
+						price_data: {
+							currency: invoice.currency || 'usd',
+							product_data: { name: `Invoice — ${project.project_name}` },
+							unit_amount: invoice.amount_cents
+						},
+						quantity: 1
+					}
+				],
+				payment_intent_data: {
+					application_fee_amount: fee,
+					transfer_data: { destination: invoice.stripe_connected_account_id },
+					metadata: { ...md }
 				},
-				quantity: 1
-			}
-		],
-		payment_intent_data: {
-			application_fee_amount: fee,
-			transfer_data: { destination: invoice.stripe_connected_account_id },
-			metadata: { ...md }
-		},
-		metadata: { ...md },
-		customer_email: project.client_email || undefined,
-		// The invoice id rides along so the post-return poll can verify THIS
-		// invoice specifically, not just "any recent payment on the project".
-		success_url: `${origin}/project/${project.id}?invoice=paid&invoice_id=${invoice.id}`,
-		cancel_url: `${origin}/project/${project.id}?invoice=cancelled`
-	});
+				metadata: { ...md },
+				customer_email: project.client_email || undefined,
+				// The invoice id rides along so the post-return poll can verify THIS
+				// invoice specifically, not just "any recent payment on the project".
+				success_url: `${origin}/project/${project.id}?invoice=paid&invoice_id=${invoice.id}`,
+				cancel_url: `${origin}/project/${project.id}?invoice=cancelled`
+			},
+			{ idempotencyKey }
+		);
+	} catch (err) {
+		// Same key, different params: a concurrent request minted a session
+		// first with a now-stale view of the invoice (e.g. it was voided
+		// between our read and theirs). Re-read once and let the normal
+		// guards decide — never mint another session blindly.
+		if (err?.code === 'idempotency_key_in_use' && !_idemRetried) {
+			const fresh = await getProjectInvoice(admin, invoice.id, project.id);
+			if (!fresh) throw new Error('Invoice not found on this project.');
+			return createCheckoutSession({ admin, invoice: fresh, project, origin, _idemRetried: true });
+		}
+		throw err;
+	}
 
-	const { error } = await admin
+	// Guarded save: only an invoice that is STILL payable may gain a session
+	// id. A concurrent void or payment that landed first makes this match
+	// zero rows — the fresh session is then orphaned and must be expired so
+	// it can never become a charge.
+	const { data: updated, error } = await admin
 		.from('invoices')
 		.update({ stripe_checkout_session_id: session.id })
-		.eq('id', invoice.id);
-	if (error) console.error('invoice session id save failed:', error);
+		.eq('id', invoice.id)
+		.in('status', ['sent', 'overdue'])
+		.select('id');
+	if (error) {
+		// Transient DB failure: the session is live in Stripe but untracked.
+		// Do NOT expire it — a retry with the same idempotency key recovers
+		// this exact session from Stripe and can persist it. Fail loudly
+		// instead of handing the client an untracked URL.
+		throw new Error(`Could not record the checkout session: ${error.message}`);
+	}
+	if (!updated || updated.length === 0) {
+		// The invoice stopped being payable between session creation and the
+		// save. Expire the orphan (best-effort) and report the authoritative
+		// status — never a generic error, never a usable URL.
+		try {
+			await stripe.checkout.sessions.expire(session.id);
+		} catch (expireErr) {
+			console.error('checkout session cleanup expire failed:', expireErr?.message ?? expireErr);
+		}
+		const fresh = await getProjectInvoice(admin, invoice.id, project.id).catch(() => null);
+		const status = fresh?.status ?? invoice.status;
+		throw new Error(
+			status === 'paid'
+				? 'This invoice has already been paid.'
+				: status === 'void'
+					? 'This invoice was voided and can no longer be paid.'
+					: `This invoice is ${status} and can no longer be paid.`
+		);
+	}
 
 	return session.url;
 }

@@ -135,7 +135,10 @@ export const actions = {
 
             const formData = await request.formData();
             const projectName = formData.get('project_name');
-            const clientEmail = formData.get('client_email');
+            // Lowercase: client access is matched on email, and auth emails are
+            // lowercase — a mixed-case value here would silently lock the
+            // client out of their own project.
+            const clientEmail = (formData.get('client_email') || '').toString().trim().toLowerCase() || null;
 
             if (!projectName) {
                 return fail(400, { error: 'Workspace name is required.' });

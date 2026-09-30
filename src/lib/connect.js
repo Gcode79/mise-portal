@@ -3,9 +3,11 @@
 // SERVER-ONLY. Stripe Connect Express onboarding for studios.
 //
 // Money model: the studio is the merchant of record on their own Connect
-// account. Client invoice payments are direct charges on that account with
-// an application fee routed to the Mise platform account. Mise never holds
-// client money.
+// account. Client invoice payments are destination charges created on the
+// platform account, with the funds routed to the studio's Connect account via
+// transfer_data.destination and the platform take as application_fee_amount.
+// Direct charges (stripeAccount) are blocked by Stripe for new platforms.
+// Mise never holds client money.
 //
 // Never import from client code: this module constructs the Stripe client
 // from the platform secret key.

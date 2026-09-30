@@ -56,6 +56,23 @@ export const load = async ({ locals }) => {
     } else if (role === ROLE_AGENCY) {
         query = query.eq('agency_id', user.id);
     } else {
+        // Client leg: no write path ever populated projects.client_id, so the
+        // RLS-backed query below always returned zero rows and every client
+        // landed on an empty dashboard. Backfill it from the email match
+        // (case-insensitive; auth emails are lowercase) before querying.
+        // Best-effort: a failed backfill just renders the empty state.
+        // LIKE wildcards in the email are escaped so ilike is an exact match.
+        try {
+            const admin = getAdminClient();
+            const pattern = user.email.replace(/[\\%_]/g, (c) => `\\${c}`);
+            await admin
+                .from('projects')
+                .update({ client_id: user.id })
+                .is('client_id', null)
+                .ilike('client_email', pattern);
+        } catch (e) {
+            console.error('dashboard client_id backfill failed:', e?.message ?? e);
+        }
         query = query.eq('client_id', user.id);
     }
 

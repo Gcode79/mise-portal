@@ -152,7 +152,7 @@ export async function canAccessProject(supabase, user, project) {
 	if (role === ROLE_AGENCY && project.agency_id === user.id) {
 		return { allowed: true, role, reason: 'owning agency' };
 	}
-	if (role === ROLE_CLIENT && project.client_email && project.client_email === user.email) {
+	if (role === ROLE_CLIENT && project.client_email && project.client_email.toLowerCase() === user.email?.toLowerCase()) {
 		return { allowed: true, role, reason: 'project client' };
 	}
 	// Invite members: a signed-in user who accepted a magic invite link for

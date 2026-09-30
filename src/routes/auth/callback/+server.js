@@ -32,7 +32,10 @@ import { redirect } from '@sveltejs/kit';
  */
 export const GET = async ({ url, locals: { supabase } }) => {
     const code = url.searchParams.get('code');
-    const next = url.searchParams.get('next') ?? '/dashboard';
+    // Re-validate: the redirect sink must only ever send same-origin paths.
+    // Single leading slash, never // or /\ (browsers normalize backslashes).
+    const rawNext = url.searchParams.get('next');
+    const next = rawNext && /^\/[^/\\]/.test(rawNext) ? rawNext : '/dashboard';
     const flowId = url.searchParams.get('sb_flow_id') ?? undefined;
 
     // Supabase reports its own failures here (otp_expired, access_denied, ...).
@@ -41,7 +44,7 @@ export const GET = async ({ url, locals: { supabase } }) => {
     if (code) {
         const { error } = await supabase.auth.exchangeCodeForSession(code, { flowId });
         if (!error) {
-            throw redirect(303, `/${next.replace(/^\/+/, '')}`);
+            throw redirect(303, next);
         }
         console.error('OAuth exchange failed:', error);
         // A code arrived but would not redeem — almost always a missing

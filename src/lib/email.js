@@ -15,8 +15,8 @@ export function portalBaseUrl() {
 	return configured || 'https://miseportal.com';
 }
 
-/** @param {string} to @param {string} subject @param {string} text @param {string} [fromName] */
-export const sendEmail = async (to, subject, text, fromName = 'Mise Portal') => {
+/** @param {string} to @param {string} subject @param {string} text @param {string} [fromName] @param {string | null} [replyTo] */
+export const sendEmail = async (to, subject, text, fromName = 'Mise Portal', replyTo = null) => {
 	// Resolved per-request: `$env/dynamic/private` compiles to an empty object.
 	const { env } = serverEnv();
 	const apiKey = env.RESEND_API_KEY;
@@ -38,10 +38,13 @@ export const sendEmail = async (to, subject, text, fromName = 'Mise Portal') => 
 			body: JSON.stringify({
 				// White-label: the studio's name is the sender; the sending
 				// domain stays auth@miseportal.com until custom domains exist.
+				// reply_to routes client replies to the studio, not the
+				// unmonitored sending mailbox.
 				from: `${fromName} <auth@miseportal.com>`,
 				to: to,
 				subject: subject,
-				text: text
+				text: text,
+				...(replyTo ? { reply_to: replyTo } : {})
 			})
 		});
 	} catch (err) {
@@ -78,7 +81,7 @@ export async function sendInvoiceEmail({ project, agency, invoice, milestoneTitl
 	if (!project?.client_email) return;
 	try {
 		const { subject, body, fromName } = buildInvoiceEmail({ project, agency, invoice, milestoneTitle, releasableCount });
-		await sendEmail(project.client_email, subject, body, fromName);
+		await sendEmail(project.client_email, subject, body, fromName, agency?.email ?? null);
 	} catch (err) {
 		console.error('invoice email failed:', err);
 	}

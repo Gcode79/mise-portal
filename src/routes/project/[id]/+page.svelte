@@ -14,6 +14,8 @@
 	let activeTab = $state('vault');
 	let previewOpen = $state(false);
 	let showRevisionForm = $state(false);
+	let confirmingApprove = $state(false);
+	let confirmingUnapprove = $state(false);
 	// Checkout state: which invoice is starting checkout, and any inline
 	// failure message. Inline, not alert() — a native dialog on mobile
 	// feels broken and gives no retry path.
@@ -46,9 +48,19 @@
 			window.location.href = resData.url;
 		} catch (err) {
 			checkingOut = null;
-			checkoutError =
-				(err instanceof Error ? err.message + ' ' : '') +
-				"Checkout couldn't start — try again, or contact your studio if it keeps failing.";
+			const raw = err instanceof Error ? err.message : '';
+			if (/invoice is paid/i.test(raw)) {
+				// Authoritative: the server re-read the invoice and it is
+				// paid — "try again" would be a lie. Refresh so the pill
+				// and file locks re-render from paid state.
+				checkoutError = 'This invoice is already paid. Refreshing…';
+				await invalidateAll();
+				checkoutError = 'This invoice is already paid — no further action needed.';
+			} else {
+				checkoutError =
+					(raw ? raw + ' ' : '') +
+					"Checkout couldn't start — try again, or contact your studio if it keeps failing.";
+			}
 		}
 	}
 	// Vault image preview (locked files, tiered resolution via the preview
@@ -153,8 +165,18 @@
 			await new Promise((r) => setTimeout(r, 2500));
 		}
 		// Timed out: never claim a payment we could not verify. One last
-		// re-fetch in case the webhook landed between the final poll and now.
+		// re-fetch in case the webhook landed between the final poll and now —
+		// so the timeout copy clears instead of lying when payment did land.
 		await invalidateAll();
+		try {
+			const res = await fetch(statusUrl);
+			if (res.ok && (await res.json()).recentlyPaid) {
+				setNote('Payment received — your files are ready.', '#4ADE80');
+				return;
+			}
+		} catch {
+			// Fall through to the timeout copy below.
+		}
 		setNote(
 			"We couldn't confirm your payment yet — if you completed checkout, your files will unlock automatically once it's confirmed. Contact your studio if nothing changes.",
 			'#FBBF24'
@@ -268,19 +290,20 @@
 		{#if (data.milestones ?? []).length > 0}
 			<ul class="milestone-strip">
 				{#each data.milestones as m}
+					{@const mReleased = (data.vaultFiles ?? []).some((f) => f.milestone_id === m.id && f.released_at)}
 					<li>
 						<button
 							type="button"
-							class="milestone-chip {m.paid_at ? 'paid' : ''}"
+							class="milestone-chip {mReleased ? 'paid' : ''}"
 							onclick={() => (activeTab = 'invoices')}
-							title={m.paid_at ? 'Released — view in Invoices' : 'See the invoice that unlocks this'}
+							title={mReleased ? 'Released — view in Invoices' : m.paid_at ? 'Paid — no files currently available' : 'See the invoice that unlocks this'}
 						>
 							<span class="milestone-chip-title">{m.title}</span>
 							{#if m.amount_cents}
 								<span class="milestone-chip-amount">${(m.amount_cents / 100).toFixed(2)}</span>
 							{/if}
-							<span class="pill {m.paid_at ? 'pill-success' : 'pill-warning'}">
-								{m.paid_at ? 'Released' : 'Locked'}
+							<span class="pill {mReleased ? 'pill-success' : 'pill-warning'}">
+								{mReleased ? 'Released' : m.paid_at ? 'Paid' : 'Locked'}
 							</span>
 						</button>
 					</li>
@@ -462,9 +485,16 @@
 							>
 								Request Revision
 							</button>
-							<button type="submit" class="btn-brand">
-								Approve Asset
-							</button>
+							{#if !confirmingApprove}
+								<button type="button" class="btn-brand" onclick={() => (confirmingApprove = true)}>
+									Approve Asset
+								</button>
+							{:else}
+								<button type="submit" class="btn-brand">Confirm approval</button>
+								<button type="button" class="btn-ghost" onclick={() => (confirmingApprove = false)}>
+									Cancel
+								</button>
+							{/if}
 						</form>
 						{#if form?.error}
 							<p class="form-error">{form.error}</p>
@@ -475,7 +505,24 @@
 						Locked preview — the full file unlocks when its invoice is paid.
 					</p>
 				{:else}
-					<p class="preview-hint">This asset has been approved.</p>
+					<div class="approved-banner">
+						<p class="approved-text">This asset has been approved.</p>
+						{#if isClientViewer}
+							{#if !confirmingUnapprove}
+								<button type="button" class="btn-ghost btn-sm" onclick={() => (confirmingUnapprove = true)}>
+									Undo approval
+								</button>
+							{:else}
+								<form method="POST" action="?/unapprove" class="approval-form">
+									<input type="hidden" name="deliverable_id" value={data.deliverable.id} />
+									<button type="submit" class="btn-ghost btn-sm">Confirm undo</button>
+									<button type="button" class="btn-ghost btn-sm" onclick={() => (confirmingUnapprove = false)}>
+										Keep approval
+									</button>
+								</form>
+							{/if}
+						{/if}
+					</div>
 				{/if}
 			</div>
 		</aside>
@@ -490,10 +537,18 @@
 	-->
 	<section>
 		<h2 class="section-title">Invoices</h2>
-		<p class="section-sub" data-invoice-note>
+		<p class="section-sub" data-invoice-note role="status" aria-live="polite">
 			Paying an invoice releases the locked files it covers automatically.
 			<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align: -1px; margin: 0 0.15rem 0 0.35rem;"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Secure payment via Stripe — your card details never touch our servers.
 		</p>
+
+		{#if data.vaultRole === 'client' && data.lastPaymentFailedAt && (data.invoices ?? []).some((inv) => inv.status === 'sent' || inv.status === 'overdue')}
+			<div class="notice-warning" role="status">
+				<p class="notice-text">
+					Your last payment attempt didn't go through — you haven't been charged. The invoice is still open; try again below.
+				</p>
+			</div>
+		{/if}
 
 		{#if data.canIssueInvoice}
 			{#if !data.connectOnboarded}
@@ -550,6 +605,8 @@
 						<span class="invoice-meta">
 							{#if inv.status === 'paid' && inv.paid_at}
 								Paid {new Date(inv.paid_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+							{:else if inv.status === 'void'}
+								Voided
 							{:else if inv.due_at}
 								Due {new Date(inv.due_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
 							{:else}

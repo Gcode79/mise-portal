@@ -13,9 +13,13 @@
 //     transaction. If anything fails, the claim rolls back with it, so a
 //     Stripe retry re-attempts the whole payment instead of being swallowed.
 //     A duplicate delivery finds its claimed id and is a no-op.
-//   - The event must come from the connected account the invoice was issued
-//     against (event.account match) — a cross-account event cannot mark an
-//     invoice paid.
+//   - Events arrive on the PLATFORM account (the webhook endpoint sources
+//     "Your account", never "Connected accounts") because checkout uses
+//     destination charges: the session and payment intent live on the
+//     platform, and funds move via transfer_data.destination. event.account
+//     is therefore null; the RPC's connected-account cross-check is NULL-
+//     safe and skips in that case. Signature verification plus the amount /
+//     metadata checks below are what bind an event to its invoice.
 //   - session.amount_total must equal the invoice amount — a metadata-only
 //     forgery cannot underpay into a release. The RPC re-checks both against
 //     the locked row as defense in depth.
@@ -30,7 +34,7 @@ import { serverEnv } from '$lib/serverEnv.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getProjectInvoice } from '$lib/invoices.js';
 import { classifyCheckoutEvent } from '$lib/connectWebhook.js';
-import { notifyClient, sendPaymentReceipt, notifyOwnerPayment, notifyOwnerPaymentFailed, notifyOwnerDuplicatePayment, notifyOwnerVoidPayment, notifyClientVoidPayment, notifyClientDuplicatePayment } from '$lib/vaultRelease.js';
+import { notifyClient, sendPaymentReceipt, notifyOwnerPayment, notifyOwnerPaymentFailed, notifyClientPaymentFailed, notifyOwnerDuplicatePayment, notifyOwnerVoidPayment, notifyClientVoidPayment, notifyClientDuplicatePayment } from '$lib/vaultRelease.js';
 
 /** Deliberately ignored event: log loudly, answer 200, claim nothing.
  * @param {string} reason
@@ -300,7 +304,9 @@ export const POST = async ({ request }) => {
 				if (error) throw new Error(`record_invoice_payment_failed RPC failed: ${error.message}`);
 				if (!data) console.log(`connect webhook: duplicate event ${event.id} — already logged`);
 				// Best-effort: tell the studio owner the payment failed so
-				// the open invoice gets a follow-up instead of rotting.
+				// the open invoice gets a follow-up instead of rotting — and
+				// tell the CLIENT too, with a safe retry path. The invoice
+				// stays open and payable either way.
 				try {
 					const failedInvoice = await getProjectInvoice(admin, invoiceId, projectId);
 					const { data: failedProject } = await admin
@@ -311,6 +317,7 @@ export const POST = async ({ request }) => {
 					if (failedInvoice && failedProject) {
 						const reason = pi.last_payment_error?.message ?? null;
 						await notifyOwnerPaymentFailed({ project: failedProject, invoice: failedInvoice, reason });
+						await notifyClientPaymentFailed({ project: failedProject, invoice: failedInvoice, reason });
 					}
 				} catch (err) {
 					console.error('connect webhook: owner payment-failed email failed:', err);

@@ -384,6 +384,8 @@
                                     <span class="invoice-meta">
                                         {#if inv.status === 'paid' && inv.paid_at}
                                             Paid {new Date(inv.paid_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                        {:else if inv.status === 'void'}
+                                            Voided
                                         {:else}
                                             Sent {inv.sent_at ? new Date(inv.sent_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}{inv.due_at ? ` · due ${new Date(inv.due_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ' · due on receipt'}
                                         {/if}

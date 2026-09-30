@@ -5,7 +5,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, canManageVault } from '$lib/vault.js';
 import { getInvoiceAgency, issueInvoice } from '$lib/invoices.js';
 import { getConnectState } from '$lib/connect.js';
-import { sendEmail } from '$lib/email.js';
+import { sendEmail, portalBaseUrl } from '$lib/email.js';
 import { getUserRole } from '$lib/roles.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
 
@@ -190,6 +190,22 @@ export const load = async ({ params, cookies, locals }) => {
 		console.error('agency branding lookup failed:', err);
 	}
 
+	// "Last payment attempt failed" for the invoices tab. The webhook persists
+	// every failed attempt as an invoice_payment_failed activity, so the
+	// portal can say so — without the invoice becoming unpayable.
+	let lastPaymentFailedAt = null;
+	{
+		const { data: failRow } = await getAdminClient()
+			.from('project_activities')
+			.select('created_at')
+			.eq('project_id', project.id)
+			.eq('action_type', 'invoice_payment_failed')
+			.order('created_at', { ascending: false })
+			.limit(1)
+			.maybeSingle();
+		lastPaymentFailedAt = failRow?.created_at ?? null;
+	}
+
 	return {
 		project,
 		deliverable: deliverable || null,
@@ -197,6 +213,7 @@ export const load = async ({ params, cookies, locals }) => {
 		milestones: milestoneRows || [],
 		vaultRole: access.role,
 		invoices: invoiceRows || [],
+		lastPaymentFailedAt,
 		canIssueInvoice: canIssue,
 		connectOnboarded,
 		branding: {
@@ -279,6 +296,67 @@ export const actions = {
 		return { success: true, deliverableId };
 	},
 
+	// Undo an accidental approval: flip an approved deliverable back to
+	// pending_approval. Guarded to approved-only so it cannot resurrect
+	// anything else, and scoped to the entitled project like approve.
+	unapprove: async ({ request, params, platform, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const formData = await request.formData();
+		const deliverableId = formData.get('deliverable_id');
+
+		if (!deliverableId || typeof deliverableId !== 'string') {
+			return fail(400, { error: 'Missing deliverable ID' });
+		}
+
+		const { data: project, error: projectError } = await supabase
+			.from('projects')
+			.select('*')
+			.eq('id', params.id)
+			.single();
+
+		if (projectError || !project) {
+			return fail(404, { error: 'Project not found or access denied.' });
+		}
+		if (!(await canAccessProject(supabase, locals.user, project)).allowed) {
+			return fail(403, { error: 'You do not have access to this project.' });
+		}
+
+		const { data: deliverable, error } = await supabase
+			.from('deliverables')
+			.update({ status: 'pending_approval' })
+			.eq('id', deliverableId)
+			.eq('project_id', project.id)
+			.eq('status', 'approved')
+			.select('*')
+			.single();
+
+		if (error || !deliverable) {
+			return fail(400, { error: 'Nothing to undo — the asset is not approved.' });
+		}
+
+		await supabase.from('project_activities').insert({
+			project_id: project.id,
+			action_type: 'approval_withdrawn',
+			description: `Approval withdrawn on "${deliverable.title || 'deliverable'}" — back to review.`
+		});
+
+		if (platform?.env?.PORTAL_EVENTS_QUEUE) {
+			try {
+				await platform.env.PORTAL_EVENTS_QUEUE.send({
+					event_id: `evt_${crypto.randomUUID()}`,
+					type: 'deliverable.unapproved',
+					occurred_at: new Date().toISOString(),
+					data: deliverable,
+					previous_attributes: { status: 'approved' }
+				});
+			} catch (queueError) {
+				console.error('Queue delivery failed:', queueError);
+			}
+		}
+
+		return { success: true, unapproved: true, deliverableId };
+	},
+
 	requestRevision: async ({ request, params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const formData = await request.formData();
@@ -337,7 +415,7 @@ export const actions = {
 					`Revision requested — ${project.project_name}`,
 					`Hello ${studioName},\n\nYour client has requested revisions on "${deliverable.title || 'a deliverable'}" for ${project.project_name}.\n\n` +
 						`Their notes:\n"${notes}"\n\n` +
-						`Review the project:\nhttps://miseportal.com/dashboard/${project.id}\n`
+						`Review the project:\n${portalBaseUrl()}/dashboard/${project.id}\n`
 				);
 			}
 		} catch (err) {

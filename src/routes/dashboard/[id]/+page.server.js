@@ -62,7 +62,7 @@ export const load = async ({ params, locals }) => {
     const isClient =
         role === ROLE_CLIENT &&
         !!project?.client_email &&
-        project.client_email === locals.user?.email;
+        project.client_email.toLowerCase() === locals.user?.email?.toLowerCase();
 
     if (!owner && !isClient) {
         throw error(403, 'Unauthorized: You do not have access to this workspace.');
@@ -457,7 +457,7 @@ export const actions = {
             const isClient =
                 role === ROLE_CLIENT &&
                 !!project?.client_email &&
-                project.client_email === locals.user?.email;
+                project.client_email.toLowerCase() === locals.user?.email?.toLowerCase();
             if (!(await isOwner(locals, project)) && !isClient) return fail(403, { error: 'Unauthorized' });
 
             const { data: row } = await getAdminClient()

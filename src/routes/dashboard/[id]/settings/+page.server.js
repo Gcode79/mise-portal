@@ -22,7 +22,10 @@ export const actions = {
 
         const formData = await request.formData();
         const project_name = formData.get('project_name');
-        const client_email = formData.get('client_email') || null;
+        // Lowercase: client access is matched on email (auth emails are
+        // lowercase) — a mixed-case value here would silently revoke the
+        // client's portal access.
+        const client_email = (formData.get('client_email') || '').toString().trim().toLowerCase() || null;
         const brand_color = formData.get('brand_color') || '#171717';
         const logo_url = formData.get('logo_url') || null;
         const booking_url = (formData.get('booking_url') || '').toString().trim() || null;

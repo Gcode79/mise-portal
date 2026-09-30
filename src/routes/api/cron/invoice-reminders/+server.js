@@ -13,7 +13,7 @@
 import { json } from '@sveltejs/kit';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { sendEmail } from '$lib/email.js';
+import { sendEmail, portalBaseUrl } from '$lib/email.js';
 
 const REMINDER_MAX = 4;
 const REMINDER_MIN_GAP_MS = 3 * 24 * 60 * 60 * 1000;
@@ -44,6 +44,11 @@ export const POST = async ({ request }) => {
 	const now = new Date();
 	const cutoff = new Date(now.getTime() - REMINDER_MIN_GAP_MS).toISOString();
 
+	// Archived projects are dead — dunning their clients is reputation damage.
+	// NULL-safe: rows predating the is_archived backfill read as not archived.
+	const { data: archivedProjects } = await admin.from('projects').select('id').eq('is_archived', true);
+	const archivedIds = new Set((archivedProjects ?? []).map((p) => p.id));
+
 	// Sent invoices past due. Overdue ones already flipped stay overdue and
 	// keep their reminder cadence.
 	const { data: invoices, error } = await admin
@@ -58,12 +63,15 @@ export const POST = async ({ request }) => {
 
 	let flipped = 0;
 	let reminded = 0;
-	// Studio sender name per agency (white-label aware); resolved lazily.
+	let escalated = 0;
+	// Studio sender name + reply-to per agency (white-label aware); resolved lazily.
 	const brandCache = new Map();
 	// Milestone titles per id; resolved lazily.
 	const milestoneCache = new Map();
 
 	for (const inv of invoices ?? []) {
+		if (archivedIds.has(inv.project_id)) continue;
+
 		// Flip sent -> overdue the first time we see it past due.
 		if (inv.status === 'sent') {
 			const { error: flipErr } = await admin
@@ -80,7 +88,13 @@ export const POST = async ({ request }) => {
 		}
 
 		// Cadence gate.
-		if (inv.reminder_count >= REMINDER_MAX) continue;
+		if (inv.reminder_count >= REMINDER_MAX) {
+			// The debt went cold: 4 reminders, no payment. Tell the studio
+			// owner once so money never rots silently. The activity row is
+			// the sent-once marker (no migration needed).
+			if (await escalateColdDebt(admin, inv)) escalated += 1;
+			continue;
+		}
 		if (inv.last_reminder_at && inv.last_reminder_at > cutoff) continue;
 
 		const { data: project } = await admin
@@ -91,19 +105,26 @@ export const POST = async ({ request }) => {
 		if (!project?.client_email) continue;
 
 		// White-label: the client sees the studio's name as the sender,
-		// never 'Mise Portal'. Resolved once per agency per sweep.
+		// never 'Mise Portal'. Replies route to the studio. Resolved once
+		// per agency per sweep.
 		let fromName = 'Mise Portal';
+		let replyTo = null;
 		if (project.agency_id) {
 			if (!brandCache.has(project.agency_id)) {
 				const { data: ag } = await admin
 					.from('users')
-					.select('studio_name, hide_mise_branding, plan')
+					.select('studio_name, hide_mise_branding, plan, email')
 					.eq('id', project.agency_id)
 					.maybeSingle();
 				const wl = ag?.hide_mise_branding === true && ag?.plan === 'whitelabel';
-				brandCache.set(project.agency_id, wl ? ag?.studio_name || 'Your studio' : 'Mise Portal');
+				brandCache.set(project.agency_id, {
+					fromName: wl ? ag?.studio_name || 'Your studio' : 'Mise Portal',
+					replyTo: ag?.email ?? null
+				});
 			}
-			fromName = brandCache.get(project.agency_id);
+			const brand = brandCache.get(project.agency_id);
+			fromName = brand.fromName;
+			replyTo = brand.replyTo;
 		}
 
 		const amount = (inv.amount_cents / 100).toFixed(2);
@@ -129,8 +150,9 @@ export const POST = async ({ request }) => {
 				`A friendly reminder that your invoice for ${project.project_name} was due ${due}.\n\n` +
 					`Amount due: $${amount}\n` +
 					(milestoneTitle ? `Milestone: ${milestoneTitle}\n` : '') +
-					`Sign in to your portal to pay — your files unlock automatically:\nhttps://miseportal.com/project/${project.id}?tab=invoices\n`,
-				fromName
+					`Sign in to your portal to pay — your files unlock automatically:\n${portalBaseUrl()}/project/${project.id}?tab=invoices\n`,
+				fromName,
+				replyTo
 			);
 		} catch (err) {
 			console.error('invoice-reminders: email failed:', err);
@@ -157,5 +179,58 @@ export const POST = async ({ request }) => {
 		});
 	}
 
-	return json({ flipped, reminded });
+	return json({ flipped, reminded, escalated });
 };
+
+/**
+ * The debt went cold: REMINDER_MAX reminders sent, still unpaid. Tell the
+ * studio owner once so it never rots silently. The activity row doubles as
+ * the sent-once marker — no migration needed.
+ * @returns {Promise<boolean>} true when a new escalation was sent
+ */
+async function escalateColdDebt(admin, inv) {
+	const marker = `invoice:${inv.id}`;
+	const { data: already } = await admin
+		.from('project_activities')
+		.select('id')
+		.eq('project_id', inv.project_id)
+		.eq('action_type', 'reminder_exhausted')
+		.like('description', `%${marker}%`)
+		.limit(1);
+	if (already && already.length > 0) return false;
+
+	const { data: project } = await admin
+		.from('projects')
+		.select('id, project_name, client_email, agency_id')
+		.eq('id', inv.project_id)
+		.maybeSingle();
+	if (!project) return false;
+
+	const amount = (inv.amount_cents / 100).toFixed(2);
+	await admin.from('project_activities').insert({
+		project_id: inv.project_id,
+		action_type: 'reminder_exhausted',
+		description: `Reminders exhausted for the $${amount} invoice (${marker}) — ${REMINDER_MAX} sent, still unpaid`
+	});
+
+	if (!project.agency_id) return true;
+	const { data: agency } = await admin
+		.from('users')
+		.select('email, studio_name')
+		.eq('id', project.agency_id)
+		.maybeSingle();
+	if (!agency?.email) return true;
+	const studioName = agency.studio_name || 'Your studio';
+	try {
+		await sendEmail(
+			agency.email,
+			`Unpaid invoice needs your attention — ${project.project_name} ($${amount})`,
+			`Hello ${studioName},\n\nYour client${project.client_email ? ` (${project.client_email})` : ''} hasn't paid the $${amount} invoice for ${project.project_name} after ${REMINDER_MAX} automated reminders.\n\n` +
+				`The reminders have stopped so we don't spam them — this one needs a personal follow-up.\n\n` +
+				`Review it here:\n${portalBaseUrl()}/dashboard/${project.id}\n`
+		);
+	} catch (err) {
+		console.error('invoice-reminders: escalation email failed:', err);
+	}
+	return true;
+}

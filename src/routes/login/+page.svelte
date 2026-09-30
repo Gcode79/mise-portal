@@ -34,6 +34,9 @@
 					bind:value={code}
 					placeholder="123456"
 					maxlength="6"
+					inputmode="numeric"
+					autocomplete="one-time-code"
+					aria-label="6-digit sign-in code"
 					class="login-input"
 				/>
 				{#if form?.error}

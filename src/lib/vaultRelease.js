@@ -119,7 +119,7 @@ export async function notifyClient(project, fileNames) {
 	if (!project.client_email || fileNames.length === 0) return;
 	const admin = getAdminClient();
 	// agencyBrand (below) is a hoisted function declaration — safe to call here.
-	const { studioName, whiteLabel } = await agencyBrand(admin, project.agency_id);
+	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	const subject =
 		fileNames.length === 1
 			? `${studioName} released ${fileNames[0]} — ${project.project_name}`
@@ -136,7 +136,7 @@ export async function notifyClient(project, fileNames) {
 		`Thank you for your business,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
 	try {
-		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal');
+		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
 	} catch (err) {
 		console.error('vault release email failed:', err);
 	}
@@ -175,7 +175,7 @@ async function agencyBrand(admin, agencyId) {
 export async function sendPaymentReceipt({ project, invoice, milestoneTitle = null, releasedCount = 0 }) {
 	if (!project?.client_email) return;
 	const admin = getAdminClient();
-	const { studioName, whiteLabel } = await agencyBrand(admin, project.agency_id);
+	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	const amount = (invoice.amount_cents / 100).toFixed(2);
 	const paidAt = invoice.paid_at ? new Date(invoice.paid_at) : new Date();
 	const subject = `Payment receipt — $${amount} — ${project.project_name}`;
@@ -186,11 +186,11 @@ export async function sendPaymentReceipt({ project, invoice, milestoneTitle = nu
 		(releasedCount > 0
 			? `${releasedCount} file${releasedCount === 1 ? ' has' : 's have'} been released and ${releasedCount === 1 ? 'is' : 'are'} ready to download in your client portal:\n`
 			: `View your invoice anytime in your client portal:\n`) +
-		`${portalBaseUrl()}/project/${project.id}\n\n` +
+		`${portalBaseUrl()}/project/${project.id}?tab=invoices\n\n` +
 		`Thank you for your business,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
 	try {
-		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal');
+		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
 	} catch (err) {
 		console.error('payment receipt email failed:', err);
 	}
@@ -280,7 +280,7 @@ export async function notifyOwnerVoidPayment({ project, invoice }) {
 export async function notifyClientVoidPayment({ project, invoice }) {
 	if (!project?.client_email) return;
 	const admin = getAdminClient();
-	const { studioName, whiteLabel } = await agencyBrand(admin, project.agency_id);
+	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	const amount = (invoice.amount_cents / 100).toFixed(2);
 	const subject = `Payment received — ${project.project_name} (voided invoice)`;
 	const body =
@@ -289,7 +289,7 @@ export async function notifyClientVoidPayment({ project, invoice }) {
 		`Thank you,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
 	try {
-		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal');
+		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
 	} catch (err) {
 		console.error('client void-payment email failed:', err);
 	}
@@ -305,7 +305,7 @@ export async function notifyClientVoidPayment({ project, invoice }) {
 export async function notifyClientDuplicatePayment({ project, invoice }) {
 	if (!project?.client_email) return;
 	const admin = getAdminClient();
-	const { studioName, whiteLabel } = await agencyBrand(admin, project.agency_id);
+	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	const amount = (invoice.amount_cents / 100).toFixed(2);
 	const subject = `Duplicate payment — $${amount} — ${project.project_name}`;
 	const body =
@@ -314,9 +314,35 @@ export async function notifyClientDuplicatePayment({ project, invoice }) {
 		`Thank you,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
 	try {
-		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal');
+		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
 	} catch (err) {
 		console.error('client duplicate-payment email failed:', err);
+	}
+}
+
+/**
+ * Tell the CLIENT their payment attempt failed, with a safe retry path.
+ * The invoice stays open and payable — this is a notice, not a state change.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any, reason?: string | null }} args
+ */
+export async function notifyClientPaymentFailed({ project, invoice, reason = null }) {
+	if (!project?.client_email) return;
+	const admin = getAdminClient();
+	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const subject = `Payment didn't go through — ${project.project_name} ($${amount})`;
+	const body =
+		`Hello,\n\nYour payment of $${amount} for ${project.project_name} didn't go through` +
+		(reason ? ` (${reason})` : '') +
+		`.\n\nYou haven't been charged. The invoice is still open — try again from your portal, where your files unlock automatically on payment:\n` +
+		`${portalBaseUrl()}/project/${project.id}?tab=invoices\n\n` +
+		`Thank you,\n${studioName}` +
+		(whiteLabel ? '' : '\nPowered by Mise');
+	try {
+		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
+	} catch (err) {
+		console.error('client payment-failed email failed:', err);
 	}
 }
 
