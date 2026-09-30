@@ -24,7 +24,7 @@
 
 create table if not exists public.retainers (
   id uuid primary key default gen_random_uuid(),
-  agency_id uuid not null references public.agencies(id) on delete cascade,
+  agency_id uuid not null references public.users(id) on delete cascade,
   project_id uuid not null references public.projects(id) on delete cascade,
   amount_cents integer not null check (amount_cents > 0),
   currency text not null default 'usd',
