@@ -216,6 +216,23 @@ export async function createCheckoutSession({ admin, invoice, project, origin })
 	}
 
 	const stripe = platformStripe();
+
+	// Idempotency: a payment may already be in flight (the client clicked Pay,
+	// went to Stripe, and came back before the webhook landed). Re-present the
+	// still-open session instead of minting a second one — a second session is
+	// a second real charge for the same invoice. A completed or expired stored
+	// session falls through to a fresh one below.
+	if (invoice.stripe_checkout_session_id) {
+		try {
+			const existing = await stripe.checkout.sessions.retrieve(invoice.stripe_checkout_session_id);
+			if (existing.status === 'open' && existing.url) {
+				return existing.url;
+			}
+		} catch (err) {
+			console.error('in-flight checkout session lookup failed; minting fresh:', err);
+		}
+	}
+
 	const fee = applicationFeeFor(invoice.amount_cents, invoice.take_rate_bps);
 
 	// Milestone context rides along for webhook cross-checks and debugging;

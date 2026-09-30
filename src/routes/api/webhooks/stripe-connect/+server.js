@@ -30,7 +30,7 @@ import { serverEnv } from '$lib/serverEnv.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getProjectInvoice } from '$lib/invoices.js';
 import { classifyCheckoutEvent } from '$lib/connectWebhook.js';
-import { notifyClient, sendPaymentReceipt, notifyOwnerPayment, notifyOwnerPaymentFailed } from '$lib/vaultRelease.js';
+import { notifyClient, sendPaymentReceipt, notifyOwnerPayment, notifyOwnerPaymentFailed, notifyOwnerDuplicatePayment } from '$lib/vaultRelease.js';
 
 /** Deliberately ignored event: log loudly, answer 200, claim nothing.
  * @param {string} reason
@@ -97,7 +97,38 @@ export const POST = async ({ request }) => {
 					ignore(decision.reason, event.id);
 					break;
 				}
-				if (decision.action === 'noop') break; // Already paid — nothing to do.
+				if (decision.action === 'noop') {
+					// Invoice already paid. A re-delivered event for the SAME
+					// payment intent (Stripe retry) is a silent no-op; a
+					// DIFFERENT payment intent completing against a paid
+					// invoice means the client was charged twice — flag the
+					// studio so they can review and refund.
+					const seenPi = invoice?.stripe_payment_intent_id ?? null;
+					const evtPi =
+						typeof session.payment_intent === 'string'
+							? session.payment_intent
+							: (session.payment_intent?.id ?? null);
+					if (seenPi && evtPi && evtPi !== seenPi) {
+						try {
+							const { data: dupProject } = await admin
+								.from('projects')
+								.select('*')
+								.eq('id', projectId)
+								.maybeSingle();
+							if (dupProject) {
+								await admin.from('project_activities').insert({
+									project_id: projectId,
+									action_type: 'duplicate_payment',
+									description: `Duplicate payment detected on invoice ${invoiceId} — already marked paid. Review for a refund.`
+								});
+								await notifyOwnerDuplicatePayment({ project: dupProject, invoice });
+							}
+						} catch (flagErr) {
+							console.error('connect webhook: duplicate-payment flag failed:', flagErr);
+						}
+					}
+					break; // Already paid — nothing to do.
+				}
 
 				const { data: project } = await admin
 					.from('projects')
@@ -148,7 +179,25 @@ export const POST = async ({ request }) => {
 					break;
 				}
 				if (row.already_paid) {
-					console.log(`connect webhook: invoice ${invoiceId} was already paid (race resolved)`);
+					// The claim won but the invoice was already paid — a
+					// concurrent payment finished first. Same discriminator
+					// as the noop path above: only a DIFFERENT payment
+					// intent is a real double charge worth flagging.
+					const seenPi = invoice?.stripe_payment_intent_id ?? null;
+					if (seenPi && piId && piId !== seenPi) {
+						try {
+							await admin.from('project_activities').insert({
+								project_id: projectId,
+								action_type: 'duplicate_payment',
+								description: `Duplicate payment detected on invoice ${invoiceId} — already marked paid. Review for a refund.`
+							});
+							await notifyOwnerDuplicatePayment({ project, invoice });
+						} catch (flagErr) {
+							console.error('connect webhook: duplicate-payment flag failed:', flagErr);
+						}
+					} else {
+						console.log(`connect webhook: invoice ${invoiceId} was already paid (race resolved)`);
+					}
 					break;
 				}
 

@@ -233,6 +233,32 @@ export async function notifyOwnerPayment({ project, invoice, releasedCount = 0 }
 }
 
 /**
+ * Tell the STUDIO OWNER a second payment landed on an invoice that was
+ * already marked paid. With in-flight session reuse this should be rare,
+ * but when it happens money was captured twice — the studio must review
+ * and refund, not discover it in a payout report.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any }} args
+ */
+export async function notifyOwnerDuplicatePayment({ project, invoice }) {
+	const admin = getAdminClient();
+	const { studioName, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	if (!ownerEmail) return;
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const subject = `Duplicate payment — $${amount} for ${project.project_name}`;
+	const body =
+		`Heads up — a second $${amount} payment landed for ${project.project_name} (${project.client_email || 'your client'}), but the invoice was already marked paid.\n\n` +
+		`The client may have been charged twice. Please review in Stripe and issue a refund for the duplicate if so:\n` +
+		`${portalBaseUrl()}/dashboard/${project.id}\n\n` +
+		`— ${studioName} via Mise`;
+	try {
+		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
+	} catch (err) {
+		console.error('owner duplicate-payment email failed:', err);
+	}
+}
+
+/**
  * Tell the STUDIO OWNER a client payment failed, so they can follow up.
  * Best-effort: logged, never thrown.
  * @param {{ project: any, invoice: any, reason?: string | null }} args

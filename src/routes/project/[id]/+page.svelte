@@ -77,6 +77,12 @@
 	// Payment return banners. Runs once after mount ($effect with no reactive
 	// dependencies); the page itself stays server-rendered, with JS only
 	// where Stripe Checkout needs it.
+	//
+	// The 'paid' return is never trusted from the URL alone: the webhook may
+	// still be in flight, and ?invoice=paid is trivially spoofable. Instead
+	// the banner starts at "Confirming your payment…" and a short poll asks
+	// the server whether an invoice actually flipped to paid. Only a
+	// server-confirmed flip earns "Payment received".
 	$effect(() => {
 		const params = new URLSearchParams(window.location.search);
 		const invoiceState = params.get('invoice');
@@ -86,24 +92,58 @@
 			// hidden under another tab.
 			activeTab = 'invoices';
 			const note = /** @type {HTMLElement | null} */ (document.querySelector('[data-invoice-note]'));
-			if (note) {
-				note.textContent =
-					invoiceState === 'paid'
-						? 'Payment received — your files are unlocking now.'
-						: 'Checkout was cancelled — no charge was made. You can try again below.';
+			const setNote = (text, color) => {
+				if (!note) return;
+				note.textContent = text;
 				note.style.fontWeight = '600';
-				note.style.color = invoiceState === 'paid' ? '#4ADE80' : '#FBBF24';
+				note.style.color = color;
+			};
+			if (invoiceState === 'cancelled') {
+				setNote('Checkout was cancelled — no charge was made. You can try again below.', '#FBBF24');
+			} else {
+				setNote('Confirming your payment…', '#FBBF24');
+				confirmPayment();
 			}
 			window.history.replaceState({}, '', window.location.pathname);
-			// Re-fetch the page data: the server-rendered invoice pills and
-			// file locks reflect the pre-payment state, and telling the
-			// client "your files are unlocking now" while everything still
-			// shows Locked manufactures the worst anxiety in the journey.
-			if (invoiceState === 'paid') {
-				invalidateAll();
-			}
 		}
 	});
+
+	// Poll the server until an invoice on this project is confirmed paid
+	// (or we run out of patience). One invalidateAll on confirmation so
+	// the invoice pills and file locks re-render from post-payment state.
+	async function confirmPayment() {
+		const note = /** @type {HTMLElement | null} */ (document.querySelector('[data-invoice-note]'));
+		const setNote = (text, color) => {
+			if (!note) return;
+			note.textContent = text;
+			note.style.fontWeight = '600';
+			note.style.color = color;
+		};
+		const projectId = data.project?.id;
+		for (let attempt = 0; attempt < 12; attempt++) {
+			try {
+				const res = await fetch(`/api/projects/${projectId}/payment-status`);
+				if (res.ok) {
+					const { recentlyPaid } = await res.json();
+					if (recentlyPaid) {
+						await invalidateAll();
+						setNote('Payment received — your files are ready.', '#4ADE80');
+						return;
+					}
+				}
+			} catch {
+				// Transient failure — keep polling until the attempts run out.
+			}
+			await new Promise((r) => setTimeout(r, 2500));
+		}
+		// Timed out: never claim a payment we could not verify. One last
+		// re-fetch in case the webhook landed between the final poll and now.
+		await invalidateAll();
+		setNote(
+			"We couldn't confirm your payment yet — if you completed checkout, your files will unlock automatically once it's confirmed. Contact your studio if nothing changes.",
+			'#FBBF24'
+		);
+	}
 </script>
 
 <svelte:window
