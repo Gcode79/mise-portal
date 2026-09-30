@@ -46,6 +46,7 @@ export const GET = async ({ params, locals }) => {
 		.eq('id', params.fileId)
 		.eq('project_id', params.projectId)
 		.eq('is_vault', true)
+		.is('deleted_at', null)
 		.maybeSingle();
 
 	if (!file || !file.file_path) throw error(404, 'Not found.');

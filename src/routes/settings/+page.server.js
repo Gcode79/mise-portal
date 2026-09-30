@@ -130,6 +130,8 @@ export const load = async ({ locals }) => {
 		let storageBytes = 0;
 		const projectIds = (projects ?? []).map((p) => p.id);
 		if (projectIds.length > 0) {
+			// soft-delete: intentional — trashed files still occupy storage bytes
+			// until permanent delete, so they count toward usage.
 			const { data: files } = await admin
 				.from('project_files')
 				.select('file_size')

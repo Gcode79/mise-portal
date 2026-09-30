@@ -79,6 +79,7 @@ export const load = async ({ params, locals }) => {
 		.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at')
 		.eq('project_id', project.id)
 		.eq('is_vault', true)
+		.is('deleted_at', null)
 		.order('created_at', { ascending: false });
 
 	return {

@@ -62,6 +62,8 @@ export function planLabel(plan) {
  * @param {any} admin @param {string} agencyId @returns {Promise<number>}
  */
 export async function studioUsage(admin, agencyId) {
+	// soft-delete: intentional — trashed files still occupy storage bytes
+	// until permanent delete, so they count toward the cap.
 	const { data, error } = await admin
 		.from('project_files')
 		.select('file_size, projects!inner(agency_id)')

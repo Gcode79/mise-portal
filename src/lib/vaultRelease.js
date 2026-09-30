@@ -29,6 +29,7 @@ export async function releaseVaultFile({ project, fileId, releasedBy, reason }) 
 		.eq('id', fileId)
 		.eq('project_id', project.id)
 		.eq('is_vault', true)
+		.is('deleted_at', null)
 		.maybeSingle();
 
 	if (!file) throw new Error('File not found in this vault.');
@@ -40,6 +41,7 @@ export async function releaseVaultFile({ project, fileId, releasedBy, reason }) 
 		.eq('project_id', project.id)
 		.eq('is_vault', true)
 		.is('released_at', null)
+		.is('deleted_at', null)
 		.select('id');
 
 	if (relErr) throw new Error(`vault release failed: ${relErr.message}`);
@@ -76,6 +78,7 @@ export async function releaseLockedVaultFiles({ project, releasedBy = null, reas
 		.eq('project_id', project.id)
 		.eq('is_vault', true)
 		.is('released_at', null)
+		.is('deleted_at', null)
 		.select('id, file_name');
 
 	if (relErr) throw new Error(`vault release failed: ${relErr.message}`);

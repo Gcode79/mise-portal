@@ -90,7 +90,7 @@ export const load = async ({ locals }) => {
             // tenant RLS policies, so it stays on the user client.)
             const admin = getAdminClient();
             const [filesRes, invitesRes, invoicesRes, paidRes] = await Promise.all([
-                locals.supabase.from('project_files').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
+                locals.supabase.from('project_files').select('id', { count: 'exact', head: true }).in('project_id', projectIds).is('deleted_at', null),
                 admin.from('project_invites').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
                 admin.from('invoices').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
                 admin.from('invoices').select('id', { count: 'exact', head: true }).in('project_id', projectIds).eq('status', 'paid'),

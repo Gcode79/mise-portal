@@ -6,6 +6,7 @@
 
     let { data, form } = $props();
     let { project, files, milestones, invoices, activities, user, role } = $derived(data);
+    let trashedFiles = $derived(data.trashedFiles ?? []);
     let connectOnboarded = $derived(data.connectOnboarded === true);
     // Friendly invoice status labels — "sent" is studio jargon; the people
     // reading these pills need to know what happens next.
@@ -511,10 +512,9 @@
                                             <button type="submit" class="download-btn">Download</button>
                                         </form>
                                         {#if canManage}
-                                            <form method="POST" action="?/deleteFile" use:enhance onsubmit={(e) => { if (!confirm(`Permanently delete "${file.file_name}"? This removes it from the vault for everyone — it cannot be undone.`)) e.preventDefault(); }}>
+                                            <form method="POST" action="?/deleteFile" use:enhance onsubmit={(e) => { if (!confirm(`Move "${file.file_name}" to trash? It will disappear from the vault for everyone, but you can restore it from Trash.`)) e.preventDefault(); }}>
                                                 <input type="hidden" name="file_id" value={file.id} />
-                                                <input type="hidden" name="file_path" value={file.file_path} />
-                                                <button type="submit" class="delete-btn" aria-label="Delete file" title="Delete file">
+                                                <button type="submit" class="delete-btn" aria-label="Move file to trash" title="Move to trash">
                                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
                                                 </button>
                                             </form>
@@ -527,6 +527,42 @@
                 </div>
             </div>
             
+            {#if canManage && trashedFiles.length > 0}
+            <div class="metric-card trash-card">
+                <div class="card-header-flex">
+                    <h3 class="metric-title">Trash ({trashedFiles.length})</h3>
+                </div>
+                <div class="metric-body">
+                    <p class="trash-note">Trashed files are hidden from everyone, including clients. Restore them, or delete them forever. Files in trash still count toward your storage until permanently deleted.</p>
+                    <ul class="file-list">
+                        {#each trashedFiles as tfile}
+                            <li class="file-item">
+                                <div class="file-info">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="file-icon"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
+                                    <div class="file-details">
+                                        <span class="file-name">{tfile.file_name}</span>
+                                        <span class="file-meta">{(tfile.file_size / 1024).toFixed(1)} KB &bull; trashed {new Date(tfile.deleted_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                                    </div>
+                                </div>
+                                <div class="file-actions">
+                                    <form method="POST" action="?/restoreFile" use:enhance>
+                                        <input type="hidden" name="file_id" value={tfile.id} />
+                                        <button type="submit" class="restore-btn">Restore</button>
+                                    </form>
+                                    <form method="POST" action="?/permanentDeleteFile" use:enhance onsubmit={(e) => { if (!confirm(`Permanently delete "${tfile.file_name}"? This destroys the file and cannot be undone.`)) e.preventDefault(); }}>
+                                        <input type="hidden" name="file_id" value={tfile.id} />
+                                        <button type="submit" class="delete-btn" aria-label="Delete forever" title="Delete forever">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+                                        </button>
+                                    </form>
+                                </div>
+                            </li>
+                        {/each}
+                    </ul>
+                </div>
+            </div>
+            {/if}
+
             <div class="metric-card">
                 <div class="card-header-flex">
                     <h3 class="metric-title">Activity Log</h3>
@@ -761,6 +797,10 @@
     .file-actions { display: flex; align-items: center; gap: 0.5rem; }
     .delete-btn { display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; color: var(--ink-3); padding: 0.35rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; }
     .delete-btn:hover { background: #FEF2F2; color: #DC2626; border-color: #FCA5A5; }
+    /* Trash section. */
+    .trash-note { font-size: 0.8125rem; color: var(--ink-3); margin: 0 0 0.75rem; line-height: 1.5; }
+    .restore-btn { background: transparent; border: 1px solid var(--border-2); color: var(--ink-2); font-weight: 600; font-size: 0.75rem; padding: 0.35rem 0.8rem; border-radius: 8px; cursor: pointer; font-family: inherit; min-height: 32px; }
+    .restore-btn:hover { border-color: var(--brand); color: var(--brand); }
 
     .activity-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1rem; }
     .activity-item { display: flex; gap: 0.75rem; align-items: flex-start; }

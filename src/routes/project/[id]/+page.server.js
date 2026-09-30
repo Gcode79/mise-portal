@@ -77,6 +77,7 @@ export const load = async ({ params, cookies, locals }) => {
 			.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at, milestone_id')
 			.eq('project_id', project.id)
 			.eq('is_vault', true)
+			.is('deleted_at', null)
 			.order('created_at', { ascending: false });
 		if (withMs.error && /milestone_id/i.test(withMs.error.message || '')) {
 			const { data } = await getAdminClient()
@@ -84,6 +85,7 @@ export const load = async ({ params, cookies, locals }) => {
 				.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at')
 				.eq('project_id', project.id)
 				.eq('is_vault', true)
+				.is('deleted_at', null)
 				.order('created_at', { ascending: false });
 			vaultRows = (data || []).map((r) => ({ ...r, milestone_id: null }));
 		} else if (withMs.error) {
@@ -435,7 +437,8 @@ export const actions = {
 			const { count: totalFiles, error: totalError } = await admin
 				.from('project_files')
 				.select('id', { count: 'exact', head: true })
-				.eq('project_id', params.id);
+				.eq('project_id', params.id)
+				.is('deleted_at', null);
 			if (totalError) throw totalError;
 			if ((totalFiles ?? 0) > 0) {
 				let releasableQuery = admin
@@ -443,7 +446,8 @@ export const actions = {
 					.select('id', { count: 'exact', head: true })
 					.eq('project_id', params.id)
 					.eq('is_vault', true)
-					.is('released_at', null);
+					.is('released_at', null)
+					.is('deleted_at', null);
 				releasableQuery = milestoneId
 					? releasableQuery.eq('milestone_id', milestoneId)
 					: releasableQuery.is('milestone_id', null);

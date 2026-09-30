@@ -72,10 +72,28 @@ export const load = async ({ params, locals }) => {
         .from('project_files')
         .select('*')
         .eq('project_id', id)
+        .is('deleted_at', null)
         .order('created_at', { ascending: false });
 
     if (filesError) {
         console.error('Files load error:', filesError);
+    }
+
+    // Trash: soft-deleted files, owner-only. Bytes still exist in storage
+    // until permanent delete, so these still count toward the storage cap.
+    let trashedFiles = [];
+    if (owner) {
+        const { data: trash, error: trashError } = await locals.supabase
+            .from('project_files')
+            .select('id, file_name, file_size, file_path, deleted_at')
+            .eq('project_id', id)
+            .not('deleted_at', 'is', null)
+            .order('deleted_at', { ascending: false });
+        if (trashError) {
+            console.error('Trash load error:', trashError);
+        } else {
+            trashedFiles = trash || [];
+        }
     }
 
     // Premium touch: every file name opens an instant preview. The bucket is
@@ -169,6 +187,7 @@ export const load = async ({ params, locals }) => {
     return {
         project,
         files: filesWithPreview,
+        trashedFiles,
         milestones: milestones || [],
         invoices,
         connectOnboarded,
@@ -424,10 +443,32 @@ export const actions = {
         return { success: true };
     },
 
-    download: async ({ request, locals }) => {
+    download: async ({ request, params, locals }) => {
         const formData = await request.formData();
         const path = formData.get('file_path');
         const fileName = formData.get('file_name') || true;
+
+        // Verify the path belongs to a live (non-trashed) file on this
+        // project. Without this, a crafted file_path could mint a signed
+        // URL for a trashed file — or any other path in the bucket.
+        {
+            const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
+            const role = await getUserRole(locals.supabase, locals.user);
+            const isClient =
+                role === ROLE_CLIENT &&
+                !!project?.client_email &&
+                project.client_email === locals.user?.email;
+            if (!(await isOwner(locals, project)) && !isClient) return fail(403, { error: 'Unauthorized' });
+
+            const { data: row } = await getAdminClient()
+                .from('project_files')
+                .select('id')
+                .eq('project_id', params.id)
+                .eq('file_path', path)
+                .is('deleted_at', null)
+                .maybeSingle();
+            if (!row) return fail(404, { error: 'File not found.' });
+        }
 
         // The { download: fileName } option forces the Content-Disposition: attachment header
         const { data, error } = await locals.supabase.storage
@@ -535,6 +576,7 @@ export const actions = {
             .select('id, released_at')
             .eq('id', fileId)
             .eq('project_id', params.id)
+            .is('deleted_at', null)
             .maybeSingle();
         if (fileError) {
             console.error('assignFileMilestone file lookup failed:', fileError);
@@ -568,7 +610,8 @@ export const actions = {
             .from('project_files')
             .update({ milestone_id: milestoneId })
             .eq('id', fileId)
-            .eq('project_id', params.id);
+            .eq('project_id', params.id)
+            .is('deleted_at', null);
 
         if (error) return fail(500, { error: 'Failed to assign milestone.' });
 
@@ -687,6 +730,10 @@ export const actions = {
         return { success: true };
     },
 
+    // Soft delete: the file moves to trash (deleted_at set) instead of being
+    // destroyed. The studio can restore it or permanently delete it from
+    // the trash section. Idempotent: deleting an already-trashed file is a
+    // no-op success, never an error.
     deleteFile: async ({ request, params, locals }) => {
         const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
         if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
@@ -694,36 +741,149 @@ export const actions = {
         const { id } = params;
         const formData = await request.formData();
         const fileId = formData.get('file_id');
-        const filePath = formData.get('file_path');
 
-        if (!fileId || !filePath) return fail(400, { error: 'Missing file identifiers' });
+        if (!fileId) return fail(400, { error: 'Missing file identifier' });
 
-        const { error: storageError } = await locals.supabase.storage
+        const admin = getAdminClient();
+        const { data: file, error: lookupError } = await admin
+            .from('project_files')
+            .select('id, file_name, deleted_at')
+            .eq('id', fileId)
+            .eq('project_id', id)
+            .maybeSingle();
+
+        if (lookupError) {
+            console.error('Trash lookup failed:', lookupError);
+            return fail(500, { error: 'Could not move file to trash.' });
+        }
+        if (!file) return fail(404, { error: 'File not found on this project.' });
+        if (file.deleted_at) return { success: true, trashed: true };
+
+        const { error: trashError } = await admin
+            .from('project_files')
+            .update({ deleted_at: new Date().toISOString() })
+            .eq('id', fileId)
+            .eq('project_id', id)
+            .is('deleted_at', null);
+
+        if (trashError) {
+            console.error('Trash update failed:', trashError);
+            return fail(500, { error: 'Could not move file to trash.' });
+        }
+
+        await admin.from('project_activities').insert({
+            project_id: id,
+            action_type: 'delete_file',
+            description: `Moved "${file.file_name}" to trash`
+        });
+
+        return { success: true, trashed: true };
+    },
+
+    // Restore a trashed file back to the vault.
+    restoreFile: async ({ request, params, locals }) => {
+        const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
+        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+
+        const { id } = params;
+        const formData = await request.formData();
+        const fileId = formData.get('file_id');
+
+        if (!fileId) return fail(400, { error: 'Missing file identifier' });
+
+        const admin = getAdminClient();
+        const { data: file, error: lookupError } = await admin
+            .from('project_files')
+            .select('id, file_name, deleted_at')
+            .eq('id', fileId)
+            .eq('project_id', id)
+            .maybeSingle();
+
+        if (lookupError) {
+            console.error('Restore lookup failed:', lookupError);
+            return fail(500, { error: 'Could not restore file.' });
+        }
+        if (!file) return fail(404, { error: 'File not found on this project.' });
+        if (!file.deleted_at) return fail(400, { error: 'That file is not in trash.' });
+
+        const { error: restoreError } = await admin
+            .from('project_files')
+            .update({ deleted_at: null })
+            .eq('id', fileId)
+            .eq('project_id', id)
+            .not('deleted_at', 'is', null);
+
+        if (restoreError) {
+            console.error('Restore update failed:', restoreError);
+            return fail(500, { error: 'Could not restore file.' });
+        }
+
+        await admin.from('project_activities').insert({
+            project_id: id,
+            action_type: 'restore_file',
+            description: `Restored "${file.file_name}" from trash`
+        });
+
+        return { success: true, restored: true };
+    },
+
+    // Permanent delete: only from trash, never directly. This is the one
+    // irreversible step — storage bytes are removed first, then the row.
+    // Requiring trash-first kills the misclick-to-destroy path entirely.
+    permanentDeleteFile: async ({ request, params, locals }) => {
+        const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
+        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+
+        const { id } = params;
+        const formData = await request.formData();
+        const fileId = formData.get('file_id');
+
+        if (!fileId) return fail(400, { error: 'Missing file identifier' });
+
+        const admin = getAdminClient();
+        const { data: file, error: lookupError } = await admin
+            .from('project_files')
+            .select('id, file_name, file_path, deleted_at')
+            .eq('id', fileId)
+            .eq('project_id', id)
+            .maybeSingle();
+
+        if (lookupError) {
+            console.error('Permanent delete lookup failed:', lookupError);
+            return fail(500, { error: 'Could not delete file.' });
+        }
+        if (!file) return fail(404, { error: 'File not found on this project.' });
+        if (!file.deleted_at) {
+            return fail(400, { error: 'Move the file to trash first — permanent delete is only available from trash.' });
+        }
+
+        const { error: storageError } = await admin.storage
             .from('workspace_files')
-            .remove([filePath]);
+            .remove([file.file_path]);
 
         if (storageError) {
             console.error('Storage Deletion Error:', storageError);
             return fail(500, { error: 'Failed to remove file from vault.' });
         }
 
-        const { error: dbError } = await locals.supabase
+        const { error: dbError } = await admin
             .from('project_files')
             .delete()
-            .eq('id', fileId);
+            .eq('id', fileId)
+            .not('deleted_at', 'is', null);
 
         if (dbError) {
             console.error('Database Deletion Error:', dbError);
             return fail(500, { error: 'File removed, but metadata cleanup failed.' });
         }
 
-        await locals.supabase.from('project_activities').insert({
+        await admin.from('project_activities').insert({
             project_id: id,
             action_type: 'delete_file',
-            description: 'Deleted a document from the vault'
+            description: `Permanently deleted "${file.file_name}"`
         });
 
-        return { success: true };
+        return { success: true, deleted: true };
     },
 
     archiveProject: async ({ params, locals }) => {
