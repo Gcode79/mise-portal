@@ -181,11 +181,28 @@
 			Finals unlock when your studio releases them.
 		</p>
 
+		{#if (data.milestones ?? []).length > 0}
+			<ul class="milestone-strip">
+				{#each data.milestones as m}
+					<li class="milestone-chip {m.paid_at ? 'paid' : ''}">
+						<span class="milestone-chip-title">{m.title}</span>
+						{#if m.amount_cents}
+							<span class="milestone-chip-amount">${(m.amount_cents / 100).toFixed(2)}</span>
+						{/if}
+						<span class="pill {m.paid_at ? 'pill-success' : 'pill-warning'}">
+							{m.paid_at ? 'Released' : 'Locked'}
+						</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
 		{#if (data.vaultFiles ?? []).length === 0}
 			<p class="muted-sm">Nothing in the vault yet.</p>
 		{:else}
 			<ul class="file-list">
 				{#each data.vaultFiles as f (f.id)}
+					{@const fms = (data.milestones ?? []).find((m) => m.id === f.milestone_id)}
 					<li class="file-row">
 						<span class="file-kind">
 							{f.preview_kind === 'image' ? 'IMG' : f.preview_kind === 'pdf' ? 'PDF' : f.preview_kind === 'video' ? 'VID' : f.preview_kind === 'audio' ? 'AUD' : 'FILE'}
@@ -193,6 +210,9 @@
 						<span class="file-meta">
 							<span class="file-name">{f.file_name}</span>
 							<span class="file-type">{f.content_type}</span>
+							{#if fms}
+								<span class="file-milestone">Milestone: {fms.title}{fms.amount_cents ? ` — unlocks on $${(fms.amount_cents / 100).toFixed(2)} payment` : ''}</span>
+							{/if}
 						</span>
 						{#if f.released_at}
 							<span class="pill pill-success">Available</span>
@@ -612,6 +632,34 @@
 	}
 	.vault-section { margin-top: 2rem; }
 	.deliverable-section { margin-bottom: 0; }
+
+	/* Milestone strip: which payment gates which files, at a glance. */
+	.milestone-strip {
+		list-style: none;
+		margin: 0 0 1rem;
+		padding: 0;
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.milestone-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		background: rgba(255,255,255,0.03);
+		border: 1px solid rgba(255,255,255,0.1);
+		border-radius: 999px;
+		padding: 0.375rem 0.75rem;
+		font-size: 0.75rem;
+	}
+	.milestone-chip.paid { border-color: rgba(22,163,74,0.35); }
+	.milestone-chip-title { font-weight: 600; color: #fff; }
+	.milestone-chip-amount { color: rgba(255,255,255,0.6); font-variant-numeric: tabular-nums; }
+	.file-milestone {
+		font-size: 0.75rem;
+		color: rgba(255,255,255,0.55);
+		margin-top: 0.125rem;
+	}
 
 	/* Asset preview slide-out panel */
 	.preview-backdrop {

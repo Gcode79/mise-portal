@@ -310,53 +310,233 @@ export const actions = {
     },
 
     addMilestone: async ({ request, params, locals }) => {
-        const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
-        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+        const { data: project, error: projectError } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
+        if (projectError || !(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+
+        // Subscription gate: a studio past grace can't add milestones.
+        {
+            const role = await getUserRole(locals.supabase, locals.user);
+            const profile = await loadSubscriptionProfile(locals.supabase, locals.user.id);
+            const blocked = requireStudioWriteAccess(
+                { role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+                fail
+            );
+            if (blocked) return blocked;
+        }
 
         const { id } = params;
         const formData = await request.formData();
-        const title = formData.get('title');
-        const dueDate = formData.get('due_date');
+        const title = (formData.get('title') || '').toString().trim();
+        const dueDateRaw = (formData.get('due_date') || '').toString().trim();
+        const amountRaw = (formData.get('amount') || '').toString().trim();
 
         if (!title) return fail(400, { error: 'Title is required' });
 
-        const { error } = await locals.supabase.from('project_milestones').insert({
-            project_id: id,
-            title,
-            status: 'pending',
-            due_date: dueDate || null
+        let amountCents = null;
+        if (amountRaw) {
+            const dollars = Number(amountRaw);
+            if (!Number.isFinite(dollars) || dollars <= 0) {
+                return fail(400, { error: 'Milestone amount must be greater than zero.' });
+            }
+            amountCents = Math.round(dollars * 100);
+        }
+
+        // Tier cap (Solo 3 / Studio 10 / White-Label unlimited) is enforced
+        // atomically inside create_project_milestone(): the project row is
+        // locked first, so concurrent inserts serialize instead of both
+        // passing a count check. Cap breaches raise MILESTONE_CAP_EXCEEDED.
+        const admin = getAdminClient();
+        const { error } = await admin.rpc('create_project_milestone', {
+            p_project_id: id,
+            p_title: title,
+            p_amount_cents: amountCents,
+            p_due_date: dueDateRaw || null
         });
 
-        if (error) return fail(500, { error: 'Failed to add milestone' });
+        if (error) {
+            if (error.message && error.message.includes('MILESTONE_CAP_EXCEEDED')) {
+                return fail(400, { error: 'Your plan has reached its milestone limit for this project. Upgrade for more.' });
+            }
+            console.error('addMilestone failed:', error);
+            return fail(500, { error: 'Failed to add milestone' });
+        }
 
-        await locals.supabase.from('project_activities').insert({
+        await admin.from('project_activities').insert({
             project_id: id,
             action_type: 'add_milestone',
-            description: 'Added roadmap milestone: ' + title
+            description:
+                'Added roadmap milestone: ' + title +
+                (amountCents ? ` ($${(amountCents / 100).toFixed(2)})` : '')
+        });
+
+        return { success: true };
+    },
+
+    // Explicit file -> milestone assignment. The studio assigns; nothing is
+    // inferred. A file on a milestone releases ONLY via that milestone's paid
+    // invoice - a general invoice never touches it.
+    assignFileMilestone: async ({ request, params, locals }) => {
+        const { data: project, error: projectError } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
+        if (projectError || !(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+
+        // Subscription gate: a studio past grace can't reassign files.
+        {
+            const role = await getUserRole(locals.supabase, locals.user);
+            const profile = await loadSubscriptionProfile(locals.supabase, locals.user.id);
+            const blocked = requireStudioWriteAccess(
+                { role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+                fail
+            );
+            if (blocked) return blocked;
+        }
+
+        const formData = await request.formData();
+        const fileId = (formData.get('file_id') || '').toString();
+        const milestoneRaw = (formData.get('milestone_id') || '').toString().trim();
+        if (!fileId) return fail(400, { error: 'File is required.' });
+
+        const admin = getAdminClient();
+
+        const { data: file, error: fileError } = await admin
+            .from('project_files')
+            .select('id, released_at')
+            .eq('id', fileId)
+            .eq('project_id', params.id)
+            .maybeSingle();
+        if (fileError) {
+            console.error('assignFileMilestone file lookup failed:', fileError);
+            return fail(500, { error: 'Could not verify the file. Try again.' });
+        }
+        if (!file) return fail(404, { error: 'File not found on this project.' });
+        if (file.released_at) {
+            return fail(400, { error: 'Released files cannot be reassigned to a milestone.' });
+        }
+
+        let milestoneId = null;
+        let milestoneTitle = null;
+        if (milestoneRaw) {
+            const { data: ms, error: msError } = await admin
+                .from('project_milestones')
+                .select('id, title, paid_at')
+                .eq('id', milestoneRaw)
+                .eq('project_id', params.id)
+                .maybeSingle();
+            if (msError) {
+                console.error('assignFileMilestone milestone lookup failed:', msError);
+                return fail(500, { error: 'Could not verify the milestone. Try again.' });
+            }
+            if (!ms) return fail(400, { error: 'Milestone not found on this project.' });
+            if (ms.paid_at) return fail(400, { error: 'Cannot assign files to an already-paid milestone.' });
+            milestoneId = ms.id;
+            milestoneTitle = ms.title;
+        }
+
+        const { error } = await admin
+            .from('project_files')
+            .update({ milestone_id: milestoneId })
+            .eq('id', fileId);
+
+        if (error) return fail(500, { error: 'Failed to assign milestone.' });
+
+        await admin.from('project_activities').insert({
+            project_id: params.id,
+            action_type: 'update_milestone',
+            description: milestoneId
+                ? `Assigned a file to milestone "${milestoneTitle}".`
+                : 'Removed a file from its milestone.'
         });
 
         return { success: true };
     },
 
     updateMilestone: async ({ request, params, locals }) => {
-        const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
-        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+        const { data: project, error: projectError } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
+        if (projectError || !(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+
+        // Subscription gate: a studio past grace can't edit milestones.
+        {
+            const role = await getUserRole(locals.supabase, locals.user);
+            const profile = await loadSubscriptionProfile(locals.supabase, locals.user.id);
+            const blocked = requireStudioWriteAccess(
+                { role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+                fail
+            );
+            if (blocked) return blocked;
+        }
 
         const { id } = params;
         const formData = await request.formData();
-        const milestoneId = formData.get('milestone_id');
-        const status = formData.get('status');
+        const milestoneId = (formData.get('milestone_id') || '').toString();
+        const status = (formData.get('status') || '').toString();
+        const amountRaw = (formData.get('amount') || '').toString().trim();
 
-        const { error } = await locals.supabase.from('project_milestones')
-            .update({ status })
+        if (!milestoneId) return fail(400, { error: 'Milestone is required.' });
+
+        const admin = getAdminClient();
+        const { data: ms, error: msError } = await admin
+            .from('project_milestones')
+            .select('id, title, amount_cents, paid_at')
+            .eq('id', milestoneId)
+            .eq('project_id', id)
+            .maybeSingle();
+        if (msError || !ms) return fail(404, { error: 'Milestone not found on this project.' });
+
+        const patch = {};
+        if (status && ['pending', 'in_progress', 'completed'].includes(status)) {
+            patch.status = status;
+        }
+        if (formData.has('amount')) {
+            let nextCents = null;
+            if (amountRaw) {
+                const dollars = Number(amountRaw);
+                if (!Number.isFinite(dollars) || dollars <= 0) {
+                    return fail(400, { error: 'Milestone amount must be greater than zero.' });
+                }
+                nextCents = Math.round(dollars * 100);
+            }
+            if (nextCents !== ms.amount_cents) {
+                // The amount is locked once money has moved: the invoice was
+                // issued for exactly this number, so changing it would orphan
+                // the invoice/milestone link.
+                if (ms.paid_at) {
+                    return fail(400, { error: 'A paid milestone\u2019s amount cannot be changed.' });
+                }
+                const { data: liveInv } = await admin
+                    .from('invoices')
+                    .select('id')
+                    .eq('milestone_id', milestoneId)
+                    .in('status', ['sent', 'overdue'])
+                    .limit(1)
+                    .maybeSingle();
+                if (liveInv) {
+                    return fail(400, { error: 'Void the milestone\u2019s invoice before changing its amount.' });
+                }
+                patch.amount_cents = nextCents;
+            }
+        }
+
+        if (Object.keys(patch).length === 0) return { success: true };
+
+        const { error } = await admin
+            .from('project_milestones')
+            .update(patch)
             .eq('id', milestoneId);
 
         if (error) return fail(500, { error: 'Failed to update milestone' });
 
-        await locals.supabase.from('project_activities').insert({
+        const changes = [];
+        if (patch.status) changes.push(`status to ${patch.status}`);
+        if ('amount_cents' in patch) {
+            changes.push(
+                patch.amount_cents
+                    ? `amount to $${(patch.amount_cents / 100).toFixed(2)}`
+                    : 'amount cleared'
+            );
+        }
+        await admin.from('project_activities').insert({
             project_id: id,
             action_type: 'update_milestone',
-            description: 'Updated milestone status to ' + status
+            description: `Updated milestone "${ms.title}" (${changes.join(', ')})`
         });
 
         return { success: true };

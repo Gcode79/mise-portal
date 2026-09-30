@@ -179,8 +179,8 @@
 					<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
 				</div>
 				<p class="n">03</p>
-				<h3>One portal, every project</h3>
-				<p>Files, feedback, and approvals live together. Less admin, fewer tools — more time on the work itself.</p>
+				<h3>Get paid, then release the work</h3>
+				<p>Lock finals in the vault until the client pays. Split big projects into payment milestones — each payment unlocks the next batch automatically. No chasing, no awkward emails.</p>
 			</div>
 		</div>
 	</div>
@@ -198,9 +198,11 @@
 				<p class="for">For independent studios getting organized.</p>
 				<p class="price">$29<small>/month</small></p>
 				<ul>
-					<li>Your own client portal</li>
+					<li>Up to 5 clients</li>
+					<li>25 GB file vault</li>
+					<li>3 payment milestones per project</li>
+					<li>1K client previews</li>
 					<li>File sharing &amp; approvals</li>
-					<li>Client workspaces, fully separated</li>
 				</ul>
 				<a class="btn btn-ghost" href="/signup?plan=solo">Choose Solo</a>
 			</div>
@@ -211,7 +213,10 @@
 				<p class="price">$49<small>/month</small></p>
 				<ul>
 					<li>Everything in Solo</li>
-					<li>More projects &amp; clients</li>
+					<li>Up to 25 clients</li>
+					<li>100 GB file vault</li>
+					<li>10 payment milestones per project</li>
+					<li>2K client previews</li>
 					<li>Priority support</li>
 				</ul>
 				<a class="btn btn-pri" href="/signup?plan=studio">Choose Studio</a>
@@ -222,8 +227,11 @@
 				<p class="price">$99<small>/month</small></p>
 				<ul>
 					<li>Everything in Studio</li>
-					<li>Your branding on the portal</li>
-					<li>Clients never see "Mise"</li>
+					<li>Unlimited clients</li>
+					<li>500 GB file vault</li>
+					<li>Unlimited payment milestones</li>
+					<li>4K client previews</li>
+					<li>Your branding — clients never see "Mise"</li>
 				</ul>
 				<a class="btn btn-ghost" href="/signup?plan=white-label">Choose White-Label</a>
 			</div>

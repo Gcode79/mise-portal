@@ -6,6 +6,8 @@ export const PLANS = {
 		name: 'Solo',
 		price: 29,
 		clientLimit: 5,
+		// Milestones per project. Payment-gating works at every tier; volume scales.
+		milestoneLimit: 3,
 		tagline: 'For freelancers getting started',
 		features: ['Up to 5 active clients', 'Branded client portal', 'File vault & milestones', 'Email support']
 	},
@@ -14,6 +16,7 @@ export const PLANS = {
 		name: 'Studio',
 		price: 49,
 		clientLimit: 25,
+		milestoneLimit: 10,
 		tagline: 'For growing agencies',
 		features: ['Up to 25 active clients', 'Everything in Solo', 'Priority support']
 	},
@@ -22,6 +25,7 @@ export const PLANS = {
 		name: 'White-Label',
 		price: 99,
 		clientLimit: null,
+		milestoneLimit: null,
 		tagline: 'Your brand, front and center',
 		features: ['Unlimited clients', 'Remove Mise branding', 'Onboarding call']
 	}

@@ -13,10 +13,11 @@ export const load = async ({ locals }) => {
     // service_role is required: this reads across all tenants.
     const admin = getAdminClient();
 
-    const [{ data: studios }, { data: projects }, { data: invoices }] = await Promise.all([
+    const [{ data: studios }, { data: projects }, { data: invoices }, { data: milestones }] = await Promise.all([
         admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at').eq('role', 'agency'),
         admin.from('projects').select('id, agency_id, project_name, client_email, client_id'),
-        admin.from('invoices').select('id, project_id, amount_cents, status, take_rate_bps')
+        admin.from('invoices').select('id, project_id, amount_cents, status, take_rate_bps'),
+        admin.from('project_milestones').select('id, project_id, title')
     ]);
 
     const projectAgency = new Map((projects || []).map((p) => [p.id, p.agency_id]));
@@ -84,12 +85,46 @@ export const load = async ({ locals }) => {
             name: PLANS[key].name,
             price: PLANS[key].price,
             clientLimit: PLANS[key].clientLimit,
+            milestoneLimit: PLANS[key].milestoneLimit,
             previewRung: previewImageLabel(rungPx),
             storage: formatBytes(PLAN_VAULT_BYTES[key])
         };
     });
 
-    return { money: { rows, totals, ladder } };
+    const reconcile = await dryRunReconcile();
+    return { money: { rows, totals, ladder }, reconcile };
+
+    // Reconciliation dry-run: paid milestone invoices whose files never
+    // released (webhook missed, crashed mid-flight, pre-014 data). Read-only
+    // here — the fix action below does the writing. If the RPC is missing
+    // (42883), migration 014 hasn't been applied yet; show that honestly
+    // instead of a fake "all clear".
+    async function dryRunReconcile() {
+        const projectById = new Map((projects || []).map((p) => [p.id, p]));
+        const invoiceById = new Map((invoices || []).map((i) => [i.id, i]));
+        const milestoneById = new Map((milestones || []).map((m) => [m.id, m]));
+        try {
+            const { data, error } = await admin.rpc('reconcile_paid_unreleased', { p_dry_run: true });
+            if (error) throw error;
+            return {
+                available: true,
+                stuck: (data || []).map((r) => {
+                    const inv = invoiceById.get(r.invoice_id);
+                    const proj = inv && projectById.get(inv.project_id);
+                    const ms = milestoneById.get(r.milestone_id);
+                    return {
+                        invoiceId: r.invoice_id,
+                        milestoneTitle: ms ? ms.title : '—',
+                        projectName: proj ? proj.project_name : '—',
+                        stuckFiles: r.stuck_files
+                    };
+                })
+            };
+        } catch (e) {
+            console.error('reconcile dry-run failed:', e?.message || e);
+            return { available: false, stuck: [] };
+        }
+    }
 };
 
 export const actions = {
@@ -133,6 +168,26 @@ export const actions = {
             if (err?.status === 303) throw err;
 
             console.error('Unhandled Action Error:', err);
+            return fail(500, { error: `Server Crash: ${err.message}` });
+        }
+    },
+
+    // Runs the paid-but-unreleased sweeper for real. Admin-only, explicit
+    // button press — never automatic. Idempotent: re-running fixes nothing twice.
+    reconcile: async ({ locals }) => {
+        try {
+            const role = await getUserRole(locals.supabase, locals.user);
+            requireRoles(role, [ROLE_ADMIN]);
+
+            const admin = getAdminClient();
+            const { data, error } = await admin.rpc('reconcile_paid_unreleased', { p_dry_run: false });
+            if (error) {
+                console.error('reconcile fix failed:', error);
+                return fail(500, { error: `Reconciliation failed: ${error.message}` });
+            }
+            return { reconciled: true, fixed: (data || []).length };
+        } catch (err) {
+            console.error('Unhandled reconcile error:', err);
             return fail(500, { error: `Server Crash: ${err.message}` });
         }
     }

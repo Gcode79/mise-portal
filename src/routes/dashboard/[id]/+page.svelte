@@ -240,6 +240,7 @@
         {:else}
             <ul class="timeline fade-in-up">
                 {#each milestones as milestone}
+                    {@const msFiles = files.filter((f) => f.milestone_id === milestone.id)}
                     <li class="timeline-item {milestone.status}">
                         <div class="timeline-marker"></div>
                         <div class="timeline-content">
@@ -247,17 +248,61 @@
                             {#if milestone.due_date}
                                 <span class="timeline-date">Target: {new Date(milestone.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</span>
                             {/if}
-                            
+                            <div class="milestone-meta-row">
+                                {#if milestone.amount_cents}
+                                    <span class="milestone-amount">${(milestone.amount_cents / 100).toFixed(2)}</span>
+                                {/if}
+                                <span class="milestone-files">{msFiles.length} file{msFiles.length === 1 ? '' : 's'}</span>
+                                {#if milestone.paid_at}
+                                    <span class="pill pill-success">Paid</span>
+                                {:else if milestone.amount_cents}
+                                    <span class="pill pill-warning">Unpaid</span>
+                                {/if}
+                            </div>
                             {#if canManage}
                                 <div class="admin-milestone-controls">
-                                    <form method="POST" action="?/updateMilestone" use:enhance>
+                                    <form method="POST" action="?/updateMilestone" use:enhance class="milestone-edit-form">
                                         <input type="hidden" name="milestone_id" value={milestone.id} />
                                         <select name="status" class="status-select {milestone.status}" onchange={(e) => e.currentTarget.form.requestSubmit()}>
                                             <option value="pending" selected={milestone.status === 'pending'}>Pending</option>
                                             <option value="in_progress" selected={milestone.status === 'in_progress'}>In Progress</option>
                                             <option value="completed" selected={milestone.status === 'completed'}>Completed</option>
                                         </select>
+                                        {#if !milestone.paid_at}
+                                            <input
+                                                type="number" name="amount" min="1" step="0.01" placeholder="$ amount"
+                                                value={milestone.amount_cents ? (milestone.amount_cents / 100).toFixed(2) : ''}
+                                                class="admin-input amount-input"
+                                                title="Agreed price — locked once invoiced or paid"
+                                                onchange={(e) => e.currentTarget.form.requestSubmit()}
+                                            />
+                                        {/if}
                                     </form>
+                                    {#if milestone.amount_cents && !milestone.paid_at}
+                                        <form
+                                            method="POST"
+                                            action="/project/{project.id}?/issueInvoice"
+                                            class="milestone-invoice-form"
+                                            use:enhance={() => {
+                                                return async ({ result, update }) => {
+                                                    if (result.type === 'success') {
+                                                        showToast(`Invoice issued — $${(milestone.amount_cents / 100).toFixed(2)}.`);
+                                                        await update();
+                                                    } else if (result.type === 'failure') {
+                                                        showToast(result.data?.error ?? 'Could not issue invoice.', 'error');
+                                                    } else {
+                                                        await update();
+                                                    }
+                                                };
+                                            }}
+                                        >
+                                            <input type="hidden" name="milestone_id" value={milestone.id} />
+                                            <input type="hidden" name="amount" value={(milestone.amount_cents / 100).toFixed(2)} />
+                                            <button type="submit" class="admin-submit-btn" title="Invoice this milestone — paying releases its {msFiles.length} file{msFiles.length === 1 ? '' : 's'}">
+                                                Invoice ${(milestone.amount_cents / 100).toFixed(2)}
+                                            </button>
+                                        </form>
+                                    {/if}
                                 </div>
                             {/if}
                         </div>
@@ -271,6 +316,7 @@
                             <form method="POST" action="?/addMilestone" class="add-milestone-form" use:enhance={() => { return async ({ update }) => { await update({ reset: true }); }; }}>
                                 <input type="text" name="title" placeholder="Add milestone..." required class="admin-input" />
                                 <input type="date" name="due_date" class="admin-input date-input" />
+                                <input type="number" name="amount" min="1" step="0.01" placeholder="$ amount (optional)" class="admin-input amount-input" title="Agreed price — invoicing this milestone releases its files on payment" />
                                 <button type="submit" class="admin-submit-btn">Add</button>
                             </form>
                         </div>
@@ -350,6 +396,27 @@
                                         </div>
                                     </div>
                                     <div class="file-actions">
+                                        {#if canManage && !file.released_at && milestones.length > 0}
+                                            <form method="POST" action="?/assignFileMilestone" use:enhance class="milestone-assign-form">
+                                                <input type="hidden" name="file_id" value={file.id} />
+                                                <select
+                                                    name="milestone_id"
+                                                    class="milestone-select"
+                                                    title="Assign to a milestone — only that milestone's paid invoice releases this file"
+                                                    onchange={(e) => e.currentTarget.form.requestSubmit()}
+                                                >
+                                                    <option value="" selected={!file.milestone_id}>No milestone</option>
+                                                    {#each milestones as ms}
+                                                        <option value={ms.id} selected={file.milestone_id === ms.id} disabled={!!ms.paid_at}>
+                                                            {ms.title}{ms.paid_at ? ' (paid)' : ''}
+                                                        </option>
+                                                    {/each}
+                                                </select>
+                                            </form>
+                                        {:else if file.milestone_id}
+                                            {@const fms = milestones.find((m) => m.id === file.milestone_id)}
+                                            {#if fms}<span class="file-milestone-tag">{fms.title}</span>{/if}
+                                        {/if}
                                         <form method="POST" action="?/download">
                                             <input type="hidden" name="file_path" value={file.file_path} />
                                             <input type="hidden" name="file_name" value={file.file_name} />
@@ -536,7 +603,36 @@
     .timeline-date { font-size: 0.75rem; color: rgba(255,255,255,0.60); font-weight: 500; }
 
     /* Admin Milestone Controls */
-    .admin-milestone-controls { margin-top: 0.5rem; }
+    .admin-milestone-controls { margin-top: 0.5rem; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .milestone-edit-form { display: inline-flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+    .milestone-edit-form .amount-input { max-width: 7.5rem; flex-grow: 0; min-width: 0; }
+    /* Milestone money rail: amount, file count, paid state, invoice button. */
+    .milestone-meta-row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.35rem; flex-wrap: wrap; }
+    .milestone-amount { font-weight: 800; color: #fff; font-size: 0.9rem; }
+    .milestone-files { font-size: 0.75rem; color: rgba(255,255,255,0.55); }
+    .milestone-invoice-form { display: inline; }
+    .admin-input.amount-input { max-width: 9rem; }
+    .milestone-assign-form { display: inline; }
+    .milestone-select {
+        background: rgba(255,255,255,0.05);
+        border: 1px solid rgba(255,255,255,0.12);
+        border-radius: 6px;
+        color: rgba(255,255,255,0.8);
+        font-size: 0.72rem;
+        padding: 0.3rem 0.4rem;
+        max-width: 10rem;
+        cursor: pointer;
+    }
+    .file-milestone-tag {
+        font-size: 0.68rem;
+        font-weight: 700;
+        color: rgba(234,88,12,0.95);
+        background: rgba(234,88,12,0.12);
+        border: 1px solid rgba(234,88,12,0.3);
+        border-radius: 999px;
+        padding: 0.15rem 0.55rem;
+        white-space: nowrap;
+    }
     .status-select { font-size: 0.75rem; padding: 0.2rem 0.4rem; border-radius: 4px; border: 1px solid rgba(255,255,255,0.08); background: #171717; color: rgba(255,255,255,0.92); cursor: pointer; outline: none; font-weight: 500; transition: all 0.2s; }
     .status-select.completed { background: rgba(16,185,129,0.15); color: #4ADE80; border-color: rgba(16,185,129,0.2); }
     .status-select.in_progress { background: rgba(59,130,246,0.15); color: #60A5FA; border-color: rgba(59,130,246,0.2); }

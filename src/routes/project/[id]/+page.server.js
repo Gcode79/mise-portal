@@ -43,7 +43,7 @@ export const load = async ({ params, cookies, locals }) => {
 	// tenants' rows from this user-scoped client, so this branch means the id
 	// does not exist rather than that it belongs to someone else.
 	if (projectError || !project) {
-		return { project: null, deliverable: null, vaultFiles: [], error: 'Project not found.' };
+		return { project: null, deliverable: null, vaultFiles: [], milestones: [], error: 'Project not found.' };
 	}
 
 	// Defence in depth: RLS already scopes this select, but the route checks
@@ -70,10 +70,18 @@ export const load = async ({ params, cookies, locals }) => {
 	// see locked rows too, which the per-user RLS policy would otherwise hide.
 	const { data: vaultRows } = await getAdminClient()
 		.from('project_files')
-		.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at')
+		.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at, milestone_id')
 		.eq('project_id', project.id)
 		.eq('is_vault', true)
 		.order('created_at', { ascending: false });
+
+	// Milestones the client can see: title, amount, and paid state. The client
+	// needs to know which milestone gates which files.
+	const { data: milestoneRows } = await getAdminClient()
+		.from('project_milestones')
+		.select('id, title, amount_cents, paid_at, status')
+		.eq('project_id', project.id)
+		.order('created_at', { ascending: true });
 
 	// It's okay if there's no pending deliverable; the UI handles it.
 	// Invoices for this project (metadata only). Served via the admin client
@@ -118,6 +126,7 @@ export const load = async ({ params, cookies, locals }) => {
 		project,
 		deliverable: deliverable || null,
 		vaultFiles: vaultRows || [],
+		milestones: milestoneRows || [],
 		vaultRole: access.role,
 		invoices: invoiceRows || [],
 		canIssueInvoice: canIssue,
@@ -300,10 +309,54 @@ export const actions = {
 		const formData = await request.formData();
 		const amountRaw = (formData.get('amount') || '').toString().trim();
 		const dueRaw = (formData.get('due_date') || '').toString().trim();
+		const milestoneRaw = (formData.get('milestone_id') || '').toString().trim();
 
-		const amountDollars = Number(amountRaw);
-		if (!Number.isFinite(amountDollars) || amountDollars <= 0) {
-			return fail(400, { error: 'Enter an invoice amount greater than zero.' });
+		const admin = getAdminClient();
+
+		// Milestone-gated invoice: the milestone must belong to this project,
+		// carry an amount, and have no live invoice yet. The invoice is ALWAYS
+		// issued for the milestone's stored amount — one number, no drift
+		// (the trg_invoice_milestone trigger rejects anything else).
+		let milestoneId = null;
+		let amountCents;
+		if (milestoneRaw) {
+			const { data: ms, error: msError } = await admin
+				.from('project_milestones')
+				.select('id, title, amount_cents, paid_at')
+				.eq('id', milestoneRaw)
+				.eq('project_id', params.id)
+				.maybeSingle();
+			if (msError) {
+				console.error('milestone lookup failed:', msError);
+				return fail(500, { error: 'Could not verify the milestone. Try again.' });
+			}
+			if (!ms) return fail(400, { error: 'Milestone not found on this project.' });
+			if (ms.paid_at) return fail(400, { error: `Milestone "${ms.title}" is already paid.` });
+			if (!ms.amount_cents) {
+				return fail(400, { error: `Set an amount on "${ms.title}" before invoicing it.` });
+			}
+			const { data: liveInv, error: liveError } = await admin
+				.from('invoices')
+				.select('id')
+				.eq('milestone_id', ms.id)
+				.in('status', ['sent', 'overdue'])
+				.limit(1)
+				.maybeSingle();
+			if (liveError) {
+				console.error('milestone invoice lookup failed:', liveError);
+				return fail(500, { error: 'Could not verify the milestone. Try again.' });
+			}
+			if (liveInv) {
+				return fail(400, { error: `An unpaid invoice already exists for "${ms.title}".` });
+			}
+			milestoneId = ms.id;
+			amountCents = ms.amount_cents;
+		} else {
+			const amountDollars = Number(amountRaw);
+			if (!Number.isFinite(amountDollars) || amountDollars <= 0) {
+				return fail(400, { error: 'Enter an invoice amount greater than zero.' });
+			}
+			amountCents = Math.round(amountDollars * 100);
 		}
 		let dueAt = null;
 		if (dueRaw) {
@@ -314,30 +367,36 @@ export const actions = {
 			dueAt = parsed.toISOString();
 		}
 
-		const admin = getAdminClient();
 		const agency = await getInvoiceAgency(admin, project.agency_id);
 		if (!agency) return fail(400, { error: 'Studio account not found.' });
 
-		// Guardrail: if the project has files but none are vault-locked, the
-		// client will pay and nothing will unlock. Warn the studio instead
-		// of failing silently (2026-09-29: $400 paid, zero files released).
+		// Guardrail, scoped to what the payment will actually release: a
+		// milestone invoice releases that milestone's files; a general
+		// invoice releases only unassigned files. Warn instead of letting
+		// the client pay for nothing (2026-09-29: $400 paid, zero released).
 		let vaultWarning = null;
 		try {
-			const { count: totalFiles } = await admin
+			const { count: totalFiles, error: totalError } = await admin
 				.from('project_files')
 				.select('id', { count: 'exact', head: true })
 				.eq('project_id', params.id);
-			if (totalFiles > 0) {
-				const { count: vaultFiles } = await admin
+			if (totalError) throw totalError;
+			if ((totalFiles ?? 0) > 0) {
+				let releasableQuery = admin
 					.from('project_files')
 					.select('id', { count: 'exact', head: true })
 					.eq('project_id', params.id)
 					.eq('is_vault', true)
 					.is('released_at', null);
-				if (vaultFiles === 0) {
-					vaultWarning =
-						'No locked files on this project — the client will pay but nothing will unlock. ' +
-						'Upload deliverables with "Lock until the client pays" checked, or release manually from the vault.';
+				releasableQuery = milestoneId
+					? releasableQuery.eq('milestone_id', milestoneId)
+					: releasableQuery.is('milestone_id', null);
+				const { count: releasable, error: releasableError } = await releasableQuery;
+				if (releasableError) throw releasableError;
+				if ((releasable ?? 0) === 0) {
+					vaultWarning = milestoneId
+						? 'No locked files are assigned to this milestone — the client will pay but nothing will unlock. Assign files to the milestone first.'
+						: 'No releasable files for a general invoice — every locked file is assigned to a milestone. Invoice the milestone instead.';
 				}
 			}
 		} catch (e) {
@@ -349,8 +408,9 @@ export const actions = {
 				admin,
 				project,
 				agency,
-				amountCents: Math.round(amountDollars * 100),
-				dueAt
+				amountCents,
+				dueAt,
+				milestoneId
 			});
 			return { success: true, invoiceId: invoice.id, issued: true, warning: vaultWarning };
 		} catch (err) {

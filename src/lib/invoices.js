@@ -39,12 +39,28 @@ export async function getInvoiceAgency(admin, agencyId) {
  *
  * @param {{ admin: any, project: any, agency: any, amountCents: number, dueAt?: string | null }} args
  */
-export async function issueInvoice({ admin, project, agency, amountCents, dueAt = null }) {
+export async function issueInvoice({ admin, project, agency, amountCents, dueAt = null, milestoneId = null }) {
 	if (!agency?.stripe_connect_onboarded || !agency?.stripe_connect_account_id) {
 		throw new Error('Connect Stripe before issuing invoices.');
 	}
 	if (!Number.isFinite(amountCents) || Math.round(amountCents) <= 0) {
 		throw new Error('Invoice amount must be greater than zero.');
+	}
+
+	// Milestone-gated invoice: the milestone must belong to this project and
+	// must not already be paid. Paying this invoice releases ONLY the
+	// milestone's files - a general invoice never touches milestone files.
+	let milestoneTitle = null;
+	if (milestoneId) {
+		const { data: ms, error: msError } = await admin
+			.from('project_milestones')
+			.select('id, title, paid_at, project_id')
+			.eq('id', milestoneId)
+			.eq('project_id', project.id)
+			.maybeSingle();
+		if (msError || !ms) throw new Error('Milestone not found on this project.');
+		if (ms.paid_at) throw new Error(`Milestone "${ms.title}" is already paid.`);
+		milestoneTitle = ms.title;
 	}
 
 	const takeBps = takeRateBpsForAgency(agency);
@@ -59,7 +75,8 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 			take_rate_bps: takeBps,
 			stripe_connected_account_id: agency.stripe_connect_account_id,
 			due_at: dueAt,
-			sent_at: new Date().toISOString()
+			sent_at: new Date().toISOString(),
+			milestone_id: milestoneId
 		})
 		.select('*')
 		.single();
@@ -69,7 +86,9 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 	await admin.from('project_activities').insert({
 		project_id: project.id,
 		action_type: 'invoice_issued',
-		description: `Invoice issued for $${(invoice.amount_cents / 100).toFixed(2)} — due ${dueAt ? new Date(dueAt).toLocaleDateString() : 'on receipt'}`
+		description:
+			`Invoice issued for $${(invoice.amount_cents / 100).toFixed(2)} — due ${dueAt ? new Date(dueAt).toLocaleDateString() : 'on receipt'}` +
+			(milestoneTitle ? ` (milestone: ${milestoneTitle} — paying releases its files)` : '')
 	});
 
 	// Best-effort: a failed send is logged, never thrown.

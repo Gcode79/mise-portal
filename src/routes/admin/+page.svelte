@@ -5,6 +5,7 @@
     let isSubmitting = false;
 
     const money = $derived(data.money ?? { rows: [], totals: {} });
+    const reconcile = $derived(data.reconcile ?? { available: false, stuck: [] });
     const fmt = (cents) =>
         '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 </script>
@@ -58,6 +59,7 @@
                     </div>
                     <ul class="ladder-list">
                         <li><span class="ladder-k">Clients</span> {tier.clientLimit ?? 'Unlimited'}</li>
+                        <li><span class="ladder-k">Milestones</span> {tier.milestoneLimit ?? 'Unlimited'} / project</li>
                         <li><span class="ladder-k">Preview</span> <span class="rung">{tier.previewRung}</span></li>
                         <li><span class="ladder-k">Storage</span> {tier.storage}</li>
                     </ul>
@@ -123,6 +125,54 @@
             </div>
         {/if}
 
+        <h3 class="table-title">Reconciliation</h3>
+        <p class="subtitle">Paid milestone invoices whose files never released — the safety net behind the webhook. This view is a dry run; nothing is fixed until you run it.</p>
+        {#if !reconcile.available}
+            <p class="empty-note">Reconciliation isn't available yet — migration 014 hasn't been applied to the database.</p>
+        {:else if reconcile.stuck.length === 0}
+            <p class="empty-note">All clear — every paid milestone invoice has released its files.</p>
+        {:else}
+            <div class="table-wrap">
+                <table class="money-table">
+                    <thead>
+                        <tr>
+                            <th>Invoice</th>
+                            <th>Project</th>
+                            <th>Milestone</th>
+                            <th class="num">Stuck files</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each reconcile.stuck as s}
+                            <tr>
+                                <td><span class="id-short">{s.invoiceId.slice(0, 8)}…</span></td>
+                                <td>{s.projectName}</td>
+                                <td>{s.milestoneTitle}</td>
+                                <td class="num">{s.stuckFiles}</td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+            <form method="POST" action="?/reconcile" class="reconcile-form" use:enhance={() => {
+                isSubmitting = true;
+                return async ({ update }) => {
+                    await update();
+                    isSubmitting = false;
+                };
+            }}>
+                {#if form?.error}
+                    <div class="error-banner">{form.error}</div>
+                {/if}
+                {#if form?.reconciled}
+                    <div class="success-note">Reconciled {form.fixed} invoice{form.fixed === 1 ? '' : 's'} — stuck files released.</div>
+                {/if}
+                <button type="submit" class="submit-btn reconcile-btn" disabled={isSubmitting}>
+                    {isSubmitting ? 'Reconciling…' : 'Run reconciliation'}
+                </button>
+            </form>
+        {/if}
+
         <div class="provision-block">
             <h2>Provision New Workspace</h2>
             <p class="subtitle">Deploy a secure client environment.</p>
@@ -185,6 +235,10 @@
     h3.table-title { font-size: 1.125rem; color: #FFFFFF; margin: 2.5rem 0 1rem 0; letter-spacing: -0.01em; }
     .subtitle { font-size: 0.875rem; color: #A3A3A3; margin: 0 0 2rem 0; }
     .empty-note { font-size: 0.875rem; color: rgba(255,255,255,0.60); }
+    .success-note { background: rgba(22, 163, 74, 0.12); color: #4ADE80; padding: 0.75rem; border-radius: 6px; font-size: 0.875rem; border: 1px solid rgba(22, 163, 74, 0.25); margin-bottom: 0.75rem; }
+    .id-short { font-family: ui-monospace, monospace; font-size: 0.8rem; color: rgba(255,255,255,0.65); }
+    .reconcile-form { margin: 1rem 0 0.5rem; max-width: 320px; }
+    .reconcile-btn { margin-top: 0; }
     .muted { color: rgba(255,255,255,0.35); }
 
     .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 0.5rem; }
