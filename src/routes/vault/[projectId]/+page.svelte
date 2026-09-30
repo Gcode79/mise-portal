@@ -150,7 +150,7 @@
 	.usage-row { display: flex; justify-content: space-between; font-size: 0.8125rem; color: #374151; margin-bottom: 0.5rem; }
 	.plan { text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; }
 	.bar { background: #e5e7eb; border-radius: 999px; height: 6px; overflow: hidden; }
-	.fill { background: #ea580c; height: 100%; transition: width 0.2s; }
+	.fill { background: linear-gradient(90deg, #7DD3FC, #6366F1); height: 100%; transition: width 0.2s; }
 	.drop { background: #fff; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 1rem; margin-bottom: 1.25rem; }
 	.hint { color: #6b7280; font-size: 0.8125rem; margin: 0.5rem 0 0; }
 	.files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
@@ -166,7 +166,7 @@
 	.error { color: #b91c1c; }
 	.ok { color: #166534; }
 	.btn { display: inline-block; background: #111827; color: #fff; padding: 0.5rem 1rem; border-radius: 0.375rem; border: none; font-size: 0.875rem; font-weight: 600; text-decoration: none; cursor: pointer; }
-	.btn.pri { background: #ea580c; }
+	.btn.pri { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; }
 	.btn.ghost { background: transparent; color: #111827; border: 1px solid #d1d5db; }
 	.btn.tiny { padding: 0.25rem 0.625rem; font-size: 0.75rem; }
 </style>

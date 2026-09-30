@@ -5,7 +5,7 @@
 <script>
 	let { data, form } = $props();
 
-	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#EA580C', logoUrl: null, whiteLabel: false });
+	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
 	let activeTab = $state('vault');
 	let previewOpen = $state(false);
 	let showRevisionForm = $state(false);
@@ -473,7 +473,7 @@
 
 	{#if !brand.whiteLabel}
 		<footer class="portal-footer">
-			<span class="powered">Powered by <strong>Mise</strong></span>
+			<span class="powered">Powered by <a href="https://miseportal.com/" target="_blank" rel="noopener"><strong>Mise</strong></a> · <a href="https://miseportal.com/" target="_blank" rel="noopener" class="get-yours">Run your studio on it</a></span>
 		</footer>
 	{/if}
 	{/if}
@@ -1074,7 +1074,10 @@
 		font-size: 0.75rem;
 		color: rgba(255,255,255,0.4);
 	}
+	.powered a { color: inherit; text-decoration: none; }
+	.powered a:hover { color: rgba(255,255,255,0.75); text-decoration: underline; }
 	.powered strong { color: rgba(255,255,255,0.6); }
+	.powered .get-yours { color: rgba(125, 211, 252, 0.65); }
 	.error-text {
 		background: rgba(239,68,68,0.1);
 		border: 1px solid rgba(239,68,68,0.3);

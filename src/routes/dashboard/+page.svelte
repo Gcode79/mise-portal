@@ -4,7 +4,7 @@
     import NavBar from '$lib/components/NavBar.svelte';
 
     let { data, form } = $props();
-    let { user, role, userProfile, projects, activities, ownedProjectCount } = $derived(data);
+    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding } = $derived(data);
     let isAdmin = $derived(role === 'admin');
     let isAgency = $derived(role === 'admin' || role === 'agency');
     // First run: an agency or admin account that owns no projects yet. The
@@ -81,6 +81,44 @@
                 </div>
                 <a href="/settings" class="btn-secondary">Update payment</a>
             </div>
+        {/if}
+
+        {#if onboarding && !onboarding.hasPayment && projects.length > 0}
+            {@const ob = onboarding}
+            {@const steps = [
+                { done: ob.hasProject, label: 'Create a project', cta: null },
+                { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: `/dashboard/${projects[0].id}#files` },
+                { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: `/dashboard/${projects[0].id}` },
+                { done: ob.hasPayment, label: 'Issue an invoice and get paid', cta: 'Open project', href: `/dashboard/${projects[0].id}` },
+            ]}
+            {@const doneCount = steps.filter((s) => s.done).length}
+            {@const nextStep = steps.find((s) => !s.done)}
+            <section class="card onboarding-drive" aria-label="Getting started checklist">
+                <div class="onboarding-head">
+                    <div>
+                        <h2>Your first paid delivery</h2>
+                        <p>{doneCount} of {steps.length} steps complete</p>
+                    </div>
+                    <div class="onboarding-bar" role="progressbar" aria-valuenow={doneCount} aria-valuemax={steps.length} aria-label="Onboarding progress">
+                        <div class="onboarding-fill" style="width: {(doneCount / steps.length) * 100}%"></div>
+                    </div>
+                </div>
+                <ol class="onboarding-steps">
+                    {#each steps as step}
+                        <li class:done={step.done} class:next={step === nextStep}>
+                            <span class="step-check" aria-hidden="true">
+                                {#if step.done}
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                                {/if}
+                            </span>
+                            <span class="step-label">{step.label}</span>
+                            {#if !step.done && step === nextStep && step.cta}
+                                <a href={step.href} class="step-cta">{step.cta} &rarr;</a>
+                            {/if}
+                        </li>
+                    {/each}
+                </ol>
+            </section>
         {/if}
 
         <div class="dashboard-grid">
@@ -232,6 +270,23 @@
     .billing-banner strong { display: block; margin-bottom: 0.15rem; color: #FFFFFF; }
     .billing-banner span { color: rgba(255,255,255,0.70); }
     .billing-banner-warning { background: rgba(251, 191, 36, 0.08); border-color: rgba(251, 191, 36, 0.30); }
+
+    .onboarding-drive { margin-bottom: 1.5rem; border-color: rgba(99, 102, 241, 0.28); background: linear-gradient(180deg, rgba(99, 102, 241, 0.07), rgba(255,255,255,0.015)); }
+    .onboarding-head { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-bottom: 1rem; }
+    .onboarding-head h2 { margin: 0 0 0.25rem; font-size: 1rem; font-weight: 600; color: #FFFFFF; }
+    .onboarding-head p { margin: 0; font-size: 0.8125rem; color: rgba(255,255,255,0.55); }
+    .onboarding-bar { flex: 1; max-width: 280px; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .onboarding-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #7DD3FC, #6366F1); transition: width 0.4s ease; }
+    .onboarding-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+    .onboarding-steps li { display: flex; align-items: center; gap: 0.75rem; padding: 0.625rem 0.875rem; border-radius: 10px; border: 1px solid rgba(255,255,255,0.07); background: rgba(255,255,255,0.02); }
+    .step-check { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.22); display: inline-flex; align-items: center; justify-content: center; flex: none; color: #06121f; }
+    .onboarding-steps li.done .step-check { background: #34D399; border-color: #34D399; color: #06121f; }
+    .onboarding-steps li.done .step-label { color: rgba(255,255,255,0.5); text-decoration: line-through; }
+    .step-label { font-size: 0.875rem; color: rgba(255,255,255,0.85); flex: 1; }
+    .onboarding-steps li.next { border-color: rgba(99, 102, 241, 0.45); background: rgba(99, 102, 241, 0.08); }
+    .onboarding-steps li.next .step-check { border-color: #6366F1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }
+    .step-cta { font-size: 0.8125rem; font-weight: 600; color: #7DD3FC; text-decoration: none; white-space: nowrap; }
+    .step-cta:hover { color: #A5E3FF; }
     .billing-banner-locked { background: rgba(220, 38, 38, 0.08); border-color: rgba(220, 38, 38, 0.30); }
     .billing-banner .btn-secondary { flex-shrink: 0; }
 
@@ -257,8 +312,8 @@
     .meta-dot.active { background: #10B981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
 
     .quick-nav { margin-top: auto; }
-    .quick-nav-link { font-size: 0.875rem; font-weight: 500; color: #EA580C; text-decoration: none; display: inline-flex; align-items: center; gap: 0.25rem; transition: color 0.2s; }
-    .quick-nav-link:hover { color: #F97316; }
+    .quick-nav-link { font-size: 0.875rem; font-weight: 500; color: #7DD3FC; text-decoration: none; display: inline-flex; align-items: center; gap: 0.25rem; transition: color 0.2s; }
+    .quick-nav-link:hover { color: #A5E3FF; }
     .arrow { transition: transform 0.2s; }
     .quick-nav-link:hover .arrow { transform: translateX(4px); }
 
@@ -280,16 +335,16 @@
     .btn-secondary:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.20); }
     .btn-primary {
         display: inline-flex; justify-content: center; align-items: center;
-        background: #EA580C; color: #FFFFFF; text-decoration: none; border: none;
+        background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; text-decoration: none; border: none;
         padding: 0.625rem 1rem; border-radius: 8px; font-size: 0.875rem; font-weight: 500;
         cursor: pointer; transition: background 0.2s, transform 0.2s; width: 100%;
     }
-    .btn-primary:hover { background: #C2410C; transform: scale(1.02); }
-    .btn-primary:focus { outline: none; box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.2); }
+    .btn-primary:hover { filter: brightness(1.08); transform: scale(1.02); }
+    .btn-primary:focus { outline: none; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25); }
 
     .timeline { display: flex; flex-direction: column; gap: 1rem; max-height: 320px; overflow-y: auto; }
     .timeline-item { display: flex; gap: 0.75rem; align-items: flex-start; }
-    .timeline-marker { width: 8px; height: 8px; border-radius: 50%; background: #EA580C; margin-top: 0.375rem; flex-shrink: 0; }
+    .timeline-marker { width: 8px; height: 8px; border-radius: 50%; background: #6366F1; margin-top: 0.375rem; flex-shrink: 0; }
     .timeline-content { flex: 1; min-width: 0; }
     .timeline-desc { font-size: 0.8125rem; color: rgba(255,255,255,0.92); margin: 0 0 0.125rem 0; line-height: 1.5; }
     .timeline-time { font-size: 0.75rem; color: rgba(255,255,255,0.40); }

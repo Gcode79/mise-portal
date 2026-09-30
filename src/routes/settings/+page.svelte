@@ -11,7 +11,7 @@
     // the user types, the draft wins. Reset after save picks up fresh data.
     let /** @type {string | undefined} */ nameDraft = $state(undefined);
     const displayName = $derived(nameDraft ?? data.branding?.studioName ?? '');
-    let previewColor = $state('#EA580C');
+    let previewColor = $state('#6366F1');
     let previewLogo = $state('');
 
     const successMsg = data.success === 'true';
@@ -282,7 +282,7 @@
                             <input
                                 type="text"
                                 name="brand_color_text"
-                                placeholder="#EA580C"
+                                placeholder="#6366F1"
                                 bind:value={previewColor}
                                 disabled={isBranding}
                             />
@@ -452,7 +452,7 @@
         font-weight: 600;
         letter-spacing: 0.14em;
         text-transform: uppercase;
-        color: #ea580c;
+        color: #7DD3FC;
         margin: 0 0 0.5rem;
         font-family: 'Inter', sans-serif;
     }
@@ -477,7 +477,7 @@
     .membership {
         border-radius: 16px;
         padding: 1px;
-        background: linear-gradient(135deg, rgba(234, 88, 12, 0.55), rgba(234, 88, 12, 0.06) 45%, rgba(255, 255, 255, 0.1));
+        background: linear-gradient(135deg, rgba(99, 102, 241, 0.55), rgba(99, 102, 241, 0.06) 45%, rgba(255, 255, 255, 0.1));
     }
 
     .membership-main {
@@ -650,7 +650,7 @@
     .meter-fill {
         height: 100%;
         border-radius: 9999px;
-        background: linear-gradient(90deg, #ea580c, #f5a623);
+        background: linear-gradient(90deg, #7DD3FC, #6366F1);
         transition: width 0.4s ease;
     }
 
@@ -700,7 +700,7 @@
         align-items: center;
         gap: 0.625rem;
         padding: 0.75rem 1rem;
-        border-bottom: 2px solid #ea580c;
+        border-bottom: 2px solid #6366F1;
         background: rgba(255, 255, 255, 0.03);
     }
 
@@ -791,8 +791,8 @@
     }
 
     input:focus {
-        border-color: #ea580c;
-        box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.15);
+        border-color: #6366F1;
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
     }
 
     input:disabled {
@@ -834,8 +834,8 @@
     }
 
     .plan-select:focus {
-        border-color: #ea580c;
-        box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.15);
+        border-color: #6366F1;
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
     }
 
     .plan-select option {
@@ -904,7 +904,7 @@
         width: 1.25rem;
         height: 1.25rem;
         cursor: pointer;
-        accent-color: #ea580c;
+        accent-color: #6366F1;
         flex-shrink: 0;
     }
 
@@ -924,15 +924,15 @@
     }
 
     .btn-primary {
-        background: #ea580c;
-        color: #fff;
-        box-shadow: 0 1px 2px rgba(234, 88, 12, 0.3);
+        background: linear-gradient(135deg, #7DD3FC, #6366F1);
+        color: #06121f;
+        box-shadow: 0 1px 2px rgba(99, 102, 241, 0.3);
     }
 
     .btn-primary:hover:not(:disabled) {
-        background: #c2410c;
+        filter: brightness(1.08);
         transform: translateY(-1px);
-        box-shadow: 0 2px 4px rgba(234, 88, 12, 0.4);
+        box-shadow: 0 2px 4px rgba(99, 102, 241, 0.4);
     }
 
     .btn-primary:disabled {
@@ -944,18 +944,18 @@
         font-size: 1rem;
         font-weight: 600;
         padding: 0.875rem 2rem;
-        box-shadow: 0 4px 12px rgba(234, 88, 12, 0.35);
+        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
         animation: pulse-cta 2s ease-in-out infinite;
     }
 
     .btn-subscribe-cta:hover:not(:disabled) {
         transform: translateY(-2px);
-        box-shadow: 0 6px 16px rgba(234, 88, 12, 0.45);
+        box-shadow: 0 6px 16px rgba(99, 102, 241, 0.45);
     }
 
     @keyframes pulse-cta {
-        0%, 100% { box-shadow: 0 4px 12px rgba(234, 88, 12, 0.35); }
-        50% { box-shadow: 0 4px 20px rgba(234, 88, 12, 0.55); }
+        0%, 100% { box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35); }
+        50% { box-shadow: 0 4px 20px rgba(99, 102, 241, 0.55); }
     }
 
     .banner {

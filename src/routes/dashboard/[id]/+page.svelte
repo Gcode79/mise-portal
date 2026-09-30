@@ -536,8 +536,8 @@
     .invite-note { font-size: 0.8125rem; color: rgba(255,255,255,0.45); margin: 0.5rem 0 1rem; }
     .invite-new { display: flex; gap: 0.5rem; }
     .invite-url { flex: 1; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.8125rem; color: rgba(255,255,255,0.9); font-family: monospace; min-width: 0; }
-    .invite-btn { background: #EA580C; color: #fff; border: none; border-radius: 8px; padding: 0.5rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
-    .invite-btn:hover:not(:disabled) { background: #C2410C; }
+    .invite-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; border-radius: 8px; padding: 0.5rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .invite-btn:hover:not(:disabled) { filter: brightness(1.08); }
     .invite-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .invite-list { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
     .invite-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.5rem 0; border-bottom: 1px solid rgba(255,255,255,0.06); }

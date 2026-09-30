@@ -133,26 +133,6 @@
 	<div class="cap"><span>Step inside.</span></div>
 </div>
 
-<section class="story" id="story">
-	<div class="wrap">
-		<p class="kicker">WHY "MISE"</p>
-		<h2>Called <em>Mise</em> twice over.</h2>
-		<div class="story-grid">
-			<div class="story-card">
-				<p class="lang">mise en place</p>
-				<p class="pron">FRENCH · "everything in its place"</p>
-				<p>The chef's discipline: every ingredient prepared, every tool ready, before the work begins. A portal where nothing is lost, scattered, or buried in an inbox.</p>
-			</div>
-			<div class="story-card">
-				<p class="lang">mise</p>
-				<p class="pron">IRISH · "mish-eh" · "I / me"</p>
-				<p>The word for self, for identity, for ownership. Your studio's space should never look like someone else's software — it should feel like yours.</p>
-			</div>
-		</div>
-		<p class="fusion">A portal where everything is in its place — <span class="grad">and it's unmistakably yours.</span></p>
-	</div>
-</section>
-
 <section class="product" id="product">
 	<div class="wrap">
 		<p class="kicker">HOW IT WORKS</p>
@@ -236,6 +216,26 @@
 				<a class="btn btn-ghost" href="/signup?plan=white-label">Choose White-Label</a>
 			</div>
 		</div>
+	</div>
+</section>
+
+<section class="story" id="story">
+	<div class="wrap">
+		<p class="kicker">WHY "MISE"</p>
+		<h2>Called <em>Mise</em> twice over.</h2>
+		<div class="story-grid">
+			<div class="story-card">
+				<p class="lang">mise en place</p>
+				<p class="pron">FRENCH · "everything in its place"</p>
+				<p>The chef's discipline: every ingredient prepared, every tool ready, before the work begins. A portal where nothing is lost, scattered, or buried in an inbox.</p>
+			</div>
+			<div class="story-card">
+				<p class="lang">mise</p>
+				<p class="pron">IRISH · "mish-eh" · "I / me"</p>
+				<p>The word for self, for identity, for ownership. Your studio's space should never look like someone else's software — it should feel like yours.</p>
+			</div>
+		</div>
+		<p class="fusion">A portal where everything is in its place — <span class="grad">and it's unmistakably yours.</span></p>
 	</div>
 </section>
 

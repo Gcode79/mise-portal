@@ -123,8 +123,8 @@
     input:disabled { background: #1a1a1a; color: #525252; cursor: not-allowed; }
     input[type="color"] { padding: 0.25rem; height: 2.5rem; cursor: pointer; }
 
-    .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: #EA580C; color: #FFFFFF; border: none; padding: 0.75rem; border-radius: 8px; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: background 0.2s; margin-top: 0.25rem; }
-    .submit-btn:hover:not(:disabled) { background: #C2410C; }
+    .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; padding: 0.75rem; border-radius: 8px; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: background 0.2s; margin-top: 0.25rem; }
+    .submit-btn:hover:not(:disabled) { filter: brightness(1.08); }
     .submit-btn:disabled { background: #7C2D12; cursor: not-allowed; }
 
     .error-banner { background: rgba(220,38,38,0.15); color: #F87171; padding: 0.75rem; border-radius: 6px; font-size: 0.875rem; border: 1px solid rgba(220,38,38,0.2); }

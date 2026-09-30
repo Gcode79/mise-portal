@@ -67,12 +67,38 @@ export const load = async ({ locals }) => {
         .order('created_at', { ascending: false })
         .limit(10);
 
+    // Onboarding drive: progress toward the first paid delivery, the moment
+    // that sells the product. Four cheap existence checks, best-effort —
+    // never fails the page. The checklist card renders while hasPayment is
+    // false; once money has moved, the studio has graduated.
+    let onboarding = null;
+    if ((role === ROLE_AGENCY || role === ROLE_ADMIN) && (projects || []).length > 0) {
+        try {
+            const projectIds = projects.map((p) => p.id);
+            const [filesRes, invitesRes, paidRes] = await Promise.all([
+                locals.supabase.from('project_files').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
+                locals.supabase.from('project_invites').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
+                locals.supabase.from('invoices').select('id', { count: 'exact', head: true }).in('project_id', projectIds).eq('status', 'paid'),
+            ]);
+            const hasClientViaEmail = (projects || []).some((p) => p.client_email);
+            onboarding = {
+                hasProject: true,
+                hasUpload: (filesRes.count || 0) > 0,
+                hasClient: hasClientViaEmail || (invitesRes.count || 0) > 0,
+                hasPayment: (paidRes.count || 0) > 0,
+            };
+        } catch (e) {
+            console.error('onboarding progress failed:', e);
+        }
+    }
+
     return {
         user,
         role,
         userProfile: userProfile || null,
         projects: projects || [],
         activities: activities || [],
+        onboarding,
         // Agencies with nothing to show get a guided first-run state instead of
         // an empty list. `owned` is the agency/admin-owned count, which is what
         // the first-run copy is about — a client seeing someone else's project in

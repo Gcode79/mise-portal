@@ -38,8 +38,14 @@
 			<button type="submit" class="cta-btn">Continue to secure checkout</button>
 		</form>
 
+		<ul class="assurances">
+			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>14-day free trial</li>
+			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>No charge until it ends</li>
+			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Cancel anytime</li>
+		</ul>
+
 		<p class="fine-print">
-			14-day trial, no charge until it ends. Already have an account?
+			Already have an account?
 			<a href="/login">Sign in</a>
 		</p>
 	</div>
@@ -54,18 +60,21 @@
 	.plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
 	.plan-card { position: relative; display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem 0.75rem; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
 	.plan-card input { position: absolute; opacity: 0; pointer-events: none; }
-	.plan-card.selected { border-color: #EA580C; background: rgba(234, 88, 12, 0.08); }
+	.plan-card.selected { border-color: #6366F1; background: rgba(99, 102, 241, 0.10); }
 	.plan-name { color: #FFFFFF; font-weight: 600; font-size: 0.875rem; }
 	.plan-price { color: #FFFFFF; font-weight: 700; font-size: 1.25rem; }
 	.plan-price .per { font-weight: 400; font-size: 0.75rem; color: #A3A3A3; }
 	.plan-tagline { color: #A3A3A3; font-size: 0.75rem; line-height: 1.4; }
 	.signup-input { background: #171717; border: 1px solid #333; border-radius: 8px; padding: 0.75rem 1rem; color: #FFFFFF; font-size: 0.9375rem; outline: none; width: 100%; box-sizing: border-box; }
-	.signup-input:focus { border-color: #EA580C; box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.2); }
+	.signup-input:focus { border-color: #6366F1; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25); }
 	.signup-input::placeholder { color: #525252; }
-	.cta-btn { background: #EA580C; color: #FFFFFF; padding: 0.875rem 2rem; border-radius: 8px; font-weight: 600; font-size: 1rem; border: none; cursor: pointer; transition: transform 0.2s, background 0.2s; }
-	.cta-btn:hover { background: #C2410C; transform: scale(1.02); }
+	.cta-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.875rem 2rem; border-radius: 8px; font-weight: 600; font-size: 1rem; border: none; cursor: pointer; transition: transform 0.2s, background 0.2s; }
+	.cta-btn:hover { filter: brightness(1.08); transform: scale(1.02); }
 	.error-text { color: #F87171; font-size: 0.8125rem; margin: 0; text-align: center; }
+	.assurances { list-style: none; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 1.25rem 0 0; padding: 0; }
+	.assurances li { display: inline-flex; align-items: center; gap: 0.375rem; color: rgba(255,255,255,0.65); font-size: 0.8125rem; font-weight: 500; }
+	.assurances svg { color: #34D399; flex: none; }
 	.fine-print { color: #737373; font-size: 0.8125rem; text-align: center; margin: 1.25rem 0 0; }
-	.fine-print a { color: #EA580C; text-decoration: none; }
+	.fine-print a { color: #7DD3FC; text-decoration: none; }
 	@media (max-width: 520px) { .plan-grid { grid-template-columns: 1fr; } }
 </style>

@@ -62,7 +62,7 @@
         font-weight: 600;
         letter-spacing: 0.14em;
         text-transform: uppercase;
-        color: #ea580c;
+        color: #7DD3FC;
         margin: 0 0 0.75rem;
         font-family: 'Inter', sans-serif;
     }
@@ -103,13 +103,13 @@
         cursor: pointer;
         border: none;
         text-decoration: none;
-        background: #ea580c;
-        color: #fff;
+        background: linear-gradient(135deg, #7DD3FC, #6366F1);
+        color: #06121f;
         transition: background-color 0.2s, transform 0.15s;
     }
 
     .btn:hover {
-        background: #c2410c;
+        filter: brightness(1.08);
         transform: translateY(-1px);
     }
 

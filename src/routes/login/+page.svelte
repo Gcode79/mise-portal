@@ -86,14 +86,14 @@
     .login-input:focus { border-color: #FFFFFF; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.15); }
     .login-input::placeholder { color: #525252; }
 
-    .cta-btn { background: #EA580C; color: #FFFFFF; padding: 0.875rem 2rem; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 1rem; transition: transform 0.2s, background 0.2s; border: none; cursor: pointer; }
-    .cta-btn:hover { background: #C2410C; transform: scale(1.02); }
-    .cta-btn:focus { outline: none; border-color: #EA580C; box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.2); }
-    .cta-btn:disabled { background: #9A3412; color: rgba(255,255,255,0.5); cursor: not-allowed; transform: none; }
+    .cta-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.875rem 2rem; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 1rem; transition: transform 0.2s, background 0.2s; border: none; cursor: pointer; }
+    .cta-btn:hover { filter: brightness(1.08); transform: scale(1.02); }
+    .cta-btn:focus { outline: none; border-color: #6366F1; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25); }
+    .cta-btn:disabled { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.4); cursor: not-allowed; transform: none; }
 
-    .secondary-btn { background: transparent; color: #EA580C; padding: 0.75rem 2rem; border-radius: 8px; font-weight: 600; font-size: 1rem; transition: transform 0.2s, background 0.2s; border: none; cursor: pointer; }
-    .secondary-btn:hover { background: rgba(234, 88, 12, 0.15); transform: scale(1.02); }
-    .secondary-btn:focus { outline: none; border-color: #EA580C; box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.2); }
+    .secondary-btn { background: transparent; color: #7DD3FC; padding: 0.75rem 2rem; border-radius: 8px; font-weight: 600; font-size: 1rem; transition: transform 0.2s, background 0.2s; border: none; cursor: pointer; }
+    .secondary-btn:hover { background: rgba(125, 211, 252, 0.10); transform: scale(1.02); }
+    .secondary-btn:focus { outline: none; border-color: #6366F1; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25); }
 
     .hint-text { color: rgba(255,255,255,0.5); font-size: 0.8125rem; margin: 0; text-align: center; }
 
@@ -102,9 +102,9 @@
     .error-text { color: #F87171; font-size: 0.8125rem; margin: 0; text-align: center; }
 
     .oauth-form { display: flex; flex-direction: column; gap: 0; }
-    .google-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.75rem; background: #EA580C; color: #FFFFFF; padding: 0.875rem; border-radius: 8px; font-weight: 600; font-size: 0.9375rem; border: none; cursor: pointer; transition: transform 0.2s, background 0.2s; }
-    .google-btn:hover { background: #C2410C; transform: scale(1.02); }
-    .google-btn:focus { outline: none; border-color: #EA580C; box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.2); }
+    .google-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.75rem; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.875rem; border-radius: 8px; font-weight: 600; font-size: 0.9375rem; border: none; cursor: pointer; transition: transform 0.2s, background 0.2s; }
+    .google-btn:hover { filter: brightness(1.08); transform: scale(1.02); }
+    .google-btn:focus { outline: none; border-color: #6366F1; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25); }
     .divider { display: flex; align-items: center; text-align: center; margin: 1.5rem 0; }
     .divider::before, .divider::after { content: ''; flex: 1; border-bottom: 1px solid rgba(255,255,255,0.1); }
     .divider span { padding: 0 1rem; color: rgba(255,255,255,0.5); font-size: 0.8125rem; font-weight: 500; }
