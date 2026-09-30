@@ -65,7 +65,7 @@
 			<a href="#story">Story</a>
 			<a href="#product">Product</a>
 			<a href="#pricing">Pricing</a>
-			<a href="/login">Sign in</a>
+			<a href="/login" class="signin-link">Sign in</a>
 			<a class="btn btn-pri btn-sm" href="/signup">Get started</a>
 			<button type="button" class="theme-toggle" onclick={toggleTheme} aria-label={$theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} title="Toggle color theme">
 				{#if $theme === 'light'}
@@ -417,6 +417,7 @@
 	.dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--faint); display: block; }
 	.url { flex: 1; background: var(--pill-bg); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 8px; font-size: 0.75rem; color: var(--muted); padding: 0.35rem 0.9rem; text-align: center; }
 	.bbody { display: grid; grid-template-columns: 200px 1fr; min-height: 380px; }
+	.bbody > * { min-width: 0; } /* grid blowout guard: long nowrap pills/filenames must shrink, not clip */
 	.side { background: #0A101D; border-right: 1px solid rgba(125, 211, 252, 0.1); padding: 1.2rem 0.9rem; }
 	.sbrand { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 1.6rem; padding: 0 0.3rem; }
 	.sbrand img { width: 26px; height: 26px; display: block; }
@@ -533,7 +534,8 @@
 		.story-grid, .steps, .plans, .found-inner { grid-template-columns: 1fr; }
 		.watch { padding: 1.5rem 1.25rem; }
 		.watch-row input { min-width: 100%; }
-		.links a:not(.btn) { display: none; }
+		.links a:not(.btn):not(.signin-link) { display: none; }
+		.smain { padding: 1.1rem 1rem; }
 		.foot-grid { grid-template-columns: 1fr 1fr; }
 		.hero { padding: 3.5rem 0 2rem; }
 		.bbody { grid-template-columns: 1fr; }
