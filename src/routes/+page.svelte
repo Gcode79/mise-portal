@@ -569,7 +569,7 @@
 
 	/* Footer */
 	footer { border-top: 1px solid rgba(125, 211, 252, 0.1); padding: 2.5rem 0 1.5rem; }
-	.foot-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
+	.foot-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
 	.foot-brand .brand span { font-size: 1.1rem; }
 	.foot-brand p { color: var(--muted); font-size: 0.85rem; font-family: 'Fraunces', serif; font-style: italic; margin: 0.75rem 0 1rem; }
 	.foot-head { display: block; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--foot-hi); margin-bottom: 0.9rem; }
