@@ -57,7 +57,7 @@ export async function getInvoiceAgency(admin, agencyId) {
  * promise honest — zero files, zero promise.
  * @returns {Promise<number | null>} the count, or null when it could not be read
  */
-async function countReleasableFiles(admin, projectId, milestoneId) {
+export async function countReleasableFiles(admin, projectId, milestoneId) {
 	let q = admin
 		.from('project_files')
 		.select('id', { count: 'exact', head: true })

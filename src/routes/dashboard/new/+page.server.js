@@ -46,7 +46,7 @@ export const actions = {
 
         const formData = await request.formData();
         const projectName = (formData.get('project_name') || '').toString().trim();
-        const rawClientEmail = (formData.get('client_email') || '').toString().trim();
+        const rawClientEmail = (formData.get('client_email') || '').toString().trim().toLowerCase();
         const brandColor = (formData.get('brand_color') || '#171717').toString().trim();
         const logoUrl = (formData.get('logo_url') || '').toString().trim();
 

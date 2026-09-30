@@ -120,6 +120,11 @@ export function inviteClaimExpiryFilter(now = new Date()) {
  * Accept an invite for a signed-in user. Idempotent per user (re-joining is
  * a no-op), and the uses increment is guarded so concurrent accepts cannot
  * overshoot max_uses.
+ *
+ * A failed membership write must never burn a use: the claim is released
+ * with a guarded decrement (only when no concurrent claim moved `uses`
+ * further — otherwise the row is left untouched rather than clobbered).
+ *
  * @param {any} admin
  * @param {InviteRow} invite
  * @param {{ id: string, email?: string | null }} user
@@ -140,9 +145,10 @@ export async function acceptInvite(admin, invite, user) {
 	// Guarded increment: only succeeds while uses < max_uses, not revoked, and
 	// not expired. The expiry re-check closes the race between the
 	// isInviteUsable() check above and this write.
+	const claimedUses = (invite.uses ?? 0) + 1;
 	const { data: claimed, error: claimErr } = await admin
 		.from('project_invites')
-		.update({ uses: (invite.uses ?? 0) + 1 })
+		.update({ uses: claimedUses })
 		.eq('id', invite.id)
 		.eq('uses', invite.uses ?? 0)
 		.is('revoked_at', null)
@@ -156,7 +162,19 @@ export async function acceptInvite(admin, invite, user) {
 		{ project_id: invite.project_id, user_id: user.id, email: user.email ?? null },
 		{ onConflict: 'project_id,user_id' }
 	);
-	if (memberErr) throw new Error(`acceptInvite member insert failed: ${memberErr.message}`);
+	if (memberErr) {
+		// Release the claimed use so a transient membership failure does not
+		// burn it and lock the invitee out. Guarded: only decrements when
+		// `uses` is still exactly what we claimed (no concurrent accept moved
+		// it) — otherwise the row is left alone rather than clobbered.
+		const { error: releaseErr } = await admin
+			.from('project_invites')
+			.update({ uses: claimedUses - 1 })
+			.eq('id', invite.id)
+			.eq('uses', claimedUses);
+		if (releaseErr) console.error('acceptInvite claim release failed:', releaseErr);
+		throw new Error(`acceptInvite member insert failed: ${memberErr.message}`);
+	}
 	return { joined: true, alreadyMember: false };
 }
 

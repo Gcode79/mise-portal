@@ -23,17 +23,33 @@ export async function applyPendingGrants(admin, user) {
 		if (grantError || !grant) return null;
 
 		const { data: row } = await admin.from('users').select('role').eq('id', user.id).single();
-		// Never demote an admin.
-		if (row && row.role !== 'admin') {
-			await admin
-				.from('users')
-				.update({
-					role: 'agency',
-					plan: grant.plan,
-					subscription_status: 'active',
-					stripe_customer_id: grant.stripe_customer_id
-				})
-				.eq('id', user.id);
+		// Users row not created yet (handle_new_user runs on first login):
+		// keep the grant so a later page load retries the promotion.
+		// Deleting it here would destroy proof of payment with no promotion.
+		if (!row) {
+			console.warn(`applyPendingGrants: no users row for ${user.id} yet; keeping grant for retry`);
+			return null;
+		}
+		// Never demote an admin. The grant has served its purpose — an
+		// admin outranks it — so it can be cleared.
+		if (row.role === 'admin') {
+			await admin.from('pending_agency_grants').delete().eq('email', email);
+			return null;
+		}
+		const { error: promoteErr } = await admin
+			.from('users')
+			.update({
+				role: 'agency',
+				plan: grant.plan,
+				subscription_status: 'active',
+				stripe_customer_id: grant.stripe_customer_id
+			})
+			.eq('id', user.id);
+		if (promoteErr) {
+			// Promotion failed: keep the grant so the next page load
+			// retries instead of losing the paid plan.
+			console.error('applyPendingGrants promotion failed:', promoteErr);
+			return null;
 		}
 		await admin.from('pending_agency_grants').delete().eq('email', email);
 		return grant.plan;

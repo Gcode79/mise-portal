@@ -32,7 +32,7 @@ import { json } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { getProjectInvoice } from '$lib/invoices.js';
+import { getProjectInvoice, countReleasableFiles } from '$lib/invoices.js';
 import { classifyCheckoutEvent, classifyAsyncPaymentEvent, classifyPaymentIntentEvent } from '$lib/connectWebhook.js';
 import { claimStripeEvent } from '$lib/stripeWebhook.js';
 import { notifyClient, sendPaymentReceipt, notifyOwnerPayment, notifyOwnerPaymentFailed, notifyClientPaymentFailed, notifyOwnerDuplicatePayment, notifyOwnerVoidPayment, notifyClientVoidPayment, notifyClientDuplicatePayment, notifyOwnerInvoiceRefunded, notifyClientInvoiceRefunded, notifyOwnerPartialRefund, notifyOwnerDisputeCreated, notifyClientDisputeCreated, notifyOwnerDisputeWon, notifyOwnerDisputeLost, notifyOwnerRefundUnprocessed } from '$lib/vaultRelease.js';
@@ -341,8 +341,12 @@ export const POST = async ({ request }) => {
 			case 'checkout.session.async_payment_failed': {
 				// The async payment failed after the session completed: money
 				// never moved, so nothing applies. Record it once so the
-				// studio sees the abandoned checkout in the trail. The claim
-				// is at-most-once here (cosmetic record, no RPC involved).
+				// studio sees the abandoned checkout in the trail, and tell
+				// BOTH the studio owner and the client — the client attempted
+				// payment and needs a retry path, otherwise the open invoice
+				// rots silently. The claim is at-most-once here (cosmetic
+				// record, no RPC involved), so a redelivered event cannot
+				// re-notify.
 				const session = event.data.object;
 				const invoiceId = session.metadata?.invoice_id ?? null;
 				const projectId = session.metadata?.project_id ?? null;
@@ -364,6 +368,35 @@ export const POST = async ({ request }) => {
 						});
 					} catch (err) {
 						console.error('connect webhook: abandonment activity failed:', err);
+					}
+					try {
+						const { data: failedProject } = await admin
+							.from('projects')
+							.select('id, project_name, client_email, agency_id')
+							.eq('id', projectId)
+							.maybeSingle();
+						if (failedProject) {
+							// Milestone-scoped like the release predicate: the
+							// unlock promise is conditional on files pending
+							// release for THIS invoice.
+							const releasableCount = await countReleasableFiles(
+								admin,
+								projectId,
+								failedInvoice.milestone_id ?? null
+							);
+							await notifyOwnerPaymentFailed({
+								project: failedProject,
+								invoice: failedInvoice,
+								reason: 'async payment failed'
+							});
+							await notifyClientPaymentFailed({
+								project: failedProject,
+								invoice: failedInvoice,
+								releasableCount
+							});
+						}
+					} catch (err) {
+						console.error('connect webhook: async-failure notify failed:', err);
 					}
 				}
 				break;

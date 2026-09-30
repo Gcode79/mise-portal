@@ -40,7 +40,7 @@ export const load = async ({ locals }) => {
 	// Studio identity for the branding section. Best-effort: before migration
 	// 011 is applied these columns do not exist, so a failed select leaves
 	// the form empty rather than failing the page.
-	let branding = { studioName: '', hideMiseBranding: false, mediaLightbox: true };
+	let branding = { studioName: '', hideMiseBranding: false, mediaLightbox: true, brandColor: null, logoUrl: null };
 	let avatarUrl = null;
 	let avatarIsUpload = false;
 	try {
@@ -53,7 +53,9 @@ export const load = async ({ locals }) => {
 			branding = {
 				studioName: brandRow.studio_name ?? '',
 				hideMiseBranding: brandRow.hide_mise_branding === true,
-				mediaLightbox: brandRow.pref_media_lightbox !== false
+				mediaLightbox: brandRow.pref_media_lightbox !== false,
+				brandColor: null,
+				logoUrl: null
 			};
 			// Google OAuth fallback: Supabase stores the provider picture in
 			// user_metadata (avatar_url or picture), so linked accounts show
@@ -70,6 +72,26 @@ export const load = async ({ locals }) => {
 		}
 	} catch (err) {
 		console.error('branding lookup failed:', err);
+	}
+
+	// Current studio-wide brand color/logo for the form's initial values.
+	// updateBranding applies these to every project at once, so any project
+	// carries the current values. Best-effort: a failed read leaves the
+	// form on its defaults rather than failing the page.
+	try {
+		const { data: projRow } = await getAdminClient()
+			.from('projects')
+			.select('brand_color, logo_url')
+			.eq('agency_id', user.id)
+			.order('created_at', { ascending: false })
+			.limit(1)
+			.maybeSingle();
+		if (projRow) {
+			branding.brandColor = projRow.brand_color ?? null;
+			branding.logoUrl = projRow.logo_url ?? null;
+		}
+	} catch (err) {
+		console.error('branding project lookup failed:', err);
 	}
 
 	let currentPlan = userRecord?.plan ?? null;
@@ -191,13 +213,16 @@ export const actions = {
 		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
 		const formData = await request.formData();
 		const studioName = (formData.get('agency_name') || '').toString().trim() || null;
-		const brandColor = (formData.get('brand_color') || '').toString().trim() || null;
+		// The color TEXT field is authoritative: a color picker always
+		// submits a value, so only the text field can express "cleared".
+		// Empty text (or empty logo URL) clears the value on every project.
+		const brandColor = (formData.get('brand_color_text') || '').toString().trim() || null;
 		const logoUrl = (formData.get('logo_url') || '').toString().trim() || null;
 		if (studioName && studioName.length > 120) {
 			return fail(400, { error: 'Studio name too long (120 characters max).' });
 		}
 		if (brandColor && !/^#[0-9A-Fa-f]{6}$/.test(brandColor)) {
-			return fail(400, { error: 'Invalid brand color format.' });
+			return fail(400, { error: 'Invalid brand color format — use #RRGGBB, or empty to clear.' });
 		}
 		if (logoUrl && logoUrl.length > 500) {
 			return fail(400, { error: 'Logo URL too long.' });
@@ -206,6 +231,13 @@ export const actions = {
 			return fail(400, { error: 'Logo URL must start with https://' });
 		}
 		const admin = getAdminClient();
+		// Read the current name first so a later failure can roll the
+		// branding save back instead of leaving a half-saved state.
+		const { data: before } = await admin
+			.from('users')
+			.select('studio_name')
+			.eq('id', locals.user.id)
+			.maybeSingle();
 		// Studio name is studio-wide. Color + logo apply to every project so
 		// the whole client base rebrands at once; per-project overrides stay
 		// in each workspace's settings.
@@ -219,15 +251,26 @@ export const actions = {
 			}
 			return fail(500, { error: nameErr.message });
 		}
-		if (brandColor || logoUrl) {
-			const patch = {};
-			if (brandColor) patch.brand_color = brandColor;
-			if (logoUrl) patch.logo_url = logoUrl;
-			const { error: projErr } = await admin
-				.from('projects')
-				.update(patch)
-				.eq('agency_id', locals.user.id);
-			if (projErr) return fail(500, { error: projErr.message });
+		// Explicit nulls: clearing a field wipes it on every project. The
+		// fields are always present in this form, so the update always runs.
+		const { error: projErr } = await admin
+			.from('projects')
+			.update({ brand_color: brandColor, logo_url: logoUrl })
+			.eq('agency_id', locals.user.id);
+		if (projErr) {
+			// Best-effort rollback of the name change: report honestly
+			// either way, never claim success on a half-saved brand.
+			const { error: revertErr } = await admin
+				.from('users')
+				.update({ studio_name: before?.studio_name ?? null })
+				.eq('id', locals.user.id);
+			if (revertErr) {
+				console.error('updateBranding rollback failed:', revertErr);
+				return fail(500, {
+					error: 'Branding partially saved (studio name updated, project colors/logos not). Please retry.'
+				});
+			}
+			return fail(500, { error: 'Could not save branding — nothing was changed.' });
 		}
 		return { success: true, message: 'Branding updated successfully!' };
 	},

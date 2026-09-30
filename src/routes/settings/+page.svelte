@@ -12,8 +12,10 @@
     // the user types, the draft wins. Reset after save picks up fresh data.
     let /** @type {string | undefined} */ nameDraft = $state(undefined);
     const displayName = $derived(nameDraft ?? data.branding?.studioName ?? '');
-    let previewColor = $state('#6366F1');
-    let previewLogo = $state('');
+    // Initialized from saved values: the color text field is the clearable
+    // source of truth (empty it to clear), the picker is a visual aid.
+    let previewColor = $state(data.branding?.brandColor ?? '#6366F1');
+    let previewLogo = $state(data.branding?.logoUrl ?? '');
 
     const successMsg = data.success === 'true';
     const canceledMsg = data.canceled === 'true';
@@ -304,7 +306,7 @@
             <p class="panel-lede">
                 Your studio name appears on every client portal. The color and logo
                 below apply to all your projects at once — fine-tune per project in
-                each workspace's settings.
+                each workspace's settings. Empty the color or logo field to clear it.
             </p>
             <div class="brand-grid">
                 <form
@@ -329,16 +331,6 @@
                             placeholder="e.g., Acme Studio"
                             value={displayName}
                             oninput={(e) => (nameDraft = e.currentTarget.value)}
-                            disabled={isBranding}
-                        />
-                    </div>
-                    <div class="form-group">
-                        <label for="support_email">Support email</label>
-                        <input
-                            type="email"
-                            id="support_email"
-                            name="support_email"
-                            placeholder="hello@yourstudio.com"
                             disabled={isBranding}
                         />
                     </div>

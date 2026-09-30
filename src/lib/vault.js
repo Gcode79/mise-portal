@@ -9,7 +9,9 @@
 // project. Both of those routes now call canAccessProject() so the rule is
 // defined once.
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from './roles.js';
-import { getAdminClient } from './supabaseAdmin.js';
+// NOTE: supabaseAdmin.js is imported lazily inside the functions that need
+// it — a static import would pull serverEnv.js -> $app/server, which does
+// not resolve outside SvelteKit (and breaks node --test).
 
 /** Per-plan vault capacity. Caps only - there is no format allowlist. */
 /** @type {Record<string, number>} */
@@ -160,6 +162,7 @@ export async function canAccessProject(supabase, user, project) {
 	// deny-by-default under RLS. This is additive — the legacy client_email
 	// match above keeps working for projects created before invites existed.
 	try {
+		const { getAdminClient } = await import('./supabaseAdmin.js');
 		const { data: membership } = await getAdminClient()
 			.from('project_members')
 			.select('project_id')
@@ -177,6 +180,48 @@ export async function canAccessProject(supabase, user, project) {
 /** @param {{allowed: boolean, role: string|null, reason: string}} access */
 export function canManageVault(access) {
 	return access.allowed && (access.role === ROLE_ADMIN || access.role === ROLE_AGENCY);
+}
+
+/**
+ * Load a project row for a signed-in user.
+ *
+ * The user-scoped RLS policy on projects (`tenant_projects_select`) has no
+ * member leg, so a magic-invite member's plain select returns nothing. This
+ * helper tries the user-scoped load first, then falls back to an
+ * admin-scoped load of THAT project id only, gated on a verified
+ * project_members row for (project_id, user.id). Non-members learn nothing
+ * new: the fallback returns null for them exactly like the RLS path.
+ *
+ * @param {any} supabase user-scoped client
+ * @param {{ id?: string } | null} user
+ * @param {string} projectId
+ * @param {any} [adminOverride] test seam: injected admin client instead of getAdminClient()
+ * @returns {Promise<{ project: any | null, viaMemberFallback: boolean }>}
+ */
+export async function loadProjectForUser(supabase, user, projectId, adminOverride = null) {
+	const { data, error } = await supabase.from('projects').select('*').eq('id', projectId).single();
+	if (!error && data) return { project: data, viaMemberFallback: false };
+	if (!user?.id) return { project: null, viaMemberFallback: false };
+	try {
+		const admin = adminOverride ?? (await import('./supabaseAdmin.js')).getAdminClient();
+		const { data: membership } = await admin
+			.from('project_members')
+			.select('project_id')
+			.eq('project_id', projectId)
+			.eq('user_id', user.id)
+			.maybeSingle();
+		if (!membership) return { project: null, viaMemberFallback: false };
+		const { data: proj, error: projErr } = await admin
+			.from('projects')
+			.select('*')
+			.eq('id', projectId)
+			.single();
+		if (projErr || !proj) return { project: null, viaMemberFallback: false };
+		return { project: proj, viaMemberFallback: true };
+	} catch (e) {
+		console.error('loadProjectForUser member fallback failed:', e);
+		return { project: null, viaMemberFallback: false };
+	}
 }
 
 // ---------------------------------------------------------------------------

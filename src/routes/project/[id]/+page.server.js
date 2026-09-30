@@ -2,7 +2,7 @@
 import { fail, error } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { canAccessProject, canManageVault } from '$lib/vault.js';
+import { canAccessProject, canManageVault, loadProjectForUser } from '$lib/vault.js';
 import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices } from '$lib/invoices.js';
 import { getConnectState } from '$lib/connect.js';
 import { sendEmail, portalBaseUrl } from '$lib/email.js';
@@ -47,16 +47,17 @@ export const load = async ({ params, cookies, locals }) => {
 	// Auth is enforced by src/hooks.server.js before this runs.
 	const supabase = getSupabase(cookies);
 
-	const { data: project, error: projectError } = await supabase
-		.from('projects')
-		.select('*')
-		.eq('id', params.id)
-		.single();
+	// Magic-invite members have no leg in the user-scoped projects RLS
+	// policy, so loadProjectForUser() falls back to a membership-gated
+	// admin read of this project id only. Non-members still get the
+	// original soft-fail "Project not found."
+	const { project, viaMemberFallback } = await loadProjectForUser(supabase, locals.user, params.id);
 
 	// Not-found keeps its original soft-fail contract. RLS already hides other
-	// tenants' rows from this user-scoped client, so this branch means the id
-	// does not exist rather than that it belongs to someone else.
-	if (projectError || !project) {
+	// tenants' rows from this user-scoped client, and the member fallback
+	// only serves verified members, so this branch means the id does not
+	// exist rather than that it belongs to someone else.
+	if (!project) {
 		return { project: null, deliverable: null, vaultFiles: [], milestones: [], error: 'Project not found.' };
 	}
 
@@ -85,7 +86,12 @@ export const load = async ({ params, cookies, locals }) => {
 		};
 	}
 
-	const { data: deliverable } = await supabase
+	// The deliverables RLS policy has the same missing member leg as projects,
+	// so a magic-invite member's user-scoped read would silently return no
+	// rows. Entitlement was already decided by canAccessProject() above, so
+	// the member fallback reads through the admin client scoped to this
+	// project id — same scoping, no wider access.
+	const { data: deliverable } = await (viaMemberFallback ? getAdminClient() : supabase)
 		.from('deliverables')
 		.select('*')
 		.eq('project_id', project.id)
@@ -266,13 +272,11 @@ export const actions = {
 		// The route lives under /project/[id], so the project in scope comes from
 		// the URL rather than from form data. Check entitlement on it before
 		// touching any deliverable.
-		const { data: project, error: projectError } = await supabase
-			.from('projects')
-			.select('*')
-			.eq('id', params.id)
-			.single();
+		// Member fallback: magic-invite members have no leg in the
+		// user-scoped projects RLS policy (see loadProjectForUser).
+		const { project, viaMemberFallback } = await loadProjectForUser(supabase, locals.user, params.id);
 
-		if (projectError || !project) {
+		if (!project) {
 			return fail(404, { error: 'Project not found or access denied.' });
 		}
 		const access = await canAccessProject(supabase, locals.user, project);
@@ -286,7 +290,7 @@ export const actions = {
 		//    the entitled project. A deliverable id from another tenant matches
 		//    no row here and is rejected below, so the update cannot reach
 		//    outside this project.
-		const { data: deliverable, error } = await supabase
+		const { data: deliverable, error } = await (viaMemberFallback ? getAdminClient() : supabase)
 			.from('deliverables')
 			.update({ status: 'approved' })
 			.eq('id', deliverableId)
@@ -338,13 +342,11 @@ export const actions = {
 			return fail(400, { error: 'Missing deliverable ID' });
 		}
 
-		const { data: project, error: projectError } = await supabase
-			.from('projects')
-			.select('*')
-			.eq('id', params.id)
-			.single();
+		// Member fallback: magic-invite members have no leg in the
+		// user-scoped projects RLS policy (see loadProjectForUser).
+		const { project, viaMemberFallback } = await loadProjectForUser(supabase, locals.user, params.id);
 
-		if (projectError || !project) {
+		if (!project) {
 			return fail(404, { error: 'Project not found or access denied.' });
 		}
 		const access = await canAccessProject(supabase, locals.user, project);
@@ -354,7 +356,7 @@ export const actions = {
 		const clientOnly = requireClientLeg(access, 'withdraw approvals');
 		if (clientOnly) return clientOnly;
 
-		const { data: deliverable, error } = await supabase
+		const { data: deliverable, error } = await (viaMemberFallback ? getAdminClient() : supabase)
 			.from('deliverables')
 			.update({ status: 'pending_approval' })
 			.eq('id', deliverableId)
@@ -403,13 +405,11 @@ export const actions = {
 			return fail(400, { error: 'Please describe the changes you would like.' });
 		}
 
-		const { data: project, error: projectError } = await supabase
-			.from('projects')
-			.select('*')
-			.eq('id', params.id)
-			.single();
+		// Member fallback: magic-invite members have no leg in the
+		// user-scoped projects RLS policy (see loadProjectForUser).
+		const { project, viaMemberFallback } = await loadProjectForUser(supabase, locals.user, params.id);
 
-		if (projectError || !project) {
+		if (!project) {
 			return fail(404, { error: 'Project not found or access denied.' });
 		}
 		const access = await canAccessProject(supabase, locals.user, project);
@@ -420,7 +420,7 @@ export const actions = {
 		if (clientOnly) return clientOnly;
 
 		// Confirm the deliverable belongs to this project before touching it.
-		const { data: deliverable } = await supabase
+		const { data: deliverable } = await (viaMemberFallback ? getAdminClient() : supabase)
 			.from('deliverables')
 			.select('id, title')
 			.eq('id', deliverableId)
@@ -484,13 +484,11 @@ export const actions = {
 
 	issueInvoice: async ({ request, params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
-		const { data: project, error: projectError } = await supabase
-			.from('projects')
-			.select('*')
-			.eq('id', params.id)
-			.single();
+		// Member fallback: magic-invite members have no leg in the
+		// user-scoped projects RLS policy (see loadProjectForUser).
+		const { project, viaMemberFallback } = await loadProjectForUser(supabase, locals.user, params.id);
 
-		if (projectError || !project) {
+		if (!project) {
 			return fail(404, { error: 'Project not found or access denied.' });
 		}
 		const access = await canAccessProject(supabase, locals.user, project);

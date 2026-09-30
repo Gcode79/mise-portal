@@ -8,7 +8,7 @@
 // or the project client) — same rule as the portal page itself.
 import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { canAccessProject } from '$lib/vault.js';
+import { canAccessProject, loadProjectForUser } from '$lib/vault.js';
 
 /**
  * Count the vault files THIS payment released. The payment RPC sets
@@ -57,7 +57,9 @@ export const GET = async ({ params, locals, url }) => {
 	if (!locals.user) throw error(401, 'Not signed in.');
 
 	const client = locals.supabase;
-	const { data: project } = await client.from('projects').select('*').eq('id', params.projectId).single();
+	// Member fallback: magic-invite members have no leg in the user-scoped
+	// projects RLS policy (see loadProjectForUser).
+	const { project } = await loadProjectForUser(client, locals.user, params.projectId);
 	if (!project) throw error(404, 'Not found.');
 
 	const access = await canAccessProject(client, locals.user, project);

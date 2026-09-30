@@ -14,6 +14,7 @@ import { json } from '@sveltejs/kit';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { sendEmail, portalBaseUrl } from '$lib/email.js';
+import { countReleasableFiles } from '$lib/invoices.js';
 
 const REMINDER_MAX = 4;
 const REMINDER_MIN_GAP_MS = 3 * 24 * 60 * 60 * 1000;
@@ -156,25 +157,28 @@ export const POST = async ({ request }) => {
 		}
 		const invoiceLabel = milestoneTitle ? `"${milestoneTitle}" ($${amount})` : `$${amount}`;
 		// Honest unlock copy: only promise automatic file unlock when locked
-		// vault files are actually pending release for this project. A
-		// balance-only invoice must not make the promise.
-		let releasableCount = null;
-		try {
-			const { count, error: relErr } = await admin
-				.from('project_files')
-				.select('id', { count: 'exact', head: true })
-				.eq('project_id', inv.project_id)
-				.eq('is_vault', true)
-				.is('released_at', null)
-				.is('deleted_at', null);
-			if (!relErr) releasableCount = count ?? 0;
-		} catch {
-			// unknown — fall through to neutral copy
-		}
+		// vault files are actually pending release for THIS invoice.
+		// Milestone-scoped exactly like the release predicate in
+		// apply_invoice_payment() (migration 019): a milestone invoice must
+		// not promise files that belong to other milestones, and a general
+		// invoice must not promise milestone-gated files.
+		const releasableCount = await countReleasableFiles(admin, inv.project_id, inv.milestone_id);
 		const unlockLine =
 			releasableCount > 0
 				? `Sign in to your portal to pay — your files unlock automatically:\n`
 				: `Sign in to your portal to pay:\n`;
+		// Payment-race guard: the sweep snapshot may be stale — the invoice
+		// could have been paid, voided, or refunded since the sweep read it.
+		// Re-read the status immediately before sending so the cron never
+		// duns an invoice that is no longer outstanding.
+		{
+			const { data: fresh } = await admin
+				.from('invoices')
+				.select('status')
+				.eq('id', inv.id)
+				.maybeSingle();
+			if (!fresh || (fresh.status !== 'sent' && fresh.status !== 'overdue')) continue;
+		}
 		try {
 			await sendEmail(
 				project.client_email,
