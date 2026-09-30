@@ -3,6 +3,7 @@ import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { listInvites, listMembers } from '$lib/invites.js';
+import { resendInvoice, voidInvoice } from '$lib/invoices.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
 import { vaultCapForPlan, studioUsage, formatBytes } from '$lib/vault.js';
 
@@ -128,6 +129,33 @@ export const load = async ({ params, locals }) => {
         }
     }
 
+    // Invoices for this project (history + per-invoice actions). Invoices
+    // has RLS enabled with no user-facing SELECT policies, so this reads
+    // through the admin client scoped to this project id.
+    let invoices = [];
+    let connectOnboarded = false;
+    {
+        const admin = getAdminClient();
+        const { data: invs, error: invError } = await admin
+            .from('invoices')
+            .select('id, amount_cents, currency, status, due_at, sent_at, paid_at, milestone_id')
+            .eq('project_id', id)
+            .order('created_at', { ascending: false });
+        if (invError) {
+            console.error('project invoices lookup failed:', invError);
+        } else {
+            invoices = invs || [];
+        }
+        if (project?.agency_id) {
+            const { data: agency } = await admin
+                .from('users')
+                .select('stripe_connect_onboarded')
+                .eq('id', project.agency_id)
+                .maybeSingle();
+            connectOnboarded = agency?.stripe_connect_onboarded === true;
+        }
+    }
+
     const { data: activities, error: activitiesError } = await locals.supabase
         .from('project_activities')
         .select('*')
@@ -142,6 +170,8 @@ export const load = async ({ params, locals }) => {
         project,
         files: filesWithPreview,
         milestones: milestones || [],
+        invoices,
+        connectOnboarded,
         activities: activities || [],
         user: locals.user,
         role,
@@ -705,5 +735,39 @@ export const actions = {
         if (error) return fail(500, { error: error.message });
 
         throw redirect(303, '/dashboard');
+    },
+
+    resendInvoice: async ({ request, params, locals }) => {
+        const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
+        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+
+        const formData = await request.formData();
+        const invoiceId = (formData.get('invoice_id') || '').toString();
+        if (!invoiceId) return fail(400, { error: 'Invoice is required.' });
+
+        try {
+            await resendInvoice({ admin: getAdminClient(), invoiceId, projectId: params.id });
+            return { success: true, resent: true };
+        } catch (e) {
+            console.error('resendInvoice failed:', e);
+            return fail(400, { error: e instanceof Error ? e.message : 'Could not re-send the invoice.' });
+        }
+    },
+
+    voidInvoice: async ({ request, params, locals }) => {
+        const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
+        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+
+        const formData = await request.formData();
+        const invoiceId = (formData.get('invoice_id') || '').toString();
+        if (!invoiceId) return fail(400, { error: 'Invoice is required.' });
+
+        try {
+            await voidInvoice({ admin: getAdminClient(), invoiceId, projectId: params.id });
+            return { success: true, voided: true };
+        } catch (e) {
+            console.error('voidInvoice failed:', e);
+            return fail(400, { error: e instanceof Error ? e.message : 'Could not void the invoice.' });
+        }
     }
 };

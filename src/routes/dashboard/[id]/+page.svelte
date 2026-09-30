@@ -5,7 +5,12 @@
     import NavBar from '$lib/components/NavBar.svelte';
 
     let { data, form } = $props();
-    let { project, files, milestones, activities, user, role } = $derived(data);
+    let { project, files, milestones, invoices, activities, user, role } = $derived(data);
+    let connectOnboarded = $derived(data.connectOnboarded === true);
+    // Friendly invoice status labels — "sent" is studio jargon; the people
+    // reading these pills need to know what happens next.
+    const invoiceStatusLabel = (s) => s === 'sent' ? 'Awaiting payment' : s === 'overdue' ? 'Overdue' : s === 'paid' ? 'Paid' : s === 'void' ? 'Voided' : s;
+    const invoiceStatusPill = (s) => s === 'paid' ? 'pill-success' : s === 'overdue' ? 'pill-error' : s === 'sent' ? 'pill-info' : 'pill-neutral';
     // Contrast-safe text for brand-colored buttons — the studio can pick any
     // brand color, and hardcoded white text breaks on light brands.
     let brandInk = $derived(inkForBrand(project?.brand_color));
@@ -308,6 +313,8 @@
                                     {#if milestone.amount_cents && !milestone.paid_at}
                                         {#if liveInvoiceMilestoneIds.includes(milestone.id)}
                                             <span class="invoice-sent-note" title="This milestone already has an unpaid invoice.">Invoice sent — awaiting payment</span>
+                                        {:else if !connectOnboarded}
+                                            <span class="invoice-sent-note" title="Connect Stripe in Settings to issue invoices.">Connect Stripe to invoice this milestone — <a href="/settings">Go to Settings →</a></span>
                                         {:else}
                                         <form
                                             method="POST"
@@ -360,6 +367,49 @@
     </div>
 </div>
             
+            <div class="metric-card" id="invoices">
+                <div class="card-header-flex">
+                    <h3 class="metric-title">Invoices</h3>
+                </div>
+                <div class="metric-body">
+                    {#if (invoices ?? []).length === 0}
+                        <p class="empty-note">No invoices yet. Issue one from a priced milestone above or the Invoices tab of the client portal.</p>
+                    {:else}
+                        <ul class="invoice-history">
+                            {#each invoices as inv (inv.id)}
+                                <li class="invoice-row">
+                                    <span class="invoice-amount">${(inv.amount_cents / 100).toFixed(2)}</span>
+                                    <span class="pill {invoiceStatusPill(inv.status)}">{invoiceStatusLabel(inv.status)}</span>
+                                    <span class="invoice-meta">
+                                        {#if inv.status === 'paid' && inv.paid_at}
+                                            Paid {new Date(inv.paid_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                        {:else}
+                                            Sent {inv.sent_at ? new Date(inv.sent_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}{inv.due_at ? ` · due ${new Date(inv.due_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ' · due on receipt'}
+                                        {/if}
+                                    </span>
+                                    {#if canManage && (inv.status === 'sent' || inv.status === 'overdue')}
+                                        <span class="invoice-actions">
+                                            <form method="POST" action="?/resendInvoice" use:enhance={() => {
+                                                return async ({ result }) => {
+                                                    showToast(result.type === 'success' ? 'Invoice email re-sent.' : (result.data?.error ?? 'Could not re-send.'), result.type === 'success' ? 'success' : 'error');
+                                                };
+                                            }}>
+                                                <input type="hidden" name="invoice_id" value={inv.id} />
+                                                <button type="submit" class="mini-btn" title="Re-send the invoice email to the client">Re-send</button>
+                                            </form>
+                                            <form method="POST" action="?/voidInvoice" use:enhance onsubmit={(e) => { if (!confirm(`Void the $${(inv.amount_cents / 100).toFixed(2)} invoice? It can no longer be paid. The client will be notified.`)) e.preventDefault(); }}>
+                                                <input type="hidden" name="invoice_id" value={inv.id} />
+                                                <button type="submit" class="mini-btn mini-btn-danger" title="Void this invoice — it can no longer be paid">Void</button>
+                                            </form>
+                                        </span>
+                                    {/if}
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
+                </div>
+            </div>
+
             <div class="metric-card" id="files">
                 <div class="card-header-flex">
                     <h3 class="metric-title">Recent Documents</h3>
@@ -461,7 +511,7 @@
                                             <button type="submit" class="download-btn">Download</button>
                                         </form>
                                         {#if canManage}
-                                            <form method="POST" action="?/deleteFile" use:enhance>
+                                            <form method="POST" action="?/deleteFile" use:enhance onsubmit={(e) => { if (!confirm(`Permanently delete "${file.file_name}"? This removes it from the vault for everyone — it cannot be undone.`)) e.preventDefault(); }}>
                                                 <input type="hidden" name="file_id" value={file.id} />
                                                 <input type="hidden" name="file_path" value={file.file_path} />
                                                 <button type="submit" class="delete-btn" aria-label="Delete file" title="Delete file">
@@ -652,6 +702,24 @@
         padding: 0.3rem 0.7rem;
         white-space: nowrap;
     }
+    .invoice-sent-note a { color: inherit; font-weight: 700; }
+    /* Invoice history (studio view). */
+    .invoice-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+    .invoice-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.625rem 0.875rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+    .invoice-amount { font-weight: 800; color: var(--ink); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+    .invoice-meta { font-size: 0.75rem; color: var(--ink-3); }
+    .invoice-actions { display: flex; gap: 0.5rem; margin-left: auto; }
+    .invoice-actions form { display: inline; }
+    .mini-btn { font-size: 0.75rem; font-weight: 600; padding: 0.35rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-2); background: var(--surface-2); color: var(--ink-2); cursor: pointer; min-height: 32px; }
+    .mini-btn:hover { border-color: var(--brand); color: var(--ink); }
+    .mini-btn-danger { color: #F87171; border-color: rgba(248, 113, 113, 0.35); }
+    .mini-btn-danger:hover { background: rgba(248, 113, 113, 0.1); border-color: #F87171; color: #F87171; }
+    .pill { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; padding: 0.2rem 0.6rem; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+    .pill-success { color: #4ADE80; background: rgba(74, 222, 128, 0.12); border-color: rgba(74, 222, 128, 0.3); }
+    .pill-error { color: #F87171; background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.3); }
+    .pill-info { color: #7DD3FC; background: rgba(125, 211, 252, 0.12); border-color: rgba(125, 211, 252, 0.3); }
+    .pill-neutral { color: var(--ink-3); background: var(--surface-3); border-color: var(--border); }
+    .empty-note { font-size: 0.8125rem; color: var(--ink-3); margin: 0; }
     .admin-input.amount-input { max-width: 9rem; }
     .milestone-assign-form { display: inline; }
     .milestone-select {

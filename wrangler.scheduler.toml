@@ -1,0 +1,16 @@
+# Wrangler config for the invoice-reminder scheduler worker.
+# Deployed separately from the main app (see workers/invoice-reminder-scheduler.js).
+# The sweep cadence here is every 6 hours; the endpoint itself enforces the
+# 3-day minimum gap and 4-reminder cap per invoice, so this can run often
+# without over-notifying.
+name = "mise-invoice-reminder-scheduler"
+compatibility_date = "2026-09-18"
+main = "workers/invoice-reminder-scheduler.js"
+
+[triggers]
+crons = ["0 */6 * * *"]
+
+[vars]
+PORTAL_ORIGIN = "https://miseportal.com"
+# CRON_SECRET is a secret, not a var:
+#   npx wrangler secret put CRON_SECRET --config wrangler.scheduler.toml

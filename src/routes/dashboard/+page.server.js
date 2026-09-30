@@ -111,6 +111,55 @@ export const load = async ({ locals }) => {
         }
     }
 
+    // Client-money glance: outstanding / overdue / collected across the
+    // studio's projects. Invoices has RLS enabled with no user-facing
+    // SELECT policies, so this reads through the admin client scoped to
+    // the tenant's own project ids (same scoping as the onboarding
+    // counts above — no cross-tenant leak).
+    let money = null;
+    if ((role === ROLE_AGENCY || role === ROLE_ADMIN) && (projects || []).length > 0) {
+        try {
+            const projectIds = projects.map((p) => p.id);
+            const { data: invs, error: invErr } = await getAdminClient()
+                .from('invoices')
+                .select('amount_cents, status')
+                .in('project_id', projectIds);
+            if (invErr) throw invErr;
+            let pendingCents = 0;
+            let overdueCents = 0;
+            let paidCents = 0;
+            let overdueCount = 0;
+            for (const inv of invs || []) {
+                const cents = inv.amount_cents || 0;
+                if (inv.status === 'sent') pendingCents += cents;
+                else if (inv.status === 'overdue') { overdueCents += cents; overdueCount += 1; }
+                else if (inv.status === 'paid') paidCents += cents;
+            }
+            money = { pendingCents, overdueCents, paidCents, overdueCount };
+        } catch (e) {
+            console.error('dashboard money glance failed:', e);
+        }
+    }
+
+    // Archived projects, with a self-serve restore path. Archive used to be
+    // one-way in the UI — a misclick needed a database trip to undo.
+    let archivedProjects = [];
+    if (role === ROLE_AGENCY || role === ROLE_ADMIN) {
+        try {
+            let archivedQuery = locals.supabase
+                .from('projects')
+                .select('id, project_name, client_email, created_at')
+                .eq('is_archived', true)
+                .order('created_at', { ascending: false });
+            if (role === ROLE_AGENCY) archivedQuery = archivedQuery.eq('agency_id', user.id);
+            const { data: archived, error: archErr } = await archivedQuery;
+            if (archErr) throw archErr;
+            archivedProjects = archived || [];
+        } catch (e) {
+            console.error('archived projects load failed:', e);
+        }
+    }
+
     return {
         user,
         role,
@@ -118,6 +167,8 @@ export const load = async ({ locals }) => {
         projects: projects || [],
         activities: activities || [],
         onboarding,
+        money,
+        archivedProjects,
         // Agencies with nothing to show get a guided first-run state instead of
         // an empty list. `owned` is the agency/admin-owned count, which is what
         // the first-run copy is about — a client seeing someone else's project in
@@ -128,6 +179,31 @@ export const load = async ({ locals }) => {
 
 /** @type {import('./$types').Actions} */
 export const actions = {
+    unarchiveProject: async ({ request, locals }) => {
+        const user = locals.user;
+        if (!user) return fail(401, { error: 'Unauthorized' });
+        const formData = await request.formData();
+        const projectId = (formData.get('project_id') || '').toString();
+        if (!projectId) return fail(400, { error: 'Project is required.' });
+
+        const role = await getUserRole(locals.supabase, user);
+        const { data: project } = await locals.supabase
+            .from('projects')
+            .select('agency_id')
+            .eq('id', projectId)
+            .maybeSingle();
+        const owner =
+            role === ROLE_ADMIN || (role === ROLE_AGENCY && project?.agency_id === user.id);
+        if (!owner) return fail(403, { error: 'Unauthorized' });
+
+        const { error } = await locals.supabase
+            .from('projects')
+            .update({ is_archived: false })
+            .eq('id', projectId);
+        if (error) return fail(500, { error: 'Could not restore the project.' });
+        return { success: true, restored: true };
+    },
+
     customerPortal: async ({ request, locals, url }) => {
         const { env } = serverEnv();
         try {

@@ -6,6 +6,7 @@
 	let { data, form } = $props();
 
 	import { inkForBrand } from '$lib/contrast.js';
+	import { invalidateAll } from '$app/navigation';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
 	// brand color — white text on a light brand would be unreadable).
@@ -13,6 +14,40 @@
 	let activeTab = $state('vault');
 	let previewOpen = $state(false);
 	let showRevisionForm = $state(false);
+	// Checkout state: which invoice is starting checkout, and any inline
+	// failure message. Inline, not alert() — a native dialog on mobile
+	// feels broken and gives no retry path.
+	let checkingOut = $state(null);
+	let checkoutError = $state('');
+	// Invoice pills speak the client's language, not the studio's internal
+	// state machine: "sent" describes our action, not their next step.
+	const invoiceStatusLabel = (s) => s === 'sent' ? 'Awaiting payment' : s === 'overdue' ? 'Overdue' : s === 'paid' ? 'Paid' : s === 'void' ? 'Voided' : s;
+	const formatFileSize = (bytes) => {
+		if (!Number.isFinite(bytes) || bytes <= 0) return '';
+		if (bytes < 1024) return `${bytes} B`;
+		if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+	};
+
+	async function startCheckout(invoiceId) {
+		checkingOut = invoiceId;
+		checkoutError = '';
+		try {
+			const res = await fetch(`/api/invoices/${invoiceId}/checkout`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ project_id: data.project.id })
+			});
+			const resData = await res.json();
+			if (!res.ok) throw new Error(resData?.message || 'Checkout failed.');
+			window.location.href = resData.url;
+		} catch (err) {
+			checkingOut = null;
+			checkoutError =
+				(err instanceof Error ? err.message + ' ' : '') +
+				"Checkout couldn't start — try again, or contact your studio if it keeps failing.";
+		}
+	}
 	// Vault image preview (locked files, tiered resolution via the preview
 	// route). Separate from the legacy deliverable panel below.
 	let vaultPreview = $state(null);
@@ -39,9 +74,9 @@
 		if (form?.revisionSent) previewOpen = true;
 	});
 
-	// Payment return banners + pay-now buttons. Runs once after mount ($effect
-	// with no reactive dependencies); the page itself stays server-rendered,
-	// with JS only where Stripe Checkout needs it.
+	// Payment return banners. Runs once after mount ($effect with no reactive
+	// dependencies); the page itself stays server-rendered, with JS only
+	// where Stripe Checkout needs it.
 	$effect(() => {
 		const params = new URLSearchParams(window.location.search);
 		const invoiceState = params.get('invoice');
@@ -60,28 +95,14 @@
 				note.style.color = invoiceState === 'paid' ? '#4ADE80' : '#FBBF24';
 			}
 			window.history.replaceState({}, '', window.location.pathname);
+			// Re-fetch the page data: the server-rendered invoice pills and
+			// file locks reflect the pre-payment state, and telling the
+			// client "your files are unlocking now" while everything still
+			// shows Locked manufactures the worst anxiety in the journey.
+			if (invoiceState === 'paid') {
+				invalidateAll();
+			}
 		}
-		document.querySelectorAll('[data-pay-invoice]').forEach((el) => {
-			const btn = /** @type {HTMLButtonElement} */ (el);
-			btn.addEventListener('click', async () => {
-				btn.disabled = true;
-				btn.textContent = 'Starting checkout…';
-				try {
-					const res = await fetch(`/api/invoices/${btn.dataset.payInvoice}/checkout`, {
-						method: 'POST',
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify({ project_id: btn.dataset.projectId })
-					});
-					const resData = await res.json();
-					if (!res.ok) throw new Error(resData?.message || 'Checkout failed.');
-					window.location.href = resData.url;
-				} catch (err) {
-					btn.disabled = false;
-					btn.textContent = 'Pay now';
-					alert(err instanceof Error ? err.message : 'Checkout failed.');
-				}
-			});
-		});
 	});
 </script>
 
@@ -158,7 +179,7 @@
 						<span class="file-name">{data.deliverable.title ?? 'Asset'}</span>
 					{/if}
 					<span class="file-type">
-						{data.deliverable.status === 'approved' ? 'Approved — in your Living Brand Guide' : 'Awaiting your review'}
+						{data.deliverable.status === 'approved' ? 'Approved' : 'Awaiting your review'}
 					</span>
 				</span>
 				<span class="pill {data.deliverable.status === 'approved' ? 'pill-success' : 'pill-warning'}">
@@ -191,14 +212,21 @@
 		{#if (data.milestones ?? []).length > 0}
 			<ul class="milestone-strip">
 				{#each data.milestones as m}
-					<li class="milestone-chip {m.paid_at ? 'paid' : ''}">
-						<span class="milestone-chip-title">{m.title}</span>
-						{#if m.amount_cents}
-							<span class="milestone-chip-amount">${(m.amount_cents / 100).toFixed(2)}</span>
-						{/if}
-						<span class="pill {m.paid_at ? 'pill-success' : 'pill-warning'}">
-							{m.paid_at ? 'Released' : 'Locked'}
-						</span>
+					<li>
+						<button
+							type="button"
+							class="milestone-chip {m.paid_at ? 'paid' : ''}"
+							onclick={() => (activeTab = 'invoices')}
+							title={m.paid_at ? 'Released — view in Invoices' : 'See the invoice that unlocks this'}
+						>
+							<span class="milestone-chip-title">{m.title}</span>
+							{#if m.amount_cents}
+								<span class="milestone-chip-amount">${(m.amount_cents / 100).toFixed(2)}</span>
+							{/if}
+							<span class="pill {m.paid_at ? 'pill-success' : 'pill-warning'}">
+								{m.paid_at ? 'Released' : 'Locked'}
+							</span>
+						</button>
 					</li>
 				{/each}
 			</ul>
@@ -216,7 +244,7 @@
 						</span>
 						<span class="file-meta">
 							<span class="file-name">{f.file_name}</span>
-							<span class="file-type">{f.content_type}</span>
+							<span class="file-type">{f.content_type}{formatFileSize(f.file_size) ? ` · ${formatFileSize(f.file_size)}` : ''}</span>
 							{#if fms}
 								<span class="file-milestone">Milestone: {fms.title}{fms.amount_cents ? ` — unlocks on $${(fms.amount_cents / 100).toFixed(2)} payment` : ''}</span>
 							{/if}
@@ -259,7 +287,7 @@
 			<h2 class="section-title">Bookings</h2>
 			{#if data.project?.booking_url}
 				<p class="section-sub">
-					Schedule time with your studio.
+					Schedule time with your studio. This opens your studio's booking page in a new tab.
 				</p>
 				<a
 					href={data.project.booking_url}
@@ -380,7 +408,7 @@
 						{/if}
 					{/if}
 				{:else}
-					<p class="preview-hint">This asset has been approved and moved to your Living Brand Guide.</p>
+					<p class="preview-hint">This asset has been approved.</p>
 				{/if}
 			</div>
 		</aside>
@@ -397,6 +425,7 @@
 		<h2 class="section-title">Invoices</h2>
 		<p class="section-sub" data-invoice-note>
 			Paying an invoice releases the locked files it covers automatically.
+			<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align: -1px; margin: 0 0.15rem 0 0.35rem;"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Secure payment via Stripe — your card details never touch our servers.
 		</p>
 
 		{#if data.canIssueInvoice}
@@ -444,7 +473,7 @@
 							${(inv.amount_cents / 100).toFixed(2)}
 						</span>
 						<span class="pill {inv.status === 'paid' ? 'pill-success' : inv.status === 'overdue' ? 'pill-error' : inv.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
-							{inv.status}
+							{invoiceStatusLabel(inv.status)}
 						</span>
 						{#if inv.milestone_title}
 							<span class="pill pill-info" title="Milestone invoice — paying releases this milestone's files">
@@ -463,14 +492,18 @@
 						{#if (inv.status === 'sent' || inv.status === 'overdue') && !data.canIssueInvoice}
 							<button
 								type="button"
-								data-pay-invoice={inv.id}
-								data-project-id={data.project.id}
-								class="btn-brand btn-sm"
-							>Pay now</button>
+								class="btn-brand btn-sm pay-btn"
+								title="Pay securely via Stripe"
+								disabled={checkingOut === inv.id}
+								onclick={() => startCheckout(inv.id)}
+							>{checkingOut === inv.id ? 'Starting checkout…' : 'Pay now'}</button>
 						{/if}
 					</li>
 				{/each}
 			</ul>
+			{#if checkoutError}
+				<p class="form-error" role="alert">{checkoutError}</p>
+			{/if}
 		{/if}
 	</section>
 	</div>
@@ -664,7 +697,11 @@
 		border-radius: 999px;
 		padding: 0.375rem 0.75rem;
 		font-size: 0.75rem;
+		font-family: inherit;
+		color: inherit;
+		cursor: pointer;
 	}
+	.milestone-chip:hover { border-color: var(--brand); }
 	.milestone-chip.paid { border-color: rgba(22,163,74,0.35); }
 	.milestone-chip-title { font-weight: 600; color: var(--ink); }
 	.milestone-chip-amount { color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -947,6 +984,9 @@
 		padding: 0.375rem 0.875rem;
 		border-radius: 0.375rem;
 	}
+	/* The pay button is the single most important tap target for revenue —
+	 * it meets the 44px mobile guideline even in its small variant. */
+	.pay-btn { min-height: 44px; padding-left: 1.25rem; padding-right: 1.25rem; }
 	.btn-ghost {
 		padding: 0.5rem 1.5rem;
 		border: 1px solid var(--border-2);

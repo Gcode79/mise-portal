@@ -1,12 +1,14 @@
 <script>
+    import { enhance } from '$app/forms';
     import { PLANS } from '$lib/pricing.js';
     import { studioWriteAccess, GRACE_PERIOD_DAYS } from '$lib/subscription.js';
     import NavBar from '$lib/components/NavBar.svelte';
 
     let { data, form } = $props();
-    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding } = $derived(data);
+    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects } = $derived(data);
     let isAdmin = $derived(role === 'admin');
     let isAgency = $derived(role === 'admin' || role === 'agency');
+    const formatMoney = (cents) => `$${((cents || 0) / 100).toFixed(2)}`;
     // First run: an agency or admin account that owns no projects yet. The
     // settings cards still render — only the workspace card is replaced.
     let isFirstRun = $derived(isAgency && (ownedProjectCount ?? 0) === 0);
@@ -110,7 +112,7 @@
                 { done: ob.hasProject, label: 'Create a project', cta: null },
                 { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: `/dashboard/${activeProject.id}#files` },
                 { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: `/dashboard/${activeProject.id}#invites` },
-                { done: ob.hasInvoice, label: 'Issue an invoice', cta: 'Create invoice', href: `/dashboard/${activeProject.id}#roadmap` },
+                { done: ob.hasInvoice, label: 'Issue an invoice', hint: 'Milestones need a price before they can be invoiced.', cta: 'Create invoice', href: `/dashboard/${activeProject.id}#roadmap` },
                 { done: ob.hasPayment, label: 'Get paid', cta: 'Open project', href: `/dashboard/${activeProject.id}` },
             ]}
             {@const doneCount = steps.filter((s) => s.done).length}
@@ -134,6 +136,9 @@
                                 {/if}
                             </span>
                             <span class="step-label">{step.label}</span>
+                            {#if !step.done && step === nextStep && step.hint}
+                                <span class="step-hint">{step.hint}</span>
+                            {/if}
                             {#if !step.done && step === nextStep && step.cta}
                                 <a href={step.href} class="step-cta">{step.cta} &rarr;</a>
                             {/if}
@@ -269,6 +274,57 @@
                     {/if}
                 </div>
             </section>
+
+            {#if isAgency && money}
+                <section class="card money-glance" aria-label="Client money overview">
+                    <div class="card-head">
+                        <h2>Client money</h2>
+                    </div>
+                    <div class="card-body">
+                        <div class="money-rows">
+                            <div class="money-row">
+                                <span class="money-label">Outstanding</span>
+                                <span class="money-value">{formatMoney(money.pendingCents)}</span>
+                            </div>
+                            <div class="money-row" class:overdue={money.overdueCount > 0}>
+                                <span class="money-label">Overdue{money.overdueCount > 0 ? ` (${money.overdueCount})` : ''}</span>
+                                <span class="money-value">{formatMoney(money.overdueCents)}</span>
+                            </div>
+                            <div class="money-row">
+                                <span class="money-label">Collected</span>
+                                <span class="money-value money-collected">{formatMoney(money.paidCents)}</span>
+                            </div>
+                        </div>
+                        {#if money.overdueCount > 0}
+                            <p class="money-note">Overdue invoices get automatic reminders — check a project for details.</p>
+                        {/if}
+                    </div>
+                </section>
+            {/if}
+
+            {#if isAgency && (archivedProjects ?? []).length > 0}
+                <section class="card archived-list" aria-label="Archived projects">
+                    <div class="card-head">
+                        <h2>Archived projects</h2>
+                    </div>
+                    <div class="card-body">
+                        <ul class="archived-rows">
+                            {#each archivedProjects as ap (ap.id)}
+                                <li class="archived-row">
+                                    <span class="archived-name">{ap.project_name}</span>
+                                    <span class="archived-meta">{ap.client_email ?? 'No client email'}</span>
+                                    <form method="POST" action="?/unarchiveProject" use:enhance={() => {
+                                        return async ({ result, update }) => { await update(); };
+                                    }}>
+                                        <input type="hidden" name="project_id" value={ap.id} />
+                                        <button type="submit" class="btn-secondary btn-sm-restore">Restore</button>
+                                    </form>
+                                </li>
+                            {/each}
+                        </ul>
+                    </div>
+                </section>
+            {/if}
         </div>
     </main>
 </div>
@@ -332,6 +388,22 @@
     .onboarding-steps li.next .step-check { border-color: #6366F1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }
     .step-cta { font-size: 0.8125rem; font-weight: 600; color: #7DD3FC; text-decoration: none; white-space: nowrap; }
     .step-cta:hover { color: #A5E3FF; }
+    .step-hint { display: block; font-size: 0.75rem; color: var(--ink-3); margin-top: 0.15rem; }
+    /* Client-money glance. */
+    .money-rows { display: flex; flex-direction: column; gap: 0.5rem; }
+    .money-row { display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+    .money-label { font-size: 0.8125rem; color: var(--ink-2); font-weight: 600; }
+    .money-value { font-size: 0.95rem; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .money-row.overdue .money-label, .money-row.overdue .money-value { color: #F87171; }
+    .money-collected { color: #4ADE80; }
+    .money-note { font-size: 0.75rem; color: var(--ink-3); margin: 0.75rem 0 0; }
+    /* Archived projects. */
+    .archived-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+    .archived-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+    .archived-name { font-weight: 700; color: var(--ink-2); font-size: 0.875rem; }
+    .archived-meta { font-size: 0.75rem; color: var(--ink-3); }
+    .archived-row form { margin-left: auto; }
+    .btn-sm-restore { font-size: 0.75rem; padding: 0.35rem 0.8rem; min-height: 32px; }
     .billing-banner-locked { background: rgba(220, 38, 38, 0.08); border-color: rgba(220, 38, 38, 0.30); }
     .billing-banner .btn-secondary { flex-shrink: 0; }
 

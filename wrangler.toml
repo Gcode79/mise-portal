@@ -31,6 +31,7 @@ queue = "portal-events-queue"
 # SUPABASE_SERVICE_ROLE_KEY is a secret (server-only) — set via `wrangler secret put SUPABASE_SERVICE_ROLE_KEY`.
 [vars]
 PUBLIC_SUPABASE_URL = "https://zhfpvkiqumzemknpfitp.supabase.co"
+PUBLIC_SITE_URL = "https://miseportal.com"
 PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpoZnB2a2lxdW16ZW1rbnBmaXRwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk3NjQxNTcsImV4cCI6MjEwNTM0MDE1N30.382c44lFxaUPZ7u_g7Kfg1ZXgtxzXRHZU-QH_Qpcd7g"
 STRIPE_PRICE_SOLO = "price_1UK7TdD6d8VuxT24pHrJTNqA"
 STRIPE_PRICE_STUDIO = "price_1UHqemD6d8VuxT24D4DdLpLA"

@@ -1,7 +1,19 @@
 // src/lib/email.js
 // Resend helper, moved verbatim out of dashboard/[id]/+page.server.js so the
 // vault can reuse it instead of adding a second mail path.
-import { serverEnv } from './serverEnv.js';
+import { serverEnv, tryServerEnv } from './serverEnv.js';
+import { buildInvoiceEmail as buildInvoiceContent } from './emailContent.js';
+
+/**
+ * Canonical public base URL for links in emails. Overridable per
+ * environment via the PUBLIC_SITE_URL var; falls back to production so a
+ * missing var can never produce a broken link.
+ */
+export function portalBaseUrl() {
+	const rec = tryServerEnv();
+	const configured = rec?.env?.PUBLIC_SITE_URL?.replace(/\/+$/, '');
+	return configured || 'https://miseportal.com';
+}
 
 /** @param {string} to @param {string} subject @param {string} text @param {string} [fromName] */
 export const sendEmail = async (to, subject, text, fromName = 'Mise Portal') => {
@@ -29,3 +41,26 @@ export const sendEmail = async (to, subject, text, fromName = 'Mise Portal') => 
 		})
 	}).catch((err) => console.error('Resend fetch error:', err));
 };
+
+/**
+ * Build the client-facing invoice email. Shared by issue and resend so the
+ * two can never drift apart. Pure content lives in ./emailContent.js (unit
+ * tested); this wrapper injects the environment base URL.
+ * @param {{ project: any, agency: any, invoice: any, milestoneTitle?: string | null }} args
+ */
+export function buildInvoiceEmail(args) {
+	return buildInvoiceContent({ ...args, baseUrl: portalBaseUrl() });
+}
+
+/** Send the invoice email. Best-effort: logs, never throws.
+ * @param {{ project: any, agency: any, invoice: any, milestoneTitle?: string | null }} args
+ */
+export async function sendInvoiceEmail({ project, agency, invoice, milestoneTitle = null }) {
+	if (!project?.client_email) return;
+	try {
+		const { subject, body, fromName } = buildInvoiceEmail({ project, agency, invoice, milestoneTitle });
+		await sendEmail(project.client_email, subject, body, fromName);
+	} catch (err) {
+		console.error('invoice email failed:', err);
+	}
+}

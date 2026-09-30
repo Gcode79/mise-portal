@@ -30,7 +30,7 @@ import { serverEnv } from '$lib/serverEnv.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getProjectInvoice } from '$lib/invoices.js';
 import { classifyCheckoutEvent } from '$lib/connectWebhook.js';
-import { notifyClient } from '$lib/vaultRelease.js';
+import { notifyClient, sendPaymentReceipt, notifyOwnerPayment, notifyOwnerPaymentFailed } from '$lib/vaultRelease.js';
 
 /** Deliberately ignored event: log loudly, answer 200, claim nothing.
  * @param {string} reason
@@ -152,13 +152,45 @@ export const POST = async ({ request }) => {
 					break;
 				}
 
-				// Post-commit, best-effort: tell the client their files are ready.
+				// Post-commit, best-effort: the client ALWAYS gets a payment
+				// receipt (even when no files were released — a paying
+				// customer must have a paper trail), plus the files-ready
+				// email when files moved. The studio owner is told too —
+				// money must never arrive silently.
+				let milestoneTitle = null;
+				if (invoice?.milestone_id) {
+					try {
+						const { data: ms } = await admin
+							.from('project_milestones')
+							.select('title')
+							.eq('id', invoice.milestone_id)
+							.maybeSingle();
+						milestoneTitle = ms?.title ?? null;
+					} catch {
+						// receipt still goes out without the milestone name
+					}
+				}
+				try {
+					await sendPaymentReceipt({
+						project,
+						invoice: { ...invoice, paid_at: new Date().toISOString() },
+						milestoneTitle,
+						releasedCount: row.released_count ?? 0
+					});
+				} catch (err) {
+					console.error('connect webhook: receipt email failed:', err);
+				}
 				if (row.released_count > 0 && row.file_names?.length > 0) {
 					try {
 						await notifyClient(project, row.file_names);
 					} catch (err) {
 						console.error('connect webhook: release email failed:', err);
 					}
+				}
+				try {
+					await notifyOwnerPayment({ project, invoice, releasedCount: row.released_count ?? 0 });
+				} catch (err) {
+					console.error('connect webhook: owner payment email failed:', err);
 				}
 				console.log(
 					`connect webhook: invoice ${invoiceId} paid, released ${row.released_count} file(s)`
@@ -182,6 +214,22 @@ export const POST = async ({ request }) => {
 				});
 				if (error) throw new Error(`record_invoice_payment_failed RPC failed: ${error.message}`);
 				if (!data) console.log(`connect webhook: duplicate event ${event.id} — already logged`);
+				// Best-effort: tell the studio owner the payment failed so
+				// the open invoice gets a follow-up instead of rotting.
+				try {
+					const failedInvoice = await getProjectInvoice(admin, invoiceId, projectId);
+					const { data: failedProject } = await admin
+						.from('projects')
+						.select('id, project_name, client_email, agency_id')
+						.eq('id', projectId)
+						.maybeSingle();
+					if (failedInvoice && failedProject) {
+						const reason = pi.last_payment_error?.message ?? null;
+						await notifyOwnerPaymentFailed({ project: failedProject, invoice: failedInvoice, reason });
+					}
+				} catch (err) {
+					console.error('connect webhook: owner payment-failed email failed:', err);
+				}
 				break;
 			}
 

@@ -12,8 +12,8 @@
 // Never import from client code: this module reaches the service_role client
 // and the platform Stripe secret.
 import { platformStripe } from '$lib/connect.js';
-import { takeRateBpsForAgency, applicationFeeFor } from '$lib/billing.js';
-import { sendEmail } from '$lib/email.js';
+import { takeRateBpsForAgency, applicationFeeFor, canTransitionInvoice } from '$lib/billing.js';
+import { sendEmail, portalBaseUrl, buildInvoiceEmail, sendInvoiceEmail } from '$lib/email.js';
 
 /**
  * Load the agency user row with the fields invoicing needs.
@@ -96,35 +96,107 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 	});
 
 	// Best-effort: a failed send is logged, never thrown.
-	if (project.client_email) {
+	await sendInvoiceEmail({ project, agency, invoice, milestoneTitle });
+
+	return invoice;
+}
+
+/**
+ * Re-send an existing invoice email (bounced/lost mail). Only live
+ * invoices (sent/overdue) can be resent; paid/voided ones are history.
+ * @param {{ admin: any, invoiceId: string, projectId: string }} args
+ */
+export async function resendInvoice({ admin, invoiceId, projectId }) {
+	const invoice = await getProjectInvoice(admin, invoiceId, projectId);
+	if (!invoice) throw new Error('Invoice not found on this project.');
+	if (!['sent', 'overdue'].includes(invoice.status)) {
+		throw new Error(`Only sent or overdue invoices can be resent (this one is ${invoice.status}).`);
+	}
+	const { data: project } = await admin
+		.from('projects')
+		.select('id, project_name, client_email, agency_id')
+		.eq('id', projectId)
+		.maybeSingle();
+	if (!project) throw new Error('Project not found.');
+	const agency = await getInvoiceAgency(admin, project.agency_id);
+
+	let milestoneTitle = null;
+	if (invoice.milestone_id) {
+		const { data: ms } = await admin
+			.from('project_milestones')
+			.select('title')
+			.eq('id', invoice.milestone_id)
+			.maybeSingle();
+		milestoneTitle = ms?.title ?? null;
+	}
+
+	await sendInvoiceEmail({ project, agency, invoice, milestoneTitle });
+
+	await admin.from('project_activities').insert({
+		project_id: projectId,
+		action_type: 'invoice_resent',
+		description: `Re-sent the $${(invoice.amount_cents / 100).toFixed(2)} invoice email to the client`
+	});
+
+	return invoice;
+}
+
+/**
+ * Void a live invoice (sent/overdue). Paid is terminal — money moved, so
+ * there is no un-pay; the state machine enforces it. The client is told the
+ * invoice was voided so they never pay a dead link.
+ * @param {{ admin: any, invoiceId: string, projectId: string }} args
+ */
+export async function voidInvoice({ admin, invoiceId, projectId }) {
+	const invoice = await getProjectInvoice(admin, invoiceId, projectId);
+	if (!invoice) throw new Error('Invoice not found on this project.');
+	if (!canTransitionInvoice(invoice.status, 'void')) {
+		throw new Error(`A ${invoice.status} invoice cannot be voided.`);
+	}
+
+	const { error } = await admin
+		.from('invoices')
+		.update({ status: 'void' })
+		.eq('id', invoiceId)
+		.eq('project_id', projectId)
+		.in('status', ['sent', 'overdue']);
+	if (error) throw new Error(`invoice void failed: ${error.message}`);
+
+	await admin.from('project_activities').insert({
+		project_id: projectId,
+		action_type: 'invoice_voided',
+		description: `Voided the $${(invoice.amount_cents / 100).toFixed(2)} invoice — it can no longer be paid`
+	});
+
+	// Tell the client so a stale email never turns into a mistaken payment.
+	const { data: project } = await admin
+		.from('projects')
+		.select('id, project_name, client_email, agency_id')
+		.eq('id', projectId)
+		.maybeSingle();
+	if (project?.client_email) {
+		const agency = await getInvoiceAgency(admin, project.agency_id);
+		const studioName = agency?.studio_name || 'Your studio';
+		const whiteLabel = agency?.hide_mise_branding === true && agency?.plan === 'whitelabel';
+		const amount = (invoice.amount_cents / 100).toFixed(2);
 		try {
-			const studioName = agency.studio_name || 'Your studio';
-			// White-label: the toggle only takes effect on the White-Label
-			// plan - enforced here, mirroring the client portal.
-			const whiteLabel = agency.hide_mise_branding === true && agency.plan === 'whitelabel';
-			const amount = (invoice.amount_cents / 100).toFixed(2);
 			await sendEmail(
 				project.client_email,
-				`${studioName} — invoice for ${project.project_name}`,
-				`Hello,\n\n${studioName} has prepared your invoice for ${project.project_name}.\n\n` +
-					`Amount due: $${amount}\n` +
-					(milestoneTitle ? `Milestone: ${milestoneTitle}\n` : '') +
-					`${dueAt ? `Due: ${new Date(dueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}\n` : ''}\n` +
-					`You can review and pay securely through your client portal:\n` +
-					`https://miseportal.com/project/${project.id}\n\n` +
-					(milestoneTitle
-						? `This invoice covers the milestone "${milestoneTitle}". Once your payment is complete, the locked files for that milestone will be released to you automatically.\n\n`
-						: `Once your payment is complete, any locked files for this project that aren't assigned to a milestone will be released to you automatically.\n\n`) +
+				`${studioName} — invoice voided for ${project.project_name}`,
+				`Hello,\n\n${studioName} has voided your $${amount} invoice for ${project.project_name}` +
+					(invoice.milestone_id ? ' (milestone invoice)' : '') +
+					`. It can no longer be paid — please disregard the earlier email.\n\n` +
+					`If a corrected invoice is needed, ${studioName} will send a new one.\n\n` +
 					`Thank you,\n${studioName}` +
 					(whiteLabel ? '' : '\nPowered by Mise'),
 				whiteLabel ? studioName : 'Mise Portal'
 			);
 		} catch (err) {
-			console.error('invoice email failed:', err);
+			console.error('invoice void email failed:', err);
 		}
 	}
 
-	return invoice;
+	return { ...invoice, status: 'void' };
 }
 
 /**
