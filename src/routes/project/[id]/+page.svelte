@@ -720,6 +720,227 @@
 			</section>
 		{/if}
 
+		<!--
+		Contracts. Studio drafts and sends; the client signs in the portal
+		by typing their full name. Signing stores a sha256 over the frozen
+		body — the signed view shows the hash and timestamp as the record.
+		Signed contracts are immutable; only drafts/sent can be voided.
+		-->
+		{#if data.canIssueInvoice || isClientViewer}
+		<section class="retainer-section">
+			<h3 class="section-title">Contracts</h3>
+			{#if data.canIssueInvoice}
+				<form method="POST" action="?/createContract" class="invoice-form">
+					<label class="field">
+						Title
+						<input type="text" name="title" maxlength="200" required placeholder="e.g. Logo design agreement"
+							class="input" />
+					</label>
+					<label class="field">
+						Agreement text
+						<textarea name="body" rows="6" required maxlength="50000"
+							placeholder="The full agreement the client will sign…"
+							class="input"></textarea>
+					</label>
+					<button type="submit" class="btn-dark">Create draft</button>
+				</form>
+				{#if form?.contractCreated}
+					<p class="form-success">Draft created — send it when the text is final.</p>
+				{/if}
+			{/if}
+			{#if (data.contracts ?? []).length === 0}
+				<p class="muted-sm">No contracts yet.</p>
+			{:else}
+				<ul class="file-list">
+					{#each data.contracts as c (c.id)}
+						<li class="file-row contract-row">
+							<div class="contract-main">
+								<strong>{c.title}</strong>
+								<span class="pill {c.status === 'signed' ? 'pill-success' : c.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
+									{c.status}
+								</span>
+							</div>
+							{#if c.status === 'signed'}
+								<p class="muted-sm">
+									Signed by {c.signer_name} on {new Date(c.signed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+									· signature <code class="hash">{(c.signature_hash ?? '').slice(0, 12)}…</code>
+								</p>
+							{:else if c.status === 'sent'}
+								<p class="muted-sm">Sent {new Date(c.sent_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} — awaiting signature.</p>
+							{/if}
+							<details class="contract-body">
+								<summary class="muted-sm">Read agreement</summary>
+								<pre class="contract-text">{c.body}</pre>
+							</details>
+							<div class="retainer-actions">
+								{#if data.canIssueInvoice && c.status === 'draft'}
+									<form method="POST" action="?/sendContract">
+										<input type="hidden" name="contract_id" value={c.id} />
+										<button type="submit" class="btn-dark">Send for signing</button>
+									</form>
+								{/if}
+								{#if data.canIssueInvoice && (c.status === 'draft' || c.status === 'sent')}
+									<form method="POST" action="?/voidContract">
+										<input type="hidden" name="contract_id" value={c.id} />
+										<button type="submit" class="btn-ghost danger">Void</button>
+									</form>
+								{/if}
+								{#if isClientViewer && c.status === 'sent'}
+									<form method="POST" action="?/signContract" class="invoice-form sign-form">
+										<input type="hidden" name="contract_id" value={c.id} />
+										<label class="field">
+											Type your full name to sign
+											<input type="text" name="signer_name" required maxlength="120"
+												placeholder="Your full legal name" class="input" />
+										</label>
+										<button type="submit" class="btn-brand">Sign contract</button>
+									</form>
+								{/if}
+							</div>
+						</li>
+					{/each}
+				</ul>
+				{#if form?.contractSent}
+					<p class="form-success">Contract sent — ready for the client in their portal.</p>
+				{/if}
+				{#if form?.contractVoided}
+					<p class="form-success">Contract voided.</p>
+				{/if}
+				{#if form?.contractSigned}
+					<p class="form-success">Signed — recorded with timestamp and signature hash.</p>
+				{/if}
+			{/if}
+			{#if form?.contractForm && form?.error}
+				<p class="form-error">{form.error}</p>
+			{/if}
+		</section>
+		{/if}
+
+		<!--
+		Client intake questionnaire. The studio builds the questions; the
+		client answers them in the portal. Submissions are atomic — either
+		every answer saves or none does. v1: no conditional logic, no file
+		uploads, no multi-page flow.
+		-->
+		{#if data.canIssueInvoice || isClientViewer}
+		<section class="retainer-section">
+			<h3 class="section-title">Client intake</h3>
+			{#if data.canIssueInvoice}
+				<form method="POST" action="?/addIntakeQuestion" class="invoice-form">
+					<label class="field">
+						Question
+						<input type="text" name="question_text" maxlength="500" required
+							placeholder="e.g. What three words describe your brand?" class="input" />
+					</label>
+					<label class="field">
+						Answer type
+						<select name="question_type" class="input">
+							<option value="text">Short text</option>
+							<option value="textarea">Long text</option>
+							<option value="select">Choice</option>
+						</select>
+					</label>
+					<label class="field">
+						Choices <span class="muted-sm">(choice questions only — comma-separated, at least 2)</span>
+						<input type="text" name="options" maxlength="2000"
+							placeholder="e.g. Bold, Minimal, Playful" class="input" />
+					</label>
+					<label class="field checkbox-field">
+						<input type="checkbox" name="is_required" checked /> Required
+					</label>
+					<button type="submit" class="btn-dark">Add question</button>
+				</form>
+				{#if form?.intakeQuestionAdded}
+					<p class="form-success">Question added.</p>
+				{/if}
+				{#if form?.intakeQuestionDeleted}
+					<p class="form-success">Question deleted — its answers were removed too.</p>
+				{/if}
+			{/if}
+
+			{#if (data.intakeQuestions ?? []).length === 0}
+				<p class="muted-sm">
+					{#if data.canIssueInvoice}
+						No intake questions yet — add the first one above.
+					{:else}
+						The studio hasn't added intake questions yet.
+					{/if}
+				</p>
+			{:else if isClientViewer}
+				<form method="POST" action="?/submitIntake" class="invoice-form intake-answer-form">
+					{#each data.intakeQuestions as q (q.id)}
+						<label class="field">
+							{q.question_text}
+							{#if q.is_required}<span class="required-mark" title="Required">*</span>{/if}
+							{#if q.question_type === 'select'}
+								<select name="answer_{q.id}" class="input" required={q.is_required}>
+									<option value="">Choose…</option>
+									{#each q.options as opt (opt)}
+										<option value={opt} selected={(data.intakeAnswers ?? {})[q.id] === opt}>{opt}</option>
+									{/each}
+								</select>
+							{:else if q.question_type === 'textarea'}
+								<textarea name="answer_{q.id}" rows="4" maxlength="5000" class="input"
+									required={q.is_required}>{(data.intakeAnswers ?? {})[q.id] ?? ''}</textarea>
+							{:else}
+								<input type="text" name="answer_{q.id}" maxlength="5000" class="input"
+									required={q.is_required} value={(data.intakeAnswers ?? {})[q.id] ?? ''} />
+							{/if}
+						</label>
+					{/each}
+					<button type="submit" class="btn-brand">Submit answers</button>
+				</form>
+				{#if form?.intakeSubmitted}
+					<p class="form-success">Answers submitted — visible to the studio in the project dashboard.</p>
+				{/if}
+			{/if}
+
+			{#if data.canIssueInvoice && (data.intakeQuestions ?? []).length > 0}
+				<ul class="file-list">
+					{#each data.intakeQuestions as q (q.id)}
+						<li class="file-row contract-row">
+							<div class="contract-main">
+								<strong>{q.question_text}</strong>
+								<span class="pill pill-neutral">{q.question_type}</span>
+								{#if q.is_required}<span class="pill pill-info">required</span>{/if}
+							</div>
+							{#if q.question_type === 'select'}
+								<p class="muted-sm">Choices: {(q.options ?? []).join(', ')}</p>
+							{/if}
+							<div class="retainer-actions">
+								<form method="POST" action="?/deleteIntakeQuestion">
+									<input type="hidden" name="question_id" value={q.id} />
+									<button type="submit" class="btn-ghost danger">Delete</button>
+								</form>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			{#if data.canIssueInvoice && (data.intakeResponses ?? []).length > 0}
+				<h4 class="subsection-title">Responses</h4>
+				{#each data.intakeResponses as r (r.respondent_email)}
+					<details class="contract-body intake-response">
+						<summary class="muted-sm">
+							{r.respondent_email} — {new Date(r.submitted_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+						</summary>
+						<dl class="intake-qa">
+							{#each r.answers as a (a.question_id)}
+								<dt>{a.question_text}</dt>
+								<dd>{a.answer_text || '—'}</dd>
+							{/each}
+						</dl>
+					</details>
+				{/each}
+			{/if}
+
+			{#if form?.intakeForm && form?.error}
+				<p class="form-error">{form.error}</p>
+			{/if}
+		</section>
+		{/if}
+
 		{#if (data.invoices ?? []).length === 0}
 			<p class="muted-sm">No invoices yet.</p>
 		{:else}
@@ -1385,6 +1606,84 @@
 		border-radius: 0.5rem;
 		padding: 1rem;
 		margin-bottom: 1rem;
+	}
+	/* Contracts section (shared with retainer section styles). */
+	.contract-row {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0.5rem;
+	}
+	.contract-main {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.contract-body {
+		margin: 0;
+	}
+	.contract-body summary {
+		cursor: pointer;
+	}
+	.contract-text {
+		white-space: pre-wrap;
+		word-break: break-word;
+		font-family: inherit;
+		font-size: 0.875rem;
+		background: var(--background);
+		border: 1px solid var(--border);
+		border-radius: 0.375rem;
+		padding: 0.75rem;
+		margin: 0.5rem 0 0;
+		max-height: 20rem;
+		overflow-y: auto;
+	}
+	.hash {
+		font-family: ui-monospace, monospace;
+		font-size: 0.8em;
+	}
+	.sign-form {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	/* Intake questionnaire. */
+	.checkbox-field {
+		flex-direction: row;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.required-mark {
+		color: var(--error, #dc2626);
+		font-weight: 700;
+	}
+	.intake-answer-form {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+	.subsection-title {
+		font-size: 0.95rem;
+		margin: 1rem 0 0.5rem;
+	}
+	.intake-response {
+		margin-bottom: 0.5rem;
+	}
+	.intake-qa {
+		margin: 0.5rem 0 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.intake-qa dt {
+		font-weight: 600;
+		font-size: 0.875rem;
+	}
+	.intake-qa dd {
+		margin: 0;
+		font-size: 0.875rem;
+		white-space: pre-wrap;
+		word-break: break-word;
 	}
 	.retainer-section .invoice-form {
 		border: none;

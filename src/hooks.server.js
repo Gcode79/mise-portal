@@ -1,5 +1,5 @@
 // src/hooks.server.js
-import { redirect } from '@sveltejs/kit';
+import { redirect, isRedirect } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 
 /** @type {import('@sveltejs/kit').Handle} */
@@ -15,19 +15,54 @@ export async function handle({ event, resolve }) {
 		} = await supabase.auth.getUser();
 		sessionUser = user ?? null;
 		if (sessionUser) {
-			const { data: userRecord } = await supabase
+			// deleted_at only exists once migration 030 is applied; fall
+			// back to the role-only select pre-migration (fail-open: no
+			// deleted accounts can exist before the column does).
+			let userRecord = null;
+			const withDeleted = await supabase
 				.from('users')
-				.select('role')
+				.select('role, deleted_at')
 				.eq('email', sessionUser.email)
 				.single();
+			if (withDeleted.error && /deleted_at/i.test(withDeleted.error.message || '')) {
+				const { data } = await supabase
+					.from('users')
+					.select('role')
+					.eq('email', sessionUser.email)
+					.single();
+				userRecord = data ?? null;
+			} else {
+				userRecord = withDeleted.data ?? null;
+			}
 			if (userRecord) {
 				sessionUser.role = userRecord.role;
+				if (userRecord.deleted_at) {
+					// Central deletion gate: a soft-deleted account cannot
+					// use the app at all. The session is destroyed here so
+					// every route and API action below sees a logged-out
+					// user — one enforcement point, whole app covered.
+					console.log(`deleted account blocked at login: ${sessionUser.email}`);
+					try {
+						await supabase.auth.signOut();
+					} catch (signOutError) {
+						console.error('deleted-account sign-out failed:', signOutError);
+					}
+					sessionUser = null;
+					event.locals.user = null;
+					if (!event.url.pathname.startsWith('/login')) {
+						throw redirect(303, '/login?error=account-deleted');
+					}
+				}
 			} else {
 				sessionUser.role = 'client';
 			}
 		}
 		event.locals.user = sessionUser;
 	} catch (authError) {
+		// SvelteKit redirects (e.g. the deleted-account bounce above) are
+		// thrown as exceptions — rethrow them, only real auth failures land
+		// in the log.
+		if (isRedirect(authError)) throw authError;
 		console.error('Auth session lookup failed:', authError);
 	}
 

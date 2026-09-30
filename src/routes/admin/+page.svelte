@@ -126,6 +126,68 @@
             </div>
         {/if}
 
+        <h3 class="table-title">Accounts</h3>
+        <p class="subtitle">System-level account deletion. Delete is a soft-delete — the row stays so invoices and retainers remain available. Restore undoes it. Purge permanently removes the account and is refused while any invoices or retainers reference it.</p>
+        <div class="table-wrap">
+            <table class="money-table">
+                <thead>
+                    <tr>
+                        <th>Studio</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {#each money.rows as r}
+                        <tr>
+                            <td>
+                                <div class="studio-name">{r.studioName}</div>
+                                <div class="studio-email">{r.email}</div>
+                            </td>
+                            <td>
+                                {#if r.deletedAt}
+                                    <span class="pill pill-error">Deleted</span>
+                                {:else}
+                                    <span class="pill pill-success">Active</span>
+                                {/if}
+                            </td>
+                            <td>
+                                <div class="account-actions">
+                                    {#if r.deletedAt}
+                                        <form method="POST" action="?/adminRestore">
+                                            <input type="hidden" name="user_id" value={r.id} />
+                                            <button type="submit" class="btn-mini">Restore</button>
+                                        </form>
+                                        <form method="POST" action="?/adminPurge" onsubmit={(e) => { if (!confirm('Permanently purge this account? This cannot be undone. It will be refused if any invoices or retainers exist.')) e.preventDefault(); }}>
+                                            <input type="hidden" name="user_id" value={r.id} />
+                                            <button type="submit" class="btn-mini btn-mini-danger">Purge</button>
+                                        </form>
+                                    {:else}
+                                        <form method="POST" action="?/adminSoftDelete" onsubmit={(e) => { if (!confirm('Soft-delete this account? They will be locked out immediately; their records stay.')) e.preventDefault(); }}>
+                                            <input type="hidden" name="user_id" value={r.id} />
+                                            <button type="submit" class="btn-mini">Delete</button>
+                                        </form>
+                                    {/if}
+                                </div>
+                            </td>
+                        </tr>
+                    {/each}
+                </tbody>
+            </table>
+        </div>
+        {#if form?.accountDeleted}
+            <p class="empty-note">Account soft-deleted — locked out, records kept.</p>
+        {/if}
+        {#if form?.accountRestored}
+            <p class="empty-note">Account restored.</p>
+        {/if}
+        {#if form?.accountPurged}
+            <p class="empty-note">Account purged.</p>
+        {/if}
+        {#if form?.error}
+            <p class="form-error">{form.error}</p>
+        {/if}
+
         <h3 class="table-title">Reconciliation</h3>
         <p class="subtitle">Paid milestone invoices whose files never released — the safety net behind the webhook. This view is a dry run; nothing is fixed until you run it.</p>
         {#if !reconcile.available}
@@ -281,6 +343,17 @@
     .pill { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px; }
     .pill-success { background: rgba(74, 222, 128, 0.12); color: #4ADE80; }
     .pill-muted { background: var(--surface-2); color: var(--ink-3); }
+    .pill-error { background: rgba(239, 68, 68, 0.12); color: #F87171; }
+
+    /* Account management actions. */
+    .account-actions { display: flex; gap: 0.5rem; }
+    .btn-mini {
+        background: var(--surface-2); border: 1px solid var(--border); color: var(--ink);
+        font-size: 0.75rem; font-weight: 600; padding: 0.3rem 0.7rem; border-radius: 6px; cursor: pointer;
+    }
+    .btn-mini:hover { border-color: var(--border-2); }
+    .btn-mini-danger { color: #F87171; border-color: rgba(239, 68, 68, 0.4); }
+    .btn-mini-danger:hover { background: rgba(239, 68, 68, 0.12); }
 
     .provision-block { margin-top: 3rem; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2.5rem; max-width: 500px; }
     .provision-form { display: flex; flex-direction: column; gap: 1.5rem; }

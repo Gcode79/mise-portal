@@ -19,6 +19,14 @@ function safeNext(url) {
 export const load = async ({ url }) => {
 	// Post-login destination, threaded through from the auth guard (?next=).
 	const next = safeNext(url);
+	// hooks.server.js bounces soft-deleted accounts here after destroying
+	// their session — explain why they landed on the login page.
+	if (url.searchParams.get('error') === 'account-deleted') {
+		return {
+			linkError: 'This account has been deleted. Contact support@miseportal.com if this was a mistake.',
+			next
+		};
+	}
 	// /auth/callback lands here when a sign-in link could not complete. Without
 	// this the user saw a bare /login?error=... with no explanation and no next
 	// step. See the diagnosis in auth/callback/+server.js.

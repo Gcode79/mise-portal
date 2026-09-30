@@ -5,8 +5,25 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, canManageVault, loadProjectForUser } from '$lib/vault.js';
 import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices } from '$lib/invoices.js';
 import { createRetainer, pauseRetainer, resumeRetainer, cancelRetainer } from '$lib/retainers.js';
+import {
+	createContract,
+	sendContract,
+	signContract,
+	voidContract,
+	listContracts,
+	verifyContract
+} from '$lib/contracts.js';
+import {
+	addIntakeQuestion,
+	deleteIntakeQuestion,
+	listIntakeQuestions,
+	listIntakeResponses,
+	getRespondentAnswers,
+	submitIntakeAnswers,
+	QUESTION_TYPES
+} from '$lib/intake.js';
 import { getConnectState } from '$lib/connect.js';
-import { sendEmail, portalBaseUrl } from '$lib/email.js';
+import { sendEmail, portalBaseUrl, sendContractEmail, notifyStudioContractSigned, notifyStudioIntakeSubmitted } from '$lib/email.js';
 import { getUserRole, ROLE_CLIENT } from '$lib/roles.js';
 import { isArchivedProject } from '$lib/projectGuards.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
@@ -279,6 +296,42 @@ export const load = async ({ params, cookies, locals }) => {
 		}
 	}
 
+	// Contracts for this project. Same posture as retainers: RLS enabled with
+	// no user-facing policies, read via the admin client. The listing is
+	// fail-open (empty section) pre-migration-028 rather than 500ing the page.
+	let contractRows = [];
+	{
+		try {
+			contractRows = await listContracts(getAdminClient(), project.id);
+		} catch (contractError) {
+			console.error('contract lookup failed:', contractError.message);
+			contractRows = [];
+		}
+	}
+
+	// Intake questionnaire. Questions are visible to both legs; the studio
+	// additionally sees grouped responses, the client sees only their own
+	// answers. Fail-open pre-migration-029.
+	let intakeQuestions = [];
+	let intakeResponses = [];
+	let intakeAnswers = {};
+	{
+		try {
+			const admin = getAdminClient();
+			intakeQuestions = await listIntakeQuestions(admin, project.id);
+			if (canManageVault(access)) {
+				intakeResponses = await listIntakeResponses(admin, project.id);
+			} else if (locals.user?.email) {
+				intakeAnswers = await getRespondentAnswers(admin, project.id, locals.user.email);
+			}
+		} catch (intakeError) {
+			console.error('intake lookup failed:', intakeError.message);
+			intakeQuestions = [];
+			intakeResponses = [];
+			intakeAnswers = {};
+		}
+	}
+
 	return {
 		project,
 		deliverable: deliverable || null,
@@ -287,6 +340,10 @@ export const load = async ({ params, cookies, locals }) => {
 		vaultRole: access.role,
 		invoices: invoiceRows || [],
 		retainer: retainerRow,
+		contracts: contractRows,
+		intakeQuestions,
+		intakeResponses,
+		intakeAnswers,
 		failedInvoiceIds,
 		canIssueInvoice: canIssue,
 		connectOnboarded,
@@ -314,6 +371,38 @@ async function requireRetainerManage({ params, cookies, locals }) {
 	const access = await canAccessProject(supabase, locals.user, project);
 	if (!canManageVault(access)) {
 		return { failed: fail(403, { error: 'Only the owning studio can manage retainers.' }) };
+	}
+	const archived = failIfArchived(project);
+	if (archived) return { failed: archived };
+	const role = await getUserRole(supabase, locals.user);
+	const profile = await loadSubscriptionProfile(supabase, locals.user.id);
+	const blocked = requireStudioWriteAccess(
+		{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+		fail
+	);
+	if (blocked) return { failed: blocked };
+
+	const admin = getAdminClient();
+	const agency = await getInvoiceAgency(admin, project.agency_id);
+	if (!agency) return { failed: fail(400, { error: 'Studio account not found.' }) };
+	return { project, agency, admin };
+}
+
+/**
+ * Shared guards for studio management actions (contracts, intake, ...).
+ * Owning studio, not archived, subscription write access.
+ * Returns { project, agency, admin } or fail(). The `noun` names the
+ * feature in the 403 message (e.g. 'contracts', 'intake questions').
+ */
+async function requireStudioManage({ params, cookies, locals }, noun) {
+	const supabase = getSupabase(cookies);
+	const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+	if (!project) {
+		return { failed: fail(404, { error: 'Project not found or access denied.' }) };
+	}
+	const access = await canAccessProject(supabase, locals.user, project);
+	if (!canManageVault(access)) {
+		return { failed: fail(403, { error: `Only the owning studio can manage ${noun}.` }) };
 	}
 	const archived = failIfArchived(project);
 	if (archived) return { failed: archived };
@@ -809,6 +898,225 @@ export const actions = {
 			const message = err instanceof Error ? err.message : 'Could not cancel retainer.';
 			console.error('cancel retainer failed:', message);
 			return fail(400, { error: message, retainerForm: true });
+		}
+	},
+
+	// Contract management (studio only, except signContract which is the
+	// client leg). Guards mirror the retainer actions: owning studio, not
+	// archived, subscription write access.
+	createContract: async ({ request, params, cookies, locals }) => {
+		const gate = await requireStudioManage({ params, cookies, locals }, 'contracts');
+		if (gate.failed) return gate.failed;
+		const formData = await request.formData();
+		const title = (formData.get('title') || '').toString();
+		const body = (formData.get('body') || '').toString();
+		try {
+			const contract = await createContract(gate.admin, {
+				projectId: gate.project.id,
+				agencyId: gate.agency.id,
+				title,
+				body
+			});
+			return { success: true, contractCreated: true, contractId: contract.id };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not create contract.';
+			console.error('create contract failed:', message);
+			return fail(400, { error: message, contractForm: true });
+		}
+	},
+
+	sendContract: async ({ request, params, cookies, locals }) => {
+		const gate = await requireStudioManage({ params, cookies, locals }, 'contracts');
+		if (gate.failed) return gate.failed;
+		const formData = await request.formData();
+		const contractId = (formData.get('contract_id') || '').toString().trim();
+		if (!contractId) return fail(400, { error: 'Missing contract.', contractForm: true });
+		try {
+			const contract = await sendContract(gate.admin, contractId, gate.project.id);
+			// Best-effort client email — never fails the send.
+			if (gate.project.client_email) {
+				await sendContractEmail({
+					email: gate.project.client_email,
+					projectName: gate.project.project_name,
+					contractTitle: contract.title,
+					studioName: gate.agency.studio_name,
+					studioEmail: gate.agency.email
+				});
+			}
+			return { success: true, contractSent: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not send contract.';
+			console.error('send contract failed:', message);
+			return fail(400, { error: message, contractForm: true });
+		}
+	},
+
+	voidContract: async ({ request, params, cookies, locals }) => {
+		const gate = await requireStudioManage({ params, cookies, locals }, 'contracts');
+		if (gate.failed) return gate.failed;
+		const formData = await request.formData();
+		const contractId = (formData.get('contract_id') || '').toString().trim();
+		if (!contractId) return fail(400, { error: 'Missing contract.', contractForm: true });
+		try {
+			const contract = await voidContract(gate.admin, contractId, gate.project.id);
+			return { success: true, contractVoided: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not void contract.';
+			console.error('void contract failed:', message);
+			return fail(400, { error: message, contractForm: true });
+		}
+	},
+
+	// Client leg: only the project's client can sign, and the signature is
+	// bound to their authenticated email server-side.
+	signContract: async ({ request, params, cookies, locals, getClientAddress }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project) {
+			return fail(404, { error: 'Project not found or access denied.' });
+		}
+		const access = await canAccessProject(supabase, locals.user, project);
+		const legFail = requireClientLeg(access, 'sign contracts');
+		if (legFail) return legFail;
+		const archived = failIfArchived(project);
+		if (archived) return archived;
+
+		const formData = await request.formData();
+		const contractId = (formData.get('contract_id') || '').toString().trim();
+		const signerName = (formData.get('signer_name') || '').toString().trim();
+		if (!contractId) return fail(400, { error: 'Missing contract.', contractForm: true });
+		if (!signerName) return fail(400, { error: 'Type your full name to sign.', contractForm: true });
+
+		const admin = getAdminClient();
+		try {
+			const contract = await signContract(admin, {
+				contractId,
+				projectId: project.id,
+				signerName,
+				signerEmail: locals.user.email,
+				ip: getClientAddress(),
+				userAgent: request.headers.get('user-agent')
+			});
+			// Best-effort studio notification — never fails the signing.
+			try {
+				const agency = await getInvoiceAgency(admin, project.agency_id);
+				if (agency?.email) {
+					await notifyStudioContractSigned({
+						email: agency.email,
+						studioName: agency.studio_name,
+						contractTitle: contract.title,
+						signerName: contract.signer_name,
+						projectName: project.project_name
+					});
+				}
+			} catch (notifyErr) {
+				console.error('contract-signed studio notify failed:', notifyErr);
+			}
+			return { success: true, contractSigned: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not sign contract.';
+			console.error('sign contract failed:', message);
+			return fail(400, { error: message, contractForm: true });
+		}
+	},
+
+	// Intake questionnaire. Studio builds the questions; the client answers.
+	addIntakeQuestion: async ({ request, params, cookies, locals }) => {
+		const gate = await requireStudioManage({ params, cookies, locals }, 'intake questions');
+		if (gate.failed) return gate.failed;
+		const formData = await request.formData();
+		try {
+			await addIntakeQuestion(gate.admin, {
+				projectId: gate.project.id,
+				agencyId: gate.agency.id,
+				text: formData.get('question_text'),
+				type: (formData.get('question_type') || '').toString(),
+				optionsRaw: formData.get('options'),
+				isRequired: formData.get('is_required') !== null
+			});
+			return { success: true, intakeQuestionAdded: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not add question.';
+			console.error('add intake question failed:', message);
+			return fail(400, { error: message, intakeForm: true });
+		}
+	},
+
+	deleteIntakeQuestion: async ({ request, params, cookies, locals }) => {
+		const gate = await requireStudioManage({ params, cookies, locals }, 'intake questions');
+		if (gate.failed) return gate.failed;
+		const formData = await request.formData();
+		const questionId = (formData.get('question_id') || '').toString().trim();
+		if (!questionId) return fail(400, { error: 'Missing question.', intakeForm: true });
+		try {
+			await deleteIntakeQuestion(gate.admin, {
+				questionId,
+				projectId: gate.project.id,
+				actorId: gate.agency.id
+			});
+			return { success: true, intakeQuestionDeleted: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not delete question.';
+			console.error('delete intake question failed:', message);
+			return fail(400, { error: message, intakeForm: true });
+		}
+	},
+
+	// Client leg: submit the whole intake form. The RPC validates and
+	// replaces the respondent's answers atomically.
+	submitIntake: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project) {
+			return fail(404, { error: 'Project not found or access denied.' });
+		}
+		const access = await canAccessProject(supabase, locals.user, project);
+		const legFail = requireClientLeg(access, 'answer intake questions');
+		if (legFail) return legFail;
+		const archived = failIfArchived(project);
+		if (archived) return archived;
+		if (!locals.user?.email) {
+			return fail(401, { error: 'Not signed in.', intakeForm: true });
+		}
+
+		const formData = await request.formData();
+		const answers = {};
+		for (const [key, value] of formData.entries()) {
+			if (key.startsWith('answer_') && typeof value === 'string') {
+				answers[key.slice('answer_'.length)] = value;
+			}
+		}
+
+		const admin = getAdminClient();
+		try {
+			const hadAnswers = Object.keys(await getRespondentAnswers(admin, project.id, locals.user.email)).length > 0;
+			const { questionCount } = await submitIntakeAnswers(admin, {
+				projectId: project.id,
+				respondentEmail: locals.user.email,
+				answers,
+				actorId: locals.user.id
+			});
+			// Best-effort studio notification — never fails the submission.
+			try {
+				const agency = await getInvoiceAgency(admin, project.agency_id);
+				if (agency?.email) {
+					await notifyStudioIntakeSubmitted({
+						email: agency.email,
+						studioName: agency.studio_name,
+						projectName: project.project_name,
+						respondentEmail: locals.user.email,
+						questionCount,
+						isNew: !hadAnswers
+					});
+				}
+			} catch (notifyErr) {
+				console.error('intake-submitted studio notify failed:', notifyErr);
+			}
+			return { success: true, intakeSubmitted: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not submit answers.';
+			console.error('submit intake failed:', message);
+			return fail(400, { error: message, intakeForm: true });
 		}
 	}
 };

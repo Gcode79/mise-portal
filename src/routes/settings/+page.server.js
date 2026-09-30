@@ -5,6 +5,7 @@ import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
+import { softDeleteUser, canSelfDelete } from '$lib/accountDeletion.js';
 import { getConnectState } from '$lib/connect.js';
 import { takeRateBpsForAgency } from '$lib/billing.js';
 import { sniffContent } from '$lib/vault.js';
@@ -517,5 +518,62 @@ export const actions = {
 			console.error('Portal error:', err);
 			return fail(500, { error: 'Failed to launch billing portal.' });
 		}
+	},
+
+	// Self-service account deletion → soft-delete. The row stays (so all
+	// invoices, retainers, and project history remain for the admin) and
+	// the login gate in hooks.server.js locks the account out. Blocked
+	// while a billable subscription is live — deletion must never
+	// silently keep charging someone who can no longer log in to cancel.
+	deleteAccount: async ({ request, locals }) => {
+		const user = locals.user;
+		if (!user) throw redirect(303, '/login');
+		const formData = await request.formData();
+		const confirmEmail = (formData.get('confirm_email') || '').toString().trim().toLowerCase();
+		if (!confirmEmail || confirmEmail !== (user.email || '').toLowerCase()) {
+			return fail(400, { error: 'Type your account email exactly to confirm deletion.', deleteAccount: true });
+		}
+		const admin = getAdminClient();
+		const { data: record } = await admin
+			.from('users')
+			.select('subscription_status, role')
+			.eq('id', user.id)
+			.maybeSingle();
+		const refusal = canSelfDelete({ subscriptionStatus: record?.subscription_status });
+		if (refusal) {
+			return fail(400, { error: refusal, deleteAccount: true });
+		}
+		// Last-admin guard: deleting the only active admin would orphan the
+		// admin panel with no one left to restore accounts.
+		if (record?.role === 'admin') {
+			const { count: otherAdmins, error: countError } = await admin
+				.from('users')
+				.select('id', { count: 'exact', head: true })
+				.eq('role', 'admin')
+				.is('deleted_at', null)
+				.neq('id', user.id);
+			if (countError) {
+				console.error('last-admin check failed:', countError.message);
+				return fail(500, { error: 'Could not verify admin coverage. Try again.', deleteAccount: true });
+			}
+			if ((otherAdmins ?? 0) === 0) {
+				return fail(400, {
+					error: 'You are the only admin. Promote another admin first — otherwise no one could manage accounts afterward.',
+					deleteAccount: true
+				});
+			}
+		}
+		try {
+			await softDeleteUser(admin, user.id);
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not delete account.';
+			return fail(400, { error: message, deleteAccount: true });
+		}
+		try {
+			await locals.supabase.auth.signOut();
+		} catch (signOutError) {
+			console.error('post-delete sign-out failed:', signOutError);
+		}
+		throw redirect(303, '/login?error=account-deleted');
 	}
 };

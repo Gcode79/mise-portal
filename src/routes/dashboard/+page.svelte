@@ -256,6 +256,42 @@
                 </div>
             </section>
 
+            {#if isAgency}
+                {@const exportYear = new Date().getFullYear()}
+                {@const exportYears = [exportYear, exportYear - 1, exportYear - 2, exportYear - 3, exportYear - 4]}
+                <!--
+                Tax-time income export. Paid invoices → CSV for a year or a
+                custom range. Plain links/forms — the endpoint returns a
+                download, no JS needed. Dates are UTC day boundaries; refunds
+                and adjustments are not in v1.
+                -->
+                <section class="card tax-export" aria-label="Tax export">
+                    <div class="card-head">
+                        <h2>Tax export</h2>
+                    </div>
+                    <div class="card-body">
+                        <p class="muted-sm">Download every paid invoice as a CSV — one row per payment, plus per-currency totals. Dates are UTC.</p>
+                        <div class="tax-years">
+                            {#each exportYears as y (y)}
+                                <a href="/api/tax-export?year={y}" class="btn-secondary btn-sm">{y}</a>
+                            {/each}
+                        </div>
+                        <form method="GET" action="/api/tax-export" class="tax-range">
+                            <label class="field">
+                                From
+                                <input type="date" name="from" required class="input" />
+                            </label>
+                            <label class="field">
+                                To
+                                <input type="date" name="to" required class="input" />
+                            </label>
+                            <button type="submit" class="btn-secondary btn-sm">Download range</button>
+                        </form>
+                        <p class="muted-sm fine-print">Paid invoices only — refunds and adjustments aren't included in v1. Ranges over 5,000 invoices are refused rather than truncated; split the range if that happens.</p>
+                    </div>
+                </section>
+            {/if}
+
             <section class="card activity-log">
                 <div class="card-head">
                     <h2>Recent Activity</h2>
@@ -481,6 +517,19 @@
 
     .billing-actions { display: flex; flex-direction: column; gap: 0.75rem; margin-top: auto; }
     .form-error { color: #F87171; font-size: 0.8125rem; margin: 0; }
+    /* Tax export card. */
+    .tax-export .card-body { display: flex; flex-direction: column; gap: 0.75rem; }
+    .tax-export .muted-sm { color: var(--ink-3); font-size: 0.8125rem; margin: 0; }
+    .tax-export .fine-print { font-size: 0.75rem; }
+    .tax-years { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .tax-years .btn-sm { padding: 0.375rem 0.75rem; font-size: 0.8125rem; }
+    .tax-range { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; }
+    .tax-range .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8125rem; color: var(--ink-2); }
+    .tax-range .input {
+        background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+        color: var(--ink); padding: 0.5rem 0.625rem; font-size: 0.875rem; color-scheme: dark;
+    }
+    .tax-range .btn-sm { padding: 0.5rem 0.875rem; font-size: 0.8125rem; cursor: pointer; }
     .btn-secondary {
         display: inline-flex; justify-content: center; align-items: center;
         background: var(--surface-3); color: var(--ink); text-decoration: none;

@@ -134,3 +134,62 @@ export async function notifyStudioPaymentRecovered({ email, studioName = null })
 		console.error('studio payment-recovered email failed:', err);
 	}
 }
+
+/**
+ * Tell a CLIENT a contract is ready for their signature, with the portal link.
+ * Best-effort: logs, never throws.
+ * @param {{ email: string, projectName?: string | null, contractTitle?: string | null, studioName?: string | null, studioEmail?: string | null }} args
+ */
+export async function sendContractEmail({ email, projectName = null, contractTitle = null, studioName = null, studioEmail = null }) {
+	if (!email) return;
+	const studio = studioName || 'Your studio';
+	const link = `${portalBaseUrl()}/project`;
+	const subject = `${studio} sent you a contract to sign`;
+	const body =
+		`Hello,\n\n${studio} has sent you a contract${contractTitle ? ` — "${contractTitle}"` : ''}${projectName ? ` for ${projectName}` : ''} — ready for your signature.\n\n` +
+		`Please review it and sign in your client portal:\n${link}\n\n` +
+		`If you have questions about the terms, reply to this email and it will reach the studio directly.\n\n` +
+		`— The Mise team`;
+	try {
+		await sendEmail(email, subject, body, studio, studioEmail ?? null);
+	} catch (err) {
+		console.error('contract email failed:', err);
+	}
+}
+
+/**
+ * Tell a STUDIO OWNER their client signed a contract.
+ * Best-effort: logs, never throws.
+ * @param {{ email: string, studioName?: string | null, contractTitle?: string | null, signerName?: string | null, projectName?: string | null }} args
+ */
+export async function notifyStudioIntakeSubmitted({ email, studioName = null, projectName = null, respondentEmail = null, questionCount = 0, isNew = false }) {
+	if (!email) return;
+	const name = studioName || 'there';
+	const subject = isNew
+		? `New intake response${projectName ? ` for ${projectName}` : ''}`
+		: `Intake updated${projectName ? ` for ${projectName}` : ''}`;
+	const body =
+		`Hello ${name},\n\n${respondentEmail || 'Your client'} has ${isNew ? 'submitted' : 'updated'} their intake answers${projectName ? ` for ${projectName}` : ''} (${questionCount} question${questionCount === 1 ? '' : 's'}).\n\n` +
+		`Read the responses in your project dashboard.\n\n` +
+		`— The Mise team`;
+	try {
+		await sendEmail(email, subject, body);
+	} catch (err) {
+		console.error('studio intake-submitted email failed:', err);
+	}
+}
+
+export async function notifyStudioContractSigned({ email, studioName = null, contractTitle = null, signerName = null, projectName = null }) {
+	if (!email) return;
+	const name = studioName || 'there';
+	const subject = `Contract signed${signerName ? ` by ${signerName}` : ''}`;
+	const body =
+		`Hello ${name},\n\n${signerName || 'Your client'} has signed${contractTitle ? ` "${contractTitle}"` : ' the contract'}${projectName ? ` for ${projectName}` : ''}.\n\n` +
+		`The signed record — including the signature hash and timestamp — is in your project dashboard.\n\n` +
+		`— The Mise team`;
+	try {
+		await sendEmail(email, subject, body);
+	} catch (err) {
+		console.error('studio contract-signed email failed:', err);
+	}
+}

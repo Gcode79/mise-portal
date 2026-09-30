@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { softDeleteUser, restoreUser, purgeUser } from '$lib/accountDeletion.js';
 import { PLANS } from '$lib/pricing.js';
 import { previewImageCapForPlan, previewImageLabel, PLAN_VAULT_BYTES, formatBytes } from '$lib/vault.js';
 
@@ -13,8 +14,24 @@ export const load = async ({ locals }) => {
     // service_role is required: this reads across all tenants.
     const admin = getAdminClient();
 
-    const [{ data: studios }, { data: projects }, { data: invoices }, { data: milestones }] = await Promise.all([
-        admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at').eq('role', 'agency'),
+    // deleted_at included: the admin sees deleted accounts too — money
+    // records must stay visible regardless (policy rule 3). The column
+    // only exists post-migration-030; a schema error falls back to the
+    // pre-030 select instead of breaking the admin view.
+    let studios = null;
+    {
+        const withDeleted = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, deleted_at').eq('role', 'agency');
+        if (withDeleted.error && /deleted_at/i.test(withDeleted.error.message || '')) {
+            const { data } = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at').eq('role', 'agency');
+            studios = (data || []).map((s) => ({ ...s, deleted_at: null }));
+        } else if (withDeleted.error) {
+            console.error('admin studios load failed:', withDeleted.error);
+            studios = [];
+        } else {
+            studios = withDeleted.data || [];
+        }
+    }
+    const [{ data: projects }, { data: invoices }, { data: milestones }] = await Promise.all([
         admin.from('projects').select('id, agency_id, project_name, client_email, client_id'),
         admin.from('invoices').select('id, project_id, amount_cents, status, take_rate_bps'),
         admin.from('project_milestones').select('id, project_id, title')
@@ -48,6 +65,7 @@ export const load = async ({ locals }) => {
             id: s.id,
             studioName: s.studio_name || s.email,
             email: s.email,
+            deletedAt: s.deleted_at ?? null,
             plan: planKey ? PLANS[planKey].name : (s.plan || '—'),
             planPrice: planKey ? PLANS[planKey].price : 0,
             planUnrecognized: !planKey,
@@ -195,6 +213,61 @@ export const actions = {
         } catch (err) {
             console.error('Unhandled reconcile error:', err);
             return fail(500, { error: `Server Crash: ${err.message}` });
+        }
+    },
+
+    // Account deletion policy (Joshua 2026-09-30): only admins delete at the
+    // system level, and even then soft-delete is the default — the row stays
+    // so money records remain available. A true hard purge is refused while
+    // any invoices or retainers reference the user.
+    adminSoftDelete: async ({ request, locals }) => {
+        const role = await getUserRole(locals.supabase, locals.user);
+        requireRoles(role, [ROLE_ADMIN]);
+        const userId = (await request.formData()).get('user_id')?.toString().trim();
+        if (!userId) return fail(400, { error: 'Missing user.' });
+        if (userId === locals.user.id) {
+            return fail(400, { error: 'You cannot delete your own admin account from here — use Settings → Delete my account.' });
+        }
+        try {
+            await softDeleteUser(getAdminClient(), userId);
+            return { accountDeleted: true };
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Could not delete account.';
+            console.error('admin soft-delete failed:', message);
+            return fail(400, { error: message });
+        }
+    },
+
+    adminRestore: async ({ request, locals }) => {
+        const role = await getUserRole(locals.supabase, locals.user);
+        requireRoles(role, [ROLE_ADMIN]);
+        const userId = (await request.formData()).get('user_id')?.toString().trim();
+        if (!userId) return fail(400, { error: 'Missing user.' });
+        try {
+            await restoreUser(getAdminClient(), userId);
+            return { accountRestored: true };
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Could not restore account.';
+            console.error('admin restore failed:', message);
+            return fail(400, { error: message });
+        }
+    },
+
+    adminPurge: async ({ request, locals }) => {
+        const role = await getUserRole(locals.supabase, locals.user);
+        requireRoles(role, [ROLE_ADMIN]);
+        const userId = (await request.formData()).get('user_id')?.toString().trim();
+        if (!userId) return fail(400, { error: 'Missing user.' });
+        if (userId === locals.user.id) {
+            return fail(400, { error: 'You cannot purge your own admin account.' });
+        }
+        try {
+            await purgeUser(getAdminClient(), userId);
+            return { accountPurged: true };
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Could not purge account.';
+            console.error('admin purge failed:', message);
+            return fail(400, { error: message });
         }
     }
 };

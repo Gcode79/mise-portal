@@ -495,6 +495,30 @@
                 <span class="info-value">Production</span>
             </div>
         </section>
+
+        <section class="panel danger-zone" aria-label="Delete account">
+            <p class="eyebrow eyebrow-danger">Danger zone</p>
+            <h2>Delete my account</h2>
+            <p class="panel-lede">
+                Deleting your account locks you out immediately and cannot be undone by you —
+                contact support to restore it. Your projects, invoices, and payment history are
+                kept for record-keeping. If you have an active subscription, cancel it first
+                via Manage Billing.
+            </p>
+            <form method="POST" action="?/deleteAccount" class="danger-form">
+                <label class="field">
+                    Type your account email ({data.user?.email}) to confirm
+                    <input type="email" name="confirm_email" required autocomplete="off"
+                        placeholder={data.user?.email} class="input" />
+                </label>
+                <button type="submit" class="btn-danger">Delete my account</button>
+            </form>
+            {#if form?.deleteAccount}
+                {#if form?.error}
+                    <p class="form-error">{form.error}</p>
+                {/if}
+            {/if}
+        </section>
     </div>
 </section>
 
@@ -1089,6 +1113,52 @@
         color: #f87171;
         margin-top: 0.75rem;
         font-family: 'Inter', sans-serif;
+    }
+
+    /* Account deletion danger zone. */
+    .danger-zone {
+        border-color: rgba(239, 68, 68, 0.4);
+    }
+    .eyebrow-danger {
+        color: #f87171;
+    }
+    .danger-form {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        max-width: 32rem;
+    }
+    .danger-form .field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.375rem;
+        font-size: 0.875rem;
+        color: var(--ink-2);
+        font-family: 'Inter', sans-serif;
+    }
+    .danger-form .input {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--ink);
+        padding: 0.625rem 0.75rem;
+        font-size: 0.875rem;
+        font-family: 'Inter', sans-serif;
+    }
+    .btn-danger {
+        align-self: flex-start;
+        background: rgba(239, 68, 68, 0.12);
+        border: 1px solid rgba(239, 68, 68, 0.5);
+        color: #f87171;
+        padding: 0.625rem 1.25rem;
+        border-radius: 8px;
+        font-size: 0.875rem;
+        font-weight: 600;
+        font-family: 'Inter', sans-serif;
+        cursor: pointer;
+    }
+    .btn-danger:hover {
+        background: rgba(239, 68, 68, 0.22);
     }
 
     @media (max-width: 640px) {
