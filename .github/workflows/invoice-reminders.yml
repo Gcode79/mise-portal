@@ -1,0 +1,40 @@
+# Mise invoice reminders — scheduled sweep that nudges clients with overdue
+# invoices so the studio never has to chase.
+#
+# Fires POST https://miseportal.com/api/cron/invoice-reminders daily at
+# 09:00 HST (19:00 UTC; Hawaii does not observe DST, so this never drifts).
+#
+# Needs one repo secret, added by the repo owner (Settings → Secrets and
+# variables → Actions → New repository secret):
+#   CRON_SECRET — must match the value set on the Cloudflare Worker
+#                 (`npx wrangler secret put CRON_SECRET`). No agent ever
+#                 sees the value; it stays masked in logs.
+#
+# "Run workflow" (workflow_dispatch) triggers the same sweep on demand —
+# that is the one-time manual test after adding the secret:
+#   200 → working   401 → wrong secret   500 → secret missing on worker
+name: Mise invoice reminders
+
+on:
+  schedule:
+    # 09:00 HST daily = 19:00 UTC
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+jobs:
+  send-reminders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger invoice reminders
+        run: |
+          code=$(curl -sS -o /tmp/reminders.json -w "%{http_code}" \
+            -X POST https://miseportal.com/api/cron/invoice-reminders \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}")
+          echo "HTTP $code"
+          cat /tmp/reminders.json
+          echo
+          if [ "$code" != "200" ]; then
+            echo "Reminder endpoint returned HTTP $code (200=ok, 401=wrong secret, 500=secret not set on worker)" >&2
+            exit 1
+          fi
