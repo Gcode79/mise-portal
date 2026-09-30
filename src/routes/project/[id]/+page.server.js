@@ -192,10 +192,13 @@ export const load = async ({ params, cookies, locals }) => {
 
 	// "Last payment attempt failed" for the invoices tab. The webhook persists
 	// every failed attempt as an invoice_payment_failed activity, so the
-	// portal can say so — without the invoice becoming unpayable.
+	// portal can say so — without the invoice becoming unpayable. A later
+	// invoice_paid supersedes the failure: the banner must not haunt the
+	// client after they paid.
 	let lastPaymentFailedAt = null;
 	{
-		const { data: failRow } = await getAdminClient()
+		const admin = getAdminClient();
+		const { data: failRow } = await admin
 			.from('project_activities')
 			.select('created_at')
 			.eq('project_id', project.id)
@@ -203,7 +206,20 @@ export const load = async ({ params, cookies, locals }) => {
 			.order('created_at', { ascending: false })
 			.limit(1)
 			.maybeSingle();
-		lastPaymentFailedAt = failRow?.created_at ?? null;
+		const { data: paidRow } = await admin
+			.from('project_activities')
+			.select('created_at')
+			.eq('project_id', project.id)
+			.eq('action_type', 'invoice_paid')
+			.order('created_at', { ascending: false })
+			.limit(1)
+			.maybeSingle();
+		if (
+			failRow?.created_at &&
+			(!paidRow?.created_at || failRow.created_at > paidRow.created_at)
+		) {
+			lastPaymentFailedAt = failRow.created_at;
+		}
 	}
 
 	return {

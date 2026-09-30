@@ -207,19 +207,34 @@ async function escalateColdDebt(admin, inv) {
 	if (!project) return false;
 
 	const amount = (inv.amount_cents / 100).toFixed(2);
-	await admin.from('project_activities').insert({
-		project_id: inv.project_id,
-		action_type: 'reminder_exhausted',
-		description: `Reminders exhausted for the $${amount} invoice (${marker}) — ${REMINDER_MAX} sent, still unpaid`
-	});
+	const insertMarker = async () => {
+		const { error } = await admin.from('project_activities').insert({
+			project_id: inv.project_id,
+			action_type: 'reminder_exhausted',
+			description: `Reminders exhausted for the $${amount} invoice (${marker}) — ${REMINDER_MAX} sent, still unpaid`
+		});
+		if (error) console.error('invoice-reminders: exhausted-marker insert failed:', error.message);
+	};
 
-	if (!project.agency_id) return true;
+	// Nobody to alert: terminal state, mark it so the sweep stops here, but
+	// do NOT count it as an escalation.
+	if (!project.agency_id) {
+		await insertMarker();
+		return false;
+	}
 	const { data: agency } = await admin
 		.from('users')
 		.select('email, studio_name')
 		.eq('id', project.agency_id)
 		.maybeSingle();
-	if (!agency?.email) return true;
+	if (!agency?.email) {
+		await insertMarker();
+		return false;
+	}
+
+	// The email goes out BEFORE the sent-once marker is written. If the send
+	// fails the marker is absent, so the next sweep retries instead of the
+	// alert rotting silently. Only a delivered alert counts as escalated.
 	const studioName = agency.studio_name || 'Your studio';
 	try {
 		await sendEmail(
@@ -231,6 +246,8 @@ async function escalateColdDebt(admin, inv) {
 		);
 	} catch (err) {
 		console.error('invoice-reminders: escalation email failed:', err);
+		return false;
 	}
+	await insertMarker();
 	return true;
 }

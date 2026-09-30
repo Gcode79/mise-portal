@@ -146,7 +146,7 @@ export async function notifyClient(project, fileNames) {
  * Resolve the studio's branding for owner/client money emails.
  * @param {any} admin @param {string | null | undefined} agencyId
  */
-async function agencyBrand(admin, agencyId) {
+export async function agencyBrand(admin, agencyId) {
 	let studioName = 'Your studio';
 	let whiteLabel = false;
 	let ownerEmail = null;
@@ -326,16 +326,17 @@ export async function notifyClientDuplicatePayment({ project, invoice }) {
  * Best-effort: logged, never thrown.
  * @param {{ project: any, invoice: any, reason?: string | null }} args
  */
-export async function notifyClientPaymentFailed({ project, invoice, reason = null }) {
+export async function notifyClientPaymentFailed({ project, invoice }) {
 	if (!project?.client_email) return;
 	const admin = getAdminClient();
 	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	const amount = (invoice.amount_cents / 100).toFixed(2);
 	const subject = `Payment didn't go through — ${project.project_name} ($${amount})`;
+	// Deliberately no processor failure detail: the raw Stripe message is
+	// owner-facing (see notifyOwnerPaymentFailed). The client gets plain,
+	// actionable copy.
 	const body =
-		`Hello,\n\nYour payment of $${amount} for ${project.project_name} didn't go through` +
-		(reason ? ` (${reason})` : '') +
-		`.\n\nYou haven't been charged. The invoice is still open — try again from your portal, where your files unlock automatically on payment:\n` +
+		`Hello,\n\nYour payment of $${amount} for ${project.project_name} didn't go through.\n\nYou haven't been charged. The invoice is still open — try again from your portal, where your files unlock automatically on payment:\n` +
 		`${portalBaseUrl()}/project/${project.id}?tab=invoices\n\n` +
 		`Thank you,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');

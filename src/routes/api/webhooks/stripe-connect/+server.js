@@ -302,11 +302,15 @@ export const POST = async ({ request }) => {
 					p_invoice_id: invoiceId
 				});
 				if (error) throw new Error(`record_invoice_payment_failed RPC failed: ${error.message}`);
-				if (!data) console.log(`connect webhook: duplicate event ${event.id} — already logged`);
-				// Best-effort: tell the studio owner the payment failed so
-				// the open invoice gets a follow-up instead of rotting — and
-				// tell the CLIENT too, with a safe retry path. The invoice
-				// stays open and payable either way.
+				if (!data) {
+					console.log(`connect webhook: duplicate event ${event.id} — already logged`);
+					break;
+				}
+				// Newly claimed only: a redelivered event must not re-notify
+				// the owner and client. Best-effort: tell the studio owner the
+				// payment failed so the open invoice gets a follow-up instead
+				// of rotting — and tell the CLIENT too, with a safe retry
+				// path. The invoice stays open and payable either way.
 				try {
 					const failedInvoice = await getProjectInvoice(admin, invoiceId, projectId);
 					const { data: failedProject } = await admin
@@ -315,12 +319,19 @@ export const POST = async ({ request }) => {
 						.eq('id', projectId)
 						.maybeSingle();
 					if (failedInvoice && failedProject) {
-						const reason = pi.last_payment_error?.message ?? null;
-						await notifyOwnerPaymentFailed({ project: failedProject, invoice: failedInvoice, reason });
-						await notifyClientPaymentFailed({ project: failedProject, invoice: failedInvoice, reason });
+						// The raw Stripe failure message goes to the owner
+						// only. The client gets plain, safe copy — processor
+						// messages are not written for clients and can leak
+						// internal detail.
+						await notifyOwnerPaymentFailed({
+							project: failedProject,
+							invoice: failedInvoice,
+							reason: pi.last_payment_error?.message ?? null
+						});
+						await notifyClientPaymentFailed({ project: failedProject, invoice: failedInvoice });
 					}
 				} catch (err) {
-					console.error('connect webhook: owner payment-failed email failed:', err);
+					console.error('connect webhook: payment-failed email failed:', err);
 				}
 				break;
 			}

@@ -5,7 +5,9 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { listInvites, listMembers } from '$lib/invites.js';
 import { resendInvoice, voidInvoice } from '$lib/invoices.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
-import { vaultCapForPlan, studioUsage, formatBytes } from '$lib/vault.js';
+import { vaultCapForPlan, studioUsage, formatBytes, canAccessProject } from '$lib/vault.js';
+import { sendEmail, portalBaseUrl } from '$lib/email.js';
+import { agencyBrand } from '$lib/vaultRelease.js';
 
 const sendEmail = async (to, subject, text) => {
     // Resolved per-request: `$env/dynamic/private` compiles to an empty object.
@@ -103,7 +105,13 @@ export const load = async ({ params, locals }) => {
     const filesWithPreview = await Promise.all(
         (files || []).map(async (f) => {
             let previewUrl = null;
-            if (f.file_path) {
+            // Lock-bypass fix: a client must never receive a bearer signed
+            // URL to an unreleased original. Locked files get no previewUrl
+            // on the client leg — clients open locked files through
+            // /vault/[projectId]/preview/[fileId], which enforces the lock
+            // and transform caps. Owners are unaffected.
+            const lockedForClient = isClient && !f.released_at;
+            if (f.file_path && !lockedForClient) {
                 try {
                     const { data: signed } = await admin.storage
                         .from('workspace_files')
@@ -113,7 +121,7 @@ export const load = async ({ params, locals }) => {
                     console.error('preview URL failed for', f.id, err);
                 }
             }
-            return { ...f, previewUrl };
+            return { ...f, previewUrl, lockedForClient };
         })
     );
 
@@ -289,7 +297,6 @@ const loadMembers = async (/** @type {string} */ projectId) => {
 
 export const actions = {
     upload: async ({ request, params, locals }) => {
-        const { env } = serverEnv();
         const { id } = params;
         const formData = await request.formData();
         const file = formData.get('file');
@@ -313,6 +320,16 @@ export const actions = {
             .single();
 
         const owner = await isOwner(locals, project);
+
+        // Entitlement: a non-owner may only upload when they are entitled to
+        // the project (the client or an invite member). Without this, any
+        // signed-in user could write bytes into another studio's project
+        // folder, trigger a notification email to the victim studio, and
+        // burn the victim's storage cap.
+        if (!owner) {
+            const access = await canAccessProject(locals.supabase, locals.user, project);
+            if (!access.allowed) return fail(403, { error: 'Unauthorized' });
+        }
 
         // Subscription gate: a studio past grace can't upload new deliverables.
         // Client uploads (briefs, assets) are never gated.
@@ -421,23 +438,30 @@ export const actions = {
         }
 
         const emailSubject = owner ? `New Document Vaulted: ${project?.project_name}` : `Client Uploaded File: ${project?.project_name}`;
-        const emailText = owner
-            ? `A new document (${file.name}) has been securely vaulted for your project. Log in to your portal to view it.`
-            : `Your client just uploaded a new document (${file.name}) to their workspace.`;
 
-        if (env.RESEND_API_KEY && recipientEmail) {            await fetch('https://api.resend.com/emails', {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${env.RESEND_API_KEY}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    from: 'Mise Portal <auth@miseportal.com>',
-                    to: recipientEmail,
-                    subject: emailSubject,
-                    text: emailText
-                })
-            }).catch(err => console.error('Resend error:', err));
+        // Notification email via the shared sender: white-label branding,
+        // a portal link (the old version had none), and reply-to the studio
+        // for client-facing mail.
+        if (recipientEmail) {
+            try {
+                const brand = await agencyBrand(getAdminClient(), project?.agency_id);
+                const fromName = brand.whiteLabel ? brand.studioName : 'Mise Portal';
+                const portalLink = owner
+                    ? `${portalBaseUrl()}/project/${id}`
+                    : `${portalBaseUrl()}/dashboard/${id}`;
+                const emailText = owner
+                    ? `A new document (${file.name}) has been securely vaulted for your project "${project?.project_name}".\n\nView it in your portal:\n${portalLink}`
+                    : `Your client just uploaded a new document (${file.name}) to "${project?.project_name}".\n\nView it:\n${portalLink}`;
+                await sendEmail(
+                    recipientEmail,
+                    emailSubject,
+                    emailText,
+                    fromName,
+                    owner ? brand.ownerEmail : null
+                );
+            } catch (err) {
+                console.error('upload notification email failed:', err);
+            }
         }
 
         return { success: true };
@@ -462,12 +486,18 @@ export const actions = {
 
             const { data: row } = await getAdminClient()
                 .from('project_files')
-                .select('id')
+                .select('id, released_at')
                 .eq('project_id', params.id)
                 .eq('file_path', path)
                 .is('deleted_at', null)
                 .maybeSingle();
             if (!row) return fail(404, { error: 'File not found.' });
+            // Lock-bypass fix: the client leg may only download released
+            // files. Without this, a client could POST any file_path and
+            // receive a signed URL to a locked original.
+            if (isClient && !row.released_at) {
+                return fail(403, { error: 'This file is locked until its invoice is paid.' });
+            }
         }
 
         // The { download: fileName } option forces the Content-Disposition: attachment header

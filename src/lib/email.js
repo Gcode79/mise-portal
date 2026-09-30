@@ -21,8 +21,11 @@ export const sendEmail = async (to, subject, text, fromName = 'Mise Portal', rep
 	const { env } = serverEnv();
 	const apiKey = env.RESEND_API_KEY;
 	if (!apiKey || !to) {
-		console.log('Skipping email: Missing API key or recipient');
-		return;
+		// Throw (don't silently "succeed"): a missing key or recipient means
+		// the email was NOT sent, and callers like the reminder cron must
+		// skip their bookkeeping instead of recording a phantom send. Every
+		// sendEmail caller already guards with try/catch.
+		throw new Error('Resend not configured: missing RESEND_API_KEY or recipient');
 	}
 
 	// A Resend 4xx/5xx is NOT delivered — throw so callers never mistake a
