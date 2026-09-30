@@ -176,7 +176,7 @@
                             <a href="/project/{project.id}" target="_blank" rel="noopener" class="admin-link" title="Open the client portal exactly as your client sees it"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Preview client portal</a>
                             <a href="/dashboard/{project.id}/settings" class="admin-link"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Edit Project</a>
                             <form method="POST" action="?/archiveProject" use:enhance onsubmit={(e) => { if (!confirm('Archive this project? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
-                                <button type="submit" class="danger-btn" style="background: rgba(255,255,255,0.05); color: #A3A3A3; border: 1px solid rgba(255,255,255,0.1); padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8125rem; cursor: pointer;">Archive Project</button>
+                                <button type="submit" class="danger-btn" style="background: rgba(255,255,255,0.05); color: #A3A3A3; border: 1px solid rgba(255,255,255,0.1); padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.8125rem; cursor: pointer;">Archive Project</button>
                             </form>
                         </div>
                     {/if}
@@ -538,8 +538,8 @@
 {/if}
 
 <style>
-    /* Workspace Admin Links */
-    .admin-link { background: rgba(255,255,255,0.05); color: #A3A3A3; border: 1px solid rgba(255,255,255,0.1); padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8125rem; text-decoration: none; transition: all 0.2s; }
+    /* Project Admin Links */
+    .admin-link { background: rgba(255,255,255,0.05); color: #A3A3A3; border: 1px solid rgba(255,255,255,0.1); padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.8125rem; text-decoration: none; transition: all 0.2s; }
     .admin-link:hover { background: rgba(255,255,255,0.1); color: #FFFFFF; }
 
     .app-layout { min-height: 100vh; background: #0A0A0A; font-family: "Inter", sans-serif; color: rgba(255,255,255,0.92); }
@@ -551,7 +551,7 @@
     .workspace-header { margin-bottom: 4rem; padding-bottom: 2rem; border-bottom: 1px solid rgba(255,255,255,0.08); }
     .client-logo { height: 32px; width: auto; border-radius: 4px; object-fit: contain; }
     .title-row { display: flex; align-items: center; gap: 1rem; }
-    .upload-btn { background: var(--brand-color); color: #FFFFFF; }
+    .upload-btn { background: var(--brand-color); color: var(--brand-ink); }
     .pulse-dot { background: var(--brand-color); }
     .status-badge.active .pulse-dot { background: var(--brand-color); }
     .title-row h1 { font-size: 2.25rem; font-weight: 600; letter-spacing: -0.03em; margin: 0; color: rgba(255,255,255,0.92); }
@@ -600,7 +600,7 @@
 
     .card-header-flex { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
     .card-header-flex .metric-title { margin-bottom: 0; }
-    .upload-btn { display: flex; align-items: center; gap: 0.35rem; background: var(--brand-color); color: white; padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.75rem; font-weight: 500; cursor: pointer; transition: all 0.2s; border: 1px solid transparent; }
+    .upload-btn { display: flex; align-items: center; gap: 0.35rem; background: var(--brand-color); color: var(--brand-ink); padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.75rem; font-weight: 500; cursor: pointer; transition: all 0.2s; border: 1px solid transparent; }
     .upload-btn:hover:not(.uploading) { filter: brightness(0.9); }
     .upload-btn.uploading { background: #FAFAFA; color: #737373; border-color: #E5E5E5; cursor: not-allowed; }
     
@@ -616,7 +616,7 @@
     .file-details { display: flex; flex-direction: column; overflow: hidden; }
     .file-name { font-size: 0.875rem; font-weight: 500; color: rgba(255,255,255,0.92); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .file-meta { font-size: 0.75rem; color: rgba(255,255,255,0.60); }
-    .download-btn { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 0.35rem 0.75rem; border-radius: 6px; font-size: 0.75rem; font-weight: 500; color: rgba(255,255,255,0.92); cursor: pointer; transition: all 0.2s; }
+    .download-btn { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 0.35rem 0.75rem; border-radius: 8px; font-size: 0.75rem; font-weight: 500; color: rgba(255,255,255,0.92); cursor: pointer; transition: all 0.2s; }
     .download-btn:hover { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.15); }
 
     .timeline { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1.25rem; position: relative; }
@@ -691,7 +691,7 @@
     .admin-submit-btn:hover { filter: brightness(1.15); }
 
     .file-actions { display: flex; align-items: center; gap: 0.5rem; }
-    .delete-btn { display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; color: #A3A3A3; padding: 0.35rem; border-radius: 6px; cursor: pointer; transition: all 0.2s; }
+    .delete-btn { display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; color: #A3A3A3; padding: 0.35rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; }
     .delete-btn:hover { background: #FEF2F2; color: #DC2626; border-color: #FCA5A5; }
 
     .activity-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1rem; }
@@ -712,7 +712,7 @@
     .workspace-header-flex h1 {
         margin: 0;
     }
-    .danger-btn { background: rgba(254,242,242,0.1); color: #F87171; border: 1px solid rgba(252,165,165,0.3); padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: all 0.2s; }
+    .danger-btn { background: rgba(254,242,242,0.1); color: #F87171; border: 1px solid rgba(252,165,165,0.3); padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: all 0.2s; }
     .danger-btn:hover { background: rgba(248,113,113,0.15); border-color: rgba(248,113,113,0.5); }
 
     .dropzone { border: 2px dashed rgba(255,255,255,0.15); border-radius: 12px; padding: 2.5rem 2rem; text-align: center; transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); background: rgba(255,255,255,0.03); position: relative; cursor: pointer; margin-bottom: 1rem; }

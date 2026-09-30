@@ -1,18 +1,18 @@
 <script>
     import { enhance } from '$app/forms';
+    import { inkForBrand } from '$lib/contrast.js';
     let { data, form } = $props();
     let isSubmitting = $state(false);
 </script>
 
-<div class="admin-layout" style="--brand-color: {data.project.brand_color};">
-    <section class="admin-panel fade-in-up">
+<div class="admin-layout" style="--brand-color: {data.project.brand_color}; --brand-ink: {inkForBrand(data.project.brand_color)};">    <section class="admin-panel fade-in-up">
         <div class="panel-header">
             <span class="brand-mark">Project Settings</span>
             <a href="/dashboard/{data.project.id}" class="back-link">Back to Project</a>
         </div>
         
         <h2>Edit Configuration</h2>
-        <form method="POST" action="?/updateWorkspace" class="provision-form" use:enhance={() => {
+        <form method="POST" action="?/updateProject" class="provision-form" use:enhance={() => {
             isSubmitting = true;
             return async ({ update }) => { await update(); isSubmitting = false; };
         }}>
@@ -64,6 +64,6 @@
     label { font-size: 0.8125rem; font-weight: 500; color: #FFFFFF; }
     label .hint { font-weight: 400; color: rgba(255,255,255,0.45); }
     input { background: #171717; border: 1px solid #333; border-radius: 8px; padding: 0.6rem 1rem; color: #FFFFFF; }
-    .submit-btn { background: var(--brand-color); color: white; border: none; padding: 0.75rem; border-radius: 8px; cursor: pointer; }
+    .submit-btn { background: var(--brand-color); color: var(--brand-ink); border: none; padding: 0.75rem; border-radius: 8px; cursor: pointer; }
     .error-banner { background: rgba(220, 38, 38, 0.15); color: #F87171; padding: 0.75rem; border-radius: 6px; }
 </style>

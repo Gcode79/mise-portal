@@ -1,5 +1,6 @@
 <script>
     import { enhance } from '$app/forms';
+    import { inkForBrand } from '$lib/contrast.js';
 
     let { data, form } = $props();
     let isSubmitting = $state(false);
@@ -10,7 +11,7 @@
         '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 </script>
 
-<div class="admin-layout" style="--brand-color: #171717;">
+<div class="admin-layout" style="--brand-color: #171717; --brand-ink: {inkForBrand('#171717')};">
     <div class="admin-inner fade-in-up">
         <div class="panel-header">
             <span class="brand-mark">Mise Admin</span>
@@ -289,7 +290,7 @@
     input:focus { border-color: #FFFFFF; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.15); }
     input:disabled { background: #1a1a1a; color: #525252; cursor: not-allowed; }
 
-    .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: var(--brand-color); color: white; border: none; padding: 0.75rem; border-radius: 8px; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: filter 0.2s; margin-top: 0.5rem; }
+    .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: var(--brand-color); color: var(--brand-ink); border: none; padding: 0.75rem; border-radius: 8px; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: filter 0.2s; margin-top: 0.5rem; }
     .submit-btn:hover:not(:disabled) { filter: brightness(1.15); }
     .submit-btn:disabled { background: #262626; color: #525252; cursor: not-allowed; }
 

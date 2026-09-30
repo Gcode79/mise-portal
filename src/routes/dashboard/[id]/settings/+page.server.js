@@ -5,7 +5,7 @@ export const load = async ({ params, locals: { supabase, user } }) => {
     const role = await getUserRole(supabase, user);
 
     const { data: project } = await supabase.from('projects').select('*').eq('id', params.id).single();
-    if (!project) throw error(404, 'Workspace not found');
+    if (!project) throw error(404, 'Project not found');
 
     const owner = role === ROLE_ADMIN || (role === ROLE_AGENCY && project.agency_id === user?.id);
     if (!owner) throw redirect(303, `/dashboard/${params.id}`);
@@ -14,7 +14,7 @@ export const load = async ({ params, locals: { supabase, user } }) => {
 };
 
 export const actions = {
-    updateWorkspace: async ({ request, params, locals: { supabase, user } }) => {
+    updateProject: async ({ request, params, locals: { supabase, user } }) => {
         const role = await getUserRole(supabase, user);
         const { data: project } = await supabase.from('projects').select('agency_id').eq('id', params.id).single();
         const owner = role === ROLE_ADMIN || (role === ROLE_AGENCY && project?.agency_id === user?.id);
