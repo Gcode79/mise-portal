@@ -46,16 +46,28 @@ export const POST = async ({ request }) => {
 
 	// Archived projects are dead — dunning their clients is reputation damage.
 	// NULL-safe: rows predating the is_archived backfill read as not archived.
-	const { data: archivedProjects } = await admin.from('projects').select('id').eq('is_archived', true);
+	// Fail CLOSED: if the archived lookup itself errors (e.g. migration 016
+	// not applied yet — the column doesn't exist), abort the whole sweep
+	// rather than dunning clients of archived projects we couldn't exclude.
+	const { data: archivedProjects, error: archivedError } = await admin
+		.from('projects')
+		.select('id')
+		.eq('is_archived', true);
+	if (archivedError) {
+		console.error('invoice-reminders: archived lookup failed, aborting sweep:', archivedError.message);
+		return json({ error: 'Archived-project lookup failed.' }, { status: 500 });
+	}
 	const archivedIds = new Set((archivedProjects ?? []).map((p) => p.id));
 
 	// Sent invoices past due. Overdue ones already flipped stay overdue and
-	// keep their reminder cadence.
+	// keep their reminder cadence. Invoices with no due date are treated as
+	// due immediately — otherwise (NULL never satisfies `< now`) they would
+	// sit at `sent` forever, invisible to the sweep.
 	const { data: invoices, error } = await admin
 		.from('invoices')
 		.select('id, project_id, amount_cents, currency, status, due_at, last_reminder_at, reminder_count, milestone_id')
 		.in('status', ['sent', 'overdue'])
-		.lt('due_at', now.toISOString());
+		.or(`due_at.lt.${now.toISOString()},due_at.is.null`);
 	if (error) {
 		console.error('invoice-reminders: lookup failed:', error);
 		return json({ error: 'Lookup failed.' }, { status: 500 });
@@ -143,6 +155,26 @@ export const POST = async ({ request }) => {
 			milestoneTitle = milestoneCache.get(inv.milestone_id);
 		}
 		const invoiceLabel = milestoneTitle ? `"${milestoneTitle}" ($${amount})` : `$${amount}`;
+		// Honest unlock copy: only promise automatic file unlock when locked
+		// vault files are actually pending release for this project. A
+		// balance-only invoice must not make the promise.
+		let releasableCount = null;
+		try {
+			const { count, error: relErr } = await admin
+				.from('project_files')
+				.select('id', { count: 'exact', head: true })
+				.eq('project_id', inv.project_id)
+				.eq('is_vault', true)
+				.is('released_at', null)
+				.is('deleted_at', null);
+			if (!relErr) releasableCount = count ?? 0;
+		} catch {
+			// unknown — fall through to neutral copy
+		}
+		const unlockLine =
+			releasableCount > 0
+				? `Sign in to your portal to pay — your files unlock automatically:\n`
+				: `Sign in to your portal to pay:\n`;
 		try {
 			await sendEmail(
 				project.client_email,
@@ -150,7 +182,8 @@ export const POST = async ({ request }) => {
 				`A friendly reminder that your invoice for ${project.project_name} was due ${due}.\n\n` +
 					`Amount due: $${amount}\n` +
 					(milestoneTitle ? `Milestone: ${milestoneTitle}\n` : '') +
-					`Sign in to your portal to pay — your files unlock automatically:\n${portalBaseUrl()}/project/${project.id}?tab=invoices\n`,
+					unlockLine +
+					`${portalBaseUrl()}/project/${project.id}?tab=invoices\n`,
 				fromName,
 				replyTo
 			);

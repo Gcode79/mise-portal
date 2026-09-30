@@ -480,9 +480,13 @@
                                     <div class="file-info">
                                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="file-icon"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
                                         <div class="file-details">
+                                            {#if file.lockedForClient}
+                                                <span class="file-name" title="Locked until its invoice is paid">🔒 {file.file_name}</span>
+                                            {:else}
                                             <button type="button" class="file-link-btn" onclick={() => openMedia(file.previewUrl, file.file_name)} style="background: none; border: none; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; text-decoration: underline;">
                                                 <span class="file-name">{file.file_name}</span>
                                             </button>
+                                            {/if}
                                             <span class="file-meta">{(file.file_size / 1024).toFixed(1)} KB &bull; {new Date(file.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                                         </div>
                                     </div>
@@ -508,11 +512,13 @@
                                             {@const fms = milestones.find((m) => m.id === file.milestone_id)}
                                             {#if fms}<span class="file-milestone-tag">{fms.title}</span>{/if}
                                         {/if}
+                                        {#if !file.lockedForClient}
                                         <form method="POST" action="?/download">
                                             <input type="hidden" name="file_path" value={file.file_path} />
                                             <input type="hidden" name="file_name" value={file.file_name} />
                                             <button type="submit" class="download-btn">Download</button>
                                         </form>
+                                        {/if}
                                         {#if canManage}
                                             <form method="POST" action="?/deleteFile" use:enhance onsubmit={(e) => { if (!confirm(`Move "${file.file_name}" to trash? It will disappear from the vault for everyone, but you can restore it from Trash.`)) e.preventDefault(); }}>
                                                 <input type="hidden" name="file_id" value={file.id} />

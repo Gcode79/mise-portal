@@ -9,30 +9,6 @@ import { vaultCapForPlan, studioUsage, formatBytes, canAccessProject } from '$li
 import { sendEmail, portalBaseUrl } from '$lib/email.js';
 import { agencyBrand } from '$lib/vaultRelease.js';
 
-const sendEmail = async (to, subject, text) => {
-    // Resolved per-request: `$env/dynamic/private` compiles to an empty object.
-    const { env } = serverEnv();
-    const apiKey = env.RESEND_API_KEY;
-    if (!apiKey || !to) {
-        console.log('Skipping email: Missing API key or recipient');
-        return;
-    }
-
-    await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-            'Authorization': `Bearer ${apiKey}`,
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-            from: 'Mise Portal <auth@miseportal.com>',
-            to: to,
-            subject: subject,
-            text: text
-        })
-    }).catch(err => console.error('Resend fetch error:', err));
-};
-
 /** Agency-side access: admin always; agency only for their own projects. */
 const isOwner = async (locals, project) => {
     const role = await getUserRole(locals.supabase, locals.user);
