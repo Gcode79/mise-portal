@@ -53,6 +53,10 @@ export const GET = async ({ params, locals, setHeaders }) => {
 	// The lock. A client may never receive a locked original - not a preview,
 	// not a thumbnail, not a range request. The studio that owns the project can
 	// always see its own work.
+	//
+	// Sanctioned exception: /vault/[projectId]/preview/[fileId] serves clients a
+	// DOWNSCALED, plan-tiered preview of locked images - never the original.
+	// That route is the only place a locked file's pixels leave the vault.
 	const isClient = access.role === 'client';
 	if (isClient && !file.released_at) {
 		throw error(403, 'This file has not been released yet.');

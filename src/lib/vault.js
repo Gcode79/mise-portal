@@ -28,6 +28,41 @@ export function vaultCapForPlan(plan) {
 	return PLAN_VAULT_BYTES[key] ?? PLAN_VAULT_BYTES[DEFAULT_VAULT_PLAN];
 }
 
+/**
+ * Per-plan client preview resolution (Google Flow mechanic: the K ladder).
+ * Locked vault images are served to clients downscaled to the studio's plan
+ * cap — sharp enough to review and approve, never the source file. The full
+ * original releases only on payment, at every tier. Unknown/absent plan
+ * falls back to the lowest rung, never to full resolution.
+ *
+ * The top rung is the upsell: White-Label alone reaches 4K. Never grant a
+ * middle tier the top rung - the ceiling is what sells the upgrade.
+ */
+/** @type {Record<string, number>} */
+export const PLAN_PREVIEW_IMAGE_PX = {
+	solo: 1024,
+	studio: 2048,
+	whitelabel: 3840
+};
+
+/** @type {Record<number, string>} */
+export const PREVIEW_PX_LABEL = {
+	1024: '1K',
+	2048: '2K',
+	3840: '4K'
+};
+
+/** @param {string|null|undefined} plan @returns {number} */
+export function previewImageCapForPlan(plan) {
+	const key = plan ?? DEFAULT_VAULT_PLAN;
+	return PLAN_PREVIEW_IMAGE_PX[key] ?? PLAN_PREVIEW_IMAGE_PX[DEFAULT_VAULT_PLAN];
+}
+
+/** @param {number} px @returns {string} */
+export function previewImageLabel(px) {
+	return PREVIEW_PX_LABEL[px] ?? `${px}px`;
+}
+
 /** @param {number} bytes @returns {string} */
 export function formatBytes(bytes) {
 	const units = ['B', 'KB', 'MB', 'GB', 'TB'];

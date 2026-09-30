@@ -6,6 +6,21 @@
 	let activeTab = $state('vault');
 	let previewOpen = $state(false);
 	let showRevisionForm = $state(false);
+	// Vault image preview (locked files, tiered resolution via the preview
+	// route). Separate from the legacy deliverable panel below.
+	let vaultPreview = $state(null);
+	let isClientViewer = $derived(data.vaultRole === 'client');
+
+	function openVaultPreview(f) {
+		vaultPreview = { src: `/vault/${data.project.id}/preview/${f.id}`, name: f.file_name, locked: !f.released_at };
+		showRevisionForm = false;
+		previewOpen = true;
+	}
+	function closePreview() {
+		previewOpen = false;
+		vaultPreview = null;
+		showRevisionForm = false;
+	}
 
 	// After the studio issues an invoice, the form POST reloads the page and
 	// activeTab would reset to 'vault', hiding the confirmation. Keep the
@@ -187,6 +202,23 @@
 							>Download</a>
 						{:else}
 							<span class="pill pill-warning">Locked</span>
+							{#if f.preview_kind === 'image'}
+								<button
+									type="button"
+									class="vault-thumb"
+									onclick={() => openVaultPreview(f)}
+									aria-label="Preview {f.file_name}"
+								>
+									<img
+										src="/vault/{data.project.id}/preview/{f.id}"
+										alt=""
+										loading="lazy"
+										draggable="false"
+									/>
+									<span class="vault-thumb-watermark" aria-hidden="true">Mise</span>
+									<span class="vault-thumb-cta">Preview</span>
+								</button>
+							{/if}
 						{/if}
 					</li>
 				{/each}
@@ -218,37 +250,45 @@
 		</section>
 	</div>
 
-	<!-- Asset preview: slide-out panel, checkout-card style -->
-	{#if previewOpen && data.deliverable?.file_url}
+	<!-- Asset preview: slide-out panel, checkout-card style.
+	     Shows the legacy deliverable OR a locked vault image (tiered preview
+	     route). Vault previews are always watermarked for client viewers. -->
+	{#if previewOpen && (data.deliverable?.file_url || vaultPreview)}
 		<div
 			class="preview-backdrop"
 			role="presentation"
-			onclick={() => (previewOpen = false)}
+			onclick={closePreview}
 		></div>
 		<aside class="preview-panel" role="dialog" aria-modal="true" aria-label="Asset preview">
 			<div class="preview-head">
 				<div>
-					<h3 class="preview-title">{data.deliverable.title ?? 'Asset'}</h3>
-					<span class="pill {data.deliverable.status === 'approved' ? 'pill-success' : 'pill-warning'}">
-						{data.deliverable.status === 'approved' ? 'Approved' : 'Awaiting review'}
-					</span>
+					<h3 class="preview-title">{vaultPreview?.name ?? data.deliverable.title ?? 'Asset'}</h3>
+					{#if vaultPreview}
+						<span class="pill pill-warning">
+							{vaultPreview.locked ? 'Preview — full resolution unlocks on payment' : 'Released'}
+						</span>
+					{:else}
+						<span class="pill {data.deliverable.status === 'approved' ? 'pill-success' : 'pill-warning'}">
+							{data.deliverable.status === 'approved' ? 'Approved' : 'Awaiting review'}
+						</span>
+					{/if}
 				</div>
 				<button
 					type="button"
 					class="preview-close"
 					aria-label="Close preview"
-					onclick={() => (previewOpen = false)}
+					onclick={closePreview}
 				>✕</button>
 			</div>
 			<div class="preview-body">
 				<div class="preview-img-wrap">
 					<img
-						src={data.deliverable.file_url}
+						src={vaultPreview?.src ?? data.deliverable.file_url}
 						alt="Deliverable preview"
 						class="preview-img"
 						draggable="false"
 					/>
-					{#if data.deliverable.status === 'pending_approval'}
+					{#if vaultPreview ? (vaultPreview.locked && isClientViewer) : data.deliverable.status === 'pending_approval'}
 						<div class="watermark" aria-hidden="true">
 							{#each Array(12) as _}
 								<span>Mise</span>
@@ -258,7 +298,7 @@
 				</div>
 			</div>
 			<div class="preview-foot">
-				{#if data.deliverable.status === 'pending_approval' && !form?.deliverableId}
+				{#if !vaultPreview && data.deliverable && data.deliverable.status === 'pending_approval' && !form?.deliverableId}
 					{#if form?.revisionSent}
 						<p class="form-success">Your revision notes are on their way — your studio will respond shortly.</p>
 					{:else if showRevisionForm}
@@ -747,6 +787,52 @@
 		font-size: 0.875rem;
 		color: #fff;
 		word-break: break-all;
+	}
+	/* Locked-image preview thumbnail: tiered-resolution preview behind a
+	   watermark, opening the slide-out panel on click. */
+	.vault-thumb {
+		position: relative;
+		width: 5.5rem;
+		height: 5.5rem;
+		border-radius: 0.375rem;
+		overflow: hidden;
+		border: 1px solid rgba(255,255,255,0.12);
+		background: rgba(255,255,255,0.04);
+		cursor: pointer;
+		padding: 0;
+		flex-shrink: 0;
+	}
+	.vault-thumb img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+		user-select: none;
+	}
+	.vault-thumb-watermark {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 1.25rem;
+		font-weight: 800;
+		color: rgba(255,255,255,0.35);
+		transform: rotate(-24deg);
+		pointer-events: none;
+	}
+	.vault-thumb-cta {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		font-size: 0.625rem;
+		font-weight: 700;
+		text-align: center;
+		padding: 0.2rem 0;
+		background: rgba(0,0,0,0.55);
+		color: #fff;
+		pointer-events: none;
 	}
 	.file-type {
 		font-size: 0.75rem;
