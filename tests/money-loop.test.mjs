@@ -182,4 +182,22 @@ describe('webhook event classification', () => {
 			assert.match(d.reason, /not payable/);
 		}
 	});
+
+	it('applies when session and invoice milestone ids agree', () => {
+		const session = baseSession({ metadata: { invoice_id: 'inv-1', project_id: 'proj-1', milestone_id: 'ms-1' } });
+		const d = classify(session, baseInvoice({ milestone_id: 'ms-1' }));
+		assert.deepEqual(d, { action: 'apply' });
+	});
+
+	it('ignores when the session milestone id contradicts the invoice row', () => {
+		const session = baseSession({ metadata: { invoice_id: 'inv-1', project_id: 'proj-1', milestone_id: 'ms-attacker' } });
+		const d = classify(session, baseInvoice({ milestone_id: 'ms-1' }));
+		assert.equal(d.action, 'ignore');
+		assert.equal(d.reason, 'milestone mismatch');
+	});
+
+	it('tolerates pre-milestone sessions that carry no milestone id', () => {
+		const d = classify(baseSession(), baseInvoice({ milestone_id: 'ms-1' }));
+		assert.deepEqual(d, { action: 'apply' });
+	});
 });
