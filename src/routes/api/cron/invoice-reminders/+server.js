@@ -12,6 +12,7 @@
 // first sweep that sees it.
 import { json } from '@sveltejs/kit';
 import { serverEnv } from '$lib/serverEnv.js';
+import { requireCronSecret } from '$lib/cron.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { sendEmail, portalBaseUrl } from '$lib/email.js';
 import { platformStripe } from '$lib/connect.js';
@@ -22,26 +23,11 @@ import { lateFeeFor, dunningTouchFor, LATE_FEE_BPS, DUNNING_MAX_TOUCHES } from '
 const REMINDER_MAX = 4;
 const REMINDER_MIN_GAP_MS = 3 * 24 * 60 * 60 * 1000;
 
-/** Constant-time string compare for the bearer token.
- * @param {string} a @param {string} b */
-function safeEqual(a, b) {
-	if (typeof a !== 'string' || typeof b !== 'string') return false;
-	if (a.length !== b.length) return false;
-	let diff = 0;
-	for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-	return diff === 0;
-}
-
 export const POST = async ({ request }) => {
 	const { env } = serverEnv();
-	const secret = env.CRON_SECRET;
-	if (!secret) {
-		console.error('invoice-reminders: CRON_SECRET not configured');
-		return json({ error: 'Reminder job is not configured.' }, { status: 500 });
-	}
-	const auth = request.headers.get('authorization') || '';
-	if (!safeEqual(auth, `Bearer ${secret}`)) {
-		return json({ error: 'Unauthorized' }, { status: 401 });
+	const guard = requireCronSecret(request, env);
+	if (!guard.ok) {
+		return json({ error: guard.error }, { status: guard.status });
 	}
 
 	const admin = getAdminClient();

@@ -5,8 +5,8 @@
 // ./email.js injects the environment-derived base URL; tests pass it
 // explicitly.
 //
-// @param {{ project: any, agency: any, invoice: any, milestoneTitle?: string | null, releasableCount?: number | null, baseUrl: string }} args
-export function buildInvoiceEmail({ project, agency, invoice, milestoneTitle = null, releasableCount = null, baseUrl }) {
+// @param {{ project: any, agency: any, invoice: any, milestoneTitle?: string | null, releasableCount?: number | null, retainerLabel?: string | null, baseUrl: string }} args
+export function buildInvoiceEmail({ project, agency, invoice, milestoneTitle = null, releasableCount = null, retainerLabel = null, baseUrl }) {
 	const studioName = agency?.studio_name || 'Your studio';
 	// White-label: the toggle only takes effect on the White-Label plan —
 	// enforced here, mirroring the client portal.
@@ -31,6 +31,7 @@ export function buildInvoiceEmail({ project, agency, invoice, milestoneTitle = n
 			`Hello,\n\n${studioName} has prepared your invoice for ${project.project_name}.\n\n` +
 			`Amount due: $${amount}\n` +
 			(milestoneTitle ? `Milestone: ${milestoneTitle}\n` : '') +
+			(retainerLabel ? `${retainerLabel}\n` : '') +
 			`${dueAt ? `Due: ${new Date(dueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}\n` : ''}\n` +
 			`You can review and pay securely through your client portal:\n` +
 			`${baseUrl}/project/${project.id}?tab=invoices\n\n` +

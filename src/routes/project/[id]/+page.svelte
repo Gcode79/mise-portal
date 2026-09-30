@@ -536,7 +536,7 @@
 				{:else if vaultPreview}
 					<p class="preview-hint">
 						Locked preview — the full file unlocks when its invoice is paid.
-						{#if (data.invoices ?? []).length === 0}
+		{#if (data.invoices ?? []).length === 0}
 							No invoice yet —
 							{#if data.project?.booking_url}
 								<a href={data.project.booking_url} target="_blank" rel="noopener noreferrer" class="file-invoice-link">book a call with your studio</a> with any questions.
@@ -637,6 +637,87 @@
 					<p class="form-error">{form.error}</p>
 				{/if}
 			{/if}
+		{/if}
+
+						<!--
+			Monthly retainer. The studio sets a fixed monthly amount; Mise
+			issues the invoice on schedule and the client pays through the
+			normal flow (dunning and the late fee apply automatically).
+			v1: monthly only, no proration — mid-cycle changes are cancel +
+			create. The client never sees these controls (canIssueInvoice is
+			studio-only).
+		-->
+		{#if data.canIssueInvoice && data.connectOnboarded}
+			<section class="retainer-section">
+				<h3 class="section-title">Monthly retainer</h3>
+				{#if !data.retainer}
+					<p class="muted-sm">Bill this client a fixed amount every month — Mise issues the invoice on schedule and chases it if it's late.</p>
+					<form method="POST" action="?/createRetainer" class="invoice-form">
+						<label class="field">
+							Amount / month (USD)
+							<input type="number" name="amount" min="1" step="0.01" required placeholder="500.00"
+								class="input amount-input" />
+						</label>
+						<label class="field">
+							Description
+							<input type="text" name="description" maxlength="120" placeholder="e.g. Monthly design retainer"
+								class="input" />
+						</label>
+						<label class="field">
+							Start date
+							<input type="date" name="start_date" required class="input" />
+						</label>
+						<button type="submit" class="btn-dark">
+							Start retainer
+						</button>
+					</form>
+					{#if form?.retainerStarted}
+						<p class="form-success">Retainer started — the first invoice has been issued and the client notified.</p>
+					{/if}
+				{:else}
+					{@const r = data.retainer}
+					<div class="retainer-card">
+						<div class="retainer-main">
+							<strong>${(r.amount_cents / 100).toFixed(2)}/mo</strong>
+							{#if r.description}<span class="muted-sm"> — {r.description}</span>{/if}
+						</div>
+						<p class="muted-sm">
+							Status: {r.status}
+							{#if r.status === 'active'} · next invoice {new Date(r.next_run_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}{/if}
+							{#if r.status === 'paused'} · paused — no invoices until resumed{/if}
+						</p>
+						{#if r.last_error}
+							<p class="form-warning">Last run failed: {r.last_error}</p>
+						{/if}
+						<div class="retainer-actions">
+							{#if r.status === 'active'}
+								<form method="POST" action="?/pauseRetainer">
+									<input type="hidden" name="retainer_id" value={r.id} />
+									<button type="submit" class="btn-ghost">Pause</button>
+								</form>
+							{:else if r.status === 'paused'}
+								<form method="POST" action="?/resumeRetainer">
+									<input type="hidden" name="retainer_id" value={r.id} />
+									<button type="submit" class="btn-dark">Resume</button>
+								</form>
+							{/if}
+							{#if r.status !== 'cancelled'}
+								<form method="POST" action="?/cancelRetainer">
+									<input type="hidden" name="retainer_id" value={r.id} />
+									<button type="submit" class="btn-ghost danger">Cancel retainer</button>
+								</form>
+							{/if}
+						</div>
+						<p class="muted-sm">To change the amount mid-cycle, cancel and start a new retainer — missed paused cycles are never backfilled.</p>
+					</div>
+					{#if form?.retainerPaused}<p class="form-success">Retainer paused.</p>{/if}
+					{#if form?.retainerResumed}<p class="form-success">Retainer resumed.</p>{/if}
+					{#if form?.retainerCancelled}<p class="form-success">Retainer cancelled. Already-issued invoices are unaffected.</p>{/if}
+				{/if}
+				{#if form?.retainerForm && form?.error}
+					<p class="form-error">{form.error}</p>
+				{/if}
+			</section>
 		{/if}
 
 		{#if (data.invoices ?? []).length === 0}
@@ -1297,6 +1378,39 @@
 		font-size: 0.8125rem;
 		font-weight: 500;
 	}
+	/* Monthly retainer section (Invoices tab, studio only). */
+	.retainer-section {
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		padding: 1rem;
+		margin-bottom: 1rem;
+	}
+	.retainer-section .invoice-form {
+		border: none;
+		padding: 0.5rem 0 0;
+		margin-bottom: 0.5rem;
+		background: transparent;
+	}
+	.retainer-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		padding-top: 0.25rem;
+	}
+	.retainer-main {
+		font-size: 1.125rem;
+	}
+	.retainer-actions {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.btn-ghost.danger {
+		color: #F87171;
+		border-color: rgba(248,113,113,0.4);
+	}
+	.btn-ghost.danger:hover { background: rgba(248,113,113,0.1); }
 	.portal-footer {
 		margin-top: 2.5rem;
 		padding-top: 1rem;

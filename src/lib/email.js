@@ -71,19 +71,19 @@ export const sendEmail = async (to, subject, text, fromName = 'Mise Portal', rep
  * Build the client-facing invoice email. Shared by issue and resend so the
  * two can never drift apart. Pure content lives in ./emailContent.js (unit
  * tested); this wrapper injects the environment base URL.
- * @param {{ project: any, agency: any, invoice: any, milestoneTitle?: string | null }} args
+ * @param {{ project: any, agency: any, invoice: any, milestoneTitle?: string | null, retainerLabel?: string | null }} args
  */
 export function buildInvoiceEmail(args) {
 	return buildInvoiceContent({ ...args, baseUrl: portalBaseUrl() });
 }
 
 /** Send the invoice email. Best-effort: logs, never throws.
- * @param {{ project: any, agency: any, invoice: any, milestoneTitle?: string | null, releasableCount?: number | null }} args
+ * @param {{ project: any, agency: any, invoice: any, milestoneTitle?: string | null, releasableCount?: number | null, retainerLabel?: string | null }} args
  */
-export async function sendInvoiceEmail({ project, agency, invoice, milestoneTitle = null, releasableCount = null }) {
+export async function sendInvoiceEmail({ project, agency, invoice, milestoneTitle = null, releasableCount = null, retainerLabel = null }) {
 	if (!project?.client_email) return;
 	try {
-		const { subject, body, fromName } = buildInvoiceEmail({ project, agency, invoice, milestoneTitle, releasableCount });
+		const { subject, body, fromName } = buildInvoiceEmail({ project, agency, invoice, milestoneTitle, releasableCount, retainerLabel });
 		await sendEmail(project.client_email, subject, body, fromName, agency?.email ?? null);
 	} catch (err) {
 		console.error('invoice email failed:', err);

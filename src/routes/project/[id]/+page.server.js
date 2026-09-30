@@ -4,6 +4,7 @@ import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, canManageVault, loadProjectForUser } from '$lib/vault.js';
 import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices } from '$lib/invoices.js';
+import { createRetainer, pauseRetainer, resumeRetainer, cancelRetainer } from '$lib/retainers.js';
 import { getConnectState } from '$lib/connect.js';
 import { sendEmail, portalBaseUrl } from '$lib/email.js';
 import { getUserRole, ROLE_CLIENT } from '$lib/roles.js';
@@ -257,6 +258,27 @@ export const load = async ({ params, cookies, locals }) => {
 		);
 	}
 
+	// Retainer for this project (studio management). Retainers has RLS enabled
+	// with no user-facing policies, so this reads via the admin client. The
+	// newest non-cancelled row is the live one; cancelled rows are history.
+	let retainerRow = null;
+	{
+		const admin = getAdminClient();
+		const { data: retRow, error: retError } = await admin
+			.from('retainers')
+			.select('id, amount_cents, currency, cadence, description, status, next_run_at, last_run_at, last_error, created_at, cancelled_at')
+			.eq('project_id', project.id)
+			.neq('status', 'cancelled')
+			.order('created_at', { ascending: false })
+			.limit(1)
+			.maybeSingle();
+		if (retError) {
+			console.error('retainer lookup failed:', retError.message);
+		} else {
+			retainerRow = retRow ?? null;
+		}
+	}
+
 	return {
 		project,
 		deliverable: deliverable || null,
@@ -264,6 +286,7 @@ export const load = async ({ params, cookies, locals }) => {
 		milestones: milestoneRows || [],
 		vaultRole: access.role,
 		invoices: invoiceRows || [],
+		retainer: retainerRow,
 		failedInvoiceIds,
 		canIssueInvoice: canIssue,
 		connectOnboarded,
@@ -277,6 +300,37 @@ export const load = async ({ params, cookies, locals }) => {
 };
 
 /** @type {import('./$types').Actions} */
+/**
+ * Shared guards for studio retainer management (create/pause/resume/cancel).
+ * Mirrors the issueInvoice guards: studio-only, not archived, subscription
+ * write access. Returns { project, agency, admin } or a fail() response.
+ */
+async function requireRetainerManage({ params, cookies, locals }) {
+	const supabase = getSupabase(cookies);
+	const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+	if (!project) {
+		return { failed: fail(404, { error: 'Project not found or access denied.' }) };
+	}
+	const access = await canAccessProject(supabase, locals.user, project);
+	if (!canManageVault(access)) {
+		return { failed: fail(403, { error: 'Only the owning studio can manage retainers.' }) };
+	}
+	const archived = failIfArchived(project);
+	if (archived) return { failed: archived };
+	const role = await getUserRole(supabase, locals.user);
+	const profile = await loadSubscriptionProfile(supabase, locals.user.id);
+	const blocked = requireStudioWriteAccess(
+		{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+		fail
+	);
+	if (blocked) return { failed: blocked };
+
+	const admin = getAdminClient();
+	const agency = await getInvoiceAgency(admin, project.agency_id);
+	if (!agency) return { failed: fail(400, { error: 'Studio account not found.' }) };
+	return { project, agency, admin };
+}
+
 export const actions = {
 	approve: async ({ request, params, platform, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
@@ -664,6 +718,97 @@ export const actions = {
 			const message = err instanceof Error ? err.message : 'Could not issue invoice.';
 			console.error('issue invoice failed:', message);
 			return fail(400, { error: message });
+		}
+	},
+
+	// Retainer management (studio only). All four actions share the
+	// requireRetainerManage guards: owning studio, not archived, subscription
+	// write access. No proration in v1 — mid-cycle changes are cancel +
+	// create, stated in the UI copy.
+	createRetainer: async ({ request, params, cookies, locals }) => {
+		const gate = await requireRetainerManage({ params, cookies, locals });
+		if (gate.failed) return gate.failed;
+		const { project, agency, admin } = gate;
+
+		const formData = await request.formData();
+		const amountRaw = (formData.get('amount') || '').toString().trim();
+		const descriptionRaw = (formData.get('description') || '').toString().trim();
+		const startRaw = (formData.get('start_date') || '').toString().trim();
+
+		const amountDollars = Number(amountRaw);
+		if (!Number.isFinite(amountDollars) || amountDollars < 1) {
+			return fail(400, { error: 'Enter a retainer amount of at least $1.00 per month.', retainerForm: true });
+		}
+		if (!startRaw) {
+			return fail(400, { error: 'Choose a start date.', retainerForm: true });
+		}
+		const startDate = new Date(`${startRaw}T00:00:00`);
+		if (Number.isNaN(startDate.getTime())) {
+			return fail(400, { error: 'Invalid start date.', retainerForm: true });
+		}
+
+		try {
+			const retainer = await createRetainer({
+				admin,
+				project,
+				agency,
+				amountCents: Math.round(amountDollars * 100),
+				description: descriptionRaw || null,
+				startDate
+			});
+			return { success: true, retainerStarted: true, retainerId: retainer.id };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not start retainer.';
+			console.error('create retainer failed:', message);
+			return fail(400, { error: message, retainerForm: true });
+		}
+	},
+
+	pauseRetainer: async ({ request, params, cookies, locals }) => {
+		const gate = await requireRetainerManage({ params, cookies, locals });
+		if (gate.failed) return gate.failed;
+		const formData = await request.formData();
+		const retainerId = (formData.get('retainer_id') || '').toString().trim();
+		if (!retainerId) return fail(400, { error: 'Missing retainer.', retainerForm: true });
+		try {
+			await pauseRetainer({ admin: gate.admin, retainerId, projectId: params.id });
+			return { success: true, retainerPaused: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not pause retainer.';
+			console.error('pause retainer failed:', message);
+			return fail(400, { error: message, retainerForm: true });
+		}
+	},
+
+	resumeRetainer: async ({ request, params, cookies, locals }) => {
+		const gate = await requireRetainerManage({ params, cookies, locals });
+		if (gate.failed) return gate.failed;
+		const formData = await request.formData();
+		const retainerId = (formData.get('retainer_id') || '').toString().trim();
+		if (!retainerId) return fail(400, { error: 'Missing retainer.', retainerForm: true });
+		try {
+			await resumeRetainer({ admin: gate.admin, retainerId, projectId: params.id });
+			return { success: true, retainerResumed: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not resume retainer.';
+			console.error('resume retainer failed:', message);
+			return fail(400, { error: message, retainerForm: true });
+		}
+	},
+
+	cancelRetainer: async ({ request, params, cookies, locals }) => {
+		const gate = await requireRetainerManage({ params, cookies, locals });
+		if (gate.failed) return gate.failed;
+		const formData = await request.formData();
+		const retainerId = (formData.get('retainer_id') || '').toString().trim();
+		if (!retainerId) return fail(400, { error: 'Missing retainer.', retainerForm: true });
+		try {
+			await cancelRetainer({ admin: gate.admin, retainerId, projectId: params.id });
+			return { success: true, retainerCancelled: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not cancel retainer.';
+			console.error('cancel retainer failed:', message);
+			return fail(400, { error: message, retainerForm: true });
 		}
 	}
 };

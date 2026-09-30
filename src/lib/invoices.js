@@ -81,7 +81,7 @@ export async function countReleasableFiles(admin, projectId, milestoneId) {
  *
  * @param {{ admin: any, project: any, agency: any, amountCents: number, dueAt?: string | null, milestoneId?: string | null }} args
  */
-export async function issueInvoice({ admin, project, agency, amountCents, dueAt = null, milestoneId = null }) {
+export async function issueInvoice({ admin, project, agency, amountCents, dueAt = null, milestoneId = null, retainerId = null, retainerLabel = null }) {
 	if (!agency?.stripe_connect_onboarded || !agency?.stripe_connect_account_id) {
 		throw new Error('Connect Stripe before issuing invoices.');
 	}
@@ -108,7 +108,8 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 	const takeBps = takeRateBpsForAgency(agency);
 	// milestone_id only exists once migration 014 is applied — including the
 	// key against a pre-014 database breaks every invoice insert, so it is
-	// only sent when this is actually a milestone invoice.
+	// only sent when this is actually a milestone invoice. Same guard for
+	// retainer_id (migration 027): only sent on retainer invoices.
 	const row = {
 		project_id: project.id,
 		agency_id: agency.id,
@@ -121,6 +122,7 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 		sent_at: new Date().toISOString()
 	};
 	if (milestoneId) row.milestone_id = milestoneId;
+	if (retainerId) row.retainer_id = retainerId;
 	const { data: invoice, error } = await admin
 		.from('invoices')
 		.insert(row)
@@ -139,7 +141,7 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 
 	// Best-effort: a failed send is logged, never thrown.
 	const releasableCount = await countReleasableFiles(admin, project.id, milestoneId);
-	await sendInvoiceEmail({ project, agency, invoice, milestoneTitle, releasableCount });
+	await sendInvoiceEmail({ project, agency, invoice, milestoneTitle, releasableCount, retainerLabel });
 
 	return invoice;
 }
