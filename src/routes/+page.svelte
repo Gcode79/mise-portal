@@ -61,8 +61,6 @@
 			<a href="#story">Story</a>
 			<a href="#product">Product</a>
 			<a href="#pricing">Pricing</a>
-			<a href="/privacy">Privacy</a>
-			<a href="/terms">Terms</a>
 			<a href="/login">Sign in</a>
 			<a class="btn btn-pri btn-sm" href="/signup">Get started</a>
 		</div>
@@ -293,21 +291,38 @@
 </section>
 
 <footer>
-	<div class="wrap foot">
-		<a class="brand" href="#">
-			<img src="/images/mise-tunnel-mark-abyss.png" alt="Mise" width="28" height="28" />
-			<span>Mise</span>
-		</a>
-		<p>Everything in its place, unmistakably yours.</p>
-		<nav class="foot-links" aria-label="Legal">
-			<a href="/privacy">Privacy</a>
-			<a href="/terms">Terms</a>
-		</nav>
-		<nav class="social-links" aria-label="Social">
-			<a href="https://www.instagram.com/miseportal/" target="_blank" rel="noopener" aria-label="Mise on Instagram">
-				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
-			</a>
-		</nav>
+	<div class="wrap">
+		<div class="foot-grid">
+			<div class="foot-brand">
+				<a class="brand" href="#">
+					<img src="/images/mise-tunnel-mark-abyss.png" alt="Mise" width="28" height="28" />
+					<span>Mise</span>
+				</a>
+				<p>Everything in its place, unmistakably yours.</p>
+				<nav class="social-links" aria-label="Social">
+					<a href="https://www.instagram.com/miseportal/" target="_blank" rel="noopener" aria-label="Mise on Instagram">
+						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
+					</a>
+				</nav>
+			</div>
+			<nav class="foot-col" aria-label="Product">
+				<span class="foot-head">Product</span>
+				<a href="#product">Product</a>
+				<a href="#pricing">Pricing</a>
+			</nav>
+			<nav class="foot-col" aria-label="Company">
+				<span class="foot-head">Company</span>
+				<a href="#story">Story</a>
+			</nav>
+			<nav class="foot-col" aria-label="Legal">
+				<span class="foot-head">Legal</span>
+				<a href="/privacy">Privacy</a>
+				<a href="/terms">Terms</a>
+			</nav>
+		</div>
+		<div class="foot-base">
+			<span>&copy; 2026 Mise Portal. All rights reserved.</span>
+		</div>
 	</div>
 </footer>
 
@@ -457,16 +472,18 @@
 	.final img { width: 72px; height: 72px; margin-bottom: 1.5rem; }
 
 	/* Footer */
-	footer { border-top: 1px solid rgba(125, 211, 252, 0.1); padding: 2.5rem 0; }
-	.foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
-	.foot .brand span { font-size: 1.1rem; }
-	.foot p { color: var(--muted); font-size: 0.85rem; font-family: 'Fraunces', serif; font-style: italic; }
-	.foot-links { display: flex; gap: 1.25rem; }
-	.foot-links a { color: var(--muted); font-size: 0.85rem; text-decoration: none; transition: color 0.2s; }
-	.foot-links a:hover { color: var(--cyan); }
+	footer { border-top: 1px solid rgba(125, 211, 252, 0.1); padding: 2.5rem 0 1.5rem; }
+	.foot-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
+	.foot-brand .brand span { font-size: 1.1rem; }
+	.foot-brand p { color: var(--muted); font-size: 0.85rem; font-family: 'Fraunces', serif; font-style: italic; margin: 0.75rem 0 1rem; }
+	.foot-head { display: block; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: rgba(240, 245, 250, 0.45); margin-bottom: 0.9rem; }
+	.foot-col { display: flex; flex-direction: column; gap: 0.65rem; }
+	.foot-col a { color: var(--muted); font-size: 0.9rem; text-decoration: none; transition: color 0.2s; }
+	.foot-col a:hover { color: var(--cyan); }
 	.social-links { display: flex; gap: 0.9rem; align-items: center; }
 	.social-links a { color: var(--muted); display: inline-flex; transition: color 0.2s, transform 0.2s; }
 	.social-links a:hover { color: var(--cyan); transform: translateY(-1px); }
+	.foot-base { border-top: 1px solid rgba(255, 255, 255, 0.06); padding-top: 1.25rem; color: rgba(240, 245, 250, 0.35); font-size: 0.78rem; }
 
 	/* Mobile */
 	@media (max-width: 860px) {
@@ -474,6 +491,7 @@
 		.watch { padding: 1.5rem 1.25rem; }
 		.watch-row input { min-width: 100%; }
 		.links a:not(.btn) { display: none; }
+		.foot-grid { grid-template-columns: 1fr 1fr; }
 		.hero { padding: 3.5rem 0 2rem; }
 		.bbody { grid-template-columns: 1fr; }
 		.side { display: none; }
