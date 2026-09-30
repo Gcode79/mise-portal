@@ -232,11 +232,24 @@
         <h3 class="metric-title">Project Roadmap</h3>
     </div>
     <div class="metric-body">
+        {#snippet addMilestoneForm()}
+            <form method="POST" action="?/addMilestone" class="add-milestone-form" use:enhance={() => { return async ({ update }) => { await update({ reset: true }); }; }}>
+                <input type="text" name="title" placeholder="Add milestone..." required class="admin-input" />
+                <input type="date" name="due_date" class="admin-input date-input" />
+                <input type="number" name="amount" min="1" step="0.01" placeholder="$ amount (optional)" class="admin-input amount-input" title="Agreed price — invoicing this milestone releases its files on payment" />
+                <button type="submit" class="admin-submit-btn">Add</button>
+            </form>
+        {/snippet}
         {#if milestones.length === 0}
         <div class="empty-state glass-card">
             <div class="empty-icon">📝</div>
             <p>Roadmap is being finalized.</p>
         </div>
+        {#if canManage}
+            <div class="empty-add-wrap">
+                {@render addMilestoneForm()}
+            </div>
+        {/if}
         {:else}
             <ul class="timeline fade-in-up">
                 {#each milestones as milestone}
@@ -313,12 +326,7 @@
                     <li class="timeline-item admin-add-milestone">
                         <div class="timeline-marker add-marker">+</div>
                         <div class="timeline-content" style="width: 100%;">
-                            <form method="POST" action="?/addMilestone" class="add-milestone-form" use:enhance={() => { return async ({ update }) => { await update({ reset: true }); }; }}>
-                                <input type="text" name="title" placeholder="Add milestone..." required class="admin-input" />
-                                <input type="date" name="due_date" class="admin-input date-input" />
-                                <input type="number" name="amount" min="1" step="0.01" placeholder="$ amount (optional)" class="admin-input amount-input" title="Agreed price — invoicing this milestone releases its files on payment" />
-                                <button type="submit" class="admin-submit-btn">Add</button>
-                            </form>
+                            {@render addMilestoneForm()}
                         </div>
                     </li>
                 {/if}
@@ -639,6 +647,7 @@
     .status-select:hover { filter: brightness(1.1); }
 
     .admin-add-milestone { margin-top: 0.5rem; }
+    .empty-add-wrap { margin-top: 0.75rem; }
     .add-marker { display: flex; align-items: center; justify-content: center; background: #171717; color: rgba(255,255,255,0.60); font-weight: bold; font-size: 1rem; border: 2px dashed rgba(255,255,255,0.15); line-height: 1; }
     .add-milestone-form { display: flex; gap: 0.5rem; width: 100%; flex-wrap: wrap; }
     .admin-input { flex-grow: 1; min-width: 130px; padding: 0.35rem 0.6rem; font-size: 0.8125rem; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; outline: none; transition: border-color 0.2s; background: #171717; color: rgba(255,255,255,0.92); }
