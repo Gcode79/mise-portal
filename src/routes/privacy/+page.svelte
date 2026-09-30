@@ -1,5 +1,6 @@
 <script>
     // Public route — no authentication required.
+    import PublicHeader from '$lib/components/PublicHeader.svelte';
 </script>
 
 <svelte:head>
@@ -7,6 +8,7 @@
     <meta name="description" content="How Mise Portal collects, uses, and protects your data." />
 </svelte:head>
 
+<PublicHeader />
 <div class="legal-page">
     <div class="legal-wrap">
         <a href="/" class="back-link">&larr; Back to home</a>
@@ -119,8 +121,9 @@
 <style>
     .legal-page {
         min-height: 100vh;
-        background: #070C14;
-        color: #F0F5FA;
+        padding-top: 3.75rem;
+        background: var(--bg);
+        color: var(--ink);
         font-family: 'Inter', -apple-system, sans-serif;
         -webkit-font-smoothing: antialiased;
     }
@@ -132,18 +135,18 @@
     .back-link {
         display: inline-block;
         margin-bottom: 2.5rem;
-        color: #7DD3FC;
+        color: var(--accent);
         text-decoration: none;
         font-size: 0.875rem;
         font-weight: 500;
     }
-    .back-link:hover { color: #A5E3FF; }
+    .back-link:hover { filter: brightness(1.2); }
     .eyebrow {
         text-transform: uppercase;
         letter-spacing: 0.14em;
         font-size: 0.72rem;
         font-weight: 600;
-        color: #7DD3FC;
+        color: var(--accent);
         margin: 0 0 0.75rem;
     }
     h1 {
@@ -154,27 +157,27 @@
         margin: 0 0 0.5rem;
     }
     .updated {
-        color: rgba(240, 245, 250, 0.45);
+        color: var(--ink-4);
         font-size: 0.85rem;
         margin: 0 0 2rem;
         padding-bottom: 2rem;
-        border-bottom: 1px solid rgba(240, 245, 250, 0.12);
+        border-bottom: 1px solid var(--border);
     }
-    .lede { font-size: 1.05rem; line-height: 1.7; color: rgba(240, 245, 250, 0.82); }
+    .lede { font-size: 1.05rem; line-height: 1.7; color: var(--ink-2); }
     h2 {
         font-size: 1.2rem;
         font-weight: 600;
         letter-spacing: -0.01em;
         margin: 2.5rem 0 0.75rem;
-        color: #F0F5FA;
+        color: var(--ink);
     }
-    p { line-height: 1.7; color: rgba(240, 245, 250, 0.72); margin: 0 0 1rem; font-size: 0.95rem; }
+    p { line-height: 1.7; color: var(--ink-2); margin: 0 0 1rem; font-size: 0.95rem; }
     ul { margin: 0 0 1rem; padding-left: 1.25rem; }
-    li { line-height: 1.7; color: rgba(240, 245, 250, 0.72); font-size: 0.95rem; margin-bottom: 0.5rem; }
-    li::marker { color: rgba(125, 211, 252, 0.5); }
-    strong { color: rgba(240, 245, 250, 0.92); font-weight: 600; }
-    a { color: #7DD3FC; }
-    a:hover { color: #A5E3FF; }
+    li { line-height: 1.7; color: var(--ink-2); font-size: 0.95rem; margin-bottom: 0.5rem; }
+    li::marker { color: color-mix(in srgb, var(--accent) 55%, transparent); }
+    strong { color: var(--ink); font-weight: 600; }
+    a { color: var(--accent); }
+    a:hover { filter: brightness(1.2); }
     @media (max-width: 640px) {
         h1 { font-size: 2rem; }
         .legal-wrap { padding: 2rem 1.25rem 4rem; }

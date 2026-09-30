@@ -17,6 +17,7 @@
     --ink-3: rgba(250, 250, 250, 0.55);
     --ink-4: rgba(250, 250, 250, 0.38);
     --color-scheme: dark;
+    --accent: #7DD3FC;
     --shadow-soft: 0 0.5rem 2rem rgba(0, 0, 0, 0.5);
     --menu-bg: rgba(24, 24, 27, 0.92);
 }
@@ -35,6 +36,7 @@
     --ink-3: rgba(20, 22, 25, 0.55);
     --ink-4: rgba(20, 22, 25, 0.38);
     --color-scheme: light;
+    --accent: #0284C7;
     --shadow-soft: 0 0.5rem 2rem rgba(20, 22, 25, 0.12);
     --menu-bg: rgba(255, 255, 255, 0.94);
 }

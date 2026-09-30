@@ -1,6 +1,7 @@
 <!-- src/routes/login/+page.svelte -->
 <script>
 	import { goto } from '$app/navigation';
+	import PublicHeader from '$lib/components/PublicHeader.svelte';
 
 	let { data, form } = $props();
 	let code = $state('');
@@ -12,6 +13,7 @@
 	});
 </script>
 
+<PublicHeader />
 <div class="login-page">
 	<div class="login-card">
 		<h1 class="login-title">Welcome to Mise</h1>
@@ -73,7 +75,7 @@
 </div>
 
 <style>
-    .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 2rem; }
+    .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 5.5rem 2rem 2rem; }
 
     .login-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2.5rem; width: 100%; max-width: 420px; }
 
@@ -113,7 +115,7 @@
     .divider span { padding: 0 1rem; color: var(--ink-3); font-size: 0.8125rem; font-weight: 500; }
 
     @media (max-width: 480px) {
-        .login-page { padding: 1rem; }
+        .login-page { padding: 5rem 1rem 1rem; }
         .login-card { padding: 1.75rem 1.25rem; }
     }
 </style>

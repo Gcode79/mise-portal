@@ -26,7 +26,10 @@ export const actions = {
 		const email = (formData.get('email') || '').toString().trim().toLowerCase();
 		const planKey = (formData.get('plan') || '').toString();
 
-		if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+		if (!email) {
+			return fail(400, { email, plan: planKey, error: 'Email is required.' });
+		}
+		if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
 			return fail(400, { email, plan: planKey, error: 'Enter a valid email address.' });
 		}
 		if (!PLANS[planKey]) {

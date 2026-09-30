@@ -46,7 +46,7 @@ export const actions = {
 			const email = formData.get('email');
 
 			if (!email || typeof email !== 'string') {
-				return fail(400, { error: 'Email is required', email });
+				return fail(400, { error: 'Email is required.', email });
 			}
 
 			// shouldCreateUser:false — this action is for existing accounts only.
@@ -91,7 +91,7 @@ export const actions = {
 			const rawEmail = formData.get('email');
 
 			if (!rawEmail || typeof rawEmail !== 'string') {
-				return fail(400, { error: 'Email is required' });
+				return fail(400, { error: 'Email is required.' });
 			}
 			const email = rawEmail.trim().toLowerCase();
 			if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {

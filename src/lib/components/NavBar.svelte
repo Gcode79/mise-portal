@@ -148,8 +148,12 @@
         width: 2rem; height: 2rem; border-radius: 999px;
         background: linear-gradient(135deg, #3f3f46 0%, #18181b 100%);
         border: 1px solid var(--border-2);
-        color: var(--ink); font-size: 0.8rem; font-weight: 600;
+        color: #fafafa; font-size: 0.8rem; font-weight: 600;
         transition: border-color 0.2s, transform 0.15s;
+    }
+    :global(html[data-theme='light']) .avatar {
+        background: linear-gradient(135deg, #d9e0ea 0%, #aeb9cb 100%);
+        color: #141619;
     }
     .account-chip:hover .avatar { border-color: var(--border-2); }
     .account-chip:active .avatar { transform: scale(0.94); }

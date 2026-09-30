@@ -1,9 +1,12 @@
 <script>
+	import PublicHeader from '$lib/components/PublicHeader.svelte';
+
 	let { data, form } = $props();
 	let { plans, planOrder, selectedPlan } = $derived(data);
 	let plan = $state(form?.plan ?? selectedPlan ?? 'studio');
 </script>
 
+<PublicHeader />
 <div class="signup-page">
 	<div class="signup-card">
 		<h1 class="signup-title">Start your agency portal</h1>
@@ -57,7 +60,7 @@
 </div>
 
 <style>
-	.signup-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 2rem; }
+	.signup-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 5.5rem 2rem 2rem; }
 	.signup-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2.5rem; width: 100%; max-width: 560px; }
 	.signup-title { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 0.5rem; color: var(--ink); text-align: center; }
 	.signup-subtitle { color: var(--ink-3); margin: 0 0 1.5rem; font-size: 0.9375rem; line-height: 1.5; text-align: center; }
