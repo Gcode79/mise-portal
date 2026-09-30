@@ -1,5 +1,4 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { listInvites, listMembers } from '$lib/invites.js';

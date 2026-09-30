@@ -421,7 +421,7 @@
                     <label class="toggle-row">
                         <div class="toggle-text">
                             <span class="toggle-title">Remove Mise branding</span>
-                            <span class="toggle-desc">Hide the “Powered by Mise” badge on your client portals.</span>
+                            <span class="toggle-desc">Hide the “Powered by Mise” badge on your client portals. Also sends client emails under your studio name instead of “Mise Portal”, and removes the Mise watermark from locked previews.</span>
                         </div>
                         <input
                             type="checkbox"

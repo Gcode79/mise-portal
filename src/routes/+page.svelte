@@ -255,7 +255,7 @@
 		<div class="head">
 			<p class="kicker">FOUNDING STUDIOS</p>
 			<h2>Lock <em>3%</em> for life.</h2>
-			<p class="lede">Mise takes 3% when your clients pay through the vault. That rate goes up as demand grows — founding studios keep 3% forever.</p>
+			<p class="lede">Mise takes 3% when your clients pay through the vault — 2% on the White-Label plan. That rate goes up as demand grows — founding studios keep 3% forever.</p>
 		</div>
 		<div class="found-inner">
 			<ul class="found-list">

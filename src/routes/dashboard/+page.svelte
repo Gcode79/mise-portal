@@ -106,8 +106,8 @@
             </div>
         {/if}
 
-        {#if onboarding && !onboarding.hasPayment && projects.length > 0}
-            {@const ob = onboarding}
+        {#if onboarding && activeProject && onboarding[activeProject.id] && !onboarding[activeProject.id].hasPayment && projects.length > 0}
+            {@const ob = onboarding[activeProject.id]}
             {@const steps = [
                 { done: ob.hasProject, label: 'Create a project', cta: null },
                 { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: `/dashboard/${activeProject.id}#files` },
@@ -121,7 +121,7 @@
                 <div class="onboarding-head">
                     <div>
                         <h2>Your first paid delivery</h2>
-                        <p>{doneCount} of {steps.length} steps complete</p>
+                        <p>{doneCount} of {steps.length} steps complete{projects.length > 1 ? ` — ${activeProject.project_name}` : ''}</p>
                     </div>
                     <div class="onboarding-bar" role="progressbar" aria-valuenow={doneCount} aria-valuemax={steps.length} aria-label="Onboarding progress">
                         <div class="onboarding-fill" style="width: {(doneCount / steps.length) * 100}%"></div>

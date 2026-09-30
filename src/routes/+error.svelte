@@ -12,7 +12,7 @@
         status === 404
             ? 'The link you followed doesn\u2019t exist or was moved. Everything else is still right where you left it.'
             : status === 403
-              ? 'This area is restricted. If you believe you should have access, ask your studio owner.'
+              ? 'This area is restricted. If you believe this is a mistake, contact support@miseportal.com.'
               : (page.error?.message || 'An unexpected error occurred. Try again, or head back to safety.')
     );
 </script>

@@ -48,11 +48,13 @@ export function formatCents(cents, currency = 'USD') {
 	}).format(cents / 100);
 }
 
-export const INVOICE_STATUSES = ['draft', 'sent', 'paid', 'overdue', 'void'];
+export const INVOICE_STATUSES = ['draft', 'sent', 'paid', 'overdue', 'void', 'refunded', 'disputed'];
 
 /**
  * Legal status transitions for the invoice state machine.
- * Paid is terminal: money moved, files released — there is no un-pay.
+ * Paid is terminal for the STUDIO's actions (there is no un-pay button) —
+ * only the money loop itself moves it: a full refund or a lost dispute
+ * flips paid -> refunded, an opened dispute flips paid -> disputed.
  * @param {string} from
  * @param {string} to
  */
@@ -62,7 +64,9 @@ export function canTransitionInvoice(from, to) {
 		draft: ['sent', 'void'],
 		sent: ['paid', 'overdue', 'void'],
 		overdue: ['paid', 'void'],
-		paid: [],
+		paid: ['refunded', 'disputed'],
+		disputed: ['paid', 'refunded'],
+		refunded: [],
 		void: []
 	};
 	return (allowed[from] ?? []).includes(to);

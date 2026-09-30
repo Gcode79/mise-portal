@@ -89,3 +89,48 @@ export async function sendInvoiceEmail({ project, agency, invoice, milestoneTitl
 		console.error('invoice email failed:', err);
 	}
 }
+
+/**
+ * Tell a STUDIO OWNER their Mise subscription payment failed. This is the
+ * dunning email: the grace clock starts with this event, and the owner must
+ * hear about it immediately — not discover a locked account weeks later.
+ * Best-effort: logs, never throws.
+ * @param {{ email: string, studioName?: string | null, plan?: string | null }} args
+ */
+export async function notifyStudioPaymentFailed({ email, studioName = null, plan = null }) {
+	if (!email) return;
+	const name = studioName || 'there';
+	const subject = 'Action needed: your Mise subscription payment failed';
+	const body =
+		`Hello ${name},\n\nYour payment for the Mise ${plan ? plan + ' ' : ''}subscription didn't go through.\n\n` +
+		`Your account is in a grace period — update your payment method to keep everything running:\n` +
+		`${portalBaseUrl()}/settings#billing\n\n` +
+		`If the card on file is current, check with your bank — a declined renewal often clears on its own, and we'll retry automatically.\n\n` +
+		`— The Mise team`;
+	try {
+		await sendEmail(email, subject, body);
+	} catch (err) {
+		console.error('studio payment-failed email failed:', err);
+	}
+}
+
+/**
+ * Tell a STUDIO OWNER their Mise subscription recovered after a past-due
+ * period. Closes the loop the dunning email opened.
+ * Best-effort: logs, never throws.
+ * @param {{ email: string, studioName?: string | null }} args
+ */
+export async function notifyStudioPaymentRecovered({ email, studioName = null }) {
+	if (!email) return;
+	const name = studioName || 'there';
+	const subject = 'Your Mise subscription is active again';
+	const body =
+		`Hello ${name},\n\nGood news — your Mise subscription payment went through and your account is fully active again.\n\n` +
+		`Thanks for sticking with us.\n\n` +
+		`— The Mise team`;
+	try {
+		await sendEmail(email, subject, body);
+	} catch (err) {
+		console.error('studio payment-recovered email failed:', err);
+	}
+}

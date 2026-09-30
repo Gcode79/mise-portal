@@ -10,7 +10,7 @@
     let connectOnboarded = $derived(data.connectOnboarded === true);
     // Friendly invoice status labels — "sent" is studio jargon; the people
     // reading these pills need to know what happens next.
-    const invoiceStatusLabel = (s) => s === 'sent' ? 'Awaiting payment' : s === 'overdue' ? 'Overdue' : s === 'paid' ? 'Paid' : s === 'void' ? 'Voided' : s;
+    const invoiceStatusLabel = (s) => s === 'sent' ? 'Awaiting payment' : s === 'overdue' ? 'Overdue' : s === 'paid' ? 'Paid' : s === 'void' ? 'Voided' : s === 'refunded' ? 'Refunded' : s === 'disputed' ? 'Disputed' : s;
     const invoiceStatusPill = (s) => s === 'paid' ? 'pill-success' : s === 'overdue' ? 'pill-error' : s === 'sent' ? 'pill-info' : 'pill-neutral';
     // Contrast-safe text for brand-colored buttons — the studio can pick any
     // brand color, and hardcoded white text breaks on light brands.
@@ -137,6 +137,11 @@
     // "Issuing…" label and disables the button so double-clicks can't fire
     // duplicate invoices.
     let invoicing = $state(new Set());
+    // Zero-release confirm: the server refuses to issue a milestone invoice
+    // that releases no files until the studio confirms. { milestoneId,
+    // warning, amount } — rendered as a dialog, re-submitted with
+    // confirmed=true.
+    let confirmInvoice = $state(null);
 
     function showToast(message, type = 'success') {
         const id = Math.random().toString(36).substr(2, 9);
@@ -179,7 +184,7 @@
 
                     {#if canManage}
                         <div class="admin-controls" style="display: flex; gap: 1rem; align-items: center;">
-                            <a href="/project/{project.id}" target="_blank" rel="noopener" class="admin-link" title="Open the client portal exactly as your client sees it"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Preview client portal</a>
+                            <a href="/project/{project.id}" target="_blank" rel="noopener" class="admin-link" title="Open the client portal (owner view — clients see the payment-focused version)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Open client portal</a>
                             <a href="/dashboard/{project.id}/settings" class="admin-link"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Edit Project</a>
                             <form method="POST" action="?/archiveProject" use:enhance onsubmit={(e) => { if (!confirm('Archive this project? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
                                 <button type="submit" class="danger-btn" style="background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--border); padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.8125rem; cursor: pointer;">Archive Project</button>
@@ -326,8 +331,19 @@
                                                 return async ({ result, update }) => {
                                                     invoicing.delete(milestone.id);
                                                     if (result.type === 'success') {
-                                                        showToast(`Invoice issued — $${(milestone.amount_cents / 100).toFixed(2)}.`);
-                                                        await update();
+                                                        if (result.data?.needsConfirm) {
+                                                            // Zero releasable files: not issued. Ask
+                                                            // first, re-submit with confirmed=true.
+                                                            confirmInvoice = {
+                                                                milestoneId: milestone.id,
+                                                                warning: result.data.warning,
+                                                                amount: (milestone.amount_cents / 100).toFixed(2)
+                                                            };
+                                                            await update();
+                                                        } else {
+                                                            showToast(`Invoice issued — $${(milestone.amount_cents / 100).toFixed(2)}.`);
+                                                            await update();
+                                                        }
                                                     } else if (result.type === 'failure') {
                                                         showToast(result.data?.error ?? 'Could not issue invoice.', 'error');
                                                     } else {
@@ -607,6 +623,43 @@
         </div>
     {/each}
 </div>
+
+{#if confirmInvoice}
+    <!-- Zero-release invoice confirm: the client would pay and nothing would
+         unlock. "Issue anyway" re-submits with confirmed=true; the server
+         issues it for real this time. -->
+    <div class="confirm-backdrop" role="presentation" onclick={() => (confirmInvoice = null)}></div>
+    <div class="confirm-dialog" role="dialog" aria-modal="true" aria-label="Confirm invoice with no files to release">
+        <p class="confirm-warning">{confirmInvoice.warning}</p>
+        <p class="confirm-question">Issue the ${confirmInvoice.amount} invoice anyway?</p>
+        <div class="confirm-actions">
+            <button type="button" class="link-btn" onclick={() => (confirmInvoice = null)}>Cancel</button>
+            <form
+                method="POST"
+                action="/project/{project.id}?/issueInvoice"
+                use:enhance={() => {
+                    return async ({ result, update }) => {
+                        const warned = confirmInvoice;
+                        confirmInvoice = null;
+                        if (result.type === 'success') {
+                            showToast(`Invoice issued — $${warned?.amount}.`);
+                            await update();
+                        } else if (result.type === 'failure') {
+                            showToast(result.data?.error ?? 'Could not issue invoice.', 'error');
+                        } else {
+                            await update();
+                        }
+                    };
+                }}
+            >
+                <input type="hidden" name="milestone_id" value={confirmInvoice.milestoneId} />
+                <input type="hidden" name="amount" value={confirmInvoice.amount} />
+                <input type="hidden" name="confirmed" value="true" />
+                <button type="submit" class="admin-submit-btn">Issue anyway</button>
+            </form>
+        </div>
+    </div>
+{/if}
     </main>
 </div>
 
@@ -809,6 +862,14 @@
     .trash-note { font-size: 0.8125rem; color: var(--ink-3); margin: 0 0 0.75rem; line-height: 1.5; }
     .restore-btn { background: transparent; border: 1px solid var(--border-2); color: var(--ink-2); font-weight: 600; font-size: 0.75rem; padding: 0.35rem 0.8rem; border-radius: 8px; cursor: pointer; font-family: inherit; min-height: 32px; }
     .restore-btn:hover { border-color: var(--brand); color: var(--brand); }
+
+    /* Zero-release invoice confirm dialog. */
+    .confirm-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 9990; }
+    .confirm-dialog { position: fixed; z-index: 9991; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 26rem; width: calc(100vw - 3rem); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.45); }
+    .confirm-warning { font-size: 0.9375rem; color: var(--ink-2); line-height: 1.6; margin: 0 0 0.75rem; }
+    .confirm-question { font-size: 0.9375rem; font-weight: 700; color: var(--ink); margin: 0 0 1.25rem; }
+    .confirm-actions { display: flex; gap: 0.75rem; justify-content: flex-end; align-items: center; }
+    .confirm-actions form { margin: 0; }
 
     .activity-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1rem; }
     .activity-item { display: flex; gap: 0.75rem; align-items: flex-start; }

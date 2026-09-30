@@ -1,6 +1,15 @@
 -- 014_milestone_gated_releases.sql
 --
--- STATUS: PENDING — needs Joshua's explicit approval before applying via
+-- STATUS: SUPERSEDED — do NOT apply this file. Its apply_invoice_payment /
+-- reconcile_paid_unreleased definitions were re-created with fixes in 019
+-- (trash exclusion) and 021 (released_by_invoice_id stamp for refund
+-- re-lock). Applying 014 now would REGRESS both functions to the pre-019
+-- behavior. The file is kept for history only. The remaining 014 objects
+-- (milestone columns, create_project_milestone) were already applied via
+-- their own path; verify with the remote migration listing before assuming.
+-- Original header preserved below.
+--
+-- (Original) STATUS: PENDING — needs Joshua's explicit approval before applying via
 -- the Supabase Dashboard SQL editor (remote migration). List applied
 -- migrations first (MCP list_migrations); 013 must be applied before this.
 --

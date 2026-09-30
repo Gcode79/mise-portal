@@ -27,6 +27,12 @@ export const POST = async ({ params, request, locals, url }) => {
 	const { data: project } = await client.from('projects').select('*').eq('id', projectId).single();
 	if (!project) throw error(404, 'Not found.');
 
+	// Archived projects are read-only history: no new payments. JS property
+	// check (not a query filter) — is_archived may not exist pre-migration-
+	// 016, and a missing-column filter would 500; a check on a possibly-
+	// undefined property is safe.
+	if (project.is_archived) throw error(410, 'This project is archived — its invoices can no longer be paid.');
+
 	const access = await canAccessProject(client, locals.user, project);
 	if (!access.allowed) throw error(403, 'You do not have access to this project.');
 

@@ -19,11 +19,11 @@ import {
 	canTransitionInvoice
 } from '../src/lib/billing.js';
 
-import { classifyCheckoutEvent } from '../src/lib/connectWebhook.js';
+import { classifyCheckoutEvent, classifyAsyncPaymentEvent, classifyPaymentIntentEvent } from '../src/lib/connectWebhook.js';
 
 describe('invoice state machine', () => {
-	it('defines exactly the five known statuses', () => {
-		assert.deepEqual([...INVOICE_STATUSES].sort(), ['draft', 'overdue', 'paid', 'sent', 'void']);
+	it('defines exactly the seven known statuses', () => {
+		assert.deepEqual([...INVOICE_STATUSES].sort(), ['disputed', 'draft', 'overdue', 'paid', 'refunded', 'sent', 'void']);
 	});
 
 	it('allows draft -> sent and draft -> void', () => {
@@ -42,12 +42,25 @@ describe('invoice state machine', () => {
 		assert.equal(canTransitionInvoice('overdue', 'void'), true);
 	});
 
-	it('treats paid and void as terminal — nothing leaves them', () => {
-		for (const from of ['paid', 'void']) {
+	it('treats refunded and void as terminal — nothing leaves them', () => {
+		for (const from of ['refunded', 'void']) {
 			for (const to of INVOICE_STATUSES) {
 				assert.equal(canTransitionInvoice(from, to), false, `${from} -> ${to}`);
 			}
 		}
+	});
+
+	it('lets only the money loop move a paid invoice: paid -> refunded, paid -> disputed', () => {
+		assert.equal(canTransitionInvoice('paid', 'refunded'), true);
+		assert.equal(canTransitionInvoice('paid', 'disputed'), true);
+		assert.equal(canTransitionInvoice('paid', 'void'), false);
+		assert.equal(canTransitionInvoice('paid', 'sent'), false);
+	});
+
+	it('resolves disputes: disputed -> paid (won) or disputed -> refunded (lost)', () => {
+		assert.equal(canTransitionInvoice('disputed', 'paid'), true);
+		assert.equal(canTransitionInvoice('disputed', 'refunded'), true);
+		assert.equal(canTransitionInvoice('disputed', 'void'), false);
 	});
 
 	it('rejects draft -> paid (an invoice must be sent before it can be paid)', () => {
@@ -113,6 +126,7 @@ describe('webhook event classification', () => {
 	const baseSession = (overrides = {}) => ({
 		metadata: { invoice_id: 'inv-1', project_id: 'proj-1' },
 		amount_total: 100000,
+		payment_status: 'paid',
 		...overrides
 	});
 	const baseInvoice = (overrides = {}) => ({
@@ -199,5 +213,131 @@ describe('webhook event classification', () => {
 	it('tolerates pre-milestone sessions that carry no milestone id', () => {
 		const d = classify(baseSession(), baseInvoice({ milestone_id: 'ms-1' }));
 		assert.deepEqual(d, { action: 'apply' });
+	});
+
+	it('ignores a completed session whose payment is not paid yet (async method still processing)', () => {
+		for (const payment_status of ['unpaid', 'no_payment_required', null, undefined]) {
+			const d = classify(baseSession({ payment_status }), baseInvoice());
+			assert.equal(d.action, 'ignore', `payment_status=${payment_status}`);
+			assert.equal(d.reason, 'session not paid');
+		}
+	});
+
+	it('ignores a paid-then-refunded invoice as not payable', () => {
+		for (const status of ['refunded', 'disputed']) {
+			const d = classify(baseSession(), baseInvoice({ status }));
+			assert.equal(d.action, 'ignore', `status=${status}`);
+			assert.match(d.reason, /not payable/);
+		}
+	});
+});
+
+describe('async payment classification', () => {
+	const baseSession = (overrides = {}) => ({
+		metadata: { invoice_id: 'inv-1', project_id: 'proj-1' },
+		amount_total: 100000,
+		payment_status: 'unpaid',
+		...overrides
+	});
+	const baseInvoice = (overrides = {}) => ({
+		id: 'inv-1',
+		project_id: 'proj-1',
+		status: 'sent',
+		amount_cents: 100000,
+		stripe_connected_account_id: 'acct_123',
+		...overrides
+	});
+
+	it('applies async_payment_succeeded as if the session had been paid', () => {
+		const d = classifyAsyncPaymentEvent({
+			session: baseSession(),
+			eventAccount: 'acct_123',
+			invoice: baseInvoice(),
+			succeeded: true
+		});
+		assert.deepEqual(d, { action: 'apply' });
+	});
+
+	it('treats async_payment_failed as a terminal no-op (never releases)', () => {
+		const d = classifyAsyncPaymentEvent({
+			session: baseSession(),
+			eventAccount: 'acct_123',
+			invoice: baseInvoice(),
+			succeeded: false
+		});
+		assert.deepEqual(d, { action: 'noop', reason: 'async payment failed' });
+	});
+
+	it('still enforces metadata and amount checks on async success', () => {
+		const noMeta = classifyAsyncPaymentEvent({
+			session: baseSession({ metadata: null }),
+			eventAccount: 'acct_123',
+			invoice: baseInvoice(),
+			succeeded: true
+		});
+		assert.equal(noMeta.action, 'ignore');
+		const wrongAmount = classifyAsyncPaymentEvent({
+			session: baseSession({ amount_total: 1 }),
+			eventAccount: 'acct_123',
+			invoice: baseInvoice(),
+			succeeded: true
+		});
+		assert.equal(wrongAmount.action, 'ignore');
+		assert.equal(wrongAmount.reason, 'amount mismatch');
+	});
+});
+
+describe('payment intent classification (defensive apply path)', () => {
+	const basePI = (overrides = {}) => ({
+		metadata: { invoice_id: 'inv-1', project_id: 'proj-1' },
+		amount_received: 100000,
+		status: 'succeeded',
+		...overrides
+	});
+	const baseInvoice = (overrides = {}) => ({
+		id: 'inv-1',
+		project_id: 'proj-1',
+		status: 'sent',
+		amount_cents: 100000,
+		stripe_connected_account_id: 'acct_123',
+		...overrides
+	});
+	const classify = (paymentIntent, invoice, eventAccount = 'acct_123') =>
+		classifyPaymentIntentEvent({ paymentIntent, eventAccount, invoice });
+
+	it('applies a fully valid succeeded payment intent', () => {
+		assert.deepEqual(classify(basePI(), baseInvoice()), { action: 'apply' });
+	});
+
+	it('ignores payment intents without invoice metadata (never claims them)', () => {
+		const d = classify(basePI({ metadata: null }), baseInvoice());
+		assert.equal(d.action, 'ignore');
+		assert.equal(d.reason, 'missing invoice metadata');
+	});
+
+	it('ignores non-succeeded payment intents', () => {
+		for (const status of ['requires_payment_method', 'processing', 'canceled']) {
+			const d = classify(basePI({ status }), baseInvoice());
+			assert.equal(d.action, 'ignore', `status=${status}`);
+		}
+	});
+
+	it('ignores amount mismatches and wrong accounts', () => {
+		assert.equal(classify(basePI({ amount_received: 99999 }), baseInvoice()).reason, 'amount mismatch');
+		assert.equal(classify(basePI(), baseInvoice(), 'acct_attacker').reason, 'account mismatch');
+	});
+
+	it('treats an already-paid invoice as a no-op', () => {
+		assert.deepEqual(classify(basePI(), baseInvoice({ status: 'paid' })), {
+			action: 'noop',
+			reason: 'already paid'
+		});
+	});
+
+	it('ignores non-payable invoice states', () => {
+		for (const status of ['draft', 'void', 'refunded', 'disputed']) {
+			const d = classify(basePI(), baseInvoice({ status }));
+			assert.equal(d.action, 'ignore', `status=${status}`);
+		}
 	});
 });

@@ -10,7 +10,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { newInviteToken, hashInviteToken, isInviteUsable } from '../src/lib/invites.js';
+import { newInviteToken, hashInviteToken, isInviteUsable, inviteClaimExpiryFilter } from '../src/lib/invites.js';
 
 describe('invite tokens', () => {
 	it('generates 256-bit base64url tokens', async () => {
@@ -76,5 +76,25 @@ describe('invite validity', () => {
 	it('rejects null/undefined invites', () => {
 		assert.equal(isInviteUsable(null), false);
 		assert.equal(isInviteUsable(undefined), false);
+	});
+});
+
+describe('invite claim expiry filter', () => {
+	it('builds a PostgREST or-filter with the current time', () => {
+		const now = new Date('2026-09-30T00:00:00.000Z');
+		const filter = inviteClaimExpiryFilter(now);
+		assert.equal(filter, 'expires_at.is.null,expires_at.gt.2026-09-30T00:00:00.000Z');
+	});
+
+	it('defaults to the current time', () => {
+		const before = new Date().toISOString();
+		const filter = inviteClaimExpiryFilter();
+		const after = new Date().toISOString();
+		const ts = filter.replace('expires_at.is.null,expires_at.gt.', '');
+		assert.ok(ts >= before && ts <= after, `timestamp ${ts} should be ~now`);
+	});
+
+	it('keeps NULL-expiry rows claimable (never expires)', () => {
+		assert.match(inviteClaimExpiryFilter(), /^expires_at\.is\.null,/);
 	});
 });

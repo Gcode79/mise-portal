@@ -3,6 +3,8 @@ import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { claimStripeEvent } from '$lib/stripeWebhook.js';
+import { notifyStudioPaymentFailed, notifyStudioPaymentRecovered } from '$lib/email.js';
 import { ROLE_ADMIN } from '$lib/roles.js';
 
 const planKeyFromPriceId = (priceId, env) =>
@@ -147,22 +149,57 @@ export const POST = async ({ request }) => {
 				const invoice = event.data.object;
 				const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
 				if (customerId) {
-					const updates = { subscription_status: 'past_due' };
-					// Date the grace period from the failed payment itself.
-					// Wrapped separately: migration 013 may not be applied yet,
-					// and a missing column must never break the status flip.
-					const { error } = await admin
+					// Guarded flip: only a user NOT already past_due changes
+					// rows. The row count is the send-once gate for the
+					// dunning email — a redelivered event re-runs harmlessly
+					// and never re-sends.
+					const { data: flipped, error } = await admin
 						.from('users')
-						.update(updates)
-						.eq('stripe_customer_id', customerId);
+						.update({ subscription_status: 'past_due' })
+						.eq('stripe_customer_id', customerId)
+						.neq('subscription_status', 'past_due')
+						.select('id, email, studio_name, plan');
 					if (error) console.error('past_due update failed:', error);
-					try {
-						await admin
-							.from('users')
-							.update({ subscription_past_due_since: new Date(event.created * 1000).toISOString() })
-							.eq('stripe_customer_id', customerId);
-					} catch (e) {
-						console.warn('past_due_since stamp skipped (migration 013 pending?):', e?.message);
+					if (flipped && flipped.length > 0) {
+						// Date the grace period from the failed payment itself.
+						// Wrapped separately: migration 013 may not be applied yet,
+						// and a missing column must never break the status flip.
+						try {
+							await admin
+								.from('users')
+								.update({ subscription_past_due_since: new Date(event.created * 1000).toISOString() })
+								.eq('stripe_customer_id', customerId);
+						} catch (e) {
+							console.warn('past_due_since stamp skipped (migration 013 pending?):', e?.message);
+						}
+						// The grace clock just started — the owner must hear
+						// about it now, not discover a locked account later.
+						const owner = flipped[0];
+						await notifyStudioPaymentFailed({
+							email: owner.email,
+							studioName: owner.studio_name,
+							plan: owner.plan
+						});
+					}
+				} else {
+					// No customer id: fall back to the email on the Stripe
+					// invoice (brand-new agency that never logged in). The
+					// synthetic claim is the send-once gate — no user row to
+					// guard a flip against.
+					const fallbackEmail = (invoice.customer_email || '').trim().toLowerCase() || null;
+					if (fallbackEmail) {
+						try {
+							if (
+								await claimStripeEvent(admin, {
+									id: `dunning-email:${invoice.id}`,
+									type: 'studio_payment_failed_email'
+								})
+							) {
+								await notifyStudioPaymentFailed({ email: fallbackEmail });
+							}
+						} catch (e) {
+							console.error('fallback dunning email failed:', e?.message ?? e);
+						}
 					}
 				}
 				break;
@@ -171,20 +208,39 @@ export const POST = async ({ request }) => {
 			case 'invoice.payment_succeeded': {
 				// Recovery: Stripe retried a past_due subscription and got paid.
 				// Without this, a studio that recovers stays past_due forever.
+				// Guarded flip: only a past_due user changes rows, and only
+				// that transition sends the recovery email — closing the loop
+				// the dunning email opened, exactly once per episode.
 				const invoice = event.data.object;
 				const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
 				if (customerId) {
-					const { data: user } = await admin
+					const { data: recovered, error } = await admin
 						.from('users')
-						.select('subscription_status')
+						.update({ subscription_status: 'active' })
 						.eq('stripe_customer_id', customerId)
-						.maybeSingle();
-					if (user?.subscription_status === 'past_due') {
-						const { error } = await admin
-							.from('users')
-							.update({ subscription_status: 'active', subscription_past_due_since: null })
-							.eq('stripe_customer_id', customerId);
-						if (error) console.error('recovery update failed:', error);
+						.eq('subscription_status', 'past_due')
+						.select('id, email, studio_name');
+					if (error) {
+						console.error('recovery update failed:', error);
+					} else {
+						// Clear the grace clock separately: migration 013 may
+						// not be applied yet, and a missing column must never
+						// break the status flip.
+						if (recovered && recovered.length > 0) {
+							try {
+								await admin
+									.from('users')
+									.update({ subscription_past_due_since: null })
+									.eq('stripe_customer_id', customerId);
+							} catch (e) {
+								console.warn('past_due_since clear skipped (migration 013 pending?):', e?.message);
+							}
+							const owner = recovered[0];
+							await notifyStudioPaymentRecovered({
+								email: owner.email,
+								studioName: owner.studio_name
+							});
+						}
 					}
 				}
 				break;
@@ -231,6 +287,18 @@ export const POST = async ({ request }) => {
 
 			default:
 				console.log(`Unhandled Stripe event: ${event.type}`);
+		}
+
+		// Idempotency, claim-AFTER: every case above is idempotent (guarded
+		// flips, upserts, idempotent deletes, send-once email gates), so a
+		// redelivery that arrives before the claim simply re-runs harmlessly.
+		// Claiming after — not before — means a mid-processing crash still
+		// retries instead of being swallowed as a duplicate. A failed claim
+		// never fails the webhook: the work already succeeded.
+		try {
+			await claimStripeEvent(admin, event);
+		} catch (claimErr) {
+			console.error('Stripe webhook: event claim failed:', claimErr?.message ?? claimErr);
 		}
 
 		return json({ received: true });

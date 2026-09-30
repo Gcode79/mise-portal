@@ -8,6 +8,9 @@
 	let progress = $state(0);
 	/** @type {HTMLInputElement | null} */
 	let fileInput = $state(null);
+	// Inline upload failure — a native alert() on mobile feels broken and
+	// gives no retry path. Rendered next to the upload control below.
+	let uploadError = $state('');
 
 	// fetch() cannot report upload progress, so the upload uses XHR.
 	/** @param {File} file @returns {Promise<void>} */
@@ -37,11 +40,12 @@
 		if (!file) return;
 		uploading = true;
 		progress = 0;
+		uploadError = '';
 		try {
 			await uploadWithProgress(file);
 			await invalidateAll();
 		} catch {
-			alert('Upload failed.');
+			uploadError = 'Upload failed. Check your connection and try again.';
 		} finally {
 			uploading = false;
 			progress = 0;
@@ -104,6 +108,7 @@
 			{#if uploading}
 				<div class="bar"><div class="fill" style="width:{progress}%"></div></div>
 			{/if}
+			{#if uploadError}<p class="error" role="alert">{uploadError}</p>{/if}
 		</section>
 	{/if}
 
@@ -129,7 +134,13 @@
 					<span class="acts">
 						<a class="btn tiny" href="/vault/{data.project.id}/f/{f.id}">Download</a>
 						{#if data.canManage && !f.released_at}
-							<form method="POST" action="?/release">
+							<!-- Releasing is permanent — the client can download
+							     immediately — so it always asks first. -->
+							<form
+								method="POST"
+								action="?/release"
+								onsubmit={(e) => { if (!confirm(`Release "${f.file_name}" to the client? This is permanent — the client can download it immediately.`)) e.preventDefault(); }}
+							>
 								<input type="hidden" name="file_id" value={f.id} />
 								<button class="btn pri tiny" type="submit">Mark paid &amp; release</button>
 							</form>

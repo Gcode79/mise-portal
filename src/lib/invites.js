@@ -107,6 +107,16 @@ export async function getInviteByToken(admin, token) {
 }
 
 /**
+ * PostgREST filter for the guarded invite claim: the row must not be expired
+ * at claim time. A NULL expires_at means "never expires" (same rule as
+ * isInviteUsable). Pure — unit-tested.
+ * @param {Date} [now]
+ */
+export function inviteClaimExpiryFilter(now = new Date()) {
+	return `expires_at.is.null,expires_at.gt.${now.toISOString()}`;
+}
+
+/**
  * Accept an invite for a signed-in user. Idempotent per user (re-joining is
  * a no-op), and the uses increment is guarded so concurrent accepts cannot
  * overshoot max_uses.
@@ -127,13 +137,16 @@ export async function acceptInvite(admin, invite, user) {
 
 	if (!isInviteUsable(invite)) throw new Error('This invite link is no longer valid.');
 
-	// Guarded increment: only succeeds while uses < max_uses and not revoked.
+	// Guarded increment: only succeeds while uses < max_uses, not revoked, and
+	// not expired. The expiry re-check closes the race between the
+	// isInviteUsable() check above and this write.
 	const { data: claimed, error: claimErr } = await admin
 		.from('project_invites')
 		.update({ uses: (invite.uses ?? 0) + 1 })
 		.eq('id', invite.id)
 		.eq('uses', invite.uses ?? 0)
 		.is('revoked_at', null)
+		.or(inviteClaimExpiryFilter())
 		.select('id')
 		.maybeSingle();
 	if (claimErr) throw new Error(`acceptInvite claim failed: ${claimErr.message}`);

@@ -1,12 +1,12 @@
 // src/routes/project/[id]/+page.server.js
-import { fail } from '@sveltejs/kit';
+import { fail, error } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, canManageVault } from '$lib/vault.js';
-import { getInvoiceAgency, issueInvoice } from '$lib/invoices.js';
+import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices } from '$lib/invoices.js';
 import { getConnectState } from '$lib/connect.js';
 import { sendEmail, portalBaseUrl } from '$lib/email.js';
-import { getUserRole } from '$lib/roles.js';
+import { getUserRole, ROLE_CLIENT } from '$lib/roles.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
 
 /**
@@ -28,6 +28,20 @@ import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscrip
  * route that trusts it alone is one policy regression away from an IDOR.
  */
 
+/**
+ * Client-only actions (approve / unapprove / requestRevision): the caller
+ * must be the client leg, not the studio owner. canAccessProject() already
+ * returns the authoritative role; the portal UI gates the same way
+ * (isClientViewer = vaultRole === 'client').
+ * @param {{ allowed: boolean, role: string | null }} access
+ * @param {string} what the action being attempted, for the error message
+ */
+function requireClientLeg(access, what) {
+	if (access.role !== ROLE_CLIENT) {
+		return fail(403, { error: `Only the project client can ${what}.` });
+	}
+	return null;
+}
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ params, cookies, locals }) => {
 	// Auth is enforced by src/hooks.server.js before this runs.
@@ -44,6 +58,14 @@ export const load = async ({ params, cookies, locals }) => {
 	// does not exist rather than that it belongs to someone else.
 	if (projectError || !project) {
 		return { project: null, deliverable: null, vaultFiles: [], milestones: [], error: 'Project not found.' };
+	}
+
+	// Archived projects are read-only history — not payable, not browsable.
+	// JS property check (not a query filter): is_archived may not exist
+	// pre-migration-016, and a missing-column filter would 500; a check on a
+	// possibly-undefined property is safe.
+	if (project.is_archived) {
+		throw error(410, 'This project has been archived and is no longer accessible.');
 	}
 
 	// Defence in depth: RLS already scopes this select, but the route checks
@@ -190,36 +212,25 @@ export const load = async ({ params, cookies, locals }) => {
 		console.error('agency branding lookup failed:', err);
 	}
 
-	// "Last payment attempt failed" for the invoices tab. The webhook persists
-	// every failed attempt as an invoice_payment_failed activity, so the
-	// portal can say so — without the invoice becoming unpayable. A later
-	// invoice_paid supersedes the failure: the banner must not haunt the
-	// client after they paid.
-	let lastPaymentFailedAt = null;
+	// "Last payment attempt failed" — scoped to the SPECIFIC invoice. The
+	// webhook RPC writes only the first 8 chars of the invoice id into the
+	// activity description, so match live (sent/overdue) invoices against
+	// recent failure activities by that prefix. A failure on an invoice that
+	// is now paid or voided must never keep nagging the client.
+	let failedInvoiceIds = [];
 	{
 		const admin = getAdminClient();
-		const { data: failRow } = await admin
+		const { data: failRows } = await admin
 			.from('project_activities')
-			.select('created_at')
+			.select('description')
 			.eq('project_id', project.id)
 			.eq('action_type', 'invoice_payment_failed')
 			.order('created_at', { ascending: false })
-			.limit(1)
-			.maybeSingle();
-		const { data: paidRow } = await admin
-			.from('project_activities')
-			.select('created_at')
-			.eq('project_id', project.id)
-			.eq('action_type', 'invoice_paid')
-			.order('created_at', { ascending: false })
-			.limit(1)
-			.maybeSingle();
-		if (
-			failRow?.created_at &&
-			(!paidRow?.created_at || failRow.created_at > paidRow.created_at)
-		) {
-			lastPaymentFailedAt = failRow.created_at;
-		}
+			.limit(20);
+		failedInvoiceIds = matchFailedLiveInvoices(
+			(invoiceRows || []).filter((i) => i.status === 'sent' || i.status === 'overdue').map((i) => i.id),
+			(failRows || []).map((r) => r.description || '')
+		);
 	}
 
 	return {
@@ -229,7 +240,7 @@ export const load = async ({ params, cookies, locals }) => {
 		milestones: milestoneRows || [],
 		vaultRole: access.role,
 		invoices: invoiceRows || [],
-		lastPaymentFailedAt,
+		failedInvoiceIds,
 		canIssueInvoice: canIssue,
 		connectOnboarded,
 		branding: {
@@ -264,9 +275,12 @@ export const actions = {
 		if (projectError || !project) {
 			return fail(404, { error: 'Project not found or access denied.' });
 		}
-		if (!(await canAccessProject(supabase, locals.user, project)).allowed) {
+		const access = await canAccessProject(supabase, locals.user, project);
+		if (!access.allowed) {
 			return fail(403, { error: 'You do not have access to this project.' });
 		}
+		const clientOnly = requireClientLeg(access, 'approve deliverables');
+		if (clientOnly) return clientOnly;
 
 		// 1. Update the deliverable status, scoped to BOTH the deliverable id and
 		//    the entitled project. A deliverable id from another tenant matches
@@ -333,9 +347,12 @@ export const actions = {
 		if (projectError || !project) {
 			return fail(404, { error: 'Project not found or access denied.' });
 		}
-		if (!(await canAccessProject(supabase, locals.user, project)).allowed) {
+		const access = await canAccessProject(supabase, locals.user, project);
+		if (!access.allowed) {
 			return fail(403, { error: 'You do not have access to this project.' });
 		}
+		const clientOnly = requireClientLeg(access, 'withdraw approvals');
+		if (clientOnly) return clientOnly;
 
 		const { data: deliverable, error } = await supabase
 			.from('deliverables')
@@ -395,9 +412,12 @@ export const actions = {
 		if (projectError || !project) {
 			return fail(404, { error: 'Project not found or access denied.' });
 		}
-		if (!(await canAccessProject(supabase, locals.user, project)).allowed) {
+		const access = await canAccessProject(supabase, locals.user, project);
+		if (!access.allowed) {
 			return fail(403, { error: 'You do not have access to this project.' });
 		}
+		const clientOnly = requireClientLeg(access, 'request revisions');
+		if (clientOnly) return clientOnly;
 
 		// Confirm the deliverable belongs to this project before touching it.
 		const { data: deliverable } = await supabase
@@ -411,6 +431,27 @@ export const actions = {
 		}
 
 		const admin = getAdminClient();
+
+		// Double-submit dedup: an identical revision request (same deliverable
+		// + same notes) recorded in the last 60 seconds is a re-click, not a
+		// new request — acknowledge it without inserting a duplicate or
+		// re-notifying the studio.
+		{
+			const cutoff = new Date(Date.now() - 60_000).toISOString();
+			const signature = `"${deliverable.title || 'deliverable'}": ${notes}`;
+			const { data: recent } = await admin
+				.from('project_activities')
+				.select('description')
+				.eq('project_id', project.id)
+				.eq('action_type', 'revision_requested')
+				.gt('created_at', cutoff)
+				.order('created_at', { ascending: false })
+				.limit(5);
+			if ((recent || []).some((r) => (r.description || '').includes(signature))) {
+				return { success: true, revisionSent: true };
+			}
+		}
+
 		await admin.from('project_activities').insert({
 			project_id: project.id,
 			action_type: 'revision_requested',
@@ -515,8 +556,8 @@ export const actions = {
 			amountCents = ms.amount_cents;
 		} else {
 			const amountDollars = Number(amountRaw);
-			if (!Number.isFinite(amountDollars) || amountDollars <= 0) {
-				return fail(400, { error: 'Enter an invoice amount greater than zero.' });
+			if (!Number.isFinite(amountDollars) || amountDollars < 1) {
+				return fail(400, { error: 'Enter an invoice amount of at least $1.00.' });
 			}
 			amountCents = Math.round(amountDollars * 100);
 		}
@@ -538,33 +579,43 @@ export const actions = {
 		// the client pay for nothing (2026-09-29: $400 paid, zero released).
 		let vaultWarning = null;
 		try {
-			const { count: totalFiles, error: totalError } = await admin
+			// No totalFiles prerequisite: an empty vault must warn too —
+			// paying with zero releasable files is exactly what this gate
+			// exists to catch, not just mis-scoped files.
+			let releasableQuery = admin
 				.from('project_files')
 				.select('id', { count: 'exact', head: true })
 				.eq('project_id', params.id)
+				.eq('is_vault', true)
+				.is('released_at', null)
 				.is('deleted_at', null);
-			if (totalError) throw totalError;
-			if ((totalFiles ?? 0) > 0) {
-				let releasableQuery = admin
-					.from('project_files')
-					.select('id', { count: 'exact', head: true })
-					.eq('project_id', params.id)
-					.eq('is_vault', true)
-					.is('released_at', null)
-					.is('deleted_at', null);
-				releasableQuery = milestoneId
-					? releasableQuery.eq('milestone_id', milestoneId)
-					: releasableQuery.is('milestone_id', null);
-				const { count: releasable, error: releasableError } = await releasableQuery;
-				if (releasableError) throw releasableError;
-				if ((releasable ?? 0) === 0) {
-					vaultWarning = milestoneId
-						? 'No locked files are assigned to this milestone — the client will pay but nothing will unlock. Assign files to the milestone first.'
-						: 'No releasable files for a general invoice — every locked file is assigned to a milestone. Invoice the milestone instead.';
-				}
+			releasableQuery = milestoneId
+				? releasableQuery.eq('milestone_id', milestoneId)
+				: releasableQuery.is('milestone_id', null);
+			const { count: releasable, error: releasableError } = await releasableQuery;
+			if (releasableError) throw releasableError;
+			if ((releasable ?? 0) === 0) {
+				vaultWarning = milestoneId
+					? 'No locked files are assigned to this milestone — the client will pay but nothing will unlock. Assign files to the milestone first.'
+					: 'No releasable files for a general invoice — every locked file is assigned to a milestone, or the vault is empty. Invoice the milestone instead.';
 			}
 		} catch (e) {
 			console.error('vault guardrail check failed:', e);
+		}
+
+		// Zero-release confirm gate: paying an invoice that releases nothing
+		// is exactly the 2026-09-29 incident ($400 paid, zero released). When
+		// the guardrail fires, do NOT issue — return the warning so the UI
+		// can ask "Issue anyway?" and re-submit with confirmed=true.
+		const confirmed = (formData.get('confirmed') || '').toString() === 'true';
+		if (vaultWarning && !confirmed) {
+			return {
+				needsConfirm: true,
+				warning: vaultWarning,
+				amount: amountRaw,
+				dueDate: dueRaw,
+				milestoneId: milestoneId ?? ''
+			};
 		}
 
 		try {

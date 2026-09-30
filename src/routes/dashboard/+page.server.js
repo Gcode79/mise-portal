@@ -79,7 +79,22 @@ export const load = async ({ locals }) => {
     // A silent failure here renders as "Create your first project" on a
     // non-empty workspace — the exact symptom that misdiagnosed the
     // is_archived NULL issue. Never swallow this error again.
-    const { data: projects, error: projectsError } = await query;
+    // Migration 016 fallback: if the column doesn't exist yet (42703), retry
+    // WITHOUT the archive filter — every project counts as unarchived. The
+    // archived-projects section below degrades to empty on the same error.
+    let { data: projects, error: projectsError } = await query;
+    if (projectsError?.code === '42703') {
+        console.error('Dashboard: projects.is_archived missing (migration 016 pending) — showing all projects:', projectsError.message);
+        const retry = locals.supabase
+            .from('projects')
+            .select('id, project_name, status, created_at, client_email, client_id')
+            .order('created_at', { ascending: false });
+        const retryQuery =
+            role === ROLE_ADMIN ? retry : role === ROLE_AGENCY ? retry.eq('agency_id', user.id) : retry.eq('client_id', user.id);
+        const retryRes = await retryQuery;
+        projects = retryRes.data;
+        projectsError = retryRes.error;
+    }
     if (projectsError) {
         console.error('Dashboard projects query failed:', projectsError);
     }
@@ -91,7 +106,9 @@ export const load = async ({ locals }) => {
         .limit(10);
 
     // Onboarding drive: progress toward the first paid delivery, the moment
-    // that sells the product. Four cheap existence checks, best-effort —
+    // that sells the product. Scoped PER PROJECT — the checklist follows the
+    // project the studio has selected on the dashboard, so a step can never
+    // complete because of work done on an unrelated project. Best-effort —
     // never fails the page. The checklist card renders while hasPayment is
     // false; once money has moved, the studio has graduated.
     let onboarding = null;
@@ -106,23 +123,51 @@ export const load = async ({ locals }) => {
             // so no cross-tenant leak. (project_files keeps its working
             // tenant RLS policies, so it stays on the user client.)
             const admin = getAdminClient();
-            const [filesRes, invitesRes, invoicesRes, paidRes] = await Promise.all([
-                locals.supabase.from('project_files').select('id', { count: 'exact', head: true }).in('project_id', projectIds).is('deleted_at', null),
-                admin.from('project_invites').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
-                admin.from('invoices').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
-                admin.from('invoices').select('id', { count: 'exact', head: true }).in('project_id', projectIds).eq('status', 'paid'),
+            const [filesRes, invitesRes, invoicesRes] = await Promise.all([
+                // "Upload a file to the vault" means a VAULT file: is_vault
+                // rows can only be created by the studio side (the vault
+                // upload action is manager-gated). Legacy project_files rows
+                // and trashed files don't count.
+                locals.supabase.from('project_files').select('project_id').in('project_id', projectIds).eq('is_vault', true).is('deleted_at', null).limit(5000),
+                admin.from('project_invites').select('project_id, revoked_at, expires_at').in('project_id', projectIds).limit(5000),
+                admin.from('invoices').select('project_id, status').in('project_id', projectIds).limit(5000),
             ]);
-            // "Invite your client" is done when the studio actually acted: an
-            // invite link was created, or a client joined the project. Merely
-            // having the client's email on file is not an invitation.
-            const hasClient = (invitesRes.count || 0) > 0 || (projects || []).some((p) => p.client_id);
-            onboarding = {
-                hasProject: true,
-                hasUpload: (filesRes.count || 0) > 0,
-                hasClient,
-                hasInvoice: (invoicesRes.count || 0) > 0,
-                hasPayment: (paidRes.count || 0) > 0,
-            };
+            const byProject = {};
+            for (const p of projects) {
+                byProject[p.id] = {
+                    hasProject: true,
+                    hasUpload: false,
+                    // "Invite your client" is done when the studio actually
+                    // acted: a usable invite link, or a client already on the
+                    // project. Merely having the client's email on file is not
+                    // an invitation.
+                    hasClient: !!p.client_id,
+                    hasInvoice: false,
+                    hasPayment: false,
+                };
+            }
+            const now = new Date();
+            for (const f of filesRes.data || []) {
+                if (byProject[f.project_id]) byProject[f.project_id].hasUpload = true;
+            }
+            for (const inv of invitesRes.data || []) {
+                // Revoked or expired invites are not invitations — they must
+                // not count the step as complete. (A NULL expires_at means
+                // never expires, same rule as isInviteUsable().)
+                if (
+                    byProject[inv.project_id] &&
+                    !inv.revoked_at &&
+                    (!inv.expires_at || new Date(inv.expires_at) > now)
+                ) {
+                    byProject[inv.project_id].hasClient = true;
+                }
+            }
+            for (const inv of invoicesRes.data || []) {
+                if (!byProject[inv.project_id]) continue;
+                byProject[inv.project_id].hasInvoice = true;
+                if (inv.status === 'paid') byProject[inv.project_id].hasPayment = true;
+            }
+            onboarding = byProject;
         } catch (e) {
             console.error('onboarding progress failed:', e);
         }

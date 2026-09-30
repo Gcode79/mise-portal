@@ -1,6 +1,6 @@
 <!-- src/routes/project/[id]/+page.svelte -->
 <svelte:head>
-	<title>{brand.studioName ? `${brand.studioName} — ${data.project.project_name}` : data.project.project_name}</title>
+	<title>{brand.studioName ? `${brand.studioName} — ${data.project?.project_name ?? 'Client Portal'}` : (data.project?.project_name ?? 'Client Portal')}</title>
 </svelte:head>
 <script>
 	let { data, form } = $props();
@@ -16,6 +16,9 @@
 	let showRevisionForm = $state(false);
 	let confirmingApprove = $state(false);
 	let confirmingUnapprove = $state(false);
+	// Double-submit guard: the server also dedups identical revision requests
+	// inside 60 seconds, but disabling the button is the immediate feedback.
+	let sendingRevision = $state(false);
 	// Checkout state: which invoice is starting checkout, and any inline
 	// failure message. Inline, not alert() — a native dialog on mobile
 	// feels broken and gives no retry path.
@@ -23,7 +26,7 @@
 	let checkoutError = $state('');
 	// Invoice pills speak the client's language, not the studio's internal
 	// state machine: "sent" describes our action, not their next step.
-	const invoiceStatusLabel = (s) => s === 'sent' ? 'Awaiting payment' : s === 'overdue' ? 'Overdue' : s === 'paid' ? 'Paid' : s === 'void' ? 'Voided' : s;
+	const invoiceStatusLabel = (s) => s === 'sent' ? 'Awaiting payment' : s === 'overdue' ? 'Overdue' : s === 'paid' ? 'Paid' : s === 'void' ? 'Voided' : s === 'refunded' ? 'Refunded' : s === 'disputed' ? 'Disputed' : s;
 	const formatFileSize = (bytes) => {
 		if (!Number.isFinite(bytes) || bytes <= 0) return '';
 		if (bytes < 1024) return `${bytes} B`;
@@ -144,6 +147,19 @@
 			note.style.fontWeight = '600';
 			note.style.color = color;
 		};
+		// Honest banner copy: only claim "your files are ready" when the
+		// server says this payment actually released files. A paid invoice
+		// with nothing to release gets confirmation plus what happens next.
+		const setPaidNote = (releasedCount) => {
+			if ((releasedCount ?? 0) > 0) {
+				setNote('Payment received — your files are ready.', '#4ADE80');
+			} else {
+				setNote(
+					'Payment received — thank you. This payment released no files; your studio will make them available shortly and notify you.',
+					'#4ADE80'
+				);
+			}
+		};
 		const projectId = data.project?.id;
 		const statusUrl = returnInvoiceId
 			? `/api/projects/${projectId}/payment-status?invoice_id=${encodeURIComponent(returnInvoiceId)}`
@@ -152,10 +168,10 @@
 			try {
 				const res = await fetch(statusUrl);
 				if (res.ok) {
-					const { recentlyPaid } = await res.json();
+					const { recentlyPaid, released_count } = await res.json();
 					if (recentlyPaid) {
 						await invalidateAll();
-						setNote('Payment received — your files are ready.', '#4ADE80');
+						setPaidNote(released_count);
 						return;
 					}
 				}
@@ -170,9 +186,12 @@
 		await invalidateAll();
 		try {
 			const res = await fetch(statusUrl);
-			if (res.ok && (await res.json()).recentlyPaid) {
-				setNote('Payment received — your files are ready.', '#4ADE80');
-				return;
+			if (res.ok) {
+				const { recentlyPaid, released_count } = await res.json();
+				if (recentlyPaid) {
+					setPaidNote(released_count);
+					return;
+				}
 			}
 		} catch {
 			// Fall through to the timeout copy below.
@@ -328,10 +347,19 @@
 								<span class="file-milestone">Milestone: {fms.title}{fms.amount_cents ? ` — unlocks on $${(fms.amount_cents / 100).toFixed(2)} payment` : ''}</span>
 							{:else if !f.released_at}
 								<span class="file-milestone">
-									Unlocks when its invoice is paid —
-									<button type="button" class="file-invoice-link" onclick={() => (activeTab = 'invoices')}>
-										view invoices
-									</button>
+									{#if (data.invoices ?? []).length > 0}
+										Unlocks when its invoice is paid —
+										<button type="button" class="file-invoice-link" onclick={() => (activeTab = 'invoices')}>
+											view invoices
+										</button>
+									{:else}
+										No invoice covers this file yet —
+										{#if data.project?.booking_url}
+											<a href={data.project.booking_url} target="_blank" rel="noopener noreferrer" class="file-invoice-link">book a call with your studio</a> with any questions
+										{:else}
+											reply to your studio's emails with any questions
+										{/if}
+									{/if}
 								</span>
 							{/if}
 						</span>
@@ -440,10 +468,14 @@
 			</div>
 			<div class="preview-foot">
 				{#if !vaultPreview && data.deliverable && data.deliverable.status === 'pending_approval' && !form?.deliverableId}
+					<!-- Approve / revise is the CLIENT's leg: the owner sees the
+					     deliverable but cannot approve their own work. The server
+					     actions enforce the same role check. -->
+					{#if isClientViewer}
 					{#if form?.revisionSent}
 						<p class="form-success">Your revision notes are on their way — your studio will respond shortly.</p>
 					{:else if showRevisionForm}
-						<form method="POST" action="?/requestRevision" class="revision-form">
+						<form method="POST" action="?/requestRevision" class="revision-form" onsubmit={() => (sendingRevision = true)}>
 							<input type="hidden" name="deliverable_id" value={data.deliverable.id} />
 							<label class="revision-label" for="revision-notes">
 								Describe the changes you'd like:
@@ -464,8 +496,8 @@
 								>
 									Cancel
 								</button>
-								<button type="submit" class="btn-brand">
-									Send to Studio
+								<button type="submit" class="btn-brand" disabled={sendingRevision}>
+									{sendingRevision ? 'Sending…' : 'Send to Studio'}
 								</button>
 							</div>
 						</form>
@@ -500,9 +532,18 @@
 							<p class="form-error">{form.error}</p>
 						{/if}
 					{/if}
+					{/if}
 				{:else if vaultPreview}
 					<p class="preview-hint">
 						Locked preview — the full file unlocks when its invoice is paid.
+						{#if (data.invoices ?? []).length === 0}
+							No invoice yet —
+							{#if data.project?.booking_url}
+								<a href={data.project.booking_url} target="_blank" rel="noopener noreferrer" class="file-invoice-link">book a call with your studio</a> with any questions.
+							{:else}
+								Reply to your studio's emails with any questions.
+							{/if}
+						{/if}
 					</p>
 				{:else}
 					<div class="approved-banner">
@@ -542,7 +583,7 @@
 			<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align: -1px; margin: 0 0.15rem 0 0.35rem;"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Secure payment via Stripe — your card details never touch our servers.
 		</p>
 
-		{#if data.vaultRole === 'client' && data.lastPaymentFailedAt && (data.invoices ?? []).some((inv) => inv.status === 'sent' || inv.status === 'overdue')}
+		{#if data.vaultRole === 'client' && (data.failedInvoiceIds ?? []).length > 0}
 			<div class="notice-warning" role="status">
 				<p class="notice-text">
 					Your last payment attempt didn't go through — you haven't been charged. The invoice is still open; try again below.
@@ -576,7 +617,20 @@
 				{#if form?.issued}
 					<p class="form-success">Invoice issued — the client has been notified.</p>
 				{/if}
-				{#if form?.warning}
+				{#if form?.needsConfirm}
+					<div class="notice-warning" role="status">
+						<p class="notice-text">
+							{form.warning} Issue anyway?
+						</p>
+						<form method="POST" action="?/issueInvoice" class="invoice-form">
+							<input type="hidden" name="amount" value={form.amount ?? ''} />
+							<input type="hidden" name="due_date" value={form.dueDate ?? ''} />
+							<input type="hidden" name="milestone_id" value={form.milestoneId ?? ''} />
+							<input type="hidden" name="confirmed" value="true" />
+							<button type="submit" class="btn-dark">Issue anyway</button>
+						</form>
+					</div>
+				{:else if form?.warning}
 					<p class="form-warning"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align: -2px; margin-right: 0.25rem;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>{form.warning}</p>
 				{/if}
 				{#if form?.error && !form?.issued}

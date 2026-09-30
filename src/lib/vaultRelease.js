@@ -199,16 +199,22 @@ export async function sendPaymentReceipt({ project, invoice, milestoneTitle = nu
 /**
  * Tell the STUDIO OWNER a client paid. Money should never arrive silently.
  * Best-effort: logged, never thrown.
- * @param {{ project: any, invoice: any, releasedCount?: number }} args
+ * @param {{ project: any, invoice: any, releasedCount?: number, feeCents?: number | null }} args
  */
-export async function notifyOwnerPayment({ project, invoice, releasedCount = 0 }) {
+export async function notifyOwnerPayment({ project, invoice, releasedCount = 0, feeCents = null }) {
 	const admin = getAdminClient();
 	const { studioName, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	if (!ownerEmail) return;
 	const amount = (invoice.amount_cents / 100).toFixed(2);
 	const subject = `Payment received — $${amount} for ${project.project_name}`;
+	// Show the real economics when the webhook captured the application fee:
+	// gross, platform fee, studio net. Without it the owner sees only gross.
+	const feeLine =
+		typeof feeCents === 'number' && feeCents >= 0
+			? `\nPlatform fee: $${(feeCents / 100).toFixed(2)} — your net: $${((invoice.amount_cents - feeCents) / 100).toFixed(2)}\n`
+			: '';
 	const body =
-		`Good news — ${project.client_email || 'your client'} just paid $${amount} for ${project.project_name}.\n\n` +
+		`Good news — ${project.client_email || 'your client'} just paid $${amount} for ${project.project_name}.${feeLine}\n` +
 		(releasedCount > 0
 			? `${releasedCount} locked file${releasedCount === 1 ? ' was' : 's were'} released to the client automatically.\n\n`
 			: `No locked files were pending release on this payment.\n\n`) +
@@ -308,9 +314,13 @@ export async function notifyClientDuplicatePayment({ project, invoice }) {
 	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	const amount = (invoice.amount_cents / 100).toFixed(2);
 	const subject = `Duplicate payment — $${amount} — ${project.project_name}`;
+	// Honest copy: the second charge is flagged, not confirmed released
+	// (nothing new released — the invoice was already paid), and no refund
+	// is promised here because there is no tracked refund process yet.
+	// The studio reviews in Stripe and handles the client directly.
 	const body =
-		`Hello,\n\n${studioName} received two payments of $${amount} for ${project.project_name}. The invoice is marked paid and your files are released.\n\n` +
-		`We're reviewing the duplicate charge and will refund the extra payment if appropriate — you don't need to do anything.\n\n` +
+		`Hello,\n\n${studioName} received a second payment of $${amount} for ${project.project_name}. The invoice was already marked paid, so this extra payment was not applied to any new invoice.\n\n` +
+		`Your studio has been alerted and will review the duplicate charge — you'll hear from them directly about next steps. You don't need to do anything right now.\n\n` +
 		`Thank you,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
 	try {
@@ -323,10 +333,12 @@ export async function notifyClientDuplicatePayment({ project, invoice }) {
 /**
  * Tell the CLIENT their payment attempt failed, with a safe retry path.
  * The invoice stays open and payable — this is a notice, not a state change.
+ * The unlock promise is conditional: only invoices with locked files pending
+ * release may claim the files unlock on payment.
  * Best-effort: logged, never thrown.
- * @param {{ project: any, invoice: any, reason?: string | null }} args
+ * @param {{ project: any, invoice: any, releasableCount?: number | null }} args
  */
-export async function notifyClientPaymentFailed({ project, invoice }) {
+export async function notifyClientPaymentFailed({ project, invoice, releasableCount = null }) {
 	if (!project?.client_email) return;
 	const admin = getAdminClient();
 	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
@@ -335,8 +347,13 @@ export async function notifyClientPaymentFailed({ project, invoice }) {
 	// Deliberately no processor failure detail: the raw Stripe message is
 	// owner-facing (see notifyOwnerPaymentFailed). The client gets plain,
 	// actionable copy.
+	const unlockLine =
+		releasableCount > 0
+			? `The invoice is still open — try again from your portal, where your files unlock automatically on payment:\n`
+			: `The invoice is still open — try again from your portal:\n`;
 	const body =
-		`Hello,\n\nYour payment of $${amount} for ${project.project_name} didn't go through.\n\nYou haven't been charged. The invoice is still open — try again from your portal, where your files unlock automatically on payment:\n` +
+		`Hello,\n\nYour payment of $${amount} for ${project.project_name} didn't go through.\n\nYou haven't been charged. ` +
+		unlockLine +
 		`${portalBaseUrl()}/project/${project.id}?tab=invoices\n\n` +
 		`Thank you,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
@@ -368,5 +385,220 @@ export async function notifyOwnerPaymentFailed({ project, invoice, reason = null
 		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
 	} catch (err) {
 		console.error('owner payment-failed email failed:', err);
+	}
+}
+
+/**
+ * Tell the STUDIO OWNER a client invoice was fully refunded.
+ * The invoice is marked refunded and the files its payment released are
+ * re-locked — but files already downloaded cannot be un-downloaded, and
+ * the email says so. Files released before migration 021 (no invoice
+ * stamp) are NOT auto re-locked; the owner reconciles those manually.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any, relockedCount?: number }} args
+ */
+export async function notifyOwnerInvoiceRefunded({ project, invoice, relockedCount = 0 }) {
+	const admin = getAdminClient();
+	const { studioName, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	if (!ownerEmail) return;
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const subject = `Refund processed — $${amount} for ${project.project_name}`;
+	const body =
+		`Heads up — a full refund of $${amount} was processed for ${project.project_name} (${project.client_email || 'your client'}).\n\n` +
+		`The invoice is marked refunded. ` +
+		(relockedCount > 0
+			? `${relockedCount} locked file${relockedCount === 1 ? ' was' : 's were'} re-locked automatically.\n\n`
+			: `No released files were attributed to this invoice, so nothing was re-locked automatically.\n\n`) +
+		`Note: files the client already downloaded cannot be un-downloaded. If any files were released before the refund-tracking update, re-lock them manually from your dashboard:\n` +
+		`${portalBaseUrl()}/dashboard/${project.id}\n\n` +
+		`— ${studioName} via Mise`;
+	try {
+		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
+	} catch (err) {
+		console.error('owner refund email failed:', err);
+	}
+}
+
+/**
+ * Tell the CLIENT their payment was refunded. An honest receipt: the amount,
+ * where the money goes, and what it means for their files — no claim that
+ * downloaded files can be taken back.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any }} args
+ */
+export async function notifyClientInvoiceRefunded({ project, invoice }) {
+	if (!project?.client_email) return;
+	const admin = getAdminClient();
+	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const subject = `Refund processed — $${amount} — ${project.project_name}`;
+	const body =
+		`Hello,\n\n${studioName} has processed a full refund of $${amount} for ${project.project_name}.\n\n` +
+		`The funds return to your original payment method — most refunds arrive within 5–10 business days, depending on your bank.\n\n` +
+		`Access to any not-yet-downloaded files from this invoice has been re-locked in your portal. If anything looks wrong, reply to this email.\n\n` +
+		`Thank you,\n${studioName}` +
+		(whiteLabel ? '' : '\nPowered by Mise');
+	try {
+		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
+	} catch (err) {
+		console.error('client refund email failed:', err);
+	}
+}
+
+/**
+ * Tell the STUDIO OWNER a PARTIAL refund landed. The invoice stays paid and
+ * the files stay released — the remaining balance is still owed.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any, refundedCents: number }} args
+ */
+export async function notifyOwnerPartialRefund({ project, invoice, refundedCents }) {
+	const admin = getAdminClient();
+	const { studioName, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	if (!ownerEmail) return;
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const refunded = (refundedCents / 100).toFixed(2);
+	const subject = `Partial refund — $${refunded} on the $${amount} invoice — ${project.project_name}`;
+	const body =
+		`Heads up — a partial refund of $${refunded} was processed on the $${amount} invoice for ${project.project_name} (${project.client_email || 'your client'}).\n\n` +
+		`The invoice stays paid and the released files stay released — the remaining $${((invoice.amount_cents - refundedCents) / 100).toFixed(2)} is still owed.\n\n` +
+		`Review it in your dashboard:\n` +
+		`${portalBaseUrl()}/dashboard/${project.id}\n\n` +
+		`— ${studioName} via Mise`;
+	try {
+		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
+	} catch (err) {
+		console.error('owner partial-refund email failed:', err);
+	}
+}
+
+/**
+ * Tell the STUDIO OWNER a payment dispute was opened. The invoice is marked
+ * disputed; funds are contested, not yet pulled — files stay released until
+ * the dispute resolves, so a frivolous claim can't freeze deliverables.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any, reason?: string | null, dueBy?: string | null }} args
+ */
+export async function notifyOwnerDisputeCreated({ project, invoice, reason = null, dueBy = null }) {
+	const admin = getAdminClient();
+	const { studioName, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	if (!ownerEmail) return;
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const subject = `Payment dispute opened — $${amount} — ${project.project_name}`;
+	const body =
+		`Heads up — a payment dispute was opened on the $${amount} invoice for ${project.project_name} (${project.client_email || 'your client'}).` +
+		(reason ? `\n\nReason given: ${reason}.` : '') +
+		(dueBy ? `\nEvidence is due by ${dueBy}.` : '') +
+		`\n\nThe invoice is marked disputed. The funds are contested but not yet pulled — released files stay released until the dispute resolves.\n\n` +
+		`Submit evidence in your Stripe Dashboard, then track the outcome here:\n` +
+		`${portalBaseUrl()}/dashboard/${project.id}\n\n` +
+		`— ${studioName} via Mise`;
+	try {
+		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
+	} catch (err) {
+		console.error('owner dispute-created email failed:', err);
+	}
+}
+
+/**
+ * Tell the CLIENT a dispute was opened on their payment. Neutral, factual —
+ * not an accusation. They usually opened it with their bank; this just keeps
+ * them informed that the studio knows.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any }} args
+ */
+export async function notifyClientDisputeCreated({ project, invoice }) {
+	if (!project?.client_email) return;
+	const admin = getAdminClient();
+	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const subject = `Payment dispute noted — $${amount} — ${project.project_name}`;
+	const body =
+		`Hello,\n\nA dispute was opened with the bank on your $${amount} payment for ${project.project_name}. ${studioName} has been notified and is reviewing it.\n\n` +
+		`You don't need to do anything unless your bank contacts you directly. If the dispute wasn't intentional, reply to this email and we'll sort it out.\n\n` +
+		`Thank you,\n${studioName}` +
+		(whiteLabel ? '' : '\nPowered by Mise');
+	try {
+		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
+	} catch (err) {
+		console.error('client dispute-created email failed:', err);
+	}
+}
+
+/**
+ * Tell the STUDIO OWNER they WON the dispute. The invoice returns to paid;
+ * the funds stay with the studio.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any }} args
+ */
+export async function notifyOwnerDisputeWon({ project, invoice }) {
+	const admin = getAdminClient();
+	const { studioName, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	if (!ownerEmail) return;
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const subject = `Dispute won — $${amount} — ${project.project_name}`;
+	const body =
+		`Good news — the payment dispute on the $${amount} invoice for ${project.project_name} was decided in your favor.\n\n` +
+		`The invoice is back to paid and the funds stay with you. Nothing further to do.\n\n` +
+		`— ${studioName} via Mise`;
+	try {
+		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
+	} catch (err) {
+		console.error('owner dispute-won email failed:', err);
+	}
+}
+
+/**
+ * Tell the STUDIO OWNER they LOST the dispute. Terminal, like a full refund:
+ * the invoice is marked refunded and the files its payment released are
+ * re-locked.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any, relockedCount?: number }} args
+ */
+export async function notifyOwnerDisputeLost({ project, invoice, relockedCount = 0 }) {
+	const admin = getAdminClient();
+	const { studioName, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	if (!ownerEmail) return;
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const subject = `Dispute lost — $${amount} — ${project.project_name}`;
+	const body =
+		`Heads up — the payment dispute on the $${amount} invoice for ${project.project_name} was decided against you. The funds have been pulled.\n\n` +
+		`The invoice is marked refunded. ` +
+		(relockedCount > 0
+			? `${relockedCount} locked file${relockedCount === 1 ? ' was' : 's were'} re-locked automatically.\n\n`
+			: `No released files were attributed to this invoice, so nothing was re-locked automatically.\n\n`) +
+		`Note: files the client already downloaded cannot be un-downloaded.\n\n` +
+		`— ${studioName} via Mise`;
+	try {
+		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
+	} catch (err) {
+		console.error('owner dispute-lost email failed:', err);
+	}
+}
+
+/**
+ * Tell the STUDIO OWNER a refund was detected but the refund handler isn't
+ * installed (migration 021 pending). The invoice still shows paid and the
+ * files are still released — the studio must reconcile manually in Stripe.
+ * This email must never be mistaken for a processed refund.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any, refundedCents: number }} args
+ */
+export async function notifyOwnerRefundUnprocessed({ project, invoice, refundedCents }) {
+	const admin = getAdminClient();
+	const { studioName, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	if (!ownerEmail) return;
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const refunded = (refundedCents / 100).toFixed(2);
+	const subject = `ACTION NEEDED: refund not reconciled — $${refunded} — ${project.project_name}`;
+	const body =
+		`A refund of $${refunded} was detected on the $${amount} invoice for ${project.project_name} (${project.client_email || 'your client'}), but it was NOT reconciled automatically — the refund-tracking update hasn't been applied to the database yet.\n\n` +
+		`Right now the invoice still shows as paid and the files are still released. Please reconcile manually in Stripe (re-lock files or confirm the refund), then apply the pending database migration so future refunds process automatically.\n\n` +
+		`Review it in your dashboard:\n` +
+		`${portalBaseUrl()}/dashboard/${project.id}\n\n` +
+		`— ${studioName} via Mise`;
+	try {
+		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
+	} catch (err) {
+		console.error('owner refund-unprocessed email failed:', err);
 	}
 }

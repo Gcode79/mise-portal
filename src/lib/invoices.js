@@ -18,6 +18,22 @@ import { takeRateBpsForAgency, applicationFeeFor, canTransitionInvoice } from '$
 import { sendEmail, portalBaseUrl, buildInvoiceEmail, sendInvoiceEmail } from '$lib/email.js';
 
 /**
+ * Match live invoice ids against failure activity descriptions. The webhook
+ * RPC (record_invoice_payment_failed) writes only the first 8 chars of the
+ * invoice id into the description ("A payment attempt failed for invoice
+ * abc12345…"), so the match is on that same prefix. Pure — unit-tested.
+ * @param {string[]} liveInvoiceIds ids of invoices still payable (sent/overdue)
+ * @param {string[]} activityDescriptions descriptions of invoice_payment_failed activities
+ * @returns {string[]} the live ids that have a recorded failure
+ */
+export function matchFailedLiveInvoices(liveInvoiceIds, activityDescriptions) {
+	const descs = (activityDescriptions || []).filter(Boolean);
+	return (liveInvoiceIds || []).filter((id) =>
+		descs.some((d) => d.includes(`invoice ${String(id).slice(0, 8)}`))
+	);
+}
+
+/**
  * Load the agency user row with the fields invoicing needs.
  * @param {any} admin
  * @param {string} agencyId
@@ -69,8 +85,8 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 	if (!agency?.stripe_connect_onboarded || !agency?.stripe_connect_account_id) {
 		throw new Error('Connect Stripe before issuing invoices.');
 	}
-	if (!Number.isFinite(amountCents) || Math.round(amountCents) <= 0) {
-		throw new Error('Invoice amount must be greater than zero.');
+	if (!Number.isFinite(amountCents) || Math.round(amountCents) < 100) {
+		throw new Error("Invoices must be at least $1.00 — Stripe can't process smaller card charges.");
 	}
 
 	// Milestone-gated invoice: the milestone must belong to this project and

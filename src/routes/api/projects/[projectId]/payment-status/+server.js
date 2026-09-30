@@ -11,13 +11,16 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject } from '$lib/vault.js';
 
 /**
- * Count the vault files a payment released, mirroring the release predicate
- * (vault, locked-then-released, not trashed, milestone-scoped) — the released
- * mirror of countReleasableFiles() in $lib/invoices.js. The client banner
- * branches on it so it never claims "your files are ready" when a payment
- * released nothing.
+ * Count the vault files THIS payment released. The payment RPC sets
+ * released_at = paid_at from the same transaction clock (v_now), so an
+ * exact timestamp match isolates this payment's release: an earlier invoice
+ * for the same milestone may have already released files, and those must
+ * not inflate this payment's count (and a manual release or the
+ * reconciler — different timestamps — doesn't belong to this payment).
+ * The client banner branches on it so it never claims "your files are
+ * ready" when this payment released nothing.
  */
-async function countReleasedFiles(admin, projectId, milestoneId) {
+async function countReleasedFiles(admin, projectId, milestoneId, paidAt) {
 	const base = () =>
 		admin
 			.from('project_files')
@@ -25,13 +28,14 @@ async function countReleasedFiles(admin, projectId, milestoneId) {
 			.eq('project_id', projectId)
 			.eq('is_vault', true)
 			.not('released_at', 'is', null)
+			.eq('released_at', paidAt)
 			.is('deleted_at', null);
 	const fallbackUnscoped = async () => {
 		const { count } = await base();
 		return count ?? 0;
 	};
 	// milestone_id only exists once migration 014 is applied — a schema
-	// error falls back to the project-wide count rather than 500ing.
+	// error falls back to the unscoped count rather than 500ing.
 	if (milestoneId) {
 		const { count, error: qerr } = await base().eq('milestone_id', milestoneId);
 		if (qerr) {
@@ -63,27 +67,63 @@ export const GET = async ({ params, locals, url }) => {
 	const invoiceId = url.searchParams.get('invoice_id');
 	if (invoiceId) {
 		// Specific-invoice verification: the exact invoice from the return URL.
-		const { data, error: qerr } = await admin
+		// milestone_id only exists once migration 014 is applied — retry
+		// without it on a schema error rather than 500ing.
+		let data, qerr;
+		({ data, error: qerr } = await admin
 			.from('invoices')
-			.select('id')
+			.select('id, milestone_id, paid_at')
 			.eq('project_id', project.id)
 			.eq('id', invoiceId)
 			.eq('status', 'paid')
-			.limit(1);
+			.limit(1));
+		if (qerr && /milestone_id/i.test(qerr.message || '')) {
+			({ data, error: qerr } = await admin
+				.from('invoices')
+				.select('id, paid_at')
+				.eq('project_id', project.id)
+				.eq('id', invoiceId)
+				.eq('status', 'paid')
+				.limit(1));
+		}
 		if (qerr) throw error(500, 'Status check failed.');
-		return json({ recentlyPaid: (data?.length ?? 0) > 0 });
+		if ((data?.length ?? 0) === 0) return json({ recentlyPaid: false, released_count: 0 });
+		// released_count counts only files released by THIS payment
+		// (released_at = this invoice's paid_at — see countReleasedFiles),
+		// so the banner only claims "your files are ready" when the payment
+		// actually released something.
+		const inv = data[0];
+		const releasedCount = await countReleasedFiles(admin, project.id, inv?.milestone_id ?? null, inv?.paid_at);
+		return json({ recentlyPaid: true, released_count: releasedCount });
 	}
 
 	// Legacy fallback: any invoice on the project paid in the last 15 minutes.
+	// Uses the most recent paid invoice's own paid_at as the release
+	// timestamp, so only that payment's release counts.
 	const cutoff = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-	const { data, error: qerr } = await admin
+	let legacyData, legacyErr;
+	({ data: legacyData, error: legacyErr } = await admin
 		.from('invoices')
-		.select('id')
+		.select('id, milestone_id, paid_at')
 		.eq('project_id', project.id)
 		.eq('status', 'paid')
 		.gt('paid_at', cutoff)
-		.limit(1);
-	if (qerr) throw error(500, 'Status check failed.');
+		.order('paid_at', { ascending: false })
+		.limit(1));
+	if (legacyErr && /milestone_id/i.test(legacyErr.message || '')) {
+		({ data: legacyData, error: legacyErr } = await admin
+			.from('invoices')
+			.select('id, paid_at')
+			.eq('project_id', project.id)
+			.eq('status', 'paid')
+			.gt('paid_at', cutoff)
+			.order('paid_at', { ascending: false })
+			.limit(1));
+	}
+	if (legacyErr) throw error(500, 'Status check failed.');
 
-	return json({ recentlyPaid: (data?.length ?? 0) > 0 });
+	if ((legacyData?.length ?? 0) === 0) return json({ recentlyPaid: false, released_count: 0 });
+	const legacyInv = legacyData[0];
+	const releasedCount = await countReleasedFiles(admin, project.id, legacyInv?.milestone_id ?? null, legacyInv?.paid_at);
+	return json({ recentlyPaid: true, released_count: releasedCount });
 };
