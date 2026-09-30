@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { PLANS } from '$lib/pricing.js';
+import { previewImageCapForPlan, previewImageLabel, PLAN_VAULT_BYTES, formatBytes } from '$lib/vault.js';
 
 export const load = async ({ locals }) => {
     const role = await getUserRole(locals.supabase, locals.user);
@@ -37,12 +38,19 @@ export const load = async ({ locals }) => {
         );
 
         const planKey = s.plan && PLANS[s.plan] ? s.plan : null;
+        // Owner lens: the plan is a bundle of scaled capabilities. planKey null
+        // means the studio is NOT on a recognized plan - their clients silently
+        // get the lowest preview rung and they contribute $0 to MRR. That is a
+        // billing-integrity flag, not a display detail.
+        const rungPx = previewImageCapForPlan(planKey);
         return {
             id: s.id,
             studioName: s.studio_name || s.email,
             email: s.email,
             plan: planKey ? PLANS[planKey].name : (s.plan || '—'),
             planPrice: planKey ? PLANS[planKey].price : 0,
+            planUnrecognized: !planKey,
+            previewRung: previewImageLabel(rungPx),
             subscriptionStatus: s.subscription_status || 'unknown',
             clientCount: studioProjects.length,
             pendingCount: pending.length,
@@ -67,7 +75,21 @@ export const load = async ({ locals }) => {
         takeCents: rows.reduce((sum, r) => sum + r.takeCents, 0)
     };
 
-    return { money: { rows, totals } };
+    // The tier ladder, as the admin sees it: every capability that scales
+    // with the plan. This is the product lever - the top rung sells the tier.
+    const ladder = ['solo', 'studio', 'whitelabel'].map((key) => {
+        const rungPx = previewImageCapForPlan(key);
+        return {
+            key,
+            name: PLANS[key].name,
+            price: PLANS[key].price,
+            clientLimit: PLANS[key].clientLimit,
+            previewRung: previewImageLabel(rungPx),
+            storage: formatBytes(PLAN_VAULT_BYTES[key])
+        };
+    });
+
+    return { money: { rows, totals, ladder } };
 };
 
 export const actions = {

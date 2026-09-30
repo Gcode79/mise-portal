@@ -47,6 +47,24 @@
             </div>
         </div>
 
+        <h3 class="table-title">Tier ladder</h3>
+        <p class="subtitle">Every capability that scales with the plan. The top preview rung is the upsell — White-Label alone reaches 4K.</p>
+        <div class="ladder-grid">
+            {#each money.ladder as tier}
+                <div class="ladder-card {tier.key === 'whitelabel' ? 'ladder-top' : ''}">
+                    <div class="ladder-head">
+                        <span class="ladder-name">{tier.name}</span>
+                        <span class="ladder-price">${tier.price}/mo</span>
+                    </div>
+                    <ul class="ladder-list">
+                        <li><span class="ladder-k">Clients</span> {tier.clientLimit ?? 'Unlimited'}</li>
+                        <li><span class="ladder-k">Preview</span> <span class="rung">{tier.previewRung}</span></li>
+                        <li><span class="ladder-k">Storage</span> {tier.storage}</li>
+                    </ul>
+                </div>
+            {/each}
+        </div>
+
         <h3 class="table-title">Subscribers</h3>
         {#if money.rows.length === 0}
             <p class="empty-note">No subscribing studios yet.</p>
@@ -57,6 +75,7 @@
                         <tr>
                             <th>Studio</th>
                             <th>Plan</th>
+                            <th>Preview</th>
                             <th>Status</th>
                             <th class="num">Clients</th>
                             <th class="num">Pending</th>
@@ -71,7 +90,16 @@
                                     <div class="studio-name">{r.studioName}</div>
                                     <div class="studio-email">{r.email}</div>
                                 </td>
-                                <td>{r.plan}</td>
+                                <td>
+                                    {#if r.planUnrecognized}
+                                        <span class="plan-flag" title="Plan not recognized — clients get the Solo preview rung and this studio contributes $0 to MRR. Fix the plan to restore what they're paying for.">⚠ unrecognized</span>
+                                    {:else}
+                                        {r.plan}
+                                    {/if}
+                                </td>
+                                <td>
+                                    <span class="rung {r.planUnrecognized ? 'rung-flag' : ''}">{r.previewRung}</span>
+                                </td>
                                 <td>
                                     <span class="pill {r.subscriptionStatus === 'active' ? 'pill-success' : 'pill-muted'}">
                                         {r.subscriptionStatus}
@@ -160,6 +188,19 @@
     .muted { color: rgba(255,255,255,0.35); }
 
     .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 0.5rem; }
+    /* Tier ladder + preview rung integrity. Owner lens: the ladder is the
+       product lever, and an unrecognized plan is a billing-integrity flag. */
+    .ladder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .ladder-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 0.75rem; padding: 1rem 1.1rem; }
+    .ladder-card.ladder-top { border-color: rgba(234,88,12,0.5); }
+    .ladder-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.6rem; }
+    .ladder-name { font-weight: 700; color: #fff; }
+    .ladder-price { font-size: 0.85rem; color: rgba(255,255,255,0.65); }
+    .ladder-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; color: rgba(255,255,255,0.8); }
+    .ladder-k { display: inline-block; min-width: 4.5rem; color: rgba(255,255,255,0.5); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .rung { display: inline-block; font-weight: 800; font-size: 0.8rem; color: #fff; background: rgba(234,88,12,0.18); border: 1px solid rgba(234,88,12,0.4); border-radius: 0.375rem; padding: 0.1rem 0.5rem; }
+    .rung-flag { background: rgba(234,179,8,0.15); border-color: rgba(234,179,8,0.45); }
+    .plan-flag { color: #fbbf24; font-weight: 700; font-size: 0.8rem; cursor: help; }
     .stat-card { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
     .stat-card.highlight { border-color: rgba(74, 222, 128, 0.25); }
     .stat-card.warning { border-color: rgba(251, 191, 36, 0.25); }
