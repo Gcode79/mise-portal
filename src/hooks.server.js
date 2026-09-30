@@ -35,7 +35,10 @@ export async function handle({ event, resolve }) {
     const protectedRoutes = ['/project', '/dashboard', '/settings'];
 	const isProtectedRoute = protectedRoutes.some((route) => event.url.pathname.startsWith(route));
 	if (isProtectedRoute && !event.locals.user) {
-		throw redirect(303, '/login');
+		// Preserve the destination so the post-login landing continues where
+		// the client was headed (e.g. an invoice email link) instead of
+		// stranding them on the dashboard.
+		throw redirect(303, `/login?next=${encodeURIComponent(event.url.pathname + event.url.search)}`);
 	}
 
 	return await resolve(event);

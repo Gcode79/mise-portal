@@ -33,6 +33,30 @@ export async function getInvoiceAgency(admin, agencyId) {
 }
 
 /**
+ * Count the vault files an invoice would release on payment. Mirrors the
+ * release predicate in apply_invoice_payment() (migration 019): vault,
+ * locked, not trashed, milestone-scoped. Keeps the invoice email's release
+ * promise honest — zero files, zero promise.
+ * @returns {Promise<number | null>} the count, or null when it could not be read
+ */
+async function countReleasableFiles(admin, projectId, milestoneId) {
+	let q = admin
+		.from('project_files')
+		.select('id', { count: 'exact', head: true })
+		.eq('project_id', projectId)
+		.eq('is_vault', true)
+		.is('released_at', null)
+		.is('deleted_at', null);
+	q = milestoneId ? q.eq('milestone_id', milestoneId) : q.is('milestone_id', null);
+	const { count, error } = await q;
+	if (error) {
+		console.error('releasable file count failed:', error.message);
+		return null;
+	}
+	return count ?? 0;
+}
+
+/**
  * Issue an invoice: snapshot the take rate, create the row as sent, notify
  * the client. The Checkout Session itself is created on demand (sessions
  * expire), via createCheckoutSession().
@@ -96,7 +120,8 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 	});
 
 	// Best-effort: a failed send is logged, never thrown.
-	await sendInvoiceEmail({ project, agency, invoice, milestoneTitle });
+	const releasableCount = await countReleasableFiles(admin, project.id, milestoneId);
+	await sendInvoiceEmail({ project, agency, invoice, milestoneTitle, releasableCount });
 
 	return invoice;
 }
@@ -130,7 +155,8 @@ export async function resendInvoice({ admin, invoiceId, projectId }) {
 		milestoneTitle = ms?.title ?? null;
 	}
 
-	await sendInvoiceEmail({ project, agency, invoice, milestoneTitle });
+	const releasableCount = await countReleasableFiles(admin, projectId, invoice.milestone_id);
+	await sendInvoiceEmail({ project, agency, invoice, milestoneTitle, releasableCount });
 
 	await admin.from('project_activities').insert({
 		project_id: projectId,
@@ -161,6 +187,18 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
 		.eq('project_id', projectId)
 		.in('status', ['sent', 'overdue']);
 	if (error) throw new Error(`invoice void failed: ${error.message}`);
+
+	// Expire the open Checkout session so the voided invoice can't be paid
+	// after the fact. A client with the Stripe tab still open lands on a
+	// "session expired" page instead of completing a charge against a dead
+	// invoice. Best-effort: the void itself must never fail on this.
+	if (invoice.stripe_checkout_session_id) {
+		try {
+			await platformStripe().checkout.sessions.expire(invoice.stripe_checkout_session_id);
+		} catch (err) {
+			console.error('void: checkout session expire failed:', err?.message ?? err);
+		}
+	}
 
 	await admin.from('project_activities').insert({
 		project_id: projectId,
@@ -262,7 +300,9 @@ export async function createCheckoutSession({ admin, invoice, project, origin })
 		},
 		metadata: { ...md },
 		customer_email: project.client_email || undefined,
-		success_url: `${origin}/project/${project.id}?invoice=paid`,
+		// The invoice id rides along so the post-return poll can verify THIS
+		// invoice specifically, not just "any recent payment on the project".
+		success_url: `${origin}/project/${project.id}?invoice=paid&invoice_id=${invoice.id}`,
 		cancel_url: `${origin}/project/${project.id}?invoice=cancelled`
 	});
 

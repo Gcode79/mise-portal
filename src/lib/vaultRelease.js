@@ -118,18 +118,8 @@ async function logRelease(admin, projectId, description) {
 export async function notifyClient(project, fileNames) {
 	if (!project.client_email || fileNames.length === 0) return;
 	const admin = getAdminClient();
-	let studioName = 'Your studio';
-	try {
-		const { data: agency } = await admin
-			.from('users')
-			.select('studio_name, hide_mise_branding, plan')
-			.eq('id', project.agency_id)
-			.maybeSingle();
-		if (agency?.studio_name) studioName = agency.studio_name;
-	const whiteLabel = agency?.hide_mise_branding === true && agency?.plan === 'whitelabel';
-	} catch {
-		// fall back to generic studio name
-	}
+	// agencyBrand (below) is a hoisted function declaration — safe to call here.
+	const { studioName, whiteLabel } = await agencyBrand(admin, project.agency_id);
 	const subject =
 		fileNames.length === 1
 			? `${studioName} released ${fileNames[0]} — ${project.project_name}`
@@ -255,6 +245,78 @@ export async function notifyOwnerDuplicatePayment({ project, invoice }) {
 		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
 	} catch (err) {
 		console.error('owner duplicate-payment email failed:', err);
+	}
+}
+
+/**
+ * Tell the STUDIO OWNER a payment completed against a VOIDED invoice.
+ * The money moved but the invoice is dead: no files released, no receipt.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any }} args
+ */
+export async function notifyOwnerVoidPayment({ project, invoice }) {
+	const admin = getAdminClient();
+	const { studioName, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	if (!ownerEmail) return;
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const subject = `Payment on a voided invoice — $${amount} for ${project.project_name}`;
+	const body =
+		`Heads up — a $${amount} payment completed for ${project.project_name} (${project.client_email || 'your client'}), but the invoice was already voided.\n\n` +
+		`No files were released and the invoice stays void. Please review in Stripe and refund the client if appropriate.\n\n` +
+		`— ${studioName} via Mise`;
+	try {
+		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
+	} catch (err) {
+		console.error('owner void-payment email failed:', err);
+	}
+}
+
+/**
+ * Tell the CLIENT their payment landed on a voided invoice.
+ * Paper trail plus the refund expectation, so they are never left guessing.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any }} args
+ */
+export async function notifyClientVoidPayment({ project, invoice }) {
+	if (!project?.client_email) return;
+	const admin = getAdminClient();
+	const { studioName, whiteLabel } = await agencyBrand(admin, project.agency_id);
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const subject = `Payment received — ${project.project_name} (voided invoice)`;
+	const body =
+		`Hello,\n\n${studioName} received your payment of $${amount} for ${project.project_name}, but the invoice it was for had already been voided.\n\n` +
+		`No files were released against this payment. ${studioName} will review and issue a refund if appropriate — you don't need to do anything.\n\n` +
+		`Thank you,\n${studioName}` +
+		(whiteLabel ? '' : '\nPowered by Mise');
+	try {
+		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal');
+	} catch (err) {
+		console.error('client void-payment email failed:', err);
+	}
+}
+
+/**
+ * Tell the CLIENT they were charged twice for the same invoice.
+ * The studio gets its own alert via notifyOwnerDuplicatePayment; the person
+ * who was actually double-charged must hear it directly too.
+ * Best-effort: logged, never thrown.
+ * @param {{ project: any, invoice: any }} args
+ */
+export async function notifyClientDuplicatePayment({ project, invoice }) {
+	if (!project?.client_email) return;
+	const admin = getAdminClient();
+	const { studioName, whiteLabel } = await agencyBrand(admin, project.agency_id);
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const subject = `Duplicate payment — $${amount} — ${project.project_name}`;
+	const body =
+		`Hello,\n\n${studioName} received two payments of $${amount} for ${project.project_name}. The invoice is marked paid and your files are released.\n\n` +
+		`We're reviewing the duplicate charge and will refund the extra payment if appropriate — you don't need to do anything.\n\n` +
+		`Thank you,\n${studioName}` +
+		(whiteLabel ? '' : '\nPowered by Mise');
+	try {
+		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal');
+	} catch (err) {
+		console.error('client duplicate-payment email failed:', err);
 	}
 }
 

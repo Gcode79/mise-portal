@@ -48,7 +48,7 @@ export const POST = async ({ request }) => {
 	// keep their reminder cadence.
 	const { data: invoices, error } = await admin
 		.from('invoices')
-		.select('id, project_id, amount_cents, currency, status, due_at, last_reminder_at, reminder_count')
+		.select('id, project_id, amount_cents, currency, status, due_at, last_reminder_at, reminder_count, milestone_id')
 		.in('status', ['sent', 'overdue'])
 		.lt('due_at', now.toISOString());
 	if (error) {
@@ -60,6 +60,8 @@ export const POST = async ({ request }) => {
 	let reminded = 0;
 	// Studio sender name per agency (white-label aware); resolved lazily.
 	const brandCache = new Map();
+	// Milestone titles per id; resolved lazily.
+	const milestoneCache = new Map();
 
 	for (const inv of invoices ?? []) {
 		// Flip sent -> overdue the first time we see it past due.
@@ -106,13 +108,28 @@ export const POST = async ({ request }) => {
 
 		const amount = (inv.amount_cents / 100).toFixed(2);
 		const due = inv.due_at ? new Date(inv.due_at).toLocaleDateString() : 'recently';
+		// Name the milestone so same-amount invoices are distinguishable.
+		let milestoneTitle = null;
+		if (inv.milestone_id) {
+			if (!milestoneCache.has(inv.milestone_id)) {
+				const { data: ms } = await admin
+					.from('project_milestones')
+					.select('title')
+					.eq('id', inv.milestone_id)
+					.maybeSingle();
+				milestoneCache.set(inv.milestone_id, ms?.title ?? null);
+			}
+			milestoneTitle = milestoneCache.get(inv.milestone_id);
+		}
+		const invoiceLabel = milestoneTitle ? `"${milestoneTitle}" ($${amount})` : `$${amount}`;
 		try {
 			await sendEmail(
 				project.client_email,
-				`Reminder: invoice for ${project.project_name} — $${amount} was due ${due}`,
+				`Reminder: invoice for ${project.project_name} — ${invoiceLabel} was due ${due}`,
 				`A friendly reminder that your invoice for ${project.project_name} was due ${due}.\n\n` +
 					`Amount due: $${amount}\n` +
-					`Sign in to your portal to pay — your files unlock automatically:\nhttps://miseportal.com/project/${project.id}\n`,
+					(milestoneTitle ? `Milestone: ${milestoneTitle}\n` : '') +
+					`Sign in to your portal to pay — your files unlock automatically:\nhttps://miseportal.com/project/${project.id}?tab=invoices\n`,
 				fromName
 			);
 		} catch (err) {
@@ -136,7 +153,7 @@ export const POST = async ({ request }) => {
 		await admin.from('project_activities').insert({
 			project_id: inv.project_id,
 			action_type: 'invoice_reminder',
-			description: `Payment reminder ${inv.reminder_count + 1} of ${REMINDER_MAX} sent for the $${amount} invoice`
+			description: `Payment reminder ${inv.reminder_count + 1} of ${REMINDER_MAX} sent for the $${amount} invoice` + (milestoneTitle ? ` (milestone: ${milestoneTitle})` : '')
 		});
 	}
 

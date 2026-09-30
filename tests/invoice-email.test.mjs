@@ -47,10 +47,45 @@ describe('buildInvoiceEmail', () => {
 			agency: { studio_name: 'Studio One', plan: 'studio' },
 			invoice,
 			milestoneTitle: 'Homepage design',
+			releasableCount: 3,
 			baseUrl
 		});
 		assert.match(body, /Milestone: Homepage design/);
-		assert.match(body, /locked files for that milestone will be released/);
+		assert.match(body, /the 3 locked files for that milestone will be released/);
+	});
+
+	it('promises release only for the counted files (singular safe)', () => {
+		const { body } = buildInvoiceEmail({
+			project,
+			agency: { studio_name: 'Studio One', plan: 'studio' },
+			invoice,
+			releasableCount: 1,
+			baseUrl
+		});
+		assert.match(body, /the 1 locked file for this project will be released/);
+	});
+
+	it('makes no release promise when zero files would unlock', () => {
+		const { body } = buildInvoiceEmail({
+			project,
+			agency: { studio_name: 'Studio One', plan: 'studio' },
+			invoice,
+			milestoneTitle: 'Homepage design',
+			releasableCount: 0,
+			baseUrl
+		});
+		assert.match(body, /isn't linked to any locked files/);
+		assert.doesNotMatch(body, /will be released/);
+	});
+
+	it('uses neutral copy when the file count could not be read', () => {
+		const { body } = buildInvoiceEmail({
+			project,
+			agency: { studio_name: 'Studio One', plan: 'studio' },
+			invoice,
+			baseUrl
+		});
+		assert.match(body, /any locked files covered by this invoice will be released/);
 	});
 
 	it('is white-label aware only on the whitelabel plan with the toggle', () => {

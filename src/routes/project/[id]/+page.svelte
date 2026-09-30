@@ -40,6 +40,9 @@
 			});
 			const resData = await res.json();
 			if (!res.ok) throw new Error(resData?.message || 'Checkout failed.');
+			// Stripe can return a session with no URL — never navigate to
+			// "/null". Treat it as a failed start with a human message.
+			if (!resData?.url) throw new Error('Stripe did not return a checkout link.');
 			window.location.href = resData.url;
 		} catch (err) {
 			checkingOut = null;
@@ -85,12 +88,20 @@
 	// server-confirmed flip earns "Payment received".
 	$effect(() => {
 		const params = new URLSearchParams(window.location.search);
+		// Email deep links (invoice emails, reminders) can land the client
+		// directly on the Invoices tab instead of the default Vault tab.
+		if (params.get('tab') === 'invoices') {
+			activeTab = 'invoices';
+		}
 		const invoiceState = params.get('invoice');
 		if (invoiceState === 'paid' || invoiceState === 'cancelled') {
 			// The client just came back from Stripe Checkout — put the
 			// confirmation right in front of them instead of leaving it
 			// hidden under another tab.
 			activeTab = 'invoices';
+			// Capture BEFORE replaceState strips the query string: the return
+			// URL carries the invoice id so the poll verifies THIS invoice.
+			const returnInvoiceId = params.get('invoice_id');
 			const note = /** @type {HTMLElement | null} */ (document.querySelector('[data-invoice-note]'));
 			const setNote = (text, color) => {
 				if (!note) return;
@@ -99,19 +110,21 @@
 				note.style.color = color;
 			};
 			if (invoiceState === 'cancelled') {
-				setNote('Checkout was cancelled — no charge was made. You can try again below.', '#FBBF24');
+				// The URL alone can't prove no charge was made (a payment could
+				// have completed in another tab), so the copy stays honest.
+				setNote('Checkout was closed. If you completed a payment, your files will unlock once it\u2019s confirmed — otherwise, no charge was made. You can try again below.', '#FBBF24');
 			} else {
 				setNote('Confirming your payment…', '#FBBF24');
-				confirmPayment();
+				confirmPayment(returnInvoiceId);
 			}
 			window.history.replaceState({}, '', window.location.pathname);
 		}
 	});
 
-	// Poll the server until an invoice on this project is confirmed paid
-	// (or we run out of patience). One invalidateAll on confirmation so
-	// the invoice pills and file locks re-render from post-payment state.
-	async function confirmPayment() {
+	// Poll the server until the returned invoice is confirmed paid (or we run
+	// out of patience). One invalidateAll on confirmation so the invoice pills
+	// and file locks re-render from post-payment state.
+	async function confirmPayment(returnInvoiceId) {
 		const note = /** @type {HTMLElement | null} */ (document.querySelector('[data-invoice-note]'));
 		const setNote = (text, color) => {
 			if (!note) return;
@@ -120,9 +133,12 @@
 			note.style.color = color;
 		};
 		const projectId = data.project?.id;
+		const statusUrl = returnInvoiceId
+			? `/api/projects/${projectId}/payment-status?invoice_id=${encodeURIComponent(returnInvoiceId)}`
+			: `/api/projects/${projectId}/payment-status`;
 		for (let attempt = 0; attempt < 12; attempt++) {
 			try {
-				const res = await fetch(`/api/projects/${projectId}/payment-status`);
+				const res = await fetch(statusUrl);
 				if (res.ok) {
 					const { recentlyPaid } = await res.json();
 					if (recentlyPaid) {
@@ -287,6 +303,13 @@
 							<span class="file-type">{f.content_type}{formatFileSize(f.file_size) ? ` · ${formatFileSize(f.file_size)}` : ''}</span>
 							{#if fms}
 								<span class="file-milestone">Milestone: {fms.title}{fms.amount_cents ? ` — unlocks on $${(fms.amount_cents / 100).toFixed(2)} payment` : ''}</span>
+							{:else if !f.released_at}
+								<span class="file-milestone">
+									Unlocks when its invoice is paid —
+									<button type="button" class="file-invoice-link" onclick={() => (activeTab = 'invoices')}>
+										view invoices
+									</button>
+								</span>
 							{/if}
 						</span>
 						{#if f.released_at}
@@ -447,6 +470,10 @@
 							<p class="form-error">{form.error}</p>
 						{/if}
 					{/if}
+				{:else if vaultPreview}
+					<p class="preview-hint">
+						Locked preview — the full file unlocks when its invoice is paid.
+					</p>
 				{:else}
 					<p class="preview-hint">This asset has been approved.</p>
 				{/if}
@@ -697,6 +724,7 @@
 	}
 	.revision-notes {
 		width: 100%;
+		box-sizing: border-box;
 		padding: 0.75rem;
 		border: 1px solid var(--border, #e2e2e2);
 		border-radius: 8px;
@@ -749,6 +777,16 @@
 		font-size: 0.75rem;
 		color: var(--ink-3);
 		margin-top: 0.125rem;
+	}
+
+	.file-invoice-link {
+		background: none;
+		border: none;
+		padding: 0;
+		font: inherit;
+		color: var(--brand, #6366f1);
+		text-decoration: underline;
+		cursor: pointer;
 	}
 
 	/* Asset preview slide-out panel */

@@ -4,10 +4,14 @@ import { fail, redirect } from '@sveltejs/kit';
 /** @type {import('./$types').Actions} */
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ url }) => {
+	// Post-login destination, threaded through from the auth guard (?next=).
+	// Same-origin paths only — never an absolute URL (open-redirect guard).
+	const rawNext = url.searchParams.get('next');
+	const next = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
 	// /auth/callback lands here when a sign-in link could not complete. Without
 	// this the user saw a bare /login?error=... with no explanation and no next
 	// step. See the diagnosis in auth/callback/+server.js.
-	if (url.searchParams.get('error') !== 'link-failed') return { linkError: null };
+	if (url.searchParams.get('error') !== 'link-failed') return { linkError: null, next };
 
 	const reason = url.searchParams.get('reason');
 	const RETRY = 'Request a new code below and enter it on this page.';
@@ -21,7 +25,7 @@ export const load = async ({ url }) => {
 		access_denied: 'That sign-in link was rejected. ' + RETRY
 	};
 
-	return { linkError: (reason && messages[reason]) ?? 'That sign-in link could not complete. ' + RETRY };
+	return { linkError: (reason && messages[reason]) ?? 'That sign-in link could not complete. ' + RETRY, next };
 };
 
 export const actions = {

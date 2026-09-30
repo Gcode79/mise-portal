@@ -30,7 +30,7 @@ import { serverEnv } from '$lib/serverEnv.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getProjectInvoice } from '$lib/invoices.js';
 import { classifyCheckoutEvent } from '$lib/connectWebhook.js';
-import { notifyClient, sendPaymentReceipt, notifyOwnerPayment, notifyOwnerPaymentFailed, notifyOwnerDuplicatePayment } from '$lib/vaultRelease.js';
+import { notifyClient, sendPaymentReceipt, notifyOwnerPayment, notifyOwnerPaymentFailed, notifyOwnerDuplicatePayment, notifyOwnerVoidPayment, notifyClientVoidPayment, notifyClientDuplicatePayment } from '$lib/vaultRelease.js';
 
 /** Deliberately ignored event: log loudly, answer 200, claim nothing.
  * @param {string} reason
@@ -94,7 +94,31 @@ export const POST = async ({ request }) => {
 					invoice
 				});
 				if (decision.action === 'ignore') {
-					ignore(decision.reason, event.id);
+					// A payment that completed against a VOIDED invoice is money
+					// that moved with no release and no receipt. It needs a paper
+					// trail and a human review — never just a log line.
+					if (invoice?.status === 'void') {
+						try {
+							const { data: voidProject } = await admin
+								.from('projects')
+								.select('*')
+								.eq('id', projectId)
+								.maybeSingle();
+							if (voidProject) {
+								await admin.from('project_activities').insert({
+									project_id: projectId,
+									action_type: 'void_payment_received',
+									description: `Payment of $${(invoice.amount_cents / 100).toFixed(2)} completed against a VOIDED invoice — no files released. Review for a refund.`
+								});
+								await notifyOwnerVoidPayment({ project: voidProject, invoice });
+								await notifyClientVoidPayment({ project: voidProject, invoice });
+							}
+						} catch (alertErr) {
+							console.error('connect webhook: void-payment alert failed:', alertErr);
+						}
+					} else {
+						ignore(decision.reason, event.id);
+					}
 					break;
 				}
 				if (decision.action === 'noop') {
@@ -103,7 +127,11 @@ export const POST = async ({ request }) => {
 					// DIFFERENT payment intent completing against a paid
 					// invoice means the client was charged twice — flag the
 					// studio so they can review and refund.
-					const seenPi = invoice?.stripe_payment_intent_id ?? null;
+					// Re-read AFTER classification: `invoice` is a pre-webhook
+					// snapshot, and a concurrent payment may have stored its
+					// payment intent after our snapshot was taken.
+					const freshNoop = await getProjectInvoice(admin, invoiceId, projectId);
+					const seenPi = freshNoop?.stripe_payment_intent_id ?? null;
 					const evtPi =
 						typeof session.payment_intent === 'string'
 							? session.payment_intent
@@ -122,6 +150,7 @@ export const POST = async ({ request }) => {
 									description: `Duplicate payment detected on invoice ${invoiceId} — already marked paid. Review for a refund.`
 								});
 								await notifyOwnerDuplicatePayment({ project: dupProject, invoice });
+								await notifyClientDuplicatePayment({ project: dupProject, invoice });
 							}
 						} catch (flagErr) {
 							console.error('connect webhook: duplicate-payment flag failed:', flagErr);
@@ -183,7 +212,13 @@ export const POST = async ({ request }) => {
 					// concurrent payment finished first. Same discriminator
 					// as the noop path above: only a DIFFERENT payment
 					// intent is a real double charge worth flagging.
-					const seenPi = invoice?.stripe_payment_intent_id ?? null;
+					// Re-read AFTER the RPC: `invoice` is a pre-webhook
+					// snapshot, and the winning webhook stored its payment
+					// intent after our snapshot was taken. Reading the stale
+					// snapshot here would misclassify a real double charge
+					// as "race resolved" and tell nobody.
+					const freshRace = await getProjectInvoice(admin, invoiceId, projectId);
+					const seenPi = freshRace?.stripe_payment_intent_id ?? null;
 					if (seenPi && piId && piId !== seenPi) {
 						try {
 							await admin.from('project_activities').insert({
@@ -192,6 +227,7 @@ export const POST = async ({ request }) => {
 								description: `Duplicate payment detected on invoice ${invoiceId} — already marked paid. Review for a refund.`
 							});
 							await notifyOwnerDuplicatePayment({ project, invoice });
+							await notifyClientDuplicatePayment({ project, invoice });
 						} catch (flagErr) {
 							console.error('connect webhook: duplicate-payment flag failed:', flagErr);
 						}

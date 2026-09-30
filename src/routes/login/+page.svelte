@@ -7,7 +7,7 @@
 
 	$effect(() => {
 		if (form?.success && !form?.requireOtp) {
-			goto('/dashboard');
+			goto(data?.next || '/dashboard');
 		}
 	});
 </script>
