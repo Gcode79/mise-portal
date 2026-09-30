@@ -50,6 +50,48 @@ export function formatCents(cents, currency = 'USD') {
 
 export const INVOICE_STATUSES = ['draft', 'sent', 'paid', 'overdue', 'void', 'refunded', 'disputed'];
 
+// ---------------------------------------------------------------------------
+// Dunning ladder (migration 026).
+//
+// Four escalating touches, driven by the invoice-reminders sweep. The late
+// fee is applied ONCE — at touch index DUNNING_FEE_TOUCH — and never
+// compounds. The fee raises invoices.amount_cents, so applicationFeeFor()
+// automatically covers it: the take applies to late fees as invoice revenue.
+// ---------------------------------------------------------------------------
+
+/** Late fee: 5% of the invoice, one time. Basis points (500 = 5%). */
+export const LATE_FEE_BPS = 500;
+
+/** 0-based touch index at which the late fee is applied (the 3rd touch). */
+export const DUNNING_FEE_TOUCH = 2;
+
+/** Total dunning touches before the debt goes cold (then studio escalation). */
+export const DUNNING_MAX_TOUCHES = 4;
+
+/**
+ * One-time late fee in cents. Pure: never compounds, never negative.
+ * @param {number} amountCents invoice amount before the fee
+ * @param {number} [bps] override rate, defaults to LATE_FEE_BPS
+ */
+export function lateFeeFor(amountCents, bps = LATE_FEE_BPS) {
+	if (!Number.isFinite(amountCents) || amountCents <= 0) return 0;
+	if (!Number.isFinite(bps) || bps <= 0) return 0;
+	return Math.round((amountCents * bps) / 10000);
+}
+
+/**
+ * Decide what the sweep should do for this touch. Pure — the sweep applies it.
+ * @param {{ reminderCount?: number | null, lateFeeCents?: number | null }} inv
+ * @returns {{ touch: number, applyFee: boolean }} touch is 0-based; applyFee
+ *   is true only on the fee touch AND only when no fee was applied before
+ *   (idempotent: a re-run can never double-charge the fee).
+ */
+export function dunningTouchFor(inv) {
+	const touch = Math.max(0, inv?.reminderCount ?? 0);
+	const applyFee = touch === DUNNING_FEE_TOUCH && !(inv?.lateFeeCents > 0);
+	return { touch, applyFee };
+}
+
 /**
  * Legal status transitions for the invoice state machine.
  * Paid is terminal for the STUDIO's actions (there is no un-pay button) —

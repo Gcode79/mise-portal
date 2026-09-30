@@ -184,20 +184,25 @@ export const load = async ({ locals }) => {
             const projectIds = projects.map((p) => p.id);
             const { data: invs, error: invErr } = await getAdminClient()
                 .from('invoices')
-                .select('amount_cents, status')
+                .select('amount_cents, status, recovered_via_dunning')
                 .in('project_id', projectIds);
             if (invErr) throw invErr;
             let pendingCents = 0;
             let overdueCents = 0;
             let paidCents = 0;
             let overdueCount = 0;
+            let recoveredCents = 0;
             for (const inv of invs || []) {
                 const cents = inv.amount_cents || 0;
                 if (inv.status === 'sent') pendingCents += cents;
                 else if (inv.status === 'overdue') { overdueCents += cents; overdueCount += 1; }
                 else if (inv.status === 'paid') paidCents += cents;
+                // Recovered-by-Mise attribution (dunning ladder, migration 026):
+                // paid AFTER at least one dunning touch. A subset of paidCents,
+                // surfaced separately as the take-rate justification number.
+                if (inv.recovered_via_dunning) recoveredCents += cents;
             }
-            money = { pendingCents, overdueCents, paidCents, overdueCount };
+            money = { pendingCents, overdueCents, paidCents, overdueCount, recoveredCents };
         } catch (e) {
             console.error('dashboard money glance failed:', e);
         }

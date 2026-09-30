@@ -298,6 +298,12 @@
                                 <span class="money-label">Collected</span>
                                 <span class="money-value money-collected">{formatMoney(money.paidCents)}</span>
                             </div>
+                            {#if money.recoveredCents > 0}
+                                <div class="money-row">
+                                    <span class="money-label" title="Invoices paid after Mise's automated dunning touches — money recovered by the collection ladder">Recovered by Mise</span>
+                                    <span class="money-value money-collected">{formatMoney(money.recoveredCents)}</span>
+                                </div>
+                            {/if}
                         </div>
                         {#if money.overdueCount > 0}
                             <p class="money-note">Overdue invoices get automatic reminders — check a project for details.</p>
