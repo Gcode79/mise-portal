@@ -1,13 +1,15 @@
 -- 016_projects_is_archived.sql
 --
--- The is_archived column was added to production as raw SQL (outside the
--- migration chain) to fix a 500 on the dashboard overview. But it was added
--- without a default or backfill, so every row reads NULL — and the overview's
--- `.eq('is_archived', false)` filter silently hides ALL projects ("Create
--- your first project" on a studio that has projects).
+-- Adds is_archived to public.projects with a clean, honest definition.
 --
--- This migration makes the column honest and idempotent (safe to run whether
--- or not the raw-SQL column already exists):
+-- CORRECTION (2026-09-30, verified live before apply): the column did NOT
+-- exist in production at all — information_schema returned zero rows for it
+-- and any query referencing it failed with 42703 (undefined_column). The
+-- earlier theory of a "raw-SQL column without default/backfill" was wrong;
+-- the archiveWorkspace 500 was caused by a genuinely missing column.
+--
+-- This migration is idempotent (safe to run whether or not the column
+-- already exists):
 --   1. Ensure the column exists.
 --   2. Default new rows to false.
 --   3. Backfill NULL -> false (NULL always meant "not archived").
