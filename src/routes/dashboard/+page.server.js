@@ -44,7 +44,7 @@ export const load = async ({ locals }) => {
 
     let query = locals.supabase
         .from('projects')
-        .select('id, project_name, status, created_at, client_email')
+        .select('id, project_name, status, created_at, client_email, client_id')
         // NULL-safe: rows predating the is_archived backfill (migration 016)
         // read as not archived. Without this, studios whose projects all carry
         // NULL see "Create your first project" on a non-empty workspace.
@@ -81,16 +81,21 @@ export const load = async ({ locals }) => {
     if ((role === ROLE_AGENCY || role === ROLE_ADMIN) && (projects || []).length > 0) {
         try {
             const projectIds = projects.map((p) => p.id);
-            const [filesRes, invitesRes, paidRes] = await Promise.all([
+            const [filesRes, invitesRes, invoicesRes, paidRes] = await Promise.all([
                 locals.supabase.from('project_files').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
                 locals.supabase.from('project_invites').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
+                locals.supabase.from('invoices').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
                 locals.supabase.from('invoices').select('id', { count: 'exact', head: true }).in('project_id', projectIds).eq('status', 'paid'),
             ]);
-            const hasClientViaEmail = (projects || []).some((p) => p.client_email);
+            // "Invite your client" is done when the studio actually acted: an
+            // invite link was created, or a client joined the project. Merely
+            // having the client's email on file is not an invitation.
+            const hasClient = (invitesRes.count || 0) > 0 || (projects || []).some((p) => p.client_id);
             onboarding = {
                 hasProject: true,
                 hasUpload: (filesRes.count || 0) > 0,
-                hasClient: hasClientViaEmail || (invitesRes.count || 0) > 0,
+                hasClient,
+                hasInvoice: (invoicesRes.count || 0) > 0,
                 hasPayment: (paidRes.count || 0) > 0,
             };
         } catch (e) {

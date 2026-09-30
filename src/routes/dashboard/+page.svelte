@@ -94,8 +94,9 @@
             {@const steps = [
                 { done: ob.hasProject, label: 'Create a project', cta: null },
                 { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: `/dashboard/${activeProject.id}#files` },
-                { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: `/dashboard/${activeProject.id}` },
-                { done: ob.hasPayment, label: 'Issue an invoice and get paid', cta: 'Open project', href: `/dashboard/${activeProject.id}` },
+                { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: `/dashboard/${activeProject.id}#invites` },
+                { done: ob.hasInvoice, label: 'Issue an invoice', cta: 'Create invoice', href: `/dashboard/${activeProject.id}#roadmap` },
+                { done: ob.hasPayment, label: 'Get paid', cta: 'Open project', href: `/dashboard/${activeProject.id}` },
             ]}
             {@const doneCount = steps.filter((s) => s.done).length}
             {@const nextStep = steps.find((s) => !s.done)}

@@ -169,7 +169,7 @@
         </header>
 
         {#if canManage}
-            <div class="metric-card invite-card">
+            <div class="metric-card invite-card" id="invites">
                 <div class="card-header-flex">
                     <h3 class="metric-title">Client invites</h3>
                     <button class="invite-btn" onclick={createInviteLink} disabled={inviteBusy}>
@@ -224,7 +224,7 @@
         {/if}
 
         <div class="metrics-grid">
-            <div class="metric-card">
+            <div class="metric-card" id="roadmap">
     <div class="card-header-flex">
         <h3 class="metric-title">Project Roadmap</h3>
     </div>
@@ -339,7 +339,7 @@
     </div>
 </div>
             
-            <div class="metric-card">
+            <div class="metric-card" id="files">
                 <div class="card-header-flex">
                     <h3 class="metric-title">Recent Documents</h3>
                     <form method="POST" action="?/upload" enctype="multipart/form-data" use:enhance={() => {
