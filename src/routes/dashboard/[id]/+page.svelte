@@ -110,6 +110,10 @@
 
     let isDragging = $state(false);
     let toasts = $state([]);
+    // Milestone ids with an invoice issue currently in flight — drives the
+    // "Issuing…" label and disables the button so double-clicks can't fire
+    // duplicate invoices.
+    let invoicing = $state(new Set());
 
     function showToast(message, type = 'success') {
         const id = Math.random().toString(36).substr(2, 9);
@@ -290,7 +294,9 @@
                                             action="/project/{project.id}?/issueInvoice"
                                             class="milestone-invoice-form"
                                             use:enhance={() => {
+                                                invoicing.add(milestone.id);
                                                 return async ({ result, update }) => {
+                                                    invoicing.delete(milestone.id);
                                                     if (result.type === 'success') {
                                                         showToast(`Invoice issued — $${(milestone.amount_cents / 100).toFixed(2)}.`);
                                                         await update();
@@ -304,8 +310,13 @@
                                         >
                                             <input type="hidden" name="milestone_id" value={milestone.id} />
                                             <input type="hidden" name="amount" value={(milestone.amount_cents / 100).toFixed(2)} />
-                                            <button type="submit" class="admin-submit-btn" title="Invoice this milestone — paying releases its {msFiles.length} file{msFiles.length === 1 ? '' : 's'}">
-                                                Invoice ${(milestone.amount_cents / 100).toFixed(2)}
+                                            <button
+                                                type="submit"
+                                                class="admin-submit-btn"
+                                                disabled={invoicing.has(milestone.id)}
+                                                title="Invoice this milestone — paying releases its {msFiles.length} file{msFiles.length === 1 ? '' : 's'}"
+                                            >
+                                                {invoicing.has(milestone.id) ? 'Issuing…' : `Invoice $${(milestone.amount_cents / 100).toFixed(2)}`}
                                             </button>
                                         </form>
                                     {/if}
