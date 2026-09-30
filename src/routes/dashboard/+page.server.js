@@ -45,7 +45,10 @@ export const load = async ({ locals }) => {
     let query = locals.supabase
         .from('projects')
         .select('id, project_name, status, created_at, client_email')
-        .eq('is_archived', false)
+        // NULL-safe: rows predating the is_archived backfill (migration 016)
+        // read as not archived. Without this, studios whose projects all carry
+        // NULL see "Create your first project" on a non-empty workspace.
+        .or('is_archived.is.false,is_archived.is.null')
         .order('created_at', { ascending: false });
 
     if (role === ROLE_ADMIN) {
