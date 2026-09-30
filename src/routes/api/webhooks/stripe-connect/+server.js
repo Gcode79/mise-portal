@@ -35,6 +35,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getProjectInvoice, countReleasableFiles } from '$lib/invoices.js';
 import { classifyCheckoutEvent, classifyAsyncPaymentEvent, classifyPaymentIntentEvent } from '$lib/connectWebhook.js';
 import { claimStripeEvent } from '$lib/stripeWebhook.js';
+import { eventPayerEmail, payerEmailFromStripeObject } from '$lib/moneyRecipients.js';
 import { notifyClient, sendPaymentReceipt, notifyOwnerPayment, notifyOwnerPaymentFailed, notifyClientPaymentFailed, notifyOwnerDuplicatePayment, notifyOwnerVoidPayment, notifyClientVoidPayment, notifyClientDuplicatePayment, notifyOwnerInvoiceRefunded, notifyClientInvoiceRefunded, notifyOwnerPartialRefund, notifyOwnerDisputeCreated, notifyClientDisputeCreated, notifyOwnerDisputeWon, notifyOwnerDisputeLost, notifyOwnerRefundUnprocessed } from '$lib/vaultRelease.js';
 
 /** Deliberately ignored event: log loudly, answer 200, claim nothing.
@@ -88,7 +89,7 @@ export const POST = async ({ request }) => {
 		// Money moved against a VOIDED invoice: no release, no receipt — a
 		// paper trail and a human review, never just a log line. Shared by
 		// the session and payment-intent paths.
-		const alertVoidPayment = async (projectId, invoice) => {
+		const alertVoidPayment = async (projectId, invoice, payerEmail = null) => {
 			try {
 				const { data: voidProject } = await admin
 					.from('projects')
@@ -102,7 +103,7 @@ export const POST = async ({ request }) => {
 						description: `Payment of $${(invoice.amount_cents / 100).toFixed(2)} completed against a VOIDED invoice — no files released. Review for a refund.`
 					});
 					await notifyOwnerVoidPayment({ project: voidProject, invoice });
-					await notifyClientVoidPayment({ project: voidProject, invoice, payerEmail: invoice.paid_by_email ?? null });
+					await notifyClientVoidPayment({ project: voidProject, invoice, payerEmail: payerEmail ?? invoice.paid_by_email ?? null });
 				}
 			} catch (alertErr) {
 				console.error('connect webhook: void-payment alert failed:', alertErr);
@@ -114,7 +115,7 @@ export const POST = async ({ request }) => {
 		// then the post-commit email suite. Used by
 		// checkout.session.completed, checkout.session.async_payment_succeeded,
 		// and the defensive payment_intent.succeeded path.
-		const applyInvoicePayment = async ({ invoiceId, projectId, invoice, amountCents, piId, feeCents }) => {
+		const applyInvoicePayment = async ({ invoiceId, projectId, invoice, amountCents, piId, feeCents, payerEmail = null }) => {
 			const { data: project } = await admin
 				.from('projects')
 				.select('*')
@@ -167,7 +168,7 @@ export const POST = async ({ request }) => {
 							description: `Duplicate payment detected on invoice ${invoiceId} (payment_intent ${piId}) — already marked paid. Review for a refund.`
 						});
 						await notifyOwnerDuplicatePayment({ project, invoice });
-						await notifyClientDuplicatePayment({ project, invoice, payerEmail: invoice.paid_by_email ?? null });
+						await notifyClientDuplicatePayment({ project, invoice, payerEmail: payerEmail ?? invoice.paid_by_email ?? null });
 					} catch (flagErr) {
 						console.error('connect webhook: duplicate-payment flag failed:', flagErr);
 					}
@@ -201,14 +202,14 @@ export const POST = async ({ request }) => {
 					invoice: { ...invoice, paid_at: new Date().toISOString() },
 					milestoneTitle,
 					releasedCount: row.released_count ?? 0,
-					payerEmail: invoice.paid_by_email ?? null
+					payerEmail: payerEmail ?? invoice.paid_by_email ?? null
 				});
 			} catch (err) {
 				console.error('connect webhook: receipt email failed:', err);
 			}
 			if (row.released_count > 0 && row.file_names?.length > 0) {
 				try {
-					await notifyClient(project, row.file_names, invoice.paid_by_email ?? null);
+					await notifyClient(project, row.file_names, payerEmail ?? invoice.paid_by_email ?? null);
 				} catch (err) {
 					console.error('connect webhook: release email failed:', err);
 				}
@@ -266,7 +267,7 @@ export const POST = async ({ request }) => {
 							});
 				if (decision.action === 'ignore') {
 					if (invoice?.status === 'void') {
-						await alertVoidPayment(projectId, invoice);
+						await alertVoidPayment(projectId, invoice, eventPayerEmail(event));
 					} else {
 						ignore(decision.reason, event.id);
 					}
@@ -301,7 +302,7 @@ export const POST = async ({ request }) => {
 									description: `Duplicate payment detected on invoice ${invoiceId} (payment_intent ${evtPi}) — already marked paid. Review for a refund.`
 								});
 								await notifyOwnerDuplicatePayment({ project: dupProject, invoice });
-								await notifyClientDuplicatePayment({ project: dupProject, invoice, payerEmail: invoice.paid_by_email ?? null });
+								await notifyClientDuplicatePayment({ project: dupProject, invoice, payerEmail: eventPayerEmail(event) ?? invoice.paid_by_email ?? null });
 							}
 						} catch (flagErr) {
 							console.error('connect webhook: duplicate-payment flag failed:', flagErr);
@@ -334,7 +335,8 @@ export const POST = async ({ request }) => {
 					invoice,
 					amountCents: session.amount_total,
 					piId,
-					feeCents: applicationFeeCents
+					feeCents: applicationFeeCents,
+					payerEmail: eventPayerEmail(event)
 				});
 				break;
 			}
@@ -394,7 +396,7 @@ export const POST = async ({ request }) => {
 								project: failedProject,
 								invoice: failedInvoice,
 								releasableCount,
-								payerEmail: failedInvoice.paid_by_email ?? null
+								payerEmail: eventPayerEmail(event) ?? failedInvoice.paid_by_email ?? null
 							});
 						}
 					} catch (err) {
@@ -457,7 +459,7 @@ export const POST = async ({ request }) => {
 				});
 				if (decision.action === 'ignore') {
 					if (invoice?.status === 'void') {
-						await alertVoidPayment(projectId, invoice);
+						await alertVoidPayment(projectId, invoice, eventPayerEmail(event));
 					} else {
 						ignore(decision.reason, event.id);
 					}
@@ -473,7 +475,8 @@ export const POST = async ({ request }) => {
 					invoice,
 					amountCents: pi.amount_received,
 					piId: pi.id,
-					feeCents: typeof pi.application_fee_amount === 'number' ? pi.application_fee_amount : null
+					feeCents: typeof pi.application_fee_amount === 'number' ? pi.application_fee_amount : null,
+					payerEmail: eventPayerEmail(event)
 				});
 				break;
 			}
@@ -543,7 +546,7 @@ export const POST = async ({ request }) => {
 								invoice,
 								relockedCount: row.relocked_count ?? 0
 							});
-							await notifyClientInvoiceRefunded({ project, invoice, payerEmail: invoice.paid_by_email ?? null });
+							await notifyClientInvoiceRefunded({ project, invoice, payerEmail: eventPayerEmail(event) ?? invoice.paid_by_email ?? null });
 						} catch (err) {
 							console.error('connect webhook: refund email failed:', err);
 						}
@@ -614,11 +617,13 @@ export const POST = async ({ request }) => {
 				// payment_intent -> our metadata.
 				let invoiceId = null;
 				let projectId = null;
+				let disputePayerEmail = null;
 				try {
 					const chargeId =
 						typeof dispute.charge === 'string' ? dispute.charge : (dispute.charge?.id ?? null);
 					if (chargeId) {
 						const charge = await stripe.charges.retrieve(chargeId);
+						disputePayerEmail = payerEmailFromStripeObject(charge);
 						const disputePiId =
 							typeof charge.payment_intent === 'string'
 								? charge.payment_intent
@@ -678,7 +683,7 @@ export const POST = async ({ request }) => {
 									? new Date(dispute.evidence_details.due_by * 1000).toLocaleDateString()
 									: null
 							});
-							await notifyClientDisputeCreated({ project, invoice, payerEmail: invoice.paid_by_email ?? null });
+							await notifyClientDisputeCreated({ project, invoice, payerEmail: disputePayerEmail ?? invoice.paid_by_email ?? null });
 						} else if (outcome === 'won') {
 							await notifyOwnerDisputeWon({ project, invoice });
 						} else {
@@ -687,7 +692,7 @@ export const POST = async ({ request }) => {
 								invoice,
 								relockedCount: row.relocked_count ?? 0
 							});
-							await notifyClientInvoiceRefunded({ project, invoice, payerEmail: invoice.paid_by_email ?? null });
+							await notifyClientInvoiceRefunded({ project, invoice, payerEmail: disputePayerEmail ?? invoice.paid_by_email ?? null });
 						}
 					} catch (err) {
 						console.error('connect webhook: dispute email failed:', err);
@@ -773,7 +778,7 @@ export const POST = async ({ request }) => {
 							project: failedProject,
 							invoice: failedInvoice,
 							releasableCount,
-							payerEmail: failedInvoice.paid_by_email ?? null
+							payerEmail: eventPayerEmail(event) ?? failedInvoice.paid_by_email ?? null
 						});
 					}
 				} catch (err) {

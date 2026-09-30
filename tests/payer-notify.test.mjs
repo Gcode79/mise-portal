@@ -10,7 +10,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { moneyEmailRecipients } from '../src/lib/moneyRecipients.js';
+import { moneyEmailRecipients, eventPayerEmail, payerEmailFromStripeObject } from '../src/lib/moneyRecipients.js';
 
 const projectWithClient = { client_email: 'client@example.com' };
 
@@ -57,5 +57,65 @@ describe('moneyEmailRecipients', () => {
 	it('returns no recipients when neither address exists', () => {
 		assert.deepEqual(moneyEmailRecipients({ client_email: '' }, null), []);
 		assert.deepEqual(moneyEmailRecipients(null, undefined), []);
+	});
+});
+
+describe('eventPayerEmail', () => {
+	it('prefers customer_details.email on a checkout session (what the payer typed)', () => {
+		const event = {
+			data: {
+				object: {
+					customer_details: { email: 'actual-payer@example.com' },
+					customer_email: 'stale-column@example.com'
+				}
+			}
+		};
+		assert.equal(eventPayerEmail(event), 'actual-payer@example.com');
+	});
+
+	it('falls back to customer_email when customer_details is absent', () => {
+		const event = { data: { object: { customer_email: 'creator@example.com' } } };
+		assert.equal(eventPayerEmail(event), 'creator@example.com');
+	});
+
+	it('reads receipt_email on payment intents', () => {
+		const event = { data: { object: { id: 'pi_123', receipt_email: 'pi-payer@example.com' } } };
+		assert.equal(eventPayerEmail(event), 'pi-payer@example.com');
+	});
+
+	it('reads receipt_email then billing_details.email on charges', () => {
+		assert.equal(
+			eventPayerEmail({ data: { object: { receipt_email: 'r@example.com', billing_details: { email: 'b@example.com' } } } }),
+			'r@example.com'
+		);
+		assert.equal(
+			eventPayerEmail({ data: { object: { billing_details: { email: 'b@example.com' } } } }),
+			'b@example.com'
+		);
+	});
+
+	it('returns null for dispute events (no payer email on the object) so callers fall back to the column', () => {
+		const event = { data: { object: { id: 'dp_123', charge: 'ch_123', status: 'needs_response' } } };
+		assert.equal(eventPayerEmail(event), null);
+	});
+
+	it('returns null on malformed input and trims whitespace', () => {
+		assert.equal(eventPayerEmail(null), null);
+		assert.equal(eventPayerEmail({}), null);
+		assert.equal(eventPayerEmail({ data: {} }), null);
+		assert.equal(eventPayerEmail({ data: { object: { customer_email: '  spaced@example.com  ' } } }), 'spaced@example.com');
+		assert.equal(eventPayerEmail({ data: { object: { customer_email: '   ' } } }), null);
+		assert.equal(eventPayerEmail({ data: { object: { customer_email: 42 } } }), null);
+	});
+});
+
+describe('payerEmailFromStripeObject', () => {
+	it('resolves a raw charge object without an event wrapper (dispute handler)', () => {
+		assert.equal(
+			payerEmailFromStripeObject({ receipt_email: 'charge-payer@example.com' }),
+			'charge-payer@example.com'
+		);
+		assert.equal(payerEmailFromStripeObject(null), null);
+		assert.equal(payerEmailFromStripeObject({}), null);
 	});
 });

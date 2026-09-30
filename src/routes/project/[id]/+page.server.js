@@ -7,6 +7,7 @@ import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices } from '$lib/in
 import { getConnectState } from '$lib/connect.js';
 import { sendEmail, portalBaseUrl } from '$lib/email.js';
 import { getUserRole, ROLE_CLIENT } from '$lib/roles.js';
+import { isArchivedProject } from '$lib/projectGuards.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
 
 /**
@@ -54,7 +55,7 @@ function requireClientLeg(access, what) {
  * @param {{ is_archived?: boolean } | null | undefined} project
  */
 function failIfArchived(project) {
-	if (project?.is_archived) {
+	if (isArchivedProject(project)) {
 		return fail(410, { error: 'This project has been archived and is no longer accessible.' });
 	}
 	return null;

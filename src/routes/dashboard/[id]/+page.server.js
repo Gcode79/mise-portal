@@ -7,6 +7,7 @@ import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscrip
 import { vaultCapForPlan, studioUsage, formatBytes, canAccessProject } from '$lib/vault.js';
 import { sendEmail, portalBaseUrl } from '$lib/email.js';
 import { agencyBrand } from '$lib/vaultRelease.js';
+import { isArchivedProject } from '$lib/projectGuards.js';
 
 /** Agency-side access: admin always; agency only for their own projects. */
 const isOwner = async (locals, project) => {
@@ -290,23 +291,34 @@ export const actions = {
         // a blocked studio must never leave orphaned objects behind.
         const { data: project } = await locals.supabase
             .from('projects')
-            .select('client_email, project_name, agency_id')
+            .select('client_email, project_name, agency_id, is_archived')
             .eq('id', id)
             .single();
 
         const owner = await isOwner(locals, project);
 
-        // Entitlement (defense in depth): upload is studio-side only.
-        // Magic-invite members 404 on dashboard/[id] and the member portal
-        // (project/[id]) has no upload action, so members cannot upload
-        // anywhere. Without this check, any signed-in user who reached this
-        // action could write bytes into another studio's project folder,
-        // trigger a notification email to the victim studio, and burn the
-        // victim's storage cap. Member upload as a real feature is an
-        // explicit product decision (deferred), not an oversight.
+        // Entitlement (defense in depth): studio owners AND email-matched
+        // clients may upload — client uploads of briefs/assets are a designed
+        // feature (they stay visible, never vault-locked, and count against
+        // the studio's storage cap). Magic-invite members cannot upload: they
+        // 404 on dashboard/[id] (no RLS leg) and the member portal
+        // (project/[id]) has no upload action. Without this check, any
+        // signed-in user who reached this action could write bytes into
+        // another studio's project folder, trigger a notification email to
+        // the victim studio, and burn the victim's storage cap. Member
+        // upload as a real feature is an explicit product decision (deferred
+        // by the owner), not an oversight.
         if (!owner) {
             const access = await canAccessProject(locals.supabase, locals.user, project);
             if (!access.allowed) return fail(403, { error: 'Unauthorized' });
+        }
+
+        // Archived projects are read-only history: fail closed before any
+        // bytes hit storage or any mutation runs. JS-property check (never a
+        // query filter) — is_archived may not exist pre-migration-016, and a
+        // filter on a missing column would 500.
+        if (isArchivedProject(project)) {
+            return fail(410, { error: 'This project has been archived and is no longer accessible.' });
         }
 
         // Subscription gate: a studio past grace can't upload new deliverables.
@@ -455,27 +467,21 @@ export const actions = {
         // URL for a trashed file — or any other path in the bucket.
         {
             const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
-            const role = await getUserRole(locals.supabase, locals.user);
-            const isClient =
-                role === ROLE_CLIENT &&
-                !!project?.client_email &&
-                project.client_email.toLowerCase() === locals.user?.email?.toLowerCase();
-            if (!(await isOwner(locals, project)) && !isClient) return fail(403, { error: 'Unauthorized' });
+            // Owner-only: clients download through the /vault/[projectId]/…
+            // routes (signed URLs minted in load), never this form action. A
+            // previous isClient leg was dead code — project.client_email was
+            // never selected, so it always 403'd — and has been removed
+            // rather than left misleading future readers.
+            if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
 
             const { data: row } = await getAdminClient()
                 .from('project_files')
-                .select('id, released_at')
+                .select('id')
                 .eq('project_id', params.id)
                 .eq('file_path', path)
                 .is('deleted_at', null)
                 .maybeSingle();
             if (!row) return fail(404, { error: 'File not found.' });
-            // Lock-bypass fix: the client leg may only download released
-            // files. Without this, a client could POST any file_path and
-            // receive a signed URL to a locked original.
-            if (isClient && !row.released_at) {
-                return fail(403, { error: 'This file is locked until its invoice is paid.' });
-            }
         }
 
         // The { download: fileName } option forces the Content-Disposition: attachment header
