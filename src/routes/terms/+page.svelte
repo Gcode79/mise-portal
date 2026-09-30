@@ -1,0 +1,190 @@
+<script>
+    // Public route — no authentication required.
+</script>
+
+<svelte:head>
+    <title>Terms of Service — Mise Portal</title>
+    <meta name="description" content="The terms governing your use of Mise Portal." />
+</svelte:head>
+
+<div class="legal-page">
+    <div class="legal-wrap">
+        <a href="/" class="back-link">&larr; Back to home</a>
+        <p class="eyebrow">Legal</p>
+        <h1>Terms of Service</h1>
+        <p class="updated">Last updated: September 30, 2026</p>
+
+        <p class="lede">
+            These terms govern your use of Mise Portal ("Mise", "we"), the
+            client portal for creative studios at miseportal.com. By creating
+            an account or using the service, you agree to them. Questions go
+            to <a href="mailto:info@miseportal.com">info@miseportal.com</a>.
+        </p>
+
+        <h2>1. The service</h2>
+        <p>
+            Mise gives studios a private workspace per client: project
+            management, a file vault that stays locked until the client pays,
+            milestone invoicing, and a client-facing portal. We may add,
+            change, or remove features as the product evolves.
+        </p>
+
+        <h2>2. Accounts</h2>
+        <p>
+            You must provide accurate information when signing up, keep your
+            credentials confidential, and be at least 18 years old (or the age
+            of majority where you live). You are responsible for everything
+            done through your account, including access you grant to your
+            clients and team.
+        </p>
+
+        <h2>3. Plans and billing</h2>
+        <p>
+            Mise is sold as a monthly subscription — Solo, Studio, and
+            White-Label tiers as shown on our pricing page. Subscriptions are
+            billed in advance through Stripe and renew each month until you
+            cancel. Promotional or founding rates apply exactly as shown at
+            checkout. Fees are non-refundable except where the law requires
+            otherwise.
+        </p>
+
+        <h2>4. Take rate on client payments</h2>
+        <p>
+            Mise takes a percentage of each client payment processed through
+            the portal — currently 3% on Solo and Studio plans and 2% on
+            White-Label — collected automatically via Stripe Connect at the
+            time of payment. If the rate ever changes, existing studios keep
+            their current rate for at least the notice period we announce.
+        </p>
+
+        <h2>5. Client payments and payouts</h2>
+        <p>
+            Studios accept client payments through their own Stripe Connect
+            account. You are responsible for your tax, accounting, and legal
+            obligations on money you collect, and for delivering the work your
+            clients paid for. Mise processes the payment flow; the commercial
+            relationship is between you and your client.
+        </p>
+
+        <h2>6. Acceptable use</h2>
+        <p>You agree not to use Mise to:</p>
+        <ul>
+            <li>Break the law or infringe anyone's rights.</li>
+            <li>Upload malware or anything designed to harm systems or data.</li>
+            <li>Abuse the service — including attempts to access other studios' workspaces.</li>
+            <li>Store content wildly beyond your plan's storage allowance.</li>
+        </ul>
+        <p>
+            We may suspend accounts that violate these terms or threaten the
+            security of the platform.
+        </p>
+
+        <h2>7. Your content</h2>
+        <p>
+            You own everything you and your clients put into Mise. By using
+            the service you grant us the limited license we need to host,
+            process, and display that content to operate the portal — nothing
+            more. We claim no ownership over your work.
+        </p>
+
+        <h2>8. White-label</h2>
+        <p>
+            White-Label plans can hide Mise branding on client-facing pages.
+            Hiding the branding changes presentation only — it does not
+            transfer any rights in Mise itself.
+        </p>
+
+        <h2>9. Cancellation</h2>
+        <p>
+            Cancel anytime from your billing settings. You keep access until
+            the end of the current billing period. After cancellation your
+            workspaces become read-only for a grace period so you can export
+            your files, then they are deleted per our
+            <a href="/privacy">Privacy Policy</a>.
+        </p>
+
+        <h2>10. Disclaimers and liability</h2>
+        <p>
+            Mise is provided "as is", without warranties of any kind. To the
+            maximum extent the law allows, our total liability for any claim
+            relating to the service is limited to the fees you paid us in the
+            12 months before the claim arose.
+        </p>
+
+        <h2>11. Changes to these terms</h2>
+        <p>
+            We may update these terms as the product grows. Material changes
+            will be posted here with a new "last updated" date, and continued
+            use of Mise after they take effect means you accept them.
+        </p>
+
+        <h2>12. Contact</h2>
+        <p>
+            Mise Portal — <a href="mailto:info@miseportal.com">info@miseportal.com</a>
+        </p>
+    </div>
+</div>
+
+<style>
+    .legal-page {
+        min-height: 100vh;
+        background: #070C14;
+        color: #F0F5FA;
+        font-family: 'Inter', -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+    }
+    .legal-wrap {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 3rem 1.5rem 5rem;
+    }
+    .back-link {
+        display: inline-block;
+        margin-bottom: 2.5rem;
+        color: #7DD3FC;
+        text-decoration: none;
+        font-size: 0.875rem;
+        font-weight: 500;
+    }
+    .back-link:hover { color: #A5E3FF; }
+    .eyebrow {
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #7DD3FC;
+        margin: 0 0 0.75rem;
+    }
+    h1 {
+        font-family: 'Fraunces', Georgia, serif;
+        font-size: 2.5rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin: 0 0 0.5rem;
+    }
+    .updated {
+        color: rgba(240, 245, 250, 0.45);
+        font-size: 0.85rem;
+        margin: 0 0 2rem;
+        padding-bottom: 2rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .lede { font-size: 1.05rem; line-height: 1.7; color: rgba(240, 245, 250, 0.82); }
+    h2 {
+        font-size: 1.2rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        margin: 2.5rem 0 0.75rem;
+        color: #FFFFFF;
+    }
+    p { line-height: 1.7; color: rgba(240, 245, 250, 0.72); margin: 0 0 1rem; font-size: 0.95rem; }
+    ul { margin: 0 0 1rem; padding-left: 1.25rem; }
+    li { line-height: 1.7; color: rgba(240, 245, 250, 0.72); font-size: 0.95rem; margin-bottom: 0.5rem; }
+    li::marker { color: rgba(125, 211, 252, 0.5); }
+    a { color: #7DD3FC; }
+    a:hover { color: #A5E3FF; }
+    @media (max-width: 640px) {
+        h1 { font-size: 2rem; }
+        .legal-wrap { padding: 2rem 1.25rem 4rem; }
+    }
+</style>

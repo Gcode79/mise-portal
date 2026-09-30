@@ -45,6 +45,10 @@
 		</ul>
 
 		<p class="fine-print">
+			By continuing, you agree to our <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>.
+		</p>
+
+		<p class="fine-print">
 			Already have an account?
 			<a href="/login">Sign in</a>
 		</p>

@@ -61,6 +61,8 @@
 			<a href="#story">Story</a>
 			<a href="#product">Product</a>
 			<a href="#pricing">Pricing</a>
+			<a href="/privacy">Privacy</a>
+			<a href="/terms">Terms</a>
 			<a href="/login">Sign in</a>
 			<a class="btn btn-pri btn-sm" href="/signup">Get started</a>
 		</div>
@@ -297,6 +299,15 @@
 			<span>Mise</span>
 		</a>
 		<p>Everything in its place, unmistakably yours.</p>
+		<nav class="foot-links" aria-label="Legal">
+			<a href="/privacy">Privacy</a>
+			<a href="/terms">Terms</a>
+		</nav>
+		<nav class="social-links" aria-label="Social">
+			<a href="https://www.instagram.com/miseportal/" target="_blank" rel="noopener" aria-label="Mise on Instagram">
+				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
+			</a>
+		</nav>
 	</div>
 </footer>
 
@@ -450,6 +461,12 @@
 	.foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
 	.foot .brand span { font-size: 1.1rem; }
 	.foot p { color: var(--muted); font-size: 0.85rem; font-family: 'Fraunces', serif; font-style: italic; }
+	.foot-links { display: flex; gap: 1.25rem; }
+	.foot-links a { color: var(--muted); font-size: 0.85rem; text-decoration: none; transition: color 0.2s; }
+	.foot-links a:hover { color: var(--cyan); }
+	.social-links { display: flex; gap: 0.9rem; align-items: center; }
+	.social-links a { color: var(--muted); display: inline-flex; transition: color 0.2s, transform 0.2s; }
+	.social-links a:hover { color: var(--cyan); transform: translateY(-1px); }
 
 	/* Mobile */
 	@media (max-width: 860px) {
