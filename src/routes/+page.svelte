@@ -471,7 +471,7 @@
 	.fic svg { width: 17px; height: 17px; stroke: var(--cyan); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 	.frow .fn { flex: 1; min-width: 0; }
 	.frow .fn b { display: block; font-size: 0.85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.frow .fn span { font-size: 0.72rem; color: var(--muted); }
+	.frow .fn span { display: block; font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.approve { font-size: 0.75rem; font-weight: 700; color: #06121f; background: linear-gradient(135deg, var(--cyan), var(--indigo)); border: none; border-radius: 8px; padding: 0.45rem 1rem; cursor: pointer; white-space: nowrap; }
 	.viewed { margin-top: 1rem; font-size: 0.75rem; color: var(--muted); display: flex; align-items: center; gap: 0.5rem; }
 	.viewed i { width: 7px; height: 7px; border-radius: 50%; background: #34D399; box-shadow: 0 0 8px #34D399; }
