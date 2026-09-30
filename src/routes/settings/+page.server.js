@@ -253,16 +253,38 @@ export const actions = {
 		}
 		// Explicit nulls: clearing a field wipes it on every project. The
 		// fields are always present in this form, so the update always runs.
-		const { error: projErr } = await admin
+		// Archived projects are read-only history — leave their branding
+		// alone. is_archived may not exist pre-migration-016, and a
+		// missing-column filter would 500 the whole save, so resolve the
+		// live project ids tolerantly instead of filtering in the update.
+		let liveIds = null; // null = is_archived unknown (pre-016); fall back to unfiltered
+		const { data: idRows, error: idErr } = await admin
 			.from('projects')
-			.update({ brand_color: brandColor, logo_url: logoUrl })
+			.select('id, is_archived')
 			.eq('agency_id', locals.user.id);
+		if (!idErr && idRows) liveIds = idRows.filter((r) => !r.is_archived).map((r) => r.id);
+		let projErr = null;
+		if (liveIds && liveIds.length === 0) {
+			// Every project is archived — nothing to rebrand; the name save stands.
+		} else {
+			let q = admin.from('projects').update({ brand_color: brandColor, logo_url: logoUrl });
+			q = liveIds ? q.in('id', liveIds) : q.eq('agency_id', locals.user.id);
+			({ error: projErr } = await q);
+		}
 		if (projErr) {
 			// Best-effort rollback of the name change: report honestly
 			// either way, never claim success on a half-saved brand.
+			// N4 edge: if the pre-read failed (before is undefined) we do
+			// NOT guess — writing null would wipe a name we never saw.
+			if (!before) {
+				console.error('updateBranding: project update failed and the prior name was never read; skipping rollback.');
+				return fail(500, {
+					error: 'Branding partially saved (studio name updated, project colors/logos not). Please retry.'
+				});
+			}
 			const { error: revertErr } = await admin
 				.from('users')
-				.update({ studio_name: before?.studio_name ?? null })
+				.update({ studio_name: before.studio_name ?? null })
 				.eq('id', locals.user.id);
 			if (revertErr) {
 				console.error('updateBranding rollback failed:', revertErr);

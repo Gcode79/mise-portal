@@ -11,7 +11,7 @@
 // means even a mislabelled file downloads instead of running.
 import { error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { canAccessProject, vaultResponseHeaders } from '$lib/vault.js';
+import { canAccessProject, loadProjectForUser, vaultResponseHeaders } from '$lib/vault.js';
 
 const BUCKET = 'workspace_files';
 
@@ -26,11 +26,11 @@ export const GET = async ({ params, locals, setHeaders }) => {
 	// hooks.server.js, so RLS applies to this read.
 	const client = locals.supabase;
 
-	const { data: project } = await client
-		.from('projects')
-		.select('*')
-		.eq('id', params.projectId)
-		.single();
+	// Magic-invite members have no leg in the user-scoped projects RLS
+	// policy, so loadProjectForUser() falls back to a membership-gated
+	// admin read of this project id only. Non-members keep the original
+	// soft-fail "Not found."
+	const { project } = await loadProjectForUser(client, locals.user, params.projectId);
 
 	// An unentitled caller must not be able to distinguish "no such project"
 	// from "not yours" - both collapse to the same refusal.

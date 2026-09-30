@@ -161,6 +161,13 @@ export async function canAccessProject(supabase, user, project) {
 	// this project. Checked via the admin client because project_members is
 	// deny-by-default under RLS. This is additive — the legacy client_email
 	// match above keeps working for projects created before invites existed.
+	//
+	// SECURITY (N1, audit cycle 2): the membership leg caps the effective
+	// role at 'client'. The caller's GLOBAL role (e.g. an agency subscriber
+	// invited to another studio's project as a collaborator) must not carry
+	// over — otherwise canManageVault() would let them upload/release from,
+	// and issue invoices through, a studio they don't own, while
+	// requireClientLeg() would 403 them on legitimate client actions.
 	try {
 		const { getAdminClient } = await import('./supabaseAdmin.js');
 		const { data: membership } = await getAdminClient()
@@ -169,7 +176,7 @@ export async function canAccessProject(supabase, user, project) {
 			.eq('project_id', project.id)
 			.eq('user_id', user.id)
 			.maybeSingle();
-		if (membership) return { allowed: true, role, reason: 'project member' };
+		if (membership) return { allowed: true, role: ROLE_CLIENT, reason: 'project member' };
 	} catch (e) {
 		console.error('canAccessProject membership check failed:', e);
 	}

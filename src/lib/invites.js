@@ -107,23 +107,24 @@ export async function getInviteByToken(admin, token) {
 }
 
 /**
- * PostgREST filter for the guarded invite claim: the row must not be expired
- * at claim time. A NULL expires_at means "never expires" (same rule as
- * isInviteUsable). Pure — unit-tested.
- * @param {Date} [now]
+ * Detect the RPC's 'invite_not_usable' raise. PostgREST surfaces a
+ * PL/pgSQL RAISE EXCEPTION as code P0001 with the message text.
+ * @param {any} err
  */
-export function inviteClaimExpiryFilter(now = new Date()) {
-	return `expires_at.is.null,expires_at.gt.${now.toISOString()}`;
+export function isInviteNotUsableError(err) {
+	return !!err && err.code === 'P0001' && /invite_not_usable/.test(err.message ?? '');
 }
 
 /**
  * Accept an invite for a signed-in user. Idempotent per user (re-joining is
- * a no-op), and the uses increment is guarded so concurrent accepts cannot
- * overshoot max_uses.
+ * a no-op).
  *
- * A failed membership write must never burn a use: the claim is released
- * with a guarded decrement (only when no concurrent claim moved `uses`
- * further — otherwise the row is left untouched rather than clobbered).
+ * Atomicity: the member insert and the guarded capacity claim run inside
+ * ONE PostgreSQL transaction (public.accept_project_invite, migration 022).
+ * A crash between claim and insert is impossible — there is no between —
+ * so a use can never be burned without its member row. The checks here are
+ * fast fail-closed gates; the RPC re-validates everything (revoked, expiry,
+ * capacity pin) inside the transaction as defense in depth.
  *
  * @param {any} admin
  * @param {InviteRow} invite
@@ -131,7 +132,8 @@ export function inviteClaimExpiryFilter(now = new Date()) {
  * @returns {Promise<{ joined: boolean, alreadyMember: boolean }>}
  */
 export async function acceptInvite(admin, invite, user) {
-	// Already a member? Nothing to do — do not burn a use.
+	// Already a member? Nothing to do — do not burn a use. (Fast path; the
+	// RPC enforces the same inside the transaction for the race case.)
 	const { data: existing } = await admin
 		.from('project_members')
 		.select('project_id')
@@ -142,40 +144,44 @@ export async function acceptInvite(admin, invite, user) {
 
 	if (!isInviteUsable(invite)) throw new Error('This invite link is no longer valid.');
 
-	// Guarded increment: only succeeds while uses < max_uses, not revoked, and
-	// not expired. The expiry re-check closes the race between the
-	// isInviteUsable() check above and this write.
-	const claimedUses = (invite.uses ?? 0) + 1;
-	const { data: claimed, error: claimErr } = await admin
-		.from('project_invites')
-		.update({ uses: claimedUses })
-		.eq('id', invite.id)
-		.eq('uses', invite.uses ?? 0)
-		.is('revoked_at', null)
-		.or(inviteClaimExpiryFilter())
-		.select('id')
-		.maybeSingle();
-	if (claimErr) throw new Error(`acceptInvite claim failed: ${claimErr.message}`);
-	if (!claimed) throw new Error('This invite link is no longer valid.');
+	const callRpc = async (claimedUses) => {
+		const { data, error } = await admin.rpc('accept_project_invite', {
+			p_invite_id: invite.id,
+			p_project_id: invite.project_id,
+			p_user_id: user.id,
+			p_email: user.email ?? null,
+			p_claimed_uses: claimedUses
+		});
+		if (error) {
+			const wrapped = new Error(error.message || 'accept_project_invite failed');
+			wrapped.code = error.code;
+			throw wrapped;
+		}
+		const row = Array.isArray(data) ? data[0] : data;
+		return { joined: !!row?.joined, alreadyMember: !!row?.already_member };
+	};
 
-	const { error: memberErr } = await admin.from('project_members').upsert(
-		{ project_id: invite.project_id, user_id: user.id, email: user.email ?? null },
-		{ onConflict: 'project_id,user_id' }
-	);
-	if (memberErr) {
-		// Release the claimed use so a transient membership failure does not
-		// burn it and lock the invitee out. Guarded: only decrements when
-		// `uses` is still exactly what we claimed (no concurrent accept moved
-		// it) — otherwise the row is left alone rather than clobbered.
-		const { error: releaseErr } = await admin
+	try {
+		return await callRpc(invite.uses ?? 0);
+	} catch (err) {
+		if (!isInviteNotUsableError(err)) throw err;
+		// The claim didn't take: either a concurrent accept moved `uses`
+		// past our pin (transient contention) or the row died between our
+		// read and the call. Re-read once and retry transparently; if the
+		// invite is genuinely dead, report it as invalid.
+		const { data: fresh } = await admin
 			.from('project_invites')
-			.update({ uses: claimedUses - 1 })
+			.select('id, project_id, expires_at, revoked_at, max_uses, uses, created_at')
 			.eq('id', invite.id)
-			.eq('uses', claimedUses);
-		if (releaseErr) console.error('acceptInvite claim release failed:', releaseErr);
-		throw new Error(`acceptInvite member insert failed: ${memberErr.message}`);
+			.maybeSingle();
+		if (!isInviteUsable(fresh)) throw new Error('This invite link is no longer valid.');
+		try {
+			return await callRpc(fresh.uses ?? 0);
+		} catch (retryErr) {
+			if (isInviteNotUsableError(retryErr)) throw new Error('This invite link is no longer valid.');
+			throw retryErr;
+		}
 	}
-	return { joined: true, alreadyMember: false };
 }
 
 /** Revoke an invite (sets revoked_at). Returns true when a row was revoked.

@@ -9,6 +9,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import {
 	canAccessProject,
 	canManageVault,
+	loadProjectForUser,
 	sniffContent,
 	vaultCapForPlan,
 	studioUsage,
@@ -31,11 +32,9 @@ const SNIFF_BYTES = 512;
 async function requireVaultManager(client, locals, projectId) {
 	if (!locals.user) throw error(401, 'Not signed in.');
 
-	const { data: project } = await client
-		.from('projects')
-		.select('*')
-		.eq('id', projectId)
-		.single();
+	// Member-aware load: magic-invite members reach this page read-only
+	// (canManageVault denies them below); the management gate is unchanged.
+	const { project } = await loadProjectForUser(client, locals.user, projectId);
 
 	if (!project) throw error(404, 'Project not found.');
 
@@ -51,11 +50,7 @@ export const load = async ({ params, locals }) => {
 	const client = locals.supabase;
 	if (!locals.user) throw error(401, 'Not signed in.');
 
-	const { data: project } = await client
-		.from('projects')
-		.select('*')
-		.eq('id', params.projectId)
-		.single();
+	const { project } = await loadProjectForUser(client, locals.user, params.projectId);
 
 	if (!project) throw error(404, 'Project not found.');
 

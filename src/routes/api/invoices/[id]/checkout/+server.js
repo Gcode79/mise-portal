@@ -5,7 +5,7 @@
 // project id supplied in the body — the URL id alone is never trusted.
 import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { canAccessProject } from '$lib/vault.js';
+import { canAccessProject, loadProjectForUser } from '$lib/vault.js';
 import { getProjectInvoice, createCheckoutSession } from '$lib/invoices.js';
 
 /** @type {import('./$types').RequestHandler} */
@@ -24,7 +24,11 @@ export const POST = async ({ params, request, locals, url }) => {
 	}
 
 	const client = locals.supabase;
-	const { data: project } = await client.from('projects').select('*').eq('id', projectId).single();
+	// Magic-invite members have no leg in the user-scoped projects RLS
+	// policy — without the member fallback they 404 here even though the
+	// project page (their portal) shows them the invoice. This is the pay
+	// path; members must reach it.
+	const { project } = await loadProjectForUser(client, locals.user, projectId);
 	if (!project) throw error(404, 'Not found.');
 
 	// Archived projects are read-only history: no new payments. JS property

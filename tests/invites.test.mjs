@@ -10,7 +10,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { newInviteToken, hashInviteToken, isInviteUsable, inviteClaimExpiryFilter } from '../src/lib/invites.js';
+import { newInviteToken, hashInviteToken, isInviteUsable, isInviteNotUsableError } from '../src/lib/invites.js';
 
 describe('invite tokens', () => {
 	it('generates 256-bit base64url tokens', async () => {
@@ -79,22 +79,27 @@ describe('invite validity', () => {
 	});
 });
 
-describe('invite claim expiry filter', () => {
-	it('builds a PostgREST or-filter with the current time', () => {
-		const now = new Date('2026-09-30T00:00:00.000Z');
-		const filter = inviteClaimExpiryFilter(now);
-		assert.equal(filter, 'expires_at.is.null,expires_at.gt.2026-09-30T00:00:00.000Z');
+describe('isInviteNotUsableError', () => {
+	it('detects the RPC raise (P0001 + invite_not_usable)', () => {
+		const err = new Error('invite_not_usable');
+		err.code = 'P0001';
+		assert.equal(isInviteNotUsableError(err), true);
 	});
 
-	it('defaults to the current time', () => {
-		const before = new Date().toISOString();
-		const filter = inviteClaimExpiryFilter();
-		const after = new Date().toISOString();
-		const ts = filter.replace('expires_at.is.null,expires_at.gt.', '');
-		assert.ok(ts >= before && ts <= after, `timestamp ${ts} should be ~now`);
+	it('rejects other Postgres errors', () => {
+		const err = new Error('something else');
+		err.code = 'P0001';
+		assert.equal(isInviteNotUsableError(err), false);
 	});
 
-	it('keeps NULL-expiry rows claimable (never expires)', () => {
-		assert.match(inviteClaimExpiryFilter(), /^expires_at\.is\.null,/);
+	it('rejects non-P0001 codes', () => {
+		const err = new Error('invite_not_usable');
+		err.code = '23505';
+		assert.equal(isInviteNotUsableError(err), false);
+	});
+
+	it('rejects null/undefined', () => {
+		assert.equal(isInviteNotUsableError(null), false);
+		assert.equal(isInviteNotUsableError(undefined), false);
 	});
 });

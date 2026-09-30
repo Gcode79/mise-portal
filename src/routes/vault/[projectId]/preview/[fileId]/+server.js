@@ -15,7 +15,7 @@
 
 import { error, redirect } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { canAccessProject, previewImageCapForPlan, previewImageLabel } from '$lib/vault.js';
+import { canAccessProject, loadProjectForUser, previewImageCapForPlan, previewImageLabel } from '$lib/vault.js';
 
 const BUCKET = 'workspace_files';
 const PREVIEW_TTL_SECONDS = 3600;
@@ -26,11 +26,9 @@ export const GET = async ({ params, locals }) => {
 
 	const client = locals.supabase;
 
-	const { data: project } = await client
-		.from('projects')
-		.select('id, agency_id')
-		.eq('id', params.projectId)
-		.single();
+	// Same member fallback as the byte route: magic-invite members have no
+	// leg in the user-scoped projects RLS policy.
+	const { project } = await loadProjectForUser(client, locals.user, params.projectId);
 
 	// Same collapse as the byte route: unentitled callers can't distinguish
 	// "no such project" from "not yours".

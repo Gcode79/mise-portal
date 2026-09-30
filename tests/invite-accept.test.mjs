@@ -1,7 +1,15 @@
 // tests/invite-accept.test.mjs
 //
-// acceptInvite claim/release semantics + loadProjectForUser member fallback.
-// Uses in-memory fake PostgREST chains — no database. Run with: npm test
+// acceptInvite RPC semantics + loadProjectForUser member fallback.
+// Uses in-memory fakes — no database. Run with: npm test
+//
+// acceptInvite delegates the member insert + guarded capacity claim to the
+// public.accept_project_invite RPC (migration 022) in ONE transaction, so
+// these tests assert the JS contract around it: correct pin arguments,
+// already-member fast path, fail-closed pre-checks, and the single
+// transparent retry on a contention pin miss. The transactionality itself
+// (crash-safety, concurrent capacity) is proven by
+// tests/harness-022-accept-invite.sql against real PostgreSQL.
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,26 +28,27 @@ const INVITE = () => ({
 const USER = { id: 'user-1', email: 'Client@Example.com' };
 
 /**
- * Minimal chainable fake of the supabase-js query builder. Only the methods
- * acceptInvite / loadProjectForUser call are implemented; awaiting a chain
- * that never reached a terminal method resolves to the chain itself (the
- * release update path), matching `const { error } = await chain`.
+ * Fake admin client. `from()` covers the already-member pre-check and the
+ * retry re-read; `rpc()` simulates the accept_project_invite RPC.
+ *
+ * rpcBehavior:
+ *   'ok'               -> [{ joined: true, already_member: false }]
+ *   'already-member'   -> [{ joined: false, already_member: true }]
+ *   'not-usable'       -> P0001 invite_not_usable, every call
+ *   'not-usable-then-ok' -> first call P0001, retry succeeds
+ *   'db-down'          -> non-P0001 transport error
  */
-function makeAdmin({ isMember = false, claimSucceeds = true, upsertError = null, memberProject = null } = {}) {
+function makeAdmin({ isMember = false, memberProject = null, rpcBehavior = 'ok', freshInvite = null } = {}) {
 	const calls = [];
+	const rpcCalls = [];
 	const table = (name) => {
-		const c = { _name: name, _patch: null };
+		const c = { _name: name };
 		c.select = (...a) => (calls.push([name, 'select', a]), c);
 		c.eq = (k, v) => (calls.push([name, 'eq', k, v]), c);
-		c.is = (k, v) => (calls.push([name, 'is', k, v]), c);
-		c.or = (f) => (calls.push([name, 'or', f]), c);
-		c.update = (patch) => (calls.push([name, 'update', { ...patch }]), (c._patch = patch), c);
-		c.upsert = async (row, opts) => (calls.push([name, 'upsert', row, opts]), { error: upsertError });
-		c.delete = () => (calls.push([name, 'delete']), c);
 		c.maybeSingle = async () => {
 			calls.push([name, 'maybeSingle']);
 			if (name === 'project_members') return { data: isMember ? { project_id: 'proj-1' } : null, error: null };
-			if (name === 'project_invites') return { data: claimSucceeds ? { id: 'inv-1' } : null, error: null };
+			if (name === 'project_invites') return { data: freshInvite, error: null };
 			if (name === 'projects') return { data: memberProject, error: null };
 			return { data: null, error: null };
 		};
@@ -50,56 +59,95 @@ function makeAdmin({ isMember = false, claimSucceeds = true, upsertError = null,
 		};
 		return c;
 	};
-	return { from: table, calls };
+	const rpc = async (fn, args) => {
+		rpcCalls.push({ fn, args });
+		if (fn !== 'accept_project_invite') return { data: null, error: { message: 'unknown function', code: '42883' } };
+		if (rpcBehavior === 'ok') return { data: [{ joined: true, already_member: false }], error: null };
+		if (rpcBehavior === 'already-member') return { data: [{ joined: false, already_member: true }], error: null };
+		if (rpcBehavior === 'not-usable') return { data: null, error: { message: 'invite_not_usable', code: 'P0001' } };
+		if (rpcBehavior === 'not-usable-then-ok') {
+			if (rpcCalls.length === 1) return { data: null, error: { message: 'invite_not_usable', code: 'P0001' } };
+			return { data: [{ joined: true, already_member: false }], error: null };
+		}
+		if (rpcBehavior === 'db-down') return { data: null, error: { message: 'connection refused', code: '08006' } };
+		throw new Error(`unknown rpcBehavior ${rpcBehavior}`);
+	};
+	return { from: table, rpc, calls, rpcCalls };
 }
 
-const updatesFor = (calls, table) =>
-	calls.filter(([t, op]) => t === table && op === 'update').map(([, , patch]) => patch);
-const eqFiltersFor = (calls, table, opIndex = 0) =>
-	calls.filter(([t, op]) => t === table && op === 'eq');
-
-describe('acceptInvite claim/release', () => {
-	it('happy path claims exactly one use and joins', async () => {
+describe('acceptInvite RPC contract', () => {
+	it('happy path calls the RPC with the guarded pin and joins', async () => {
 		const admin = makeAdmin();
 		const res = await acceptInvite(admin, INVITE(), USER);
 		assert.deepEqual(res, { joined: true, alreadyMember: false });
-		assert.deepEqual(updatesFor(admin.calls, 'project_invites'), [{ uses: 1 }]);
-		const upsert = admin.calls.find(([t, op]) => t === 'project_members' && op === 'upsert');
-		assert.ok(upsert, 'membership upsert ran');
-		assert.equal(upsert[2].user_id, 'user-1');
+		assert.equal(admin.rpcCalls.length, 1);
+		const { fn, args } = admin.rpcCalls[0];
+		assert.equal(fn, 'accept_project_invite');
+		// N5 claim-guard assertion: the capacity pin comes from the invite
+		// read, so a concurrent accept that moved `uses` cannot be clobbered.
+		assert.deepEqual(args, {
+			p_invite_id: 'inv-1',
+			p_project_id: 'proj-1',
+			p_user_id: 'user-1',
+			p_email: 'Client@Example.com',
+			p_claimed_uses: 0
+		});
+		// No direct table writes: the claim and the member insert both live
+		// inside the RPC transaction.
+		assert.equal(admin.calls.filter(([, op]) => op === 'update' || op === 'upsert').length, 0);
 	});
 
-	it('already-member short-circuits without burning a use', async () => {
+	it('already-member short-circuits without calling the RPC', async () => {
 		const admin = makeAdmin({ isMember: true });
 		const res = await acceptInvite(admin, INVITE(), USER);
 		assert.deepEqual(res, { joined: false, alreadyMember: true });
-		assert.equal(updatesFor(admin.calls, 'project_invites').length, 0);
+		assert.equal(admin.rpcCalls.length, 0);
 	});
 
-	it('expired invite throws before any write', async () => {
+	it('expired invite throws before the RPC', async () => {
 		const admin = makeAdmin();
 		const expired = { ...INVITE(), expires_at: new Date(Date.now() - 1000).toISOString() };
 		await assert.rejects(() => acceptInvite(admin, expired, USER), /no longer valid/);
-		assert.equal(updatesFor(admin.calls, 'project_invites').length, 0);
-		assert.equal(admin.calls.filter(([t, op]) => t === 'project_members' && op === 'upsert').length, 0);
+		assert.equal(admin.rpcCalls.length, 0);
 	});
 
-	it('a failed member insert releases the claimed use (guarded decrement)', async () => {
-		const admin = makeAdmin({ upsertError: { message: 'db exploded' } });
-		await assert.rejects(() => acceptInvite(admin, INVITE(), USER), /member insert failed/);
-		const updates = updatesFor(admin.calls, 'project_invites');
-		assert.deepEqual(updates, [{ uses: 1 }, { uses: 0 }]);
-		// The release is guarded: it only decrements when uses is still
-		// exactly what this accept claimed (no concurrent claim moved it).
-		const eqs = eqFiltersFor(admin.calls, 'project_invites');
-		const releaseGuard = eqs.filter(([, , k, v]) => k === 'uses' && v === 1);
-		assert.ok(releaseGuard.length >= 1, 'release update carries .eq(uses, claimedUses)');
+	it('revoked invite throws before the RPC', async () => {
+		const admin = makeAdmin();
+		const revoked = { ...INVITE(), revoked_at: new Date().toISOString() };
+		await assert.rejects(() => acceptInvite(admin, revoked, USER), /no longer valid/);
+		assert.equal(admin.rpcCalls.length, 0);
 	});
 
-	it('a lost claim race throws without touching membership', async () => {
-		const admin = makeAdmin({ claimSucceeds: false });
+	it('RPC already_member race returns alreadyMember without error', async () => {
+		// The JS pre-check passed, but a concurrent join won the race inside
+		// the transaction: ON CONFLICT DO NOTHING -> (false, true).
+		const admin = makeAdmin({ rpcBehavior: 'already-member' });
+		const res = await acceptInvite(admin, INVITE(), USER);
+		assert.deepEqual(res, { joined: false, alreadyMember: true });
+	});
+
+	it('pin miss retries once with a fresh pin', async () => {
+		// A concurrent accept moved uses 0 -> 1 between our read and the
+		// RPC call. The retry re-reads and re-pins transparently.
+		const fresh = { ...INVITE(), uses: 1 };
+		const admin = makeAdmin({ rpcBehavior: 'not-usable-then-ok', freshInvite: fresh });
+		const res = await acceptInvite(admin, INVITE(), USER);
+		assert.deepEqual(res, { joined: true, alreadyMember: false });
+		assert.equal(admin.rpcCalls.length, 2);
+		assert.equal(admin.rpcCalls[0].args.p_claimed_uses, 0);
+		assert.equal(admin.rpcCalls[1].args.p_claimed_uses, 1);
+	});
+
+	it('pin miss with a dead invite on re-read throws no-longer-valid', async () => {
+		const dead = { ...INVITE(), revoked_at: new Date().toISOString(), uses: 3 };
+		const admin = makeAdmin({ rpcBehavior: 'not-usable', freshInvite: dead });
 		await assert.rejects(() => acceptInvite(admin, INVITE(), USER), /no longer valid/);
-		assert.equal(admin.calls.filter(([t, op]) => t === 'project_members' && op === 'upsert').length, 0);
+		assert.equal(admin.rpcCalls.length, 1, 'no second RPC after a dead re-read');
+	});
+
+	it('non-usability RPC errors propagate unwrapped', async () => {
+		const admin = makeAdmin({ rpcBehavior: 'db-down' });
+		await assert.rejects(() => acceptInvite(admin, INVITE(), USER), /connection refused/);
 	});
 });
 
@@ -118,7 +166,7 @@ describe('loadProjectForUser member fallback', () => {
 	it('user-scoped hit returns the project without touching the admin client', async () => {
 		let adminTouched = false;
 		const admin = makeAdmin();
-		const proxied = { from: (...a) => (adminTouched = true, admin.from(...a)), calls: admin.calls };
+		const proxied = { from: (...a) => (adminTouched = true, admin.from(...a)), rpc: admin.rpc, calls: admin.calls };
 		const { project, viaMemberFallback } = await loadProjectForUser(userClientHit(), USER, 'proj-1', proxied);
 		assert.equal(project.id, 'proj-1');
 		assert.equal(viaMemberFallback, false);
@@ -146,7 +194,7 @@ describe('loadProjectForUser member fallback', () => {
 	it('anonymous users never reach the admin client', async () => {
 		let adminTouched = false;
 		const admin = makeAdmin();
-		const proxied = { from: (...a) => (adminTouched = true, admin.from(...a)), calls: admin.calls };
+		const proxied = { from: (...a) => (adminTouched = true, admin.from(...a)), rpc: admin.rpc, calls: admin.calls };
 		const { project } = await loadProjectForUser(userClientMiss(), null, 'proj-1', proxied);
 		assert.equal(project, null);
 		assert.equal(adminTouched, false);
