@@ -94,7 +94,7 @@
                                 </td>
                                 <td>
                                     {#if r.planUnrecognized}
-                                        <span class="plan-flag" title="Plan not recognized — clients get the Solo preview rung and this studio contributes $0 to MRR. Fix the plan to restore what they're paying for.">⚠ unrecognized</span>
+                                        <span class="plan-flag" title="Plan not recognized — clients get the Solo preview rung and this studio contributes $0 to MRR. Fix the plan to restore what they're paying for."><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align: -1px;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> unrecognized</span>
                                     {:else}
                                         {r.plan}
                                     {/if}

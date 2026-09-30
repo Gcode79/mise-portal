@@ -422,7 +422,7 @@
 					<p class="form-success">Invoice issued — the client has been notified.</p>
 				{/if}
 				{#if form?.warning}
-					<p class="form-warning">⚠️ {form.warning}</p>
+					<p class="form-warning"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align: -2px; margin-right: 0.25rem;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>{form.warning}</p>
 				{/if}
 				{#if form?.error && !form?.issued}
 					<p class="form-error">{form.error}</p>

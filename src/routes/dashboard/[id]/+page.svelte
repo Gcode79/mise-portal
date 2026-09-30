@@ -151,8 +151,8 @@
 
                     {#if canManage}
                         <div class="admin-controls" style="display: flex; gap: 1rem; align-items: center;">
-                            <a href="/project/{project.id}" target="_blank" rel="noopener" class="admin-link" title="Open the client portal exactly as your client sees it">👁️ Preview client portal</a>
-                            <a href="/dashboard/{project.id}/settings" class="admin-link">⚙️ Edit Project</a>
+                            <a href="/project/{project.id}" target="_blank" rel="noopener" class="admin-link" title="Open the client portal exactly as your client sees it"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Preview client portal</a>
+                            <a href="/dashboard/{project.id}/settings" class="admin-link"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Edit Project</a>
                             <form method="POST" action="?/archiveWorkspace" use:enhance onsubmit={(e) => { if (!confirm('Archive this project? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
                                 <button type="submit" class="danger-btn" style="background: rgba(255,255,255,0.05); color: #A3A3A3; border: 1px solid rgba(255,255,255,0.1); padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8125rem; cursor: pointer;">Archive Project</button>
                             </form>
@@ -234,8 +234,8 @@
         {/snippet}
         {#if milestones.length === 0}
         <div class="empty-state glass-card">
-            <div class="empty-icon">📝</div>
-            <p>Roadmap is being finalized.</p>
+            <div class="empty-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M12 19h4.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H12"/></svg></div>
+            <p>No milestones yet.{#if canManage} Add the first one below to start the roadmap.{/if}</p>
         </div>
         {#if canManage}
             <div class="empty-add-wrap">
@@ -335,10 +335,10 @@
                         return async ({ result, update }) => {
                             isUploading = false;
                             if (result.type === 'success') {
-                                showToast('✅ Document vaulted securely.');
+                                showToast('Document vaulted securely.');
                                 await update();
                             } else {
-                                showToast('❌ Upload failed.', 'error');
+                                showToast('Upload failed.', 'error');
                             }
                         };
                     }}>
@@ -359,14 +359,14 @@
                         >
                             <input type="file" name="file" required bind:this={fileInput} class="hidden-input" id="file-upload" onchange={(e) => e.target.closest('form').requestSubmit()} />
                             <label for="file-upload" class="dropzone-label">
-                                <span class="icon">📄</span>
+                                <span class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="12" x2="12" y2="21"/></svg></span>
                                 <span class="text">Drag & drop a file here, or <strong>click to browse</strong></span>
                             </label>
                         </div>
                         {#if canManage}
                         <label class="lock-toggle">
                             <input type="checkbox" name="lock_until_paid" value="1" checked />
-                            <span>🔒 Lock until the client pays</span>
+                            <span class="lock-label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Lock until the client pays</span>
                         </label>
                         {/if}
                     </form>
@@ -379,7 +379,7 @@
                     
                     {#if !canManage && files.length === 0}
                         <div class="empty-state glass-card">
-                            <div class="empty-icon">📁</div>
+                            <div class="empty-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div>
                             <p>No files securely shared yet.</p>
                         </div>
                     {:else}
@@ -466,7 +466,12 @@
 <div class="toast-container">
     {#each toasts as toast (toast.id)}
         <div class="toast {toast.type} fade-in-up">
-            {toast.message}
+            {#if toast.type === 'success'}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            {:else}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            {/if}
+            <span>{toast.message}</span>
         </div>
     {/each}
 </div>
@@ -671,6 +676,7 @@
     .dropzone-label strong { color: var(--brand-color); font-weight: 600; }
     .lock-toggle { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; font-size: 0.8rem; color: rgba(255,255,255,0.75); cursor: pointer; }
     .lock-toggle input { accent-color: var(--brand-color); width: 1rem; height: 1rem; cursor: pointer; }
+    .lock-label { display: inline-flex; align-items: center; gap: 0.375rem; }
 
     .toast-container { position: fixed; bottom: 24px; right: 24px; display: flex; flex-direction: column; gap: 8px; z-index: 9999; }
     .toast { background: #171717; color: white; padding: 12px 20px; border-radius: 8px; font-size: 0.875rem; font-weight: 500; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); display: flex; align-items: center; gap: 8px; }
