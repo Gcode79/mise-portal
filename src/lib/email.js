@@ -3,8 +3,8 @@
 // vault can reuse it instead of adding a second mail path.
 import { serverEnv } from './serverEnv.js';
 
-/** @param {string} to @param {string} subject @param {string} text */
-export const sendEmail = async (to, subject, text) => {
+/** @param {string} to @param {string} subject @param {string} text @param {string} [fromName] */
+export const sendEmail = async (to, subject, text, fromName = 'Mise Portal') => {
 	// Resolved per-request: `$env/dynamic/private` compiles to an empty object.
 	const { env } = serverEnv();
 	const apiKey = env.RESEND_API_KEY;
@@ -20,7 +20,9 @@ export const sendEmail = async (to, subject, text) => {
 			'Content-Type': 'application/json'
 		},
 		body: JSON.stringify({
-			from: 'Mise Portal <auth@miseportal.com>',
+			// White-label: the studio's name is the sender; the sending
+			// domain stays auth@miseportal.com until custom domains exist.
+			from: `${fromName} <auth@miseportal.com>`,
 			to: to,
 			subject: subject,
 			text: text

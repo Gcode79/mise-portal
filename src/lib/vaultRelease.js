@@ -119,10 +119,11 @@ export async function notifyClient(project, fileNames) {
 	try {
 		const { data: agency } = await admin
 			.from('users')
-			.select('studio_name')
+			.select('studio_name, hide_mise_branding, plan')
 			.eq('id', project.agency_id)
 			.maybeSingle();
 		if (agency?.studio_name) studioName = agency.studio_name;
+	const whiteLabel = agency?.hide_mise_branding === true && agency?.plan === 'whitelabel';
 	} catch {
 		// fall back to generic studio name
 	}
@@ -139,10 +140,10 @@ export async function notifyClient(project, fileNames) {
 		`${fileList}\n\n` +
 		`Download them anytime from your client portal:\n` +
 		`https://miseportal.com/project/${project.id}\n\n` +
-		`Thank you for your business,\n${studioName}\n` +
-		`Powered by Mise`;
+		`Thank you for your business,\n${studioName}` +
+		(whiteLabel ? '' : '\nPowered by Mise');
 	try {
-		await sendEmail(project.client_email, subject, body);
+		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal');
 	} catch (err) {
 		console.error('vault release email failed:', err);
 	}

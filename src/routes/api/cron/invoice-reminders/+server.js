@@ -58,6 +58,8 @@ export const POST = async ({ request }) => {
 
 	let flipped = 0;
 	let reminded = 0;
+	// Studio sender name per agency (white-label aware); resolved lazily.
+	const brandCache = new Map();
 
 	for (const inv of invoices ?? []) {
 		// Flip sent -> overdue the first time we see it past due.
@@ -81,10 +83,26 @@ export const POST = async ({ request }) => {
 
 		const { data: project } = await admin
 			.from('projects')
-			.select('id, project_name, client_email')
+			.select('id, project_name, client_email, agency_id')
 			.eq('id', inv.project_id)
 			.maybeSingle();
 		if (!project?.client_email) continue;
+
+		// White-label: the client sees the studio's name as the sender,
+		// never 'Mise Portal'. Resolved once per agency per sweep.
+		let fromName = 'Mise Portal';
+		if (project.agency_id) {
+			if (!brandCache.has(project.agency_id)) {
+				const { data: ag } = await admin
+					.from('users')
+					.select('studio_name, hide_mise_branding, plan')
+					.eq('id', project.agency_id)
+					.maybeSingle();
+				const wl = ag?.hide_mise_branding === true && ag?.plan === 'whitelabel';
+				brandCache.set(project.agency_id, wl ? ag?.studio_name || 'Your studio' : 'Mise Portal');
+			}
+			fromName = brandCache.get(project.agency_id);
+		}
 
 		const amount = (inv.amount_cents / 100).toFixed(2);
 		const due = inv.due_at ? new Date(inv.due_at).toLocaleDateString() : 'recently';
@@ -94,7 +112,8 @@ export const POST = async ({ request }) => {
 				`Reminder: invoice for ${project.project_name} — $${amount} was due ${due}`,
 				`A friendly reminder that your invoice for ${project.project_name} was due ${due}.\n\n` +
 					`Amount due: $${amount}\n` +
-					`Sign in to your portal to pay — your files unlock automatically:\nhttps://miseportal.com/project/${project.id}\n`
+					`Sign in to your portal to pay — your files unlock automatically:\nhttps://miseportal.com/project/${project.id}\n`,
+				fromName
 			);
 		} catch (err) {
 			console.error('invoice-reminders: email failed:', err);

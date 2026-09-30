@@ -1,4 +1,7 @@
 <!-- src/routes/project/[id]/+page.svelte -->
+<svelte:head>
+	<title>{brand.studioName ? `${brand.studioName} — ${data.project.project_name}` : data.project.project_name}</title>
+</svelte:head>
 <script>
 	let { data, form } = $props();
 
@@ -235,7 +238,7 @@
 										loading="lazy"
 										draggable="false"
 									/>
-									<span class="vault-thumb-watermark" aria-hidden="true">Mise</span>
+									<span class="vault-thumb-watermark" aria-hidden="true">{brand.whiteLabel ? (brand.studioName || '') : 'Mise'}</span>
 									<span class="vault-thumb-cta">Preview</span>
 								</button>
 							{/if}
@@ -311,7 +314,7 @@
 					{#if vaultPreview ? (vaultPreview.locked && isClientViewer) : data.deliverable.status === 'pending_approval'}
 						<div class="watermark" aria-hidden="true">
 							{#each Array(12) as _}
-								<span>Mise</span>
+								<span>{brand.whiteLabel ? (brand.studioName || '') : 'Mise'}</span>
 							{/each}
 						</div>
 					{/if}

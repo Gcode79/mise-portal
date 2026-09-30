@@ -24,7 +24,7 @@ export async function getInvoiceAgency(admin, agencyId) {
 	const { data, error } = await admin
 		.from('users')
 		.select(
-			'id, email, plan, is_founding, founding_take_rate_bps, stripe_connect_account_id, stripe_connect_onboarded, studio_name'
+			'id, email, plan, is_founding, founding_take_rate_bps, stripe_connect_account_id, stripe_connect_onboarded, studio_name, hide_mise_branding'
 		)
 		.eq('id', agencyId)
 		.maybeSingle();
@@ -99,6 +99,9 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 	if (project.client_email) {
 		try {
 			const studioName = agency.studio_name || 'Your studio';
+			// White-label: the toggle only takes effect on the White-Label
+			// plan - enforced here, mirroring the client portal.
+			const whiteLabel = agency.hide_mise_branding === true && agency.plan === 'whitelabel';
 			const amount = (invoice.amount_cents / 100).toFixed(2);
 			await sendEmail(
 				project.client_email,
@@ -112,8 +115,9 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 					(milestoneTitle
 						? `This invoice covers the milestone "${milestoneTitle}". Once your payment is complete, the locked files for that milestone will be released to you automatically.\n\n`
 						: `Once your payment is complete, any locked files for this project that aren't assigned to a milestone will be released to you automatically.\n\n`) +
-					`Thank you,\n${studioName}\n` +
-					`Powered by Mise`
+					`Thank you,\n${studioName}` +
+					(whiteLabel ? '' : '\nPowered by Mise'),
+				whiteLabel ? studioName : 'Mise Portal'
 			);
 		} catch (err) {
 			console.error('invoice email failed:', err);

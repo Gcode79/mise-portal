@@ -11,7 +11,7 @@
                 It may have expired, been revoked, or already reached its join limit. Ask the
                 studio for a fresh invite link.
             </p>
-            <a href="/" class="btn btn-primary">Back to Mise</a>
+            <a href="/" class="btn btn-primary">Back to home</a>
         {:else}
             <p class="eyebrow">You're invited</p>
             <h1>{data.projectName}</h1>
