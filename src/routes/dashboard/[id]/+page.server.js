@@ -108,6 +108,26 @@ export const load = async ({ params, locals }) => {
         console.error('Milestones load error:', milestonesError);
     }
 
+    // Milestones carrying a live (sent/overdue) invoice must not offer the
+    // "Invoice $X" button again — the issueInvoice action would reject it
+    // server-side, so offering it is a dead end. Read via the admin client:
+    // invoices has RLS enabled with no user-facing SELECT policies, so a
+    // user-scoped read silently returns nothing here.
+    let liveInvoiceMilestoneIds = [];
+    {
+        const { data: liveInvs, error: liveInvError } = await getAdminClient()
+            .from('invoices')
+            .select('milestone_id')
+            .eq('project_id', id)
+            .in('status', ['sent', 'overdue'])
+            .not('milestone_id', 'is', null);
+        if (liveInvError) {
+            console.error('live invoice lookup failed:', liveInvError);
+        } else {
+            liveInvoiceMilestoneIds = [...new Set((liveInvs || []).map((r) => r.milestone_id))];
+        }
+    }
+
     const { data: activities, error: activitiesError } = await locals.supabase
         .from('project_activities')
         .select('*')
@@ -125,6 +145,7 @@ export const load = async ({ params, locals }) => {
         activities: activities || [],
         user: locals.user,
         role,
+        liveInvoiceMilestoneIds,
         mediaLightbox: await loadMediaLightboxPref(project?.agency_id),
         studioName: await loadStudioName(project?.agency_id),
         avatarUrl: await loadAvatarUrl(locals.user),
@@ -675,7 +696,7 @@ export const actions = {
         return { success: true };
     },
 
-    archiveWorkspace: async ({ params, locals }) => {
+    archiveProject: async ({ params, locals }) => {
         const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
         if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
         const { id } = params;

@@ -2,7 +2,7 @@
     import { enhance } from '$app/forms';
 
     let { data, form } = $props();
-    let isSubmitting = false;
+    let isSubmitting = $state(false);
 
     const money = $derived(data.money ?? { rows: [], totals: {} });
     const reconcile = $derived(data.reconcile ?? { available: false, stuck: [] });
@@ -174,7 +174,7 @@
         {/if}
 
         <div class="provision-block">
-            <h2>Provision New Workspace</h2>
+            <h2>Provision New Project</h2>
             <p class="subtitle">Deploy a secure client environment.</p>
 
             <form method="POST" action="?/create" class="provision-form" use:enhance={() => {
@@ -189,7 +189,7 @@
                 {/if}
 
                 <div class="input-group">
-                    <label for="project_name">Workspace Name</label>
+                    <label for="project_name">Project Name</label>
                     <input type="text" id="project_name" name="project_name" placeholder="e.g., Acme Corp Implementation" required disabled={isSubmitting} />
                 </div>
 
@@ -212,7 +212,7 @@
                     {#if isSubmitting}
                         <span class="spinner"></span> Provisioning...
                     {:else}
-                        Create Workspace
+                        Create Project
                     {/if}
                 </button>
             </form>

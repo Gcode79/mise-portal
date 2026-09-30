@@ -5,7 +5,11 @@
 <script>
 	let { data, form } = $props();
 
+	import { inkForBrand } from '$lib/contrast.js';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
+	// Contrast-safe text for brand-colored surfaces (the studio can pick any
+	// brand color — white text on a light brand would be unreadable).
+	let brandInk = $derived(inkForBrand(brand.brandColor));
 	let activeTab = $state('vault');
 	let previewOpen = $state(false);
 	let showRevisionForm = $state(false);
@@ -87,7 +91,7 @@
 	}}
 />
 
-<div class="portal-page" style="--brand: {brand.brandColor};">
+<div class="portal-page" style="--brand: {brand.brandColor}; --brand-ink: {brandInk};">
 	<div class="background-mesh"></div>
 	<div class="portal-inner">
 	{#if data.error}
@@ -925,7 +929,7 @@
 		align-items: center;
 		gap: 0.5rem;
 		background: var(--brand);
-		color: #fff;
+		color: var(--brand-ink);
 		font-weight: 600;
 		font-size: 0.875rem;
 		padding: 0.625rem 1.25rem;
@@ -946,7 +950,7 @@
 	.btn-ghost {
 		padding: 0.5rem 1.5rem;
 		border: 1px solid rgba(255,255,255,0.15);
-		border-radius: 0.25rem;
+		border-radius: 8px;
 		color: rgba(255,255,255,0.8);
 		font-weight: 500;
 		background: transparent;

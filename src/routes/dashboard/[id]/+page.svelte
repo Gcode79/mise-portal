@@ -1,9 +1,26 @@
 <script>
     import { enhance } from '$app/forms';
+    import { onMount } from 'svelte';
+    import { inkForBrand } from '$lib/contrast.js';
     import NavBar from '$lib/components/NavBar.svelte';
 
     let { data, form } = $props();
     let { project, files, milestones, activities, user, role } = $derived(data);
+    // Contrast-safe text for brand-colored buttons — the studio can pick any
+    // brand color, and hardcoded white text breaks on light brands.
+    let brandInk = $derived(inkForBrand(project?.brand_color));
+    let liveInvoiceMilestoneIds = $derived(data.liveInvoiceMilestoneIds ?? []);
+    // Deep links (#files, #invites, #roadmap) must land on their section:
+    // SvelteKit hydrates after the browser's native fragment scroll, so on
+    // first load the page would otherwise sit at the top.
+    onMount(() => {
+        const hash = window.location.hash;
+        if (hash.length > 1) {
+            requestAnimationFrame(() => {
+                document.getElementById(hash.slice(1))?.scrollIntoView();
+            });
+        }
+    });
     let studioName = $derived(data.studioName || 'Mise Portal');
     /** @type {Array<{id: string, expires_at: string, revoked_at: string | null, max_uses: number, uses: number, created_at: string}>} */
     let invites = $derived(data.invites ?? []);
@@ -105,7 +122,7 @@
         mediaType = null;
     }
 
-    let isUploading = false;
+    let isUploading = $state(false);
     let fileInput;
 
     let isDragging = $state(false);
@@ -139,7 +156,7 @@
         isClient={role === 'client'}
     />
 
-    <main class="main-content fade-in-up" style="--brand-color: {project.brand_color || '#171717'};">
+    <main class="main-content fade-in-up" style="--brand-color: {project.brand_color || '#171717'}; --brand-ink: {brandInk};">
         <header class="workspace-header">
             <div class="title-row">
                 {#if project.logo_url}
@@ -158,7 +175,7 @@
                         <div class="admin-controls" style="display: flex; gap: 1rem; align-items: center;">
                             <a href="/project/{project.id}" target="_blank" rel="noopener" class="admin-link" title="Open the client portal exactly as your client sees it"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Preview client portal</a>
                             <a href="/dashboard/{project.id}/settings" class="admin-link"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Edit Project</a>
-                            <form method="POST" action="?/archiveWorkspace" use:enhance onsubmit={(e) => { if (!confirm('Archive this project? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
+                            <form method="POST" action="?/archiveProject" use:enhance onsubmit={(e) => { if (!confirm('Archive this project? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
                                 <button type="submit" class="danger-btn" style="background: rgba(255,255,255,0.05); color: #A3A3A3; border: 1px solid rgba(255,255,255,0.1); padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8125rem; cursor: pointer;">Archive Project</button>
                             </form>
                         </div>
@@ -289,6 +306,9 @@
                                         {/if}
                                     </form>
                                     {#if milestone.amount_cents && !milestone.paid_at}
+                                        {#if liveInvoiceMilestoneIds.includes(milestone.id)}
+                                            <span class="invoice-sent-note" title="This milestone already has an unpaid invoice.">Invoice sent — awaiting payment</span>
+                                        {:else}
                                         <form
                                             method="POST"
                                             action="/project/{project.id}?/issueInvoice"
@@ -319,6 +339,7 @@
                                                 {invoicing.has(milestone.id) ? 'Issuing…' : `Invoice $${(milestone.amount_cents / 100).toFixed(2)}`}
                                             </button>
                                         </form>
+                                        {/if}
                                     {/if}
                                 </div>
                             {/if}
@@ -363,16 +384,21 @@
                             ondrop={(e) => { 
                                 e.preventDefault(); 
                                 isDragging = false; 
+                                if (isUploading) return;
                                 if (e.dataTransfer.files.length) {
                                     fileInput.files = e.dataTransfer.files;
                                     e.target.closest('form').requestSubmit();
                                 }
                             }}
                         >
-                            <input type="file" name="file" required bind:this={fileInput} class="hidden-input" id="file-upload" onchange={(e) => e.target.closest('form').requestSubmit()} />
+                            <input type="file" name="file" required bind:this={fileInput} class="hidden-input" id="file-upload" onchange={(e) => { if (!isUploading) e.target.closest('form').requestSubmit(); }} />
                             <label for="file-upload" class="dropzone-label">
                                 <span class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="12" x2="12" y2="21"/></svg></span>
+                                {#if isUploading}
+                                <span class="text"><strong>Uploading…</strong></span>
+                                {:else}
                                 <span class="text">Drag & drop a file here, or <strong>click to browse</strong></span>
+                                {/if}
                             </label>
                         </div>
                         {#if canManage}
@@ -541,7 +567,7 @@
 
     .metrics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 1.5rem; }
     
-    .metric-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 1.5rem; }
+    .metric-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 1.5rem; scroll-margin-top: 5rem; }
     .invite-card { margin-bottom: 1.5rem; }
     .invite-lede { font-size: 0.875rem; color: rgba(255,255,255,0.55); margin: 0 0 1rem; line-height: 1.5; }
     .invite-error { font-size: 0.875rem; color: #F87171; margin: 0 0 1rem; }
@@ -615,6 +641,17 @@
     .milestone-amount { font-weight: 800; color: #fff; font-size: 0.9rem; }
     .milestone-files { font-size: 0.75rem; color: rgba(255,255,255,0.55); }
     .milestone-invoice-form { display: inline; }
+    .invoice-sent-note {
+        display: inline-block;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #7DD3FC;
+        background: rgba(125, 211, 252, 0.10);
+        border: 1px solid rgba(125, 211, 252, 0.25);
+        border-radius: 8px;
+        padding: 0.3rem 0.7rem;
+        white-space: nowrap;
+    }
     .admin-input.amount-input { max-width: 9rem; }
     .milestone-assign-form { display: inline; }
     .milestone-select {
@@ -650,7 +687,7 @@
     .admin-input:focus { border-color: var(--brand-color); }
     .admin-input::placeholder { color: rgba(255,255,255,0.30); }
     .date-input { flex-grow: 0; width: auto; color: rgba(255,255,255,0.60); }
-    .admin-submit-btn { background: var(--brand-color); color: white; border: none; border-radius: 6px; padding: 0.35rem 0.875rem; font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: filter 0.2s; }
+    .admin-submit-btn { background: var(--brand-color); color: var(--brand-ink); border: none; border-radius: 8px; padding: 0.35rem 0.875rem; font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: filter 0.2s; }
     .admin-submit-btn:hover { filter: brightness(1.15); }
 
     .file-actions { display: flex; align-items: center; gap: 0.5rem; }

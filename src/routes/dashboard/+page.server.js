@@ -81,11 +81,19 @@ export const load = async ({ locals }) => {
     if ((role === ROLE_AGENCY || role === ROLE_ADMIN) && (projects || []).length > 0) {
         try {
             const projectIds = projects.map((p) => p.id);
+            // Invoices AND invites are read through the admin client, scoped to
+            // this tenant's own project ids: both tables have RLS enabled
+            // with no user-facing SELECT policies, so user-scoped counts
+            // silently return 0 and the checklist steps can never complete.
+            // projectIds already came from the tenant-scoped projects query,
+            // so no cross-tenant leak. (project_files keeps its working
+            // tenant RLS policies, so it stays on the user client.)
+            const admin = getAdminClient();
             const [filesRes, invitesRes, invoicesRes, paidRes] = await Promise.all([
                 locals.supabase.from('project_files').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
-                locals.supabase.from('project_invites').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
-                locals.supabase.from('invoices').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
-                locals.supabase.from('invoices').select('id', { count: 'exact', head: true }).in('project_id', projectIds).eq('status', 'paid'),
+                admin.from('project_invites').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
+                admin.from('invoices').select('id', { count: 'exact', head: true }).in('project_id', projectIds),
+                admin.from('invoices').select('id', { count: 'exact', head: true }).in('project_id', projectIds).eq('status', 'paid'),
             ]);
             // "Invite your client" is done when the studio actually acted: an
             // invite link was created, or a client joined the project. Merely

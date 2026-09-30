@@ -15,6 +15,21 @@
     // selection; defaults to the most recent project.
     let selectedId = $state(null);
     let activeProject = $derived(projects.find((p) => p.id === selectedId) ?? projects[0] ?? null);
+    // Radiogroup keyboard support for the project pills: arrows move between
+    // pills (wrapping), Home/End jump to the ends. Selection follows focus,
+    // matching the click behavior.
+    function pillKeydown(e, i) {
+        const last = projects.length - 1;
+        let next = null;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = i === last ? 0 : i + 1;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = i === 0 ? last : i - 1;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = last;
+        if (next === null) return;
+        e.preventDefault();
+        selectedId = projects[next].id;
+        document.querySelectorAll('.project-pill')[next]?.focus();
+    }
     let isActive = $derived(userProfile?.subscription_status === 'active');
     let planName = $derived(userProfile?.plan && PLANS[userProfile.plan] ? PLANS[userProfile.plan].name : null);
     // Subscription enforcement state: drives the grace banner and read-only notice.
@@ -139,15 +154,18 @@
                 <div class="card-body">
                     {#if projects.length > 0}
                         {#if projects.length > 1}
-                            <div class="project-pills" aria-label="Select a project">
-                                {#each projects as p}
+                            <div class="project-pills" role="radiogroup" aria-label="Select a project">
+                                {#each projects as p, i}
                                     <button
                                         type="button"
+                                        role="radio"
+                                        aria-checked={p.id === activeProject.id}
+                                        tabindex={p.id === activeProject.id ? 0 : -1}
                                         class="project-pill"
                                         class:selected={p.id === activeProject.id}
-                                        aria-pressed={p.id === activeProject.id}
                                         title={p.project_name}
                                         onclick={() => (selectedId = p.id)}
+                                        onkeydown={(e) => pillKeydown(e, i)}
                                     >
                                         <span class="pill-dot" aria-hidden="true"></span>
                                         <span class="pill-name">{p.project_name}</span>
