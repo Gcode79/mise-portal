@@ -296,11 +296,14 @@ export const actions = {
 
         const owner = await isOwner(locals, project);
 
-        // Entitlement: a non-owner may only upload when they are entitled to
-        // the project (the client or an invite member). Without this, any
-        // signed-in user could write bytes into another studio's project
-        // folder, trigger a notification email to the victim studio, and
-        // burn the victim's storage cap.
+        // Entitlement (defense in depth): upload is studio-side only.
+        // Magic-invite members 404 on dashboard/[id] and the member portal
+        // (project/[id]) has no upload action, so members cannot upload
+        // anywhere. Without this check, any signed-in user who reached this
+        // action could write bytes into another studio's project folder,
+        // trigger a notification email to the victim studio, and burn the
+        // victim's storage cap. Member upload as a real feature is an
+        // explicit product decision (deferred), not an oversight.
         if (!owner) {
             const access = await canAccessProject(locals.supabase, locals.user, project);
             if (!access.allowed) return fail(403, { error: 'Unauthorized' });

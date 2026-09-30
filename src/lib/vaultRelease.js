@@ -11,6 +11,22 @@
 // Never import from client code: this module reaches the service_role client.
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { sendEmail, portalBaseUrl } from '$lib/email.js';
+import { moneyEmailRecipients } from './moneyRecipients.js';
+
+/**
+ * Send a money email to every recipient, one send per address (so neither
+ * party sees the other's email). Best-effort per address: logged, never
+ * thrown — matches the module's convention.
+ */
+async function sendMoneyEmail(recipients, logLabel, toArgs) {
+	for (const to of recipients) {
+		try {
+			await sendEmail(to, ...toArgs);
+		} catch (err) {
+			console.error(`${logLabel} failed for ${to}:`, err);
+		}
+	}
+}
 
 /**
  * Release one locked vault file. Idempotent: the UPDATE only touches the row
@@ -113,10 +129,11 @@ async function logRelease(admin, projectId, description) {
  * Resend had a bad minute. Exported so the Stripe webhook can send it
  * AFTER the payment RPC commits (email must never be inside the
  * transaction).
- * @param {any} project @param {string[]} fileNames
+ * @param {any} project @param {string[]} fileNames @param {string | null} [payerEmail]
  */
-export async function notifyClient(project, fileNames) {
-	if (!project.client_email || fileNames.length === 0) return;
+export async function notifyClient(project, fileNames, payerEmail = null) {
+	const recipients = moneyEmailRecipients(project, payerEmail);
+	if (recipients.length === 0 || fileNames.length === 0) return;
 	const admin = getAdminClient();
 	// agencyBrand (below) is a hoisted function declaration — safe to call here.
 	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
@@ -135,11 +152,12 @@ export async function notifyClient(project, fileNames) {
 		`${portalBaseUrl()}/project/${project.id}\n\n` +
 		`Thank you for your business,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
-	try {
-		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
-	} catch (err) {
-		console.error('vault release email failed:', err);
-	}
+	await sendMoneyEmail(recipients, 'vault release email', [
+		subject,
+		body,
+		whiteLabel ? studioName : 'Mise Portal',
+		ownerEmail
+	]);
 }
 
 /**
@@ -170,10 +188,11 @@ export async function agencyBrand(admin, agencyId) {
  * Payment receipt for the CLIENT. Sent on EVERY paid invoice — even when no
  * files were released — so a paying customer always has a paper trail.
  * Best-effort: logged, never thrown.
- * @param {{ project: any, invoice: any, milestoneTitle?: string | null, releasedCount?: number }} args
+ * @param {{ project: any, invoice: any, milestoneTitle?: string | null, releasedCount?: number, payerEmail?: string | null }} args
  */
-export async function sendPaymentReceipt({ project, invoice, milestoneTitle = null, releasedCount = 0 }) {
-	if (!project?.client_email) return;
+export async function sendPaymentReceipt({ project, invoice, milestoneTitle = null, releasedCount = 0, payerEmail = null }) {
+	const recipients = moneyEmailRecipients(project, payerEmail);
+	if (recipients.length === 0) return;
 	const admin = getAdminClient();
 	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	const amount = (invoice.amount_cents / 100).toFixed(2);
@@ -189,11 +208,12 @@ export async function sendPaymentReceipt({ project, invoice, milestoneTitle = nu
 		`${portalBaseUrl()}/project/${project.id}?tab=invoices\n\n` +
 		`Thank you for your business,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
-	try {
-		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
-	} catch (err) {
-		console.error('payment receipt email failed:', err);
-	}
+	await sendMoneyEmail(recipients, 'payment receipt email', [
+		subject,
+		body,
+		whiteLabel ? studioName : 'Mise Portal',
+		ownerEmail
+	]);
 }
 
 /**
@@ -281,10 +301,11 @@ export async function notifyOwnerVoidPayment({ project, invoice }) {
  * Tell the CLIENT their payment landed on a voided invoice.
  * Paper trail plus the refund expectation, so they are never left guessing.
  * Best-effort: logged, never thrown.
- * @param {{ project: any, invoice: any }} args
+ * @param {{ project: any, invoice: any, payerEmail?: string | null }} args
  */
-export async function notifyClientVoidPayment({ project, invoice }) {
-	if (!project?.client_email) return;
+export async function notifyClientVoidPayment({ project, invoice, payerEmail = null }) {
+	const recipients = moneyEmailRecipients(project, payerEmail);
+	if (recipients.length === 0) return;
 	const admin = getAdminClient();
 	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	const amount = (invoice.amount_cents / 100).toFixed(2);
@@ -294,11 +315,12 @@ export async function notifyClientVoidPayment({ project, invoice }) {
 		`No files were released against this payment. ${studioName} will review and issue a refund if appropriate — you don't need to do anything.\n\n` +
 		`Thank you,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
-	try {
-		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
-	} catch (err) {
-		console.error('client void-payment email failed:', err);
-	}
+	await sendMoneyEmail(recipients, 'client void-payment email', [
+		subject,
+		body,
+		whiteLabel ? studioName : 'Mise Portal',
+		ownerEmail
+	]);
 }
 
 /**
@@ -306,10 +328,11 @@ export async function notifyClientVoidPayment({ project, invoice }) {
  * The studio gets its own alert via notifyOwnerDuplicatePayment; the person
  * who was actually double-charged must hear it directly too.
  * Best-effort: logged, never thrown.
- * @param {{ project: any, invoice: any }} args
+ * @param {{ project: any, invoice: any, payerEmail?: string | null }} args
  */
-export async function notifyClientDuplicatePayment({ project, invoice }) {
-	if (!project?.client_email) return;
+export async function notifyClientDuplicatePayment({ project, invoice, payerEmail = null }) {
+	const recipients = moneyEmailRecipients(project, payerEmail);
+	if (recipients.length === 0) return;
 	const admin = getAdminClient();
 	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	const amount = (invoice.amount_cents / 100).toFixed(2);
@@ -323,11 +346,12 @@ export async function notifyClientDuplicatePayment({ project, invoice }) {
 		`Your studio has been alerted and will review the duplicate charge — you'll hear from them directly about next steps. You don't need to do anything right now.\n\n` +
 		`Thank you,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
-	try {
-		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
-	} catch (err) {
-		console.error('client duplicate-payment email failed:', err);
-	}
+	await sendMoneyEmail(recipients, 'client duplicate-payment email', [
+		subject,
+		body,
+		whiteLabel ? studioName : 'Mise Portal',
+		ownerEmail
+	]);
 }
 
 /**
@@ -336,10 +360,11 @@ export async function notifyClientDuplicatePayment({ project, invoice }) {
  * The unlock promise is conditional: only invoices with locked files pending
  * release may claim the files unlock on payment.
  * Best-effort: logged, never thrown.
- * @param {{ project: any, invoice: any, releasableCount?: number | null }} args
+ * @param {{ project: any, invoice: any, releasableCount?: number | null, payerEmail?: string | null }} args
  */
-export async function notifyClientPaymentFailed({ project, invoice, releasableCount = null }) {
-	if (!project?.client_email) return;
+export async function notifyClientPaymentFailed({ project, invoice, releasableCount = null, payerEmail = null }) {
+	const recipients = moneyEmailRecipients(project, payerEmail);
+	if (recipients.length === 0) return;
 	const admin = getAdminClient();
 	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	const amount = (invoice.amount_cents / 100).toFixed(2);
@@ -357,11 +382,12 @@ export async function notifyClientPaymentFailed({ project, invoice, releasableCo
 		`${portalBaseUrl()}/project/${project.id}?tab=invoices\n\n` +
 		`Thank you,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
-	try {
-		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
-	} catch (err) {
-		console.error('client payment-failed email failed:', err);
-	}
+	await sendMoneyEmail(recipients, 'client payment-failed email', [
+		subject,
+		body,
+		whiteLabel ? studioName : 'Mise Portal',
+		ownerEmail
+	]);
 }
 
 /**
@@ -424,10 +450,11 @@ export async function notifyOwnerInvoiceRefunded({ project, invoice, relockedCou
  * where the money goes, and what it means for their files — no claim that
  * downloaded files can be taken back.
  * Best-effort: logged, never thrown.
- * @param {{ project: any, invoice: any }} args
+ * @param {{ project: any, invoice: any, payerEmail?: string | null }} args
  */
-export async function notifyClientInvoiceRefunded({ project, invoice }) {
-	if (!project?.client_email) return;
+export async function notifyClientInvoiceRefunded({ project, invoice, payerEmail = null }) {
+	const recipients = moneyEmailRecipients(project, payerEmail);
+	if (recipients.length === 0) return;
 	const admin = getAdminClient();
 	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	const amount = (invoice.amount_cents / 100).toFixed(2);
@@ -438,11 +465,12 @@ export async function notifyClientInvoiceRefunded({ project, invoice }) {
 		`Access to any not-yet-downloaded files from this invoice has been re-locked in your portal. If anything looks wrong, reply to this email.\n\n` +
 		`Thank you,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
-	try {
-		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
-	} catch (err) {
-		console.error('client refund email failed:', err);
-	}
+	await sendMoneyEmail(recipients, 'client refund email', [
+		subject,
+		body,
+		whiteLabel ? studioName : 'Mise Portal',
+		ownerEmail
+	]);
 }
 
 /**
@@ -504,10 +532,11 @@ export async function notifyOwnerDisputeCreated({ project, invoice, reason = nul
  * not an accusation. They usually opened it with their bank; this just keeps
  * them informed that the studio knows.
  * Best-effort: logged, never thrown.
- * @param {{ project: any, invoice: any }} args
+ * @param {{ project: any, invoice: any, payerEmail?: string | null }} args
  */
-export async function notifyClientDisputeCreated({ project, invoice }) {
-	if (!project?.client_email) return;
+export async function notifyClientDisputeCreated({ project, invoice, payerEmail = null }) {
+	const recipients = moneyEmailRecipients(project, payerEmail);
+	if (recipients.length === 0) return;
 	const admin = getAdminClient();
 	const { studioName, whiteLabel, ownerEmail } = await agencyBrand(admin, project.agency_id);
 	const amount = (invoice.amount_cents / 100).toFixed(2);
@@ -517,11 +546,12 @@ export async function notifyClientDisputeCreated({ project, invoice }) {
 		`You don't need to do anything unless your bank contacts you directly. If the dispute wasn't intentional, reply to this email and we'll sort it out.\n\n` +
 		`Thank you,\n${studioName}` +
 		(whiteLabel ? '' : '\nPowered by Mise');
-	try {
-		await sendEmail(project.client_email, subject, body, whiteLabel ? studioName : 'Mise Portal', ownerEmail);
-	} catch (err) {
-		console.error('client dispute-created email failed:', err);
-	}
+	await sendMoneyEmail(recipients, 'client dispute-created email', [
+		subject,
+		body,
+		whiteLabel ? studioName : 'Mise Portal',
+		ownerEmail
+	]);
 }
 
 /**

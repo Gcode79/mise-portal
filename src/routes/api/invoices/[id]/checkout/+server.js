@@ -45,7 +45,16 @@ export const POST = async ({ params, request, locals, url }) => {
 	if (!invoice) throw error(404, 'Invoice not found.');
 
 	try {
-		const checkoutUrl = await createCheckoutSession({ admin, invoice, project, origin: url.origin });
+		// The signed-in payer's email rides along so the money emails reach
+		// the actual payer (magic-invite members can pay; client_email may
+		// be someone else). Persisted best-effort on the invoice row.
+		const checkoutUrl = await createCheckoutSession({
+			admin,
+			invoice,
+			project,
+			origin: url.origin,
+			payerEmail: locals.user.email ?? null
+		});
 		return json({ url: checkoutUrl });
 	} catch (err) {
 		console.error('invoice checkout failed:', err);

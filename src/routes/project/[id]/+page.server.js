@@ -42,6 +42,23 @@ function requireClientLeg(access, what) {
 	}
 	return null;
 }
+
+/**
+ * Archived projects are read-only history — not payable, not mutable.
+ * load enforces this with a 410, but SvelteKit form actions do not re-run
+ * load, so every mutating action calls this instead. A crafted POST against
+ * an archived project must fail closed.
+ * JS property check (not a query filter): is_archived may not exist
+ * pre-migration-016, and a missing-column filter would 500; a check on a
+ * possibly-undefined property is safe.
+ * @param {{ is_archived?: boolean } | null | undefined} project
+ */
+function failIfArchived(project) {
+	if (project?.is_archived) {
+		return fail(410, { error: 'This project has been archived and is no longer accessible.' });
+	}
+	return null;
+}
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ params, cookies, locals }) => {
 	// Auth is enforced by src/hooks.server.js before this runs.
@@ -283,6 +300,10 @@ export const actions = {
 		if (!access.allowed) {
 			return fail(403, { error: 'You do not have access to this project.' });
 		}
+		// Archived projects are read-only history — same invariant load
+		// enforces (failIfArchived). Form actions do not re-run load.
+		const archived = failIfArchived(project);
+		if (archived) return archived;
 		const clientOnly = requireClientLeg(access, 'approve deliverables');
 		if (clientOnly) return clientOnly;
 
@@ -353,6 +374,10 @@ export const actions = {
 		if (!access.allowed) {
 			return fail(403, { error: 'You do not have access to this project.' });
 		}
+		// Archived projects are read-only history — same invariant load
+		// enforces (failIfArchived). Form actions do not re-run load.
+		const archived = failIfArchived(project);
+		if (archived) return archived;
 		const clientOnly = requireClientLeg(access, 'withdraw approvals');
 		if (clientOnly) return clientOnly;
 
@@ -416,6 +441,10 @@ export const actions = {
 		if (!access.allowed) {
 			return fail(403, { error: 'You do not have access to this project.' });
 		}
+		// Archived projects are read-only history — same invariant load
+		// enforces (failIfArchived). Form actions do not re-run load.
+		const archived = failIfArchived(project);
+		if (archived) return archived;
 		const clientOnly = requireClientLeg(access, 'request revisions');
 		if (clientOnly) return clientOnly;
 
@@ -495,6 +524,10 @@ export const actions = {
 		if (!canManageVault(access)) {
 			return fail(403, { error: 'Only the owning studio can issue invoices.' });
 		}
+		// Archived projects are read-only history — same invariant load
+		// enforces (failIfArchived). Form actions do not re-run load.
+		const archived = failIfArchived(project);
+		if (archived) return archived;
 
 		// Subscription gate: a studio past grace can't issue new invoices.
 		{

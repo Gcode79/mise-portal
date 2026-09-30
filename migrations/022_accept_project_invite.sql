@@ -81,6 +81,7 @@ begin
 	update public.project_invites
 	   set uses = uses + 1
 	 where id = p_invite_id
+	   and project_id = p_project_id
 	   and uses = p_claimed_uses
 	   and revoked_at is null
 	   and (expires_at is null or expires_at > now())

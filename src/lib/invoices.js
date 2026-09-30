@@ -279,7 +279,7 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
  * @param {{ admin: any, invoice: any, project: any, origin: string, _idemRetried?: boolean }} args
  * @returns {Promise<string | null>} the Checkout URL (null when Stripe gives none)
  */
-export async function createCheckoutSession({ admin, invoice, project, origin, _idemRetried = false }) {
+export async function createCheckoutSession({ admin, invoice, project, origin, payerEmail = null, _idemRetried = false }) {
 	if (!['sent', 'overdue'].includes(invoice.status)) {
 		throw new Error(`Invoice is ${invoice.status}; only sent or overdue invoices can be paid.`);
 	}
@@ -354,7 +354,10 @@ export async function createCheckoutSession({ admin, invoice, project, origin, _
 					metadata: { ...md }
 				},
 				metadata: { ...md },
-				customer_email: project.client_email || undefined,
+				// Stripe's own receipt goes to the actual payer — the
+				// signed-in user at checkout — not just client_email, which
+				// may be a different person (magic-invite members can pay).
+				customer_email: payerEmail || project.client_email || undefined,
 				// The invoice id rides along so the post-return poll can verify THIS
 				// invoice specifically, not just "any recent payment on the project".
 				success_url: `${origin}/project/${project.id}?invoice=paid&invoice_id=${invoice.id}`,
@@ -370,7 +373,7 @@ export async function createCheckoutSession({ admin, invoice, project, origin, _
 		if (err?.code === 'idempotency_key_in_use' && !_idemRetried) {
 			const fresh = await getProjectInvoice(admin, invoice.id, project.id);
 			if (!fresh) throw new Error('Invoice not found on this project.');
-			return createCheckoutSession({ admin, invoice: fresh, project, origin, _idemRetried: true });
+			return createCheckoutSession({ admin, invoice: fresh, project, origin, payerEmail, _idemRetried: true });
 		}
 		throw err;
 	}
@@ -410,6 +413,23 @@ export async function createCheckoutSession({ admin, invoice, project, origin, _
 					? 'This invoice was voided and can no longer be paid.'
 					: `This invoice is ${status} and can no longer be paid.`
 		);
+	}
+
+	// Record who initiated this checkout so the money emails can reach the
+	// actual payer (magic-invite members can pay; client_email may be a
+	// different person or empty). Best-effort and tolerant of a pre-023
+	// schema: a missing paid_by_email column must never break checkout —
+	// the webhook simply falls back to client_email-only behavior.
+	if (payerEmail) {
+		try {
+			const { error: payerError } = await admin
+				.from('invoices')
+				.update({ paid_by_email: payerEmail })
+				.eq('id', invoice.id);
+			if (payerError) console.error('paid_by_email persist failed (non-fatal):', payerError.message);
+		} catch (err) {
+			console.error('paid_by_email persist failed (non-fatal):', err?.message ?? err);
+		}
 	}
 
 	return session.url;

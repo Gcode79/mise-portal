@@ -361,4 +361,68 @@ describe('createCheckoutSession', () => {
 		assert.match(url, /^https:\/\/checkout\.stripe\.com\/pay\/cs_test_1$/);
 		assert.equal(admin.calls.updates[1].values.stripe_checkout_session_id, 'cs_test_1');
 	});
+
+	it('sends Stripe the actual payer email and persists paid_by_email', async () => {
+		const stripe = globalThis.__fakeStripe;
+		const admin = makeAdmin({
+			invoices: { update: { data: [{ id: 'inv_1' }], error: null } }
+		});
+
+		const url = await createCheckoutSession({
+			admin,
+			invoice: invoice(),
+			project,
+			origin: 'https://test.example',
+			payerEmail: 'member@example.com'
+		});
+
+		assert.match(url, /^https:\/\/checkout\.stripe\.com\/pay\//);
+		// Stripe's own receipt goes to the payer, not client_email.
+		assert.equal(stripe.calls.create[0].params.customer_email, 'member@example.com');
+		// The guarded session save plus the best-effort payer persist.
+		assert.equal(admin.calls.updates.length, 2);
+		assert.equal(admin.calls.updates[1].values.paid_by_email, 'member@example.com');
+	});
+
+	it('falls back to client_email for Stripe and skips the payer persist without one', async () => {
+		const stripe = globalThis.__fakeStripe;
+		const admin = makeAdmin({
+			invoices: { update: { data: [{ id: 'inv_1' }], error: null } }
+		});
+
+		await createCheckoutSession({
+			admin,
+			invoice: invoice(),
+			project,
+			origin: 'https://test.example'
+		});
+
+		assert.equal(stripe.calls.create[0].params.customer_email, 'client@example.com');
+		assert.equal(admin.calls.updates.length, 1);
+	});
+
+	it('a failed paid_by_email persist never breaks checkout', async () => {
+		const stripe = globalThis.__fakeStripe;
+		const admin = makeAdmin({
+			invoices: {
+				// Guarded session save succeeds; the best-effort payer
+				// persist fails (e.g. pre-023 schema without the column).
+				update: [
+					{ data: [{ id: 'inv_1' }], error: null },
+					{ data: null, error: { message: 'column "paid_by_email" does not exist' } }
+				]
+			}
+		});
+
+		const url = await createCheckoutSession({
+			admin,
+			invoice: invoice(),
+			project,
+			origin: 'https://test.example',
+			payerEmail: 'member@example.com'
+		});
+
+		assert.match(url, /^https:\/\/checkout\.stripe\.com\/pay\//);
+		assert.equal(stripe.calls.create.length, 1);
+	});
 });
