@@ -68,20 +68,54 @@ export const load = async ({ params, cookies, locals }) => {
 	// byte route at /vault/[projectId]/f/[fileId] refuses them until released.
 	// The admin client is used here because the studio (not the client) needs to
 	// see locked rows too, which the per-user RLS policy would otherwise hide.
-	const { data: vaultRows } = await getAdminClient()
-		.from('project_files')
-		.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at, milestone_id')
-		.eq('project_id', project.id)
-		.eq('is_vault', true)
-		.order('created_at', { ascending: false });
+	// milestone_id only exists once migration 014 is applied — fall back to
+	// the pre-014 select rather than breaking the portal.
+	let vaultRows = [];
+	{
+		const withMs = await getAdminClient()
+			.from('project_files')
+			.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at, milestone_id')
+			.eq('project_id', project.id)
+			.eq('is_vault', true)
+			.order('created_at', { ascending: false });
+		if (withMs.error && /milestone_id/i.test(withMs.error.message || '')) {
+			const { data } = await getAdminClient()
+				.from('project_files')
+				.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at')
+				.eq('project_id', project.id)
+				.eq('is_vault', true)
+				.order('created_at', { ascending: false });
+			vaultRows = (data || []).map((r) => ({ ...r, milestone_id: null }));
+		} else if (withMs.error) {
+			console.error('project vault files load failed:', withMs.error);
+		} else {
+			vaultRows = withMs.data || [];
+		}
+	}
 
 	// Milestones the client can see: title, amount, and paid state. The client
-	// needs to know which milestone gates which files.
-	const { data: milestoneRows } = await getAdminClient()
-		.from('project_milestones')
-		.select('id, title, amount_cents, paid_at, status')
-		.eq('project_id', project.id)
-		.order('created_at', { ascending: true });
+	// needs to know which milestone gates which files. amount_cents/paid_at
+	// only exist once migration 014 is applied — same fallback as above.
+	let milestoneRows = [];
+	{
+		const withAmt = await getAdminClient()
+			.from('project_milestones')
+			.select('id, title, amount_cents, paid_at, status')
+			.eq('project_id', project.id)
+			.order('created_at', { ascending: true });
+		if (withAmt.error && /amount_cents|paid_at/i.test(withAmt.error.message || '')) {
+			const { data } = await getAdminClient()
+				.from('project_milestones')
+				.select('id, title, status')
+				.eq('project_id', project.id)
+				.order('created_at', { ascending: true });
+			milestoneRows = (data || []).map((r) => ({ ...r, amount_cents: null, paid_at: null }));
+		} else if (withAmt.error) {
+			console.error('project milestones load failed:', withAmt.error);
+		} else {
+			milestoneRows = withAmt.data || [];
+		}
+	}
 
 	// It's okay if there's no pending deliverable; the UI handles it.
 	// Invoices for this project (metadata only). Served via the admin client

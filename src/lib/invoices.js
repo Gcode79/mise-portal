@@ -64,20 +64,24 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 	}
 
 	const takeBps = takeRateBpsForAgency(agency);
+	// milestone_id only exists once migration 014 is applied — including the
+	// key against a pre-014 database breaks every invoice insert, so it is
+	// only sent when this is actually a milestone invoice.
+	const row = {
+		project_id: project.id,
+		agency_id: agency.id,
+		amount_cents: Math.round(amountCents),
+		currency: 'usd',
+		status: 'sent',
+		take_rate_bps: takeBps,
+		stripe_connected_account_id: agency.stripe_connect_account_id,
+		due_at: dueAt,
+		sent_at: new Date().toISOString()
+	};
+	if (milestoneId) row.milestone_id = milestoneId;
 	const { data: invoice, error } = await admin
 		.from('invoices')
-		.insert({
-			project_id: project.id,
-			agency_id: agency.id,
-			amount_cents: Math.round(amountCents),
-			currency: 'usd',
-			status: 'sent',
-			take_rate_bps: takeBps,
-			stripe_connected_account_id: agency.stripe_connect_account_id,
-			due_at: dueAt,
-			sent_at: new Date().toISOString(),
-			milestone_id: milestoneId
-		})
+		.insert(row)
 		.select('*')
 		.single();
 
