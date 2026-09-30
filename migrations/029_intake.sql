@@ -1,12 +1,12 @@
-// 029_intake.sql — Client intake questionnaires, v1.
-//
-// One questionnaire per project: the studio defines questions (text /
-// textarea / select), the client answers them in the portal. Submissions
-// are atomic via submit_intake_answers() — validation + delete + insert in
-// a single transaction, fail-closed on archived projects.
-//
-// Tight v1 scope: no conditional logic, no file-upload answers, no
-// multi-page flow, no question editing (delete + re-add).
+-- 029_intake.sql — Client intake questionnaires, v1.
+--
+-- One questionnaire per project: the studio defines questions (text /
+-- textarea / select), the client answers them in the portal. Submissions
+-- are atomic via submit_intake_answers() — validation + delete + insert in
+-- a single transaction, fail-closed on archived projects.
+--
+-- Tight v1 scope: no conditional logic, no file-upload answers, no
+-- multi-page flow, no question editing (delete + re-add).
 
 create table public.intake_questions (
 	id uuid primary key default gen_random_uuid(),
