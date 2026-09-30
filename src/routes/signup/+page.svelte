@@ -13,11 +13,12 @@
 			<div class="plan-grid">
 				{#each planOrder as key}
 					{@const p = plans[key]}
-					<label class="plan-card" class:selected={plan === key}>
-						<input type="radio" name="plan" value={key} checked={plan === key} onchange={() => (plan = key)} />
+					{@const comingSoon = key === 'whitelabel'}
+					<label class="plan-card" class:selected={plan === key} class:disabled={comingSoon}>
+						<input type="radio" name="plan" value={key} checked={plan === key} onchange={() => (plan = key)} disabled={comingSoon} />
 						<span class="plan-name">{p.name}</span>
 						<span class="plan-price">${p.price}<span class="per">/mo</span></span>
-						<span class="plan-tagline">{p.tagline}</span>
+						<span class="plan-tagline">{comingSoon ? 'Coming soon' : p.tagline}</span>
 					</label>
 				{/each}
 			</div>
@@ -64,6 +65,7 @@
 	.plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
 	.plan-card { position: relative; display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem 0.75rem; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
 	.plan-card input { position: absolute; opacity: 0; pointer-events: none; }
+	.plan-card.disabled { opacity: 0.55; cursor: not-allowed; }
 	.plan-card.selected { border-color: #6366F1; background: rgba(99, 102, 241, 0.10); }
 	.plan-name { color: var(--ink); font-weight: 600; font-size: 0.875rem; }
 	.plan-price { color: var(--ink); font-weight: 700; font-size: 1.25rem; }

@@ -1,7 +1,6 @@
 <script>
 	import { onMount } from 'svelte';
 	import { theme, initTheme, toggleTheme } from '$lib/theme.js';
-	import { FOUNDING_PAYMENT_URL } from '$lib/config.js';
 
 	let name = $state('');
 	let email = $state('');
@@ -221,6 +220,7 @@
 				<a class="btn btn-pri" href="/signup?plan=studio">Choose Studio</a>
 			</div>
 			<div class="plan">
+				<span class="tag">COMING SOON</span>
 				<h3>White-Label</h3>
 				<p class="for">For agencies that want it to look like theirs.</p>
 				<p class="price">$99<small>/month</small></p>
@@ -230,9 +230,10 @@
 					<li>500 GB file vault</li>
 					<li>Unlimited payment milestones</li>
 					<li>4K client previews</li>
-					<li>Your branding — clients never see "Mise"</li>
+					<li>Remove Mise branding from your client portal</li>
+					<li>Custom domain — on the roadmap</li>
 				</ul>
-				<a class="btn btn-ghost" href="/signup?plan=white-label">Choose White-Label</a>
+				<a class="btn btn-ghost" href="#founding-watch">Join the waitlist</a>
 			</div>
 		</div>
 		<div class="matrix">
@@ -297,13 +298,13 @@
 				<li>Founding badge on your portal.</li>
 			</ul>
 			<div class="found-cta">
-				<a class="btn btn-pri" href={FOUNDING_PAYMENT_URL} rel="noopener">Claim a founding spot.</a>
+				<a class="btn btn-pri" href="#founding-watch">Notify me at cutover</a>
 				<p class="found-note">25 spots. When they're gone, the rate lock goes with them.</p>
 			</div>
 		</div>
 
-		<div class="watch">
-			<h3>Watch the vault work</h3>
+		<div class="watch" id="founding-watch">
+			<h3>Get notified at cutover</h3>
 			<form onsubmit={submitInterest} novalidate>
 				<div class="watch-row">
 					<label class="sr-only" for="founding-name">Name</label>
@@ -317,7 +318,7 @@
 				{#if error}
 					<p class="watch-msg err" role="alert">{error}</p>
 				{:else if sent}
-					<p class="watch-msg ok" role="status">You're on the list — we'll send the 90-second walkthrough to your inbox.</p>
+					<p class="watch-msg ok" role="status">You're on the list — we'll email you when founding spots open.</p>
 				{/if}
 			</form>
 		</div>

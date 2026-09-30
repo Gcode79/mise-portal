@@ -32,6 +32,9 @@ export const actions = {
 		if (!PLANS[planKey]) {
 			return fail(400, { email, error: 'Choose a plan to continue.' });
 		}
+		if (planKey === 'whitelabel') {
+			return fail(400, { email, plan: planKey, error: 'White-Label is coming soon — pick Solo or Studio to start today.' });
+		}
 
 		const priceId = env[PLAN_PRICE_ENV[planKey]];
 		if (!priceId) {
