@@ -4,6 +4,18 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<script>
+			/* Pre-paint theme: avoids a dark flash for light-mode users. Mirrors $lib/theme.js. */
+			try {
+				var t = localStorage.getItem('mise-theme');
+				if (t !== 'light' && t !== 'dark') {
+					t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+				}
+				document.documentElement.dataset.theme = t;
+			} catch (e) {
+				document.documentElement.dataset.theme = 'dark';
+			}
+		</script>
 		<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		%sveltekit.head%

@@ -1,4 +1,6 @@
 <script>
+	import { onMount } from 'svelte';
+	import { theme, initTheme, toggleTheme } from '$lib/theme.js';
 	import { FOUNDING_PAYMENT_URL } from '$lib/config.js';
 
 	let name = $state('');
@@ -6,6 +8,8 @@
 	let submitting = $state(false);
 	let sent = $state(false);
 	let error = $state('');
+
+	onMount(() => initTheme());
 
 	async function submitInterest(e) {
 		e.preventDefault();
@@ -63,6 +67,13 @@
 			<a href="#pricing">Pricing</a>
 			<a href="/login">Sign in</a>
 			<a class="btn btn-pri btn-sm" href="/signup">Get started</a>
+			<button type="button" class="theme-toggle" onclick={toggleTheme} aria-label={$theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} title="Toggle color theme">
+				{#if $theme === 'light'}
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+				{:else}
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+				{/if}
+			</button>
 		</div>
 	</div>
 </nav>
@@ -340,6 +351,31 @@
 		--cyan: #7DD3FC;
 		--indigo: #6366F1;
 		--muted: rgba(240, 245, 250, 0.62);
+		--nav-bg: rgba(7, 12, 20, 0.72);
+		--pill-bg: rgba(7, 12, 20, 0.8);
+		--faint: rgba(240, 245, 250, 0.18);
+		--placeholder: rgba(240, 245, 250, 0.38);
+		--foot-hi: rgba(240, 245, 250, 0.45);
+		--foot-lo: rgba(240, 245, 250, 0.35);
+		--foot-border: rgba(255, 255, 255, 0.06);
+		--band-bg: #070C14;
+	}
+	:root[data-theme='light'] {
+		--abyss: #F6F8FC;
+		--abyss2: #FFFFFF;
+		--panel: #FFFFFF;
+		--ink: #0D1520;
+		--cyan: #0284C7;
+		--indigo: #4F46E5;
+		--muted: rgba(13, 21, 32, 0.64);
+		--nav-bg: rgba(255, 255, 255, 0.78);
+		--pill-bg: rgba(13, 21, 32, 0.05);
+		--faint: rgba(13, 21, 32, 0.16);
+		--placeholder: rgba(13, 21, 32, 0.4);
+		--foot-hi: rgba(13, 21, 32, 0.52);
+		--foot-lo: rgba(13, 21, 32, 0.42);
+		--foot-border: rgba(13, 21, 32, 0.1);
+		--band-bg: #E9EEF6;
 	}
 
 	* { margin: 0; padding: 0; box-sizing: border-box; }
@@ -349,7 +385,7 @@
 	em { font-family: 'Fraunces', serif; font-style: italic; }
 
 	/* Nav */
-	nav { position: sticky; top: 0; z-index: 50; backdrop-filter: blur(14px); background: rgba(7, 12, 20, 0.72); border-bottom: 1px solid rgba(125, 211, 252, 0.1); }
+	nav { position: sticky; top: 0; z-index: 50; backdrop-filter: blur(14px); background: var(--nav-bg); border-bottom: 1px solid rgba(125, 211, 252, 0.1); }
 	.nav-in { display: flex; align-items: center; justify-content: space-between; padding: 0.9rem 0; }
 	.brand { display: flex; align-items: center; gap: 0.7rem; text-decoration: none; color: var(--ink); }
 	.brand img { width: 34px; height: 34px; display: block; }
@@ -357,6 +393,8 @@
 	.links { display: flex; gap: 2rem; align-items: center; }
 	.links a { color: var(--muted); text-decoration: none; font-size: 0.92rem; font-weight: 500; transition: color 0.2s; }
 	.links a:hover { color: var(--ink); }
+	.theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 2.1rem; height: 2.1rem; border-radius: 999px; background: transparent; border: 1px solid var(--foot-border); color: var(--muted); cursor: pointer; transition: all 0.2s; flex-shrink: 0; }
+	.theme-toggle:hover { color: var(--ink); border-color: var(--cyan); }
 	.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; text-decoration: none; font-weight: 600; font-size: 0.95rem; padding: 0.8rem 1.7rem; border-radius: 12px; transition: transform 0.15s ease, box-shadow 0.15s ease; }
 	.btn-pri { background: linear-gradient(135deg, var(--cyan), var(--indigo)); color: #06121f; box-shadow: 0 8px 28px rgba(99, 102, 241, 0.35); }
 	.btn-pri:hover { transform: translateY(-2px); box-shadow: 0 12px 34px rgba(99, 102, 241, 0.5); }
@@ -376,8 +414,8 @@
 	.browser { max-width: 880px; margin: 0 auto; border-radius: 16px; overflow: hidden; border: 1px solid rgba(125, 211, 252, 0.18); box-shadow: 0 40px 120px rgba(0, 0, 0, 0.6), 0 0 80px rgba(99, 102, 241, 0.1); background: var(--abyss2); text-align: left; }
 	.bbar { display: flex; align-items: center; gap: 0.8rem; padding: 0.7rem 1rem; background: #0D1526; border-bottom: 1px solid rgba(125, 211, 252, 0.1); }
 	.dots { display: flex; gap: 0.4rem; }
-	.dots i { width: 11px; height: 11px; border-radius: 50%; background: rgba(240, 245, 250, 0.18); display: block; }
-	.url { flex: 1; background: rgba(7, 12, 20, 0.8); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 8px; font-size: 0.75rem; color: var(--muted); padding: 0.35rem 0.9rem; text-align: center; }
+	.dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--faint); display: block; }
+	.url { flex: 1; background: var(--pill-bg); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 8px; font-size: 0.75rem; color: var(--muted); padding: 0.35rem 0.9rem; text-align: center; }
 	.bbody { display: grid; grid-template-columns: 200px 1fr; min-height: 380px; }
 	.side { background: #0A101D; border-right: 1px solid rgba(125, 211, 252, 0.1); padding: 1.2rem 0.9rem; }
 	.sbrand { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 1.6rem; padding: 0 0.3rem; }
@@ -405,7 +443,7 @@
 	.viewed i { width: 7px; height: 7px; border-radius: 50%; background: #34D399; box-shadow: 0 0 8px #34D399; }
 
 	/* Brand band */
-	.band { position: relative; margin: 2rem 0 0; overflow: hidden; background: #070C14; }
+	.band { position: relative; margin: 2rem 0 0; overflow: hidden; background: var(--band-bg); }
 	.band img { display: block; width: 100%; height: auto; }
 	.band .cap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 	.band .cap span { font-family: 'Fraunces', serif; font-style: italic; font-size: clamp(1.6rem, 4vw, 2.6rem); text-shadow: 0 4px 30px rgba(0, 0, 0, 0.8); letter-spacing: -0.01em; }
@@ -463,7 +501,7 @@
 	.watch h3 { font-size: 1.05rem; font-weight: 600; margin-bottom: 1rem; }
 	.watch-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 	.watch-row input { flex: 1; min-width: 180px; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.18); border-radius: 12px; color: var(--ink); font-family: inherit; font-size: 0.95rem; padding: 0.8rem 1rem; }
-	.watch-row input::placeholder { color: rgba(240, 245, 250, 0.38); }
+	.watch-row input::placeholder { color: var(--placeholder); }
 	.watch-row input:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(125, 211, 252, 0.12); }
 	.watch-row .btn { flex: none; }
 	.watch-row .btn:disabled { opacity: 0.6; cursor: not-allowed; }
@@ -481,14 +519,14 @@
 	.foot-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
 	.foot-brand .brand span { font-size: 1.1rem; }
 	.foot-brand p { color: var(--muted); font-size: 0.85rem; font-family: 'Fraunces', serif; font-style: italic; margin: 0.75rem 0 1rem; }
-	.foot-head { display: block; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: rgba(240, 245, 250, 0.45); margin-bottom: 0.9rem; }
+	.foot-head { display: block; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--foot-hi); margin-bottom: 0.9rem; }
 	.foot-col { display: flex; flex-direction: column; gap: 0.65rem; }
 	.foot-col a { color: var(--muted); font-size: 0.9rem; text-decoration: none; transition: color 0.2s; }
 	.foot-col a:hover { color: var(--cyan); }
 	.social-links { display: flex; gap: 0.9rem; align-items: center; }
 	.social-links a { color: var(--muted); display: inline-flex; transition: color 0.2s, transform 0.2s; }
 	.social-links a:hover { color: var(--cyan); transform: translateY(-1px); }
-	.foot-base { border-top: 1px solid rgba(255, 255, 255, 0.06); padding-top: 1.25rem; color: rgba(240, 245, 250, 0.35); font-size: 0.78rem; }
+	.foot-base { border-top: 1px solid var(--foot-border); padding-top: 1.25rem; color: var(--foot-lo); font-size: 0.78rem; }
 
 	/* Mobile */
 	@media (max-width: 860px) {

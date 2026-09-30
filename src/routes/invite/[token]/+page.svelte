@@ -39,8 +39,8 @@
 <style>
     .invite-page {
         min-height: 100vh;
-        background: #0a0a0a;
-        color: rgba(255, 255, 255, 0.92);
+        background: var(--bg);
+        color: var(--ink);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -50,8 +50,8 @@
     .invite-card {
         max-width: 480px;
         width: 100%;
-        background: rgba(255, 255, 255, 0.025);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: var(--surface);
+        border: 1px solid var(--border);
         border-radius: 16px;
         padding: 2.5rem 2rem;
         text-align: center;
@@ -72,13 +72,13 @@
         font-size: 1.75rem;
         font-weight: 700;
         letter-spacing: -0.02em;
-        color: #fff;
+        color: var(--ink);
         margin: 0 0 0.75rem;
     }
 
     .lede {
         font-size: 0.9375rem;
-        color: rgba(255, 255, 255, 0.6);
+        color: var(--ink-3);
         line-height: 1.6;
         margin: 0 0 1.5rem;
         font-family: 'Inter', sans-serif;
@@ -86,7 +86,7 @@
 
     .fine-print {
         font-size: 0.8125rem;
-        color: rgba(255, 255, 255, 0.4);
+        color: var(--ink-4);
         margin: 1rem 0 0;
         font-family: 'Inter', sans-serif;
     }

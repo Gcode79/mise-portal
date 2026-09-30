@@ -96,31 +96,31 @@
 </div>
 
 <style>
-    .new-project-layout { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at top, #171717 0%, #0A0A0A 60%); padding: 2rem; }
-    .panel { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 2.5rem; width: 100%; max-width: 520px; }
+    .new-project-layout { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 2rem; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2.5rem; width: 100%; max-width: 520px; }
     .fade-in-up { animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
     @keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 
     .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
-    .brand-mark { font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; color: #FFFFFF; }
-    .back-link { font-size: 0.8125rem; color: #A3A3A3; text-decoration: none; transition: color 0.2s; }
-    .back-link:hover { color: #FFFFFF; }
+    .brand-mark { font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; color: var(--ink); }
+    .back-link { font-size: 0.8125rem; color: var(--ink-3); text-decoration: none; transition: color 0.2s; }
+    .back-link:hover { color: var(--ink); }
 
-    h2 { font-size: 1.5rem; margin: 0 0 0.375rem 0; color: #FFFFFF; letter-spacing: -0.02em; }
-    .subtitle { font-size: 0.875rem; color: #A3A3A3; margin: 0 0 2rem 0; line-height: 1.6; }
+    h2 { font-size: 1.5rem; margin: 0 0 0.375rem 0; color: var(--ink); letter-spacing: -0.02em; }
+    .subtitle { font-size: 0.875rem; color: var(--ink-3); margin: 0 0 2rem 0; line-height: 1.6; }
 
     .project-form { display: flex; flex-direction: column; gap: 1.25rem; }
     .input-group { display: flex; flex-direction: column; gap: 0.5rem; }
     .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     @media (max-width: 560px) { .field-row { grid-template-columns: 1fr; } }
 
-    label { font-size: 0.8125rem; font-weight: 500; color: #FFFFFF; }
-    .optional { font-weight: 400; color: #737373; font-size: 0.75rem; }
-    .hint { font-size: 0.75rem; color: #737373; margin: 0; line-height: 1.5; }
+    label { font-size: 0.8125rem; font-weight: 500; color: var(--ink); }
+    .optional { font-weight: 400; color: var(--ink-4); font-size: 0.75rem; }
+    .hint { font-size: 0.75rem; color: var(--ink-4); margin: 0; line-height: 1.5; }
 
-    input { background: #171717; border: 1px solid #333; border-radius: 8px; padding: 0.6rem 1rem; font-size: 0.875rem; outline: none; transition: border-color 0.2s, box-shadow 0.2s; color: #FFFFFF; width: 100%; }
-    input:focus { border-color: #FFFFFF; box-shadow: 0 0 0 2px rgba(255,255,255,0.15); }
-    input:disabled { background: #1a1a1a; color: #525252; cursor: not-allowed; }
+    input { background: var(--bg-raise); border: 1px solid var(--border-2); border-radius: 8px; padding: 0.6rem 1rem; font-size: 0.875rem; outline: none; transition: border-color 0.2s, box-shadow 0.2s; color: var(--ink); width: 100%; }
+    input:focus { border-color: var(--border-2); box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35); }
+    input:disabled { background: var(--surface-2); color: var(--ink-4); cursor: not-allowed; }
     input[type="color"] { padding: 0.25rem; height: 2.5rem; cursor: pointer; }
 
     .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; padding: 0.75rem; border-radius: 8px; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: background 0.2s; margin-top: 0.25rem; }
@@ -130,5 +130,5 @@
     .error-banner { background: rgba(220,38,38,0.15); color: #F87171; padding: 0.75rem; border-radius: 6px; font-size: 0.875rem; border: 1px solid rgba(220,38,38,0.2); }
 
     @keyframes spin { to { transform: rotate(360deg); } }
-    .spinner { width: 14px; height: 14px; border: 2px solid #FFFFFF; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    .spinner { width: 14px; height: 14px; border: 2px solid var(--border-2); border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
 </style>

@@ -42,16 +42,16 @@
         align-items: center;
         justify-content: center;
         gap: 2rem;
-        background: #0a0a0a;
-        color: #fafafa;
+        background: var(--bg);
+        color: var(--ink);
         padding: 2rem;
         font-family: Inter, system-ui, sans-serif;
     }
     .error-card {
         text-align: center;
         max-width: 26rem;
-        background: rgba(255,255,255,0.03);
-        border: 1px solid rgba(255,255,255,0.08);
+        background: var(--surface);
+        border: 1px solid var(--border);
         border-radius: 12px;
         padding: 3rem 2.5rem;
     }
@@ -65,7 +65,7 @@
         color: transparent;
     }
     h1 { font-size: 1.25rem; margin: 0.75rem 0 0.5rem; letter-spacing: -0.01em; }
-    p { color: rgba(255,255,255,0.65); font-size: 0.9375rem; line-height: 1.6; margin: 0 0 1.75rem; }
+    p { color: var(--ink-3); font-size: 0.9375rem; line-height: 1.6; margin: 0 0 1.75rem; }
     .error-actions { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
     .btn-primary {
         background: linear-gradient(135deg, #7DD3FC, #6366F1);
@@ -77,12 +77,12 @@
         font-size: 0.9375rem;
     }
     .btn-ghost {
-        border: 1px solid rgba(255,255,255,0.15);
-        color: rgba(255,255,255,0.85);
+        border: 1px solid var(--border-2);
+        color: var(--ink-2);
         padding: 0.75rem 1.5rem;
         border-radius: 8px;
         text-decoration: none;
         font-size: 0.9375rem;
     }
-    .error-foot { color: rgba(255,255,255,0.35); font-size: 0.8125rem; }
+    .error-foot { color: var(--ink-4); font-size: 0.8125rem; }
 </style>

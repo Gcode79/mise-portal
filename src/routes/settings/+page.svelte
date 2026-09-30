@@ -507,8 +507,8 @@
 <style>
     .settings-page {
         min-height: 100vh;
-        background: #0a0a0a;
-        color: rgba(255, 255, 255, 0.92);
+        background: var(--bg);
+        color: var(--ink);
         padding: 2.5rem 1.25rem 5rem;
     }
 
@@ -535,13 +535,13 @@
         font-size: 2.25rem;
         font-weight: 700;
         letter-spacing: -0.025em;
-        color: #fff;
+        color: var(--ink);
         margin: 0 0 0.25rem;
     }
 
     .lede {
         font-size: 1rem;
-        color: rgba(255, 255, 255, 0.55);
+        color: var(--ink-3);
         margin: 0;
         font-family: 'Inter', sans-serif;
     }
@@ -554,7 +554,7 @@
     }
 
     .membership-main {
-        background: #101010;
+        background: var(--bg-soft);
         border-radius: 15px;
         padding: 1.75rem;
         display: flex;
@@ -568,25 +568,25 @@
         font-size: 1.75rem;
         font-weight: 700;
         letter-spacing: -0.02em;
-        color: #fff;
+        color: var(--ink);
         margin: 0;
     }
 
     .plan-price {
         font-size: 1.125rem;
-        color: rgba(255, 255, 255, 0.85);
+        color: var(--ink-2);
         margin: 0.25rem 0 0;
         font-family: 'Inter', sans-serif;
     }
 
     .plan-price span {
         font-size: 0.875rem;
-        color: rgba(255, 255, 255, 0.5);
+        color: var(--ink-3);
     }
 
     .plan-price.muted {
         font-size: 0.9375rem;
-        color: rgba(255, 255, 255, 0.5);
+        color: var(--ink-3);
     }
 
     .membership-meta {
@@ -619,7 +619,7 @@
     .take-rate,
     .renews {
         font-size: 0.8125rem;
-        color: rgba(255, 255, 255, 0.55);
+        color: var(--ink-3);
         font-family: 'Inter', sans-serif;
     }
 
@@ -644,14 +644,14 @@
         font-weight: 600;
         letter-spacing: 0.06em;
         text-transform: uppercase;
-        color: rgba(255, 255, 255, 0.5);
+        color: var(--ink-3);
         font-family: 'Inter', sans-serif;
     }
 
     /* Panels */
     .panel {
-        background: rgba(255, 255, 255, 0.025);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        background: var(--surface);
+        border: 1px solid var(--border);
         border-radius: 14px;
         padding: 1.75rem;
     }
@@ -661,13 +661,13 @@
         font-size: 1.25rem;
         font-weight: 600;
         letter-spacing: -0.015em;
-        color: #fff;
+        color: var(--ink);
         margin: 0 0 0.5rem;
     }
 
     .panel-lede {
         font-size: 0.875rem;
-        color: rgba(255, 255, 255, 0.55);
+        color: var(--ink-3);
         line-height: 1.6;
         margin: 0 0 1.25rem;
         font-family: 'Inter', sans-serif;
@@ -687,7 +687,7 @@
         height: 72px;
         border-radius: 50%;
         object-fit: cover;
-        border: 2px solid rgba(255, 255, 255, 0.15);
+        border: 2px solid var(--border-2);
         flex-shrink: 0;
     }
 
@@ -696,7 +696,7 @@
         align-items: center;
         justify-content: center;
         background: linear-gradient(135deg, #0ea5e9, #6366f1);
-        color: #fff;
+        color: var(--ink);
         font-weight: 700;
         font-size: 1.75rem;
         font-family: 'Inter', sans-serif;
@@ -734,20 +734,20 @@
 
     .usage-label {
         font-size: 0.875rem;
-        color: rgba(255, 255, 255, 0.6);
+        color: var(--ink-3);
         font-family: 'Inter', sans-serif;
     }
 
     .usage-value {
         font-size: 0.9375rem;
         font-weight: 600;
-        color: #fff;
+        color: var(--ink);
         font-family: 'Inter', sans-serif;
     }
 
     .usage-note {
         font-size: 0.8125rem;
-        color: rgba(255, 255, 255, 0.45);
+        color: var(--ink-4);
         margin: 0.5rem 0 0;
         font-family: 'Inter', sans-serif;
     }
@@ -755,7 +755,7 @@
     .meter {
         height: 8px;
         border-radius: 9999px;
-        background: rgba(255, 255, 255, 0.08);
+        background: var(--surface-3);
         overflow: hidden;
     }
 
@@ -795,13 +795,13 @@
         font-weight: 600;
         letter-spacing: 0.08em;
         text-transform: uppercase;
-        color: rgba(255, 255, 255, 0.45);
+        color: var(--ink-4);
         margin: 0 0 0.625rem;
         font-family: 'Inter', sans-serif;
     }
 
     .preview-portal {
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        border: 1px solid var(--border);
         border-radius: 12px;
         overflow: hidden;
         background: #0d0d0d;
@@ -813,7 +813,7 @@
         gap: 0.625rem;
         padding: 0.75rem 1rem;
         border-bottom: 2px solid #6366F1;
-        background: rgba(255, 255, 255, 0.03);
+        background: var(--surface);
     }
 
     .preview-mark {
@@ -825,7 +825,7 @@
         justify-content: center;
         font-weight: 700;
         font-size: 0.875rem;
-        color: #fff;
+        color: var(--ink);
         font-family: 'Inter', sans-serif;
     }
 
@@ -834,13 +834,13 @@
         height: 28px;
         border-radius: 8px;
         object-fit: contain;
-        background: #fff;
+        background: var(--bg);
     }
 
     .preview-name {
         font-size: 0.875rem;
         font-weight: 600;
-        color: #fff;
+        color: var(--ink);
         font-family: 'Inter', sans-serif;
     }
 
@@ -854,7 +854,7 @@
     .preview-line {
         height: 10px;
         border-radius: 9999px;
-        background: rgba(255, 255, 255, 0.08);
+        background: var(--surface-3);
     }
 
     .preview-cta {
@@ -864,7 +864,7 @@
         border-radius: 8px;
         font-size: 0.8125rem;
         font-weight: 600;
-        color: #fff;
+        color: var(--ink);
         font-family: 'Inter', sans-serif;
     }
 
@@ -878,20 +878,20 @@
     label {
         font-size: 0.8125rem;
         font-weight: 500;
-        color: rgba(255, 255, 255, 0.6);
+        color: var(--ink-3);
         font-family: 'Inter', sans-serif;
     }
 
     input[type='text'],
     input[type='email'],
     input[type='url'] {
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: var(--surface-2);
+        border: 1px solid var(--border);
         border-radius: 8px;
         padding: 0.625rem 0.875rem;
         font-size: 0.875rem;
         font-family: 'Inter', sans-serif;
-        color: rgba(255, 255, 255, 0.92);
+        color: var(--ink);
         outline: none;
         transition: border-color 0.2s, box-shadow 0.2s;
         width: 100%;
@@ -899,7 +899,7 @@
     }
 
     input::placeholder {
-        color: rgba(255, 255, 255, 0.3);
+        color: var(--ink-4);
     }
 
     input:focus {
@@ -922,10 +922,10 @@
         width: 52px;
         height: 40px;
         padding: 2px;
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        border: 1px solid var(--border);
         border-radius: 8px;
         cursor: pointer;
-        background: rgba(255, 255, 255, 0.05);
+        background: var(--surface-2);
     }
 
     .color-input-row input[type='text'] {
@@ -933,13 +933,13 @@
     }
 
     .plan-select {
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: var(--surface-2);
+        border: 1px solid var(--border);
         border-radius: 8px;
         padding: 0.625rem 0.875rem;
         font-size: 0.875rem;
         font-family: 'Inter', sans-serif;
-        color: rgba(255, 255, 255, 0.92);
+        color: var(--ink);
         outline: none;
         width: 100%;
         box-sizing: border-box;
@@ -951,8 +951,8 @@
     }
 
     .plan-select option {
-        background: #171717;
-        color: #fff;
+        background: var(--bg-raise);
+        color: var(--ink);
     }
 
     .info-row {
@@ -960,7 +960,7 @@
         justify-content: space-between;
         align-items: center;
         padding: 0.625rem 0;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        border-bottom: 1px solid var(--border);
     }
 
     .info-row:last-child {
@@ -969,14 +969,14 @@
 
     .info-label {
         font-size: 0.875rem;
-        color: rgba(255, 255, 255, 0.6);
+        color: var(--ink-3);
         font-family: 'Inter', sans-serif;
     }
 
     .info-value {
         font-size: 0.875rem;
         font-weight: 500;
-        color: rgba(255, 255, 255, 0.92);
+        color: var(--ink);
         font-family: 'Inter', sans-serif;
     }
 
@@ -987,10 +987,10 @@
         gap: 1rem;
         cursor: pointer;
         padding: 0.875rem 0;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        border-bottom: 1px solid var(--border);
     }
-    .whitelabel-form { margin-top: 1.5rem; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 0.5rem; }
-    .upsell-note { font-size: 0.875rem; color: rgba(255, 255, 255, 0.55); margin: 1rem 0 0; }
+    .whitelabel-form { margin-top: 1.5rem; border-top: 1px solid var(--border); padding-top: 0.5rem; }
+    .upsell-note { font-size: 0.875rem; color: var(--ink-3); margin: 1rem 0 0; }
 
     .toggle-text {
         display: flex;
@@ -1001,13 +1001,13 @@
     .toggle-title {
         font-size: 0.875rem;
         font-weight: 500;
-        color: rgba(255, 255, 255, 0.92);
+        color: var(--ink);
         font-family: 'Inter', sans-serif;
     }
 
     .toggle-desc {
         font-size: 0.8125rem;
-        color: rgba(255, 255, 255, 0.55);
+        color: var(--ink-3);
         font-family: 'Inter', sans-serif;
         line-height: 1.4;
     }
@@ -1123,11 +1123,11 @@
         margin-bottom: 1.5rem;
         font-size: 0.875rem;
         font-weight: 600;
-        color: var(--text-secondary, #a1a1aa);
+        color: var(--ink-3);
         text-decoration: none;
         transition: color 0.15s ease;
     }
     .back-link:hover {
-        color: var(--text-primary, #fafafa);
+        color: var(--ink);
     }
 </style>

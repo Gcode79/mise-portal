@@ -158,7 +158,7 @@
         font-size: 0.85rem;
         margin: 0 0 2rem;
         padding-bottom: 2rem;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        border-bottom: 1px solid var(--border);
     }
     .lede { font-size: 1.05rem; line-height: 1.7; color: rgba(240, 245, 250, 0.82); }
     h2 {
@@ -166,7 +166,7 @@
         font-weight: 600;
         letter-spacing: -0.01em;
         margin: 2.5rem 0 0.75rem;
-        color: #FFFFFF;
+        color: var(--ink);
     }
     p { line-height: 1.7; color: rgba(240, 245, 250, 0.72); margin: 0 0 1rem; font-size: 0.95rem; }
     ul { margin: 0 0 1rem; padding-left: 1.25rem; }

@@ -142,31 +142,31 @@
 </div>
 
 <style>
-	.vault { max-width: 56rem; margin: 0 auto; padding: 1.5rem; background: #f9fafb; min-height: 100vh; font-family: sans-serif; }
+	.vault { max-width: 56rem; margin: 0 auto; padding: 1.5rem; background: var(--bg-soft); min-height: 100vh; font-family: sans-serif; }
 	.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
-	h1 { font-size: 1.5rem; color: #111827; margin: 0; }
-	.sub { color: #6b7280; font-size: 0.875rem; margin: 0.25rem 0 0; }
-	.usage { background: #fff; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 1rem; margin-bottom: 1.25rem; }
-	.usage-row { display: flex; justify-content: space-between; font-size: 0.8125rem; color: #374151; margin-bottom: 0.5rem; }
-	.plan { text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; }
-	.bar { background: #e5e7eb; border-radius: 999px; height: 6px; overflow: hidden; }
+	h1 { font-size: 1.5rem; color: var(--ink); margin: 0; }
+	.sub { color: var(--ink-3); font-size: 0.875rem; margin: 0.25rem 0 0; }
+	.usage { background: var(--bg); border: 1px solid var(--border); border-radius: 0.5rem; padding: 1rem; margin-bottom: 1.25rem; }
+	.usage-row { display: flex; justify-content: space-between; font-size: 0.8125rem; color: var(--ink-2); margin-bottom: 0.5rem; }
+	.plan { text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
+	.bar { background: var(--surface-3); border-radius: 999px; height: 6px; overflow: hidden; }
 	.fill { background: linear-gradient(90deg, #7DD3FC, #6366F1); height: 100%; transition: width 0.2s; }
-	.drop { background: #fff; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 1rem; margin-bottom: 1.25rem; }
-	.hint { color: #6b7280; font-size: 0.8125rem; margin: 0.5rem 0 0; }
+	.drop { background: var(--bg); border: 1px solid var(--border); border-radius: 0.5rem; padding: 1rem; margin-bottom: 1.25rem; }
+	.hint { color: var(--ink-3); font-size: 0.8125rem; margin: 0.5rem 0 0; }
 	.files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-	.files li { display: flex; align-items: center; gap: 0.75rem; background: #fff; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.75rem; flex-wrap: wrap; }
-	.icon { background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 0.375rem; padding: 0.375rem 0.5rem; font-size: 0.6875rem; font-weight: 700; color: #4b5563; }
+	.files li { display: flex; align-items: center; gap: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.75rem; flex-wrap: wrap; }
+	.icon { background: var(--surface-2); border: 1px solid var(--border); border-radius: 0.375rem; padding: 0.375rem 0.5rem; font-size: 0.6875rem; font-weight: 700; color: var(--ink-2); }
 	.meta { display: flex; flex-direction: column; flex: 1; min-width: 12rem; }
-	.name { font-size: 0.875rem; color: #111827; word-break: break-all; }
+	.name { font-size: 0.875rem; color: var(--ink); word-break: break-all; }
 	.badge { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.5rem; border-radius: 999px; }
 	.badge.locked { background: #fef3c7; color: #92400e; }
 	.badge.released { background: #dcfce7; color: #166534; }
 	.acts { display: flex; gap: 0.5rem; align-items: center; }
-	.empty, .error, .ok { font-size: 0.875rem; color: #6b7280; }
+	.empty, .error, .ok { font-size: 0.875rem; color: var(--ink-3); }
 	.error { color: #b91c1c; }
 	.ok { color: #166534; }
-	.btn { display: inline-block; background: #111827; color: #fff; padding: 0.5rem 1rem; border-radius: 0.375rem; border: none; font-size: 0.875rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+	.btn { display: inline-block; background: #111827; color: #fff; padding: 0.5rem 1rem; border-radius: 8px; border: none; font-size: 0.875rem; font-weight: 600; text-decoration: none; cursor: pointer; }
 	.btn.pri { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; }
-	.btn.ghost { background: transparent; color: #111827; border: 1px solid #d1d5db; }
+	.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--border-2); }
 	.btn.tiny { padding: 0.25rem 0.625rem; font-size: 0.75rem; }
 </style>

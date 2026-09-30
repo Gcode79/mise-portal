@@ -62,16 +62,16 @@
 
 <style>
     .admin-layout { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem; }
-    .admin-panel { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 2.5rem; width: 100%; max-width: 500px; }
+    .admin-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2.5rem; width: 100%; max-width: 500px; }
     .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
     .brand-mark { font-weight: 700; color: var(--brand-color); }
-    .back-link { font-size: 0.8125rem; color: #A3A3A3; text-decoration: none; }
-    h2 { font-size: 1.5rem; margin: 0 0 1.5rem; color: #FFFFFF; }
+    .back-link { font-size: 0.8125rem; color: var(--ink-3); text-decoration: none; }
+    h2 { font-size: 1.5rem; margin: 0 0 1.5rem; color: var(--ink); }
     .provision-form { display: flex; flex-direction: column; gap: 1.5rem; }
     .input-group { display: flex; flex-direction: column; gap: 0.5rem; }
-    label { font-size: 0.8125rem; font-weight: 500; color: #FFFFFF; }
-    label .hint { font-weight: 400; color: rgba(255,255,255,0.45); }
-    input { background: #171717; border: 1px solid #333; border-radius: 8px; padding: 0.6rem 1rem; color: #FFFFFF; }
+    label { font-size: 0.8125rem; font-weight: 500; color: var(--ink); }
+    label .hint { font-weight: 400; color: var(--ink-4); }
+    input { background: var(--bg-raise); border: 1px solid var(--border-2); border-radius: 8px; padding: 0.6rem 1rem; color: var(--ink); }
     .submit-btn { background: var(--brand-color); color: var(--brand-ink); border: none; padding: 0.75rem; border-radius: 8px; cursor: pointer; }
     .error-banner { background: rgba(220, 38, 38, 0.15); color: #F87171; padding: 0.75rem; border-radius: 6px; }
 </style>
