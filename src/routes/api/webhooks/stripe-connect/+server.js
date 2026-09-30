@@ -36,6 +36,7 @@ import { getProjectInvoice, countReleasableFiles } from '$lib/invoices.js';
 import { classifyCheckoutEvent, classifyAsyncPaymentEvent, classifyPaymentIntentEvent } from '$lib/connectWebhook.js';
 import { claimStripeEvent } from '$lib/stripeWebhook.js';
 import { eventPayerEmail, payerEmailFromStripeObject } from '$lib/moneyRecipients.js';
+import { isFeeRacePayment } from '$lib/billing.js';
 import { notifyClient, sendPaymentReceipt, notifyOwnerPayment, notifyOwnerPaymentFailed, notifyClientPaymentFailed, notifyOwnerDuplicatePayment, notifyOwnerVoidPayment, notifyClientVoidPayment, notifyClientDuplicatePayment, notifyOwnerInvoiceRefunded, notifyClientInvoiceRefunded, notifyOwnerPartialRefund, notifyOwnerDisputeCreated, notifyClientDisputeCreated, notifyOwnerDisputeWon, notifyOwnerDisputeLost, notifyOwnerRefundUnprocessed } from '$lib/vaultRelease.js';
 
 /** Deliberately ignored event: log loudly, answer 200, claim nothing.
@@ -124,6 +125,47 @@ export const POST = async ({ request }) => {
 			if (!project) {
 				ignore('project not found', { event: event.id, projectId });
 				return;
+			}
+
+			// Fee-race reconciliation: the dunning sweep may have applied the late fee
+			// AFTER this Checkout Session was created but BEFORE the client
+			// completed it. The session is the quote the client agreed to — honor
+			// it by waiving the fee, then let the RPC apply the payment normally.
+			// Without this, the RPC's amount-mismatch guard would 5xx-loop on a
+			// payment that already moved money. `invoice` is a pre-webhook
+			// snapshot, so re-read the live row for the shape check.
+			// Idempotent: a retry finds late_fee_cents = 0 and skips the waive.
+			{
+				const { data: live } = await admin
+					.from('invoices')
+					.select('amount_cents, late_fee_cents')
+					.eq('id', invoiceId)
+					.maybeSingle();
+				if (
+					isFeeRacePayment({
+						paidCents: amountCents,
+						amountCents: live?.amount_cents,
+						lateFeeCents: live?.late_fee_cents
+					})
+				) {
+					const { data: waived } = await admin
+						.from('invoices')
+						.update({ late_fee_cents: 0, amount_cents: amountCents })
+						.eq('id', invoiceId)
+						.eq('late_fee_cents', live.late_fee_cents)
+						.in('status', ['sent', 'overdue'])
+						.select('id');
+					if (waived && waived.length > 0) {
+						await admin.from('project_activities').insert({
+							project_id: projectId,
+							action_type: 'late_fee_waived',
+							description:
+								`Late fee of $${(live.late_fee_cents / 100).toFixed(2)} waived — the client ` +
+								`completed checkout for the pre-fee amount before the fee landed. ` +
+								`Invoice paid in full at $${(amountCents / 100).toFixed(2)}.`
+						});
+					}
+				}
 			}
 
 			// Atomic: claim + mark-paid + release + activity in one transaction.

@@ -19,6 +19,7 @@ import {
 	DUNNING_MAX_TOUCHES,
 	lateFeeFor,
 	dunningTouchFor,
+	isFeeRacePayment,
 	applicationFeeFor,
 	TAKE_RATE_BPS
 } from '../src/lib/billing.js';
@@ -151,5 +152,31 @@ describe('buildDunningEmail', () => {
 			const { body } = buildDunningEmail({ stage, project, agency, invoice, baseUrl });
 			assert.match(body, /https:\/\/miseportal\.com\/project\/proj-123\?tab=invoices/);
 		}
+	});
+});
+
+describe('isFeeRacePayment', () => {
+	it('detects the exact pre-fee-subtotal shape', () => {
+		// $100 invoice + $5 fee = $105 amount_cents; client paid the $100 quote.
+		assert.equal(isFeeRacePayment({ paidCents: 10000, amountCents: 10500, lateFeeCents: 500 }), true);
+	});
+
+	it('rejects a full fee-inclusive payment (normal path, not a race)', () => {
+		assert.equal(isFeeRacePayment({ paidCents: 10500, amountCents: 10500, lateFeeCents: 500 }), false);
+	});
+
+	it('rejects when no fee was applied', () => {
+		assert.equal(isFeeRacePayment({ paidCents: 10000, amountCents: 10000, lateFeeCents: 0 }), false);
+	});
+
+	it('rejects overpayments and unrelated underpayments', () => {
+		assert.equal(isFeeRacePayment({ paidCents: 11000, amountCents: 10500, lateFeeCents: 500 }), false);
+		assert.equal(isFeeRacePayment({ paidCents: 9000, amountCents: 10500, lateFeeCents: 500 }), false);
+	});
+
+	it('rejects non-finite / missing inputs instead of throwing', () => {
+		assert.equal(isFeeRacePayment({ paidCents: null, amountCents: 10500, lateFeeCents: 500 }), false);
+		assert.equal(isFeeRacePayment({ paidCents: 10000, amountCents: undefined, lateFeeCents: 500 }), false);
+		assert.equal(isFeeRacePayment({}), false);
 	});
 });

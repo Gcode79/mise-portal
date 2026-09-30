@@ -93,6 +93,25 @@ export function dunningTouchFor(inv) {
 }
 
 /**
+ * Fee-race shape: the client completed a Checkout Session created BEFORE the
+ * dunning late fee landed, so the paid amount equals the pre-fee subtotal.
+ * The session is the quote the client agreed to — honoring it (waiving the
+ * fee) is the only defensible reconciliation; the alternative is a charged
+ * but unapplied payment. Pure.
+ * @param {{ paidCents?: number | null, amountCents?: number | null, lateFeeCents?: number | null }} p
+ * @returns {boolean} true only for the exact pre-fee-subtotal shape
+ */
+export function isFeeRacePayment({ paidCents, amountCents, lateFeeCents }) {
+	return (
+		Number.isFinite(paidCents) &&
+		Number.isFinite(amountCents) &&
+		Number.isFinite(lateFeeCents) &&
+		lateFeeCents > 0 &&
+		paidCents === amountCents - lateFeeCents
+	);
+}
+
+/**
  * Legal status transitions for the invoice state machine.
  * Paid is terminal for the STUDIO's actions (there is no un-pay button) —
  * only the money loop itself moves it: a full refund or a lost dispute

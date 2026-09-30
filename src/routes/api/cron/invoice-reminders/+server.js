@@ -14,6 +14,7 @@ import { json } from '@sveltejs/kit';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { sendEmail, portalBaseUrl } from '$lib/email.js';
+import { platformStripe } from '$lib/connect.js';
 import { buildDunningEmail } from '$lib/emailContent.js';
 import { countReleasableFiles } from '$lib/invoices.js';
 import { lateFeeFor, dunningTouchFor, LATE_FEE_BPS, DUNNING_MAX_TOUCHES } from '$lib/billing.js';
@@ -169,7 +170,7 @@ export const POST = async ({ request }) => {
 		{
 			const { data } = await admin
 				.from('invoices')
-				.select('status, amount_cents, late_fee_cents')
+				.select('status, amount_cents, late_fee_cents, stripe_checkout_session_id')
 				.eq('id', inv.id)
 				.maybeSingle();
 			fresh = data;
@@ -207,16 +208,45 @@ export const POST = async ({ request }) => {
 					continue;
 				}
 				if (feeRow) {
-					inv.amount_cents = feeRow.amount_cents;
-					inv.late_fee_cents = feeRow.late_fee_cents;
 					await admin.from('project_activities').insert({
 						project_id: inv.project_id,
 						action_type: 'late_fee_applied',
 						description: `5% late fee of $${(fee / 100).toFixed(2)} applied to the overdue invoice (new total $${(feeRow.amount_cents / 100).toFixed(2)})`
 					});
+					// The amount owed just changed: an open pre-fee Checkout
+					// session would now fail the webhook's amount check —
+					// charged but never applied. Expire it (same pattern as
+					// invoice void) so the next Pay click mints a fresh
+					// fee-inclusive session. Best-effort: the fee itself must
+					// never fail on this; the RPC mismatch guard is the
+					// backstop.
+					if (fresh.stripe_checkout_session_id) {
+						try {
+							await platformStripe().checkout.sessions.expire(fresh.stripe_checkout_session_id);
+						} catch (expireErr) {
+							console.error(
+								'invoice-reminders: stale session expire failed (non-fatal):',
+								expireErr?.message ?? expireErr
+							);
+						}
+					}
 				}
-				// else: a concurrent sweep applied the fee first — fall through
-				// and send the touch with the already-applied amounts.
+				// Authoritative amounts for the email below. Either we won the
+				// fee race (feeRow) or a concurrent sweep did — re-read so the
+				// touch-3 email never shows stale pre-fee numbers that
+				// contradict the invoice.
+				const { data: afterFee } = await admin
+					.from('invoices')
+					.select('amount_cents, late_fee_cents')
+					.eq('id', inv.id)
+					.maybeSingle();
+				if (afterFee) {
+					inv.amount_cents = afterFee.amount_cents;
+					inv.late_fee_cents = afterFee.late_fee_cents;
+				} else if (feeRow) {
+					inv.amount_cents = feeRow.amount_cents;
+					inv.late_fee_cents = feeRow.late_fee_cents;
+				}
 			}
 		}
 
