@@ -480,7 +480,7 @@
 	.band { position: relative; margin: 2rem 0 0; overflow: hidden; background: var(--band-bg); }
 	.band img { display: block; width: 100%; height: auto; }
 	.band .cap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-	.band .cap span { font-family: 'Fraunces', serif; font-style: italic; font-size: clamp(1.6rem, 4vw, 2.6rem); text-shadow: 0 4px 30px rgba(0, 0, 0, 0.8); letter-spacing: -0.01em; }
+	.band .cap span { font-family: 'Fraunces', serif; font-style: italic; font-size: clamp(1.6rem, 4vw, 2.6rem); color: #F2F6FB; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.8); letter-spacing: -0.01em; }
 
 	/* Story */
 	.story { padding: 6rem 0 2rem; }
