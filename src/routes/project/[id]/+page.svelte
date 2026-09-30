@@ -785,7 +785,7 @@
 		padding: 0;
 		font-size: 0.875rem;
 		font-weight: 600;
-		color: var(--brand);
+		color: #fff;
 		cursor: pointer;
 		text-align: left;
 		word-break: break-all;
