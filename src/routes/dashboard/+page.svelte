@@ -10,6 +10,11 @@
     // First run: an agency or admin account that owns no projects yet. The
     // settings cards still render — only the workspace card is replaced.
     let isFirstRun = $derived(isAgency && (ownedProjectCount ?? 0) === 0);
+    // Project switcher: the overview surfaces every project, not just the
+    // newest. The featured panel (and the onboarding CTAs) follow the
+    // selection; defaults to the most recent project.
+    let selectedId = $state(null);
+    let activeProject = $derived(projects.find((p) => p.id === selectedId) ?? projects[0] ?? null);
     let isActive = $derived(userProfile?.subscription_status === 'active');
     let planName = $derived(userProfile?.plan && PLANS[userProfile.plan] ? PLANS[userProfile.plan].name : null);
     // Subscription enforcement state: drives the grace banner and read-only notice.
@@ -88,9 +93,9 @@
             {@const ob = onboarding}
             {@const steps = [
                 { done: ob.hasProject, label: 'Create a project', cta: null },
-                { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: `/dashboard/${projects[0].id}#files` },
-                { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: `/dashboard/${projects[0].id}` },
-                { done: ob.hasPayment, label: 'Issue an invoice and get paid', cta: 'Open project', href: `/dashboard/${projects[0].id}` },
+                { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: `/dashboard/${activeProject.id}#files` },
+                { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: `/dashboard/${activeProject.id}` },
+                { done: ob.hasPayment, label: 'Issue an invoice and get paid', cta: 'Open project', href: `/dashboard/${activeProject.id}` },
             ]}
             {@const doneCount = steps.filter((s) => s.done).length}
             {@const nextStep = steps.find((s) => !s.done)}
@@ -124,23 +129,43 @@
 
         <div class="dashboard-grid">
             <section class="card workspace-status">
-                <div class="card-head">
-                    <h2>Active Project</h2>
+                <div class="card-head project-head">
+                    <h2>{projects.length > 1 ? 'Projects' : 'Active Project'}</h2>
+                    {#if projects.length > 1}
+                        <span class="count-badge">{projects.length}</span>
+                    {/if}
                 </div>
                 <div class="card-body">
                     {#if projects.length > 0}
+                        {#if projects.length > 1}
+                            <div class="project-pills" aria-label="Select a project">
+                                {#each projects as p}
+                                    <button
+                                        type="button"
+                                        class="project-pill"
+                                        class:selected={p.id === activeProject.id}
+                                        aria-pressed={p.id === activeProject.id}
+                                        title={p.project_name}
+                                        onclick={() => (selectedId = p.id)}
+                                    >
+                                        <span class="pill-dot" aria-hidden="true"></span>
+                                        <span class="pill-name">{p.project_name}</span>
+                                    </button>
+                                {/each}
+                            </div>
+                        {/if}
                         <div class="workspace-info">
-                            <div class="workspace-name">{projects[0].project_name}</div>
+                            <div class="workspace-name">{activeProject.project_name}</div>
                             <div class="workspace-meta">
                                 <span class="meta-item">
                                     <span class="meta-dot active"></span>
-                                    {projects[0].status}
+                                    {activeProject.status}
                                 </span>
-                                <span class="meta-item">Deployed {formatDate(projects[0].created_at)}</span>
+                                <span class="meta-item">Deployed {formatDate(activeProject.created_at)}</span>
                             </div>
                         </div>
                         <div class="quick-nav">
-                            <a href="/dashboard/{projects[0].id}" class="quick-nav-link">
+                            <a href="/dashboard/{activeProject.id}" class="quick-nav-link">
                                 Open Project <span class="arrow">&rarr;</span>
                             </a>
                         </div>
@@ -304,6 +329,34 @@
 
     .card-head { margin-bottom: 1.25rem; }
     .card-head h2 { font-size: 1rem; font-weight: 600; margin: 0; color: rgba(255,255,255,0.92); letter-spacing: -0.01em; }
+    .project-head { display: flex; align-items: center; gap: 0.625rem; }
+    .count-badge {
+        font-size: 0.75rem; font-weight: 600; color: #7DD3FC;
+        background: rgba(125, 211, 252, 0.10); border: 1px solid rgba(125, 211, 252, 0.25);
+        border-radius: 9999px; padding: 0.125rem 0.5625rem; line-height: 1.4;
+    }
+
+    .project-pills {
+        display: flex; gap: 0.5rem; overflow-x: auto;
+        padding-bottom: 0.375rem; margin-bottom: 1.25rem;
+        scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.18) transparent;
+    }
+    .project-pill {
+        flex: none; display: inline-flex; align-items: center; gap: 0.5rem;
+        max-width: 220px; padding: 0.5rem 0.875rem; border-radius: 9999px;
+        background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.10);
+        color: rgba(255,255,255,0.72); font-size: 0.8125rem; font-weight: 500;
+        cursor: pointer; transition: border-color 0.2s, background 0.2s, color 0.2s, box-shadow 0.2s;
+    }
+    .project-pill:hover { border-color: rgba(125, 211, 252, 0.40); color: #FFFFFF; }
+    .project-pill.selected {
+        background: rgba(99, 102, 241, 0.14); border-color: rgba(125, 211, 252, 0.55);
+        color: #FFFFFF;
+        box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.25), 0 4px 16px rgba(99, 102, 241, 0.25);
+    }
+    .project-pill:focus-visible { outline: 2px solid #7DD3FC; outline-offset: 2px; }
+    .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: #10B981; flex: none; box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
+    .pill-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .workspace-info { margin-bottom: 1.5rem; }
     .workspace-name { font-size: 1.25rem; font-weight: 600; color: rgba(255,255,255,0.92); margin-bottom: 0.5rem; letter-spacing: -0.01em; }
