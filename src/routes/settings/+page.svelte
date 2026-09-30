@@ -260,7 +260,9 @@
                         };
                     }}
                 >
-                    <label class="btn" for="avatar-file">Choose photo</label>
+                    <label class="btn btn-primary" for="avatar-file">
+                        {#if isAvatar}Uploading…{:else}Upload photo{/if}
+                    </label>
                     <input
                         type="file"
                         id="avatar-file"
@@ -268,10 +270,10 @@
                         accept="image/png,image/jpeg,image/gif,image/webp"
                         hidden
                         disabled={isAvatar}
+                        onchange={(e) => {
+                            if (e.currentTarget.files?.length) e.currentTarget.form?.requestSubmit();
+                        }}
                     />
-                    <button type="submit" class="btn btn-primary" disabled={isAvatar}>
-                        {#if isAvatar}Uploading…{:else}Upload{/if}
-                    </button>
                     {#if form?.error}
                         <div class="banner banner-error">{form.error}</div>
                     {/if}
