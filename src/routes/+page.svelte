@@ -201,6 +201,7 @@
 					<li>3 payment milestones per project</li>
 					<li>1K client previews</li>
 					<li>File sharing &amp; approvals</li>
+					<li>3% vault take rate</li>
 				</ul>
 				<a class="btn btn-ghost" href="/signup?plan=solo">Choose Solo</a>
 			</div>
@@ -216,6 +217,7 @@
 					<li>10 payment milestones per project</li>
 					<li>2K client previews</li>
 					<li>Priority support</li>
+					<li>3% vault take rate</li>
 				</ul>
 				<a class="btn btn-pri" href="/signup?plan=studio">Choose Studio</a>
 			</div>
@@ -232,25 +234,12 @@
 					<li>4K client previews</li>
 					<li>Remove Mise branding from your client portal</li>
 					<li>Custom domain — on the roadmap</li>
+					<li>2% vault take rate</li>
 				</ul>
 				<a class="btn btn-ghost" href="#founding-watch">Join the waitlist</a>
 			</div>
 		</div>
-		<div class="matrix">
-			<table aria-label="Plan limits compared">
-				<thead>
-					<tr><th></th><th scope="col">Solo</th><th scope="col">Studio</th><th scope="col">White-Label</th></tr>
-				</thead>
-				<tbody>
-					<tr><th scope="row">Active clients</th><td>5</td><td>25</td><td>Unlimited</td></tr>
-					<tr><th scope="row">Vault storage</th><td>25 GB</td><td>100 GB</td><td>500 GB</td></tr>
-					<tr><th scope="row">Payment milestones</th><td>3 / project</td><td>10 / project</td><td>Unlimited</td></tr>
-					<tr><th scope="row">Client preview quality</th><td>1K</td><td>2K</td><td>4K</td></tr>
-					<tr><th scope="row">Vault take rate</th><td>3%</td><td>3%</td><td>2%</td></tr>
-				</tbody>
-			</table>
-			<p class="matrix-note">Limits are being finalized as the vault ships — the numbers above are the plan targets, and enforcement lands before billing.</p>
-		</div>
+		<p class="matrix-note">Plan limits are targets while the vault ships — enforcement lands before billing.</p>
 	</div>
 </section>
 
@@ -521,14 +510,7 @@
 	.plan li::before { content: "✓"; color: var(--cyan); font-weight: 700; }
 	.plan .btn { width: 100%; }
 
-	/* Plan limits matrix */
-	.matrix { margin-top: 2.5rem; overflow-x: auto; }
-	.matrix table { width: 100%; border-collapse: collapse; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 18px; overflow: hidden; font-size: 0.92rem; }
-	.matrix th, .matrix td { padding: 0.85rem 1.1rem; text-align: center; border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
-	.matrix thead th { font-family: 'Fraunces', serif; font-weight: 600; color: var(--cyan); }
-	.matrix tbody th { text-align: left; color: var(--muted); font-weight: 500; }
-	.matrix tbody td { color: var(--ink); }
-	.matrix tbody tr:last-child th, .matrix tbody tr:last-child td { border-bottom: none; }
+	/* Plan limits note */
 	.matrix-note { margin-top: 1rem; color: var(--muted); font-size: 0.82rem; text-align: center; }
 
 	/* Switching */
