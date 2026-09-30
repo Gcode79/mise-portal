@@ -59,7 +59,13 @@ export const load = async ({ locals }) => {
         query = query.eq('client_id', user.id);
     }
 
-    const { data: projects } = await query;
+    // A silent failure here renders as "Create your first project" on a
+    // non-empty workspace — the exact symptom that misdiagnosed the
+    // is_archived NULL issue. Never swallow this error again.
+    const { data: projects, error: projectsError } = await query;
+    if (projectsError) {
+        console.error('Dashboard projects query failed:', projectsError);
+    }
 
     const { data: activities } = await locals.supabase
         .from('project_activities')

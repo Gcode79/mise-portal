@@ -51,6 +51,7 @@
                 </a>
                 <span class="nav-divider" aria-hidden="true"></span>
             {/if}
+            <img src="/images/mise-tunnel-mark-abyss.png" alt="" class="brand-logo" width="28" height="28" />
             <span class="brand-mark">{brandName}</span>
         </div>
         <div class="nav-right">
@@ -101,6 +102,7 @@
     .back-link { display: inline-flex; align-items: center; gap: 0.5rem; color: rgba(255,255,255,0.55); text-decoration: none; font-size: 0.875rem; transition: color 0.2s; white-space: nowrap; }
     .back-link:hover { color: #fff; }
     .nav-divider { width: 1px; height: 1.25rem; background: rgba(255,255,255,0.12); }
+    .brand-logo { width: 1.75rem; height: 1.75rem; border-radius: 0.375rem; flex-shrink: 0; }
     .brand-mark { font-weight: 600; font-size: 1rem; letter-spacing: -0.01em; color: rgba(255,255,255,0.92); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nav-right { display: flex; align-items: center; gap: 1.25rem; }
     .nav-link { color: rgba(255,255,255,0.6); text-decoration: none; font-size: 0.875rem; transition: color 0.2s; }
