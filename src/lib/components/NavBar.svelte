@@ -57,7 +57,7 @@
                 </a>
                 <span class="nav-divider" aria-hidden="true"></span>
             {/if}
-            <img src="/images/mise-tunnel-mark-abyss.png" alt="" class="brand-logo" width="28" height="28" />
+            <img src="/images/mise-tunnel-mark.png" alt="" class="brand-logo" width="28" height="28" />
             <span class="brand-mark">{brandName}</span>
         </div>
         <div class="nav-right">

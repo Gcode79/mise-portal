@@ -57,7 +57,7 @@
 <nav>
 	<div class="wrap nav-in">
 		<a class="brand" href="#">
-			<img src="/images/mise-tunnel-mark-abyss.png" alt="Mise" width="34" height="34" />
+			<img src="/images/mise-tunnel-mark.png" alt="Mise" width="34" height="34" />
 			<span>Mise</span>
 		</a>
 		<div class="links">
@@ -96,7 +96,7 @@
 			<div class="bbody">
 				<aside class="side">
 					<div class="sbrand">
-						<img src="/images/mise-tunnel-mark-abyss.png" alt="" width="26" height="26" />
+						<img src="/images/mise-tunnel-mark.png" alt="" width="26" height="26" />
 						<span>Mise</span>
 					</div>
 					<div class="snav">
@@ -327,7 +327,7 @@
 
 <section class="final">
 	<div class="wrap">
-		<img src="/images/mise-tunnel-mark-transparent.png" alt="Mise" width="72" height="72" />
+		<img src="/images/mise-tunnel-mark.png" alt="Mise" width="72" height="72" />
 		<h2>Ready when <em>you</em> are.</h2>
 		<p class="lede" style="margin-bottom:2rem">Set up in minutes. Invite your first client today.</p>
 		<a class="btn btn-pri" href="/signup">Get started</a>
@@ -339,7 +339,7 @@
 		<div class="foot-grid">
 			<div class="foot-brand">
 				<a class="brand" href="#">
-					<img src="/images/mise-tunnel-mark-abyss.png" alt="Mise" width="28" height="28" />
+					<img src="/images/mise-tunnel-mark.png" alt="Mise" width="28" height="28" />
 					<span>Mise</span>
 				</a>
 				<p>Everything in its place, unmistakably yours.</p>
