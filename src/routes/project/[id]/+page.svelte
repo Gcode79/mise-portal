@@ -560,7 +560,7 @@
 		font-family: inherit;
 	}
 	.portal-tab:hover { color: #fff; }
-	.portal-tab.active { color: var(--brand); border-bottom-color: var(--brand); }
+	.portal-tab.active { color: #fff; border-bottom-color: var(--brand); }
 	.card {
 		background: rgba(255,255,255,0.03);
 		border: 1px solid rgba(255,255,255,0.08);
