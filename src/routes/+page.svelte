@@ -177,6 +177,14 @@
 	</div>
 </section>
 
+<section class="notfor" id="notfor">
+	<div class="wrap">
+		<p class="kicker">WHO IT'S NOT FOR</p>
+		<h2>If you <em>like</em> the chaos, keep it.</h2>
+		<p class="lede">Mise isn't a chat app, an inbox, or another bloated project manager. It's the opposite of a Slack channel where finals go to die, an email thread nobody can search, and a Monday board your clients will never open. If your clients already pay on time and never lose a file — you genuinely don't need us.</p>
+	</div>
+</section>
+
 <section class="pricing" id="pricing">
 	<div class="wrap">
 		<div class="head">
@@ -227,6 +235,29 @@
 				<a class="btn btn-ghost" href="/signup?plan=white-label">Choose White-Label</a>
 			</div>
 		</div>
+		<div class="matrix">
+			<table aria-label="Plan limits compared">
+				<thead>
+					<tr><th></th><th scope="col">Solo</th><th scope="col">Studio</th><th scope="col">White-Label</th></tr>
+				</thead>
+				<tbody>
+					<tr><th scope="row">Active clients</th><td>5</td><td>25</td><td>Unlimited</td></tr>
+					<tr><th scope="row">Vault storage</th><td>25 GB</td><td>100 GB</td><td>500 GB</td></tr>
+					<tr><th scope="row">Payment milestones</th><td>3 / project</td><td>10 / project</td><td>Unlimited</td></tr>
+					<tr><th scope="row">Client preview quality</th><td>1K</td><td>2K</td><td>4K</td></tr>
+					<tr><th scope="row">Vault take rate</th><td>3%</td><td>3%</td><td>2%</td></tr>
+				</tbody>
+			</table>
+			<p class="matrix-note">Limits are being finalized as the vault ships — the numbers above are the plan targets, and enforcement lands before billing.</p>
+		</div>
+	</div>
+</section>
+
+<section class="switch" id="switch">
+	<div class="wrap">
+		<p class="kicker">SWITCHING</p>
+		<h2>Bring your mess. <em>Leave</em> with a system.</h2>
+		<p class="lede">No migration project, no export rituals. Download your files from Drive or Dropbox, drag them into your vault, and send each client a magic link — you can be running the same afternoon. Your clients install nothing; they open a link.</p>
 	</div>
 </section>
 
@@ -255,7 +286,8 @@
 		<div class="head">
 			<p class="kicker">FOUNDING STUDIOS</p>
 			<h2>Lock <em>3%</em> for life.</h2>
-			<p class="lede">Mise takes 3% when your clients pay through the vault — 2% on the White-Label plan. That rate goes up as demand grows — founding studios keep 3% forever.</p>
+			<p class="lede">Mise takes 3% when your clients pay through the vault — 2% on the White-Label plan. That stacks with Stripe's 2.9% + 30¢, so roughly 5.9% + 30¢ per payment all-in. That rate goes up as demand grows — founding studios keep 3% forever.</p>
+			<p class="lede fee-roi">Why it's worth it: your finals stay locked until invoices clear. No chasing, no awkward emails, no "just checking in" — the fee buys the leverage you never had.</p>
 		</div>
 		<div class="found-inner">
 			<ul class="found-list">
@@ -486,8 +518,27 @@
 	.plan li::before { content: "✓"; color: var(--cyan); font-weight: 700; }
 	.plan .btn { width: 100%; }
 
+	/* Plan limits matrix */
+	.matrix { margin-top: 2.5rem; overflow-x: auto; }
+	.matrix table { width: 100%; border-collapse: collapse; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 18px; overflow: hidden; font-size: 0.92rem; }
+	.matrix th, .matrix td { padding: 0.85rem 1.1rem; text-align: center; border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
+	.matrix thead th { font-family: 'Fraunces', serif; font-weight: 600; color: var(--cyan); }
+	.matrix tbody th { text-align: left; color: var(--muted); font-weight: 500; }
+	.matrix tbody td { color: var(--ink); }
+	.matrix tbody tr:last-child th, .matrix tbody tr:last-child td { border-bottom: none; }
+	.matrix-note { margin-top: 1rem; color: var(--muted); font-size: 0.82rem; text-align: center; }
+
+	/* Switching */
+	.switch { padding: 5rem 0; text-align: center; }
+	.switch .lede { max-width: 640px; }
+
+	/* Who it's not for */
+	.notfor { padding: 5rem 0; text-align: center; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
+	.notfor .lede { max-width: 660px; }
+
 	/* Founding studios */
 	.founding { padding: 5rem 0 4rem; }
+	.fee-roi { margin-top: 1rem; color: var(--cyan); font-weight: 500; }
 	.founding .head { text-align: center; margin-bottom: 2.75rem; }
 	.founding .lede { max-width: 620px; }
 	.found-inner { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.25rem; align-items: stretch; }
