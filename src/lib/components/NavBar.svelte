@@ -8,6 +8,7 @@
         backLabel = '',
         extraLinks = [],
         userEmail = '',
+        avatarUrl = '',
         isClient = false
     } = $props();
 
@@ -68,7 +69,13 @@
                     aria-label="Account menu"
                     title={userEmail}
                 >
-                    <span class="avatar">{initial}</span>
+                    <span class="avatar">
+                        {#if avatarUrl}
+                            <img src={avatarUrl} alt="" class="avatar-img" />
+                        {:else}
+                            {initial}
+                        {/if}
+                    </span>
                 </button>
                 {#if menuOpen}
                     <div class="account-menu" role="menu">
@@ -120,6 +127,10 @@
     }
     .account-chip:hover .avatar { border-color: rgba(255,255,255,0.35); }
     .account-chip:active .avatar { transform: scale(0.94); }
+    .avatar-img {
+        width: 100%; height: 100%; border-radius: 999px;
+        object-fit: cover; display: block;
+    }
 
     .account-menu {
         position: absolute; right: 0; top: calc(100% + 0.5rem);

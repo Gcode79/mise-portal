@@ -131,6 +131,7 @@
         backHref="/dashboard"
         backLabel="Back to Projects"
         userEmail={data.user?.email ?? ''}
+        avatarUrl={data.avatarUrl ?? ''}
         isClient={role === 'client'}
     />
 

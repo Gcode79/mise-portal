@@ -7,6 +7,10 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
 import { getConnectState } from '$lib/connect.js';
 import { takeRateBpsForAgency } from '$lib/billing.js';
+import { sniffContent } from '$lib/vault.js';
+
+// Public storage bucket for studio profile photos (see migration 017).
+const AVATAR_BUCKET = 'avatars';
 
 const planKeyFromPriceId = (priceId, env) =>
 	Object.keys(PLAN_PRICE_ENV).find((k) => env[PLAN_PRICE_ENV[k]] === priceId) ?? null;
@@ -37,10 +41,12 @@ export const load = async ({ locals }) => {
 	// 011 is applied these columns do not exist, so a failed select leaves
 	// the form empty rather than failing the page.
 	let branding = { studioName: '', hideMiseBranding: false, mediaLightbox: true };
+	let avatarUrl = null;
+	let avatarIsUpload = false;
 	try {
 		const { data: brandRow, error: brandErr } = await getAdminClient()
 			.from('users')
-			.select('studio_name, hide_mise_branding, pref_media_lightbox')
+			.select('studio_name, hide_mise_branding, pref_media_lightbox, avatar_url')
 			.eq('id', user.id)
 			.maybeSingle();
 		if (!brandErr && brandRow) {
@@ -49,6 +55,18 @@ export const load = async ({ locals }) => {
 				hideMiseBranding: brandRow.hide_mise_branding === true,
 				mediaLightbox: brandRow.pref_media_lightbox !== false
 			};
+			// Google OAuth fallback: Supabase stores the provider picture in
+			// user_metadata (avatar_url or picture), so linked accounts show
+			// something before they upload a photo.
+			if (brandRow.avatar_url) {
+				avatarUrl = brandRow.avatar_url;
+				avatarIsUpload = true;
+			} else {
+				avatarUrl =
+					user.user_metadata?.avatar_url ??
+					user.user_metadata?.picture ??
+					null;
+			}
 		}
 	} catch (err) {
 		console.error('branding lookup failed:', err);
@@ -152,6 +170,7 @@ export const load = async ({ locals }) => {
 		usage,
 		connectState,
 		branding,
+		profile: { avatarUrl, isUpload: avatarIsUpload },
 		subscription: subscription
 			? {
 					id: subscription.id,
@@ -236,6 +255,77 @@ export const actions = {
 			return fail(500, { error: error.message });
 		}
 		return { success: true, message: 'White-label settings updated!' };
+	},
+
+	// Profile photo: validated image bytes only (magic-byte sniffed, never
+	// trusting the browser's MIME type or the file extension). Stored at
+	// avatars/<uid>/avatar with upsert so re-uploads replace the old photo.
+	// SVG/HTML are rejected outright — they can carry scripts.
+	uploadAvatar: async ({ request, locals }) => {
+		const role = await getUserRole(locals.supabase, locals.user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+		const formData = await request.formData();
+		const file = formData.get('avatar');
+		if (!file || typeof file === 'string' || file.size === 0) {
+			return fail(400, { error: 'Choose a photo to upload.' });
+		}
+		const MAX_BYTES = 2 * 1024 * 1024;
+		if (file.size > MAX_BYTES) {
+			return fail(400, { error: 'Photo must be 2 MB or smaller.' });
+		}
+		const bytes = new Uint8Array(await file.arrayBuffer());
+		const { contentType } = sniffContent(bytes.buffer);
+		if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(contentType)) {
+			return fail(400, { error: 'Upload a PNG, JPEG, GIF, or WebP photo.' });
+		}
+		const admin = getAdminClient();
+		const objectPath = `${locals.user.id}/avatar`;
+		const { error: upErr } = await admin.storage
+			.from(AVATAR_BUCKET)
+			.upload(objectPath, bytes, { contentType, upsert: true });
+		if (upErr) {
+			return fail(500, { error: `Photo upload failed: ${upErr.message}` });
+		}
+		// Cache-buster so a replaced photo shows up immediately everywhere.
+		const supabaseUrl = serverEnv().env.PUBLIC_SUPABASE_URL;
+		const publicUrl =
+			`${supabaseUrl}/storage/v1/object/public/${AVATAR_BUCKET}/${objectPath}` +
+			`?t=${Date.now()}`;
+		const { error: dbErr } = await admin
+			.from('users')
+			.update({ avatar_url: publicUrl })
+			.eq('id', locals.user.id);
+		if (dbErr) {
+			if (/avatar_url/i.test(dbErr.message)) {
+				return fail(500, { error: 'Profile photos need migration 017 applied first.' });
+			}
+			return fail(500, { error: dbErr.message });
+		}
+		return { success: true, message: 'Profile photo updated.' };
+	},
+
+	removeAvatar: async ({ locals }) => {
+		const role = await getUserRole(locals.supabase, locals.user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+		const admin = getAdminClient();
+		const prefix = `${locals.user.id}/`;
+		const { data: listed } = await admin.storage.from(AVATAR_BUCKET).list(prefix);
+		const paths = (listed ?? []).map((o) => `${prefix}${o.name}`);
+		if (paths.length > 0) {
+			const { error: delErr } = await admin.storage.from(AVATAR_BUCKET).remove(paths);
+			if (delErr) return fail(500, { error: `Could not remove photo: ${delErr.message}` });
+		}
+		const { error: dbErr } = await admin
+			.from('users')
+			.update({ avatar_url: null })
+			.eq('id', locals.user.id);
+		if (dbErr) {
+			if (/avatar_url/i.test(dbErr.message)) {
+				return fail(500, { error: 'Profile photos need migration 017 applied first.' });
+			}
+			return fail(500, { error: dbErr.message });
+		}
+		return { success: true, message: 'Profile photo removed.' };
 	},
 
 	updatePreferences: async ({ request, locals }) => {

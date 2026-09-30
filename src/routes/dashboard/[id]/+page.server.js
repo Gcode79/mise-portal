@@ -127,6 +127,7 @@ export const load = async ({ params, locals }) => {
         role,
         mediaLightbox: await loadMediaLightboxPref(project?.agency_id),
         studioName: await loadStudioName(project?.agency_id),
+        avatarUrl: await loadAvatarUrl(locals.user),
         invites: owner ? await loadInvites(id) : [],
         members: owner ? await loadMembers(id) : []
     };
@@ -167,6 +168,31 @@ const loadStudioName = async (agencyId) => {
     } catch (e) {
         console.error('studio name load failed:', e);
         return null;
+    }
+};
+
+/** Logged-in user's nav photo. Uploaded avatar first, Google OAuth picture
+ * as fallback. Best-effort: '' when unset so the initial renders instead.
+ * @param {{ id?: string, user_metadata?: Record<string, any> } | null | undefined} user
+ */
+const loadAvatarUrl = async (user) => {
+    if (!user) return '';
+    try {
+        const { data, error } = await getAdminClient()
+            .from('users')
+            .select('avatar_url')
+            .eq('id', user.id)
+            .maybeSingle();
+        if (error) return '';
+        return (
+            data?.avatar_url ??
+            user.user_metadata?.avatar_url ??
+            user.user_metadata?.picture ??
+            ''
+        );
+    } catch (e) {
+        console.error('avatar load failed:', e);
+        return '';
     }
 };
 

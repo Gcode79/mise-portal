@@ -50,6 +50,7 @@
         brandName={userProfile?.studio_name || 'Mise Portal'}
         extraLinks={role !== 'client' ? [{ href: '/dashboard/new', label: 'New project' }] : []}
         userEmail={user?.email ?? ''}
+        avatarUrl={userProfile?.avatar_url ?? user?.user_metadata?.avatar_url ?? user?.user_metadata?.picture ?? ''}
         isClient={role === 'client'}
     />
 

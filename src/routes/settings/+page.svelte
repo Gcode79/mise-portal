@@ -5,6 +5,7 @@
 
     let isBranding = $state(false);
     let isWhiteLabel = $state(false);
+    let isAvatar = $state(false);
 
     // Live brand preview state (mirrors the branding form inputs).
     // nameDraft starts untouched so the field shows the saved value; once
@@ -222,6 +223,78 @@
                 </button>
                 <p data-connect-error class="form-error" style="display: none;"></p>
             {/if}
+        </section>
+
+        <!-- Profile photo -->
+        <section class="panel" aria-label="Profile photo">
+            <p class="eyebrow">Account</p>
+            <h2>Profile photo</h2>
+            <p class="panel-lede">
+                Your photo appears in the navigation bar on every page. PNG, JPEG,
+                GIF, or WebP — 2 MB max.
+            </p>
+            <div class="avatar-row">
+                {#if data.profile?.avatarUrl}
+                    <img
+                        src={data.profile.avatarUrl}
+                        alt="Your profile photo"
+                        class="avatar-preview"
+                    />
+                {:else}
+                    <span class="avatar-preview avatar-fallback" aria-hidden="true">
+                        {(data.user?.email ?? '?').trim().charAt(0).toUpperCase()}
+                    </span>
+                {/if}
+                <form
+                    method="POST"
+                    action="?/uploadAvatar"
+                    enctype="multipart/form-data"
+                    class="avatar-form"
+                    use:enhance={() => {
+                        isAvatar = true;
+                        return async ({ update }) => {
+                            await update();
+                            isAvatar = false;
+                        };
+                    }}
+                >
+                    <label class="btn" for="avatar-file">Choose photo</label>
+                    <input
+                        type="file"
+                        id="avatar-file"
+                        name="avatar"
+                        accept="image/png,image/jpeg,image/gif,image/webp"
+                        hidden
+                        disabled={isAvatar}
+                    />
+                    <button type="submit" class="btn btn-primary" disabled={isAvatar}>
+                        {#if isAvatar}Uploading…{:else}Upload{/if}
+                    </button>
+                    {#if form?.error}
+                        <div class="banner banner-error">{form.error}</div>
+                    {/if}
+                    {#if form?.success}
+                        <div class="banner banner-success">Photo saved.</div>
+                    {/if}
+                </form>
+                {#if data.profile?.isUpload}
+                    <form
+                        method="POST"
+                        action="?/removeAvatar"
+                        use:enhance={() => {
+                            isAvatar = true;
+                            return async ({ update }) => {
+                                await update();
+                                isAvatar = false;
+                            };
+                        }}
+                    >
+                        <button type="submit" class="btn" disabled={isAvatar}>
+                            Remove
+                        </button>
+                    </form>
+                {/if}
+            </div>
         </section>
 
         <!-- Branding -->
@@ -599,6 +672,45 @@
         margin: 0 0 1.25rem;
         font-family: 'Inter', sans-serif;
         max-width: 60ch;
+    }
+
+    /* Profile photo */
+    .avatar-row {
+        display: flex;
+        align-items: center;
+        gap: 1.25rem;
+        flex-wrap: wrap;
+    }
+
+    .avatar-preview {
+        width: 72px;
+        height: 72px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 2px solid rgba(255, 255, 255, 0.15);
+        flex-shrink: 0;
+    }
+
+    .avatar-fallback {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(135deg, #0ea5e9, #6366f1);
+        color: #fff;
+        font-weight: 700;
+        font-size: 1.75rem;
+        font-family: 'Inter', sans-serif;
+    }
+
+    .avatar-form {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+    }
+
+    .avatar-form label.btn {
+        cursor: pointer;
     }
 
     /* Usage */
