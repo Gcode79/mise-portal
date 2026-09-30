@@ -383,12 +383,13 @@
 	<!--
 		Invoices. The studio issues against the project; the client pays through
 		Stripe Checkout. A verified payment flips the invoice to paid and
-		releases the project's locked vault files automatically.
+		releases the files it covers: a milestone invoice releases that
+		milestone's files; a general invoice releases only unassigned files.
 	-->
 	<section>
 		<h2 class="section-title">Invoices</h2>
 		<p class="section-sub" data-invoice-note>
-			Paying an invoice unlocks the project's locked files automatically.
+			Paying an invoice releases the locked files it covers automatically.
 		</p>
 
 		{#if data.canIssueInvoice}
@@ -438,6 +439,11 @@
 						<span class="pill {inv.status === 'paid' ? 'pill-success' : inv.status === 'overdue' ? 'pill-error' : inv.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
 							{inv.status}
 						</span>
+						{#if inv.milestone_title}
+							<span class="pill pill-info" title="Milestone invoice — paying releases this milestone's files">
+								⛏ {inv.milestone_title}
+							</span>
+						{/if}
 						<span class="invoice-meta">
 							{#if inv.status === 'paid' && inv.paid_at}
 								Paid {new Date(inv.paid_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}

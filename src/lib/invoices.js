@@ -37,7 +37,7 @@ export async function getInvoiceAgency(admin, agencyId) {
  * the client. The Checkout Session itself is created on demand (sessions
  * expire), via createCheckoutSession().
  *
- * @param {{ admin: any, project: any, agency: any, amountCents: number, dueAt?: string | null }} args
+ * @param {{ admin: any, project: any, agency: any, amountCents: number, dueAt?: string | null, milestoneId?: string | null }} args
  */
 export async function issueInvoice({ admin, project, agency, amountCents, dueAt = null, milestoneId = null }) {
 	if (!agency?.stripe_connect_onboarded || !agency?.stripe_connect_account_id) {
@@ -101,10 +101,13 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 				`${studioName} — invoice for ${project.project_name}`,
 				`Hello,\n\n${studioName} has prepared your invoice for ${project.project_name}.\n\n` +
 					`Amount due: $${amount}\n` +
+					(milestoneTitle ? `Milestone: ${milestoneTitle}\n` : '') +
 					`${dueAt ? `Due: ${new Date(dueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}\n` : ''}\n` +
 					`You can review and pay securely through your client portal:\n` +
 					`https://miseportal.com/project/${project.id}\n\n` +
-					`Once your payment is complete, any locked files for this project will be released to you automatically.\n\n` +
+					(milestoneTitle
+						? `This invoice covers the milestone "${milestoneTitle}". Once your payment is complete, the locked files for that milestone will be released to you automatically.\n\n`
+						: `Once your payment is complete, any locked files for this project that aren't assigned to a milestone will be released to you automatically.\n\n`) +
 					`Thank you,\n${studioName}\n` +
 					`Powered by Mise`
 			);
@@ -135,6 +138,11 @@ export async function createCheckoutSession({ admin, invoice, project, origin })
 	const stripe = platformStripe();
 	const fee = applicationFeeFor(invoice.amount_cents, invoice.take_rate_bps);
 
+	// Milestone context rides along for webhook cross-checks and debugging;
+	// the RPC re-reads the authoritative milestone_id from the invoice row.
+	const md = { invoice_id: invoice.id, project_id: project.id };
+	if (invoice.milestone_id) md.milestone_id = invoice.milestone_id;
+
 	// Destination charge: the session is created on the PLATFORM account and
 	// the studio's connected account receives the funds via transfer_data.
 	// Direct charges (stripeAccount) are blocked by Stripe for new platforms.
@@ -153,9 +161,9 @@ export async function createCheckoutSession({ admin, invoice, project, origin })
 		payment_intent_data: {
 			application_fee_amount: fee,
 			transfer_data: { destination: invoice.stripe_connected_account_id },
-			metadata: { invoice_id: invoice.id, project_id: project.id }
+			metadata: { ...md }
 		},
-		metadata: { invoice_id: invoice.id, project_id: project.id },
+		metadata: { ...md },
 		customer_email: project.client_email || undefined,
 		success_url: `${origin}/project/${project.id}?invoice=paid`,
 		cancel_url: `${origin}/project/${project.id}?invoice=cancelled`

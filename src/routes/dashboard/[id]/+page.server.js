@@ -187,19 +187,8 @@ export const actions = {
             return fail(400, { error: 'No valid file provided.' });
         }
 
-        const timestamp = Date.now();
-        const safeName = file.name.replace(/[^a-zA-Z0-9.\-_]/g, '_');
-        const filePath = `${id}/${timestamp}-${safeName}`;
-
-        const { error: uploadError } = await locals.supabase.storage
-            .from('workspace_files')
-            .upload(filePath, file);
-
-        if (uploadError) {
-            console.error('Storage error:', uploadError);
-            return fail(500, { error: 'Failed to vault file.' });
-        }
-
+        // Ownership and the subscription gate run BEFORE bytes hit storage:
+        // a blocked studio must never leave orphaned objects behind.
         const { data: project } = await locals.supabase
             .from('projects')
             .select('client_email, project_name, agency_id')
@@ -220,6 +209,19 @@ export const actions = {
             if (blocked) return blocked;
         }
 
+        const timestamp = Date.now();
+        const safeName = file.name.replace(/[^a-zA-Z0-9.\-_]/g, '_');
+        const filePath = `${id}/${timestamp}-${safeName}`;
+
+        const { error: uploadError } = await locals.supabase.storage
+            .from('workspace_files')
+            .upload(filePath, file);
+
+        if (uploadError) {
+            console.error('Storage error:', uploadError);
+            return fail(500, { error: 'Failed to vault file.' });
+        }
+
         // Vault lock applies to studio deliverables only. Client uploads
         // (briefs, assets) stay visible — locking a client's own file until
         // they pay makes no sense.
@@ -238,17 +240,26 @@ export const actions = {
 
         if (dbError) {
             console.error('Metadata error:', dbError);
-            return fail(500, { error: 'File vaulted, but metadata failed to sync.' });
+            // Best-effort cleanup: the bytes uploaded but the row failed, so
+            // remove the object rather than leaving an orphan in storage.
+            const { error: cleanupError } = await locals.supabase.storage
+                .from('workspace_files')
+                .remove([filePath]);
+            if (cleanupError) console.error('Orphan cleanup failed:', cleanupError);
+            return fail(500, { error: 'Failed to vault file.' });
         }
 
-        // 1. Insert Activity Log with identity context
-        await locals.supabase.from('project_activities').insert({
-            project_id: id,
-            action_type: 'upload',
-            description: owner
-                ? `Agency uploaded document: ${file.name}${vaultLocked ? ' — locked until paid' : ''}`
-                : `Client uploaded document: ${file.name}`
-        });
+        // 1. Insert Activity Log with identity context (best-effort, logged).
+        {
+            const { error: actError } = await locals.supabase.from('project_activities').insert({
+                project_id: id,
+                action_type: 'upload',
+                description: owner
+                    ? `Agency uploaded document: ${file.name}${vaultLocked ? ' — locked until paid' : ''}`
+                    : `Client uploaded document: ${file.name}`
+            });
+            if (actError) console.error('upload activity log failed:', actError);
+        }
 
         // 2. Smart Email Routing via Resend:
         //    agency upload -> notify the client; client upload -> notify the agency owner.
@@ -434,17 +445,21 @@ export const actions = {
         const { error } = await admin
             .from('project_files')
             .update({ milestone_id: milestoneId })
-            .eq('id', fileId);
+            .eq('id', fileId)
+            .eq('project_id', params.id);
 
         if (error) return fail(500, { error: 'Failed to assign milestone.' });
 
-        await admin.from('project_activities').insert({
-            project_id: params.id,
-            action_type: 'update_milestone',
-            description: milestoneId
-                ? `Assigned a file to milestone "${milestoneTitle}".`
-                : 'Removed a file from its milestone.'
-        });
+        {
+            const { error: actError } = await admin.from('project_activities').insert({
+                project_id: params.id,
+                action_type: 'update_milestone',
+                description: milestoneId
+                    ? `Assigned a file to milestone "${milestoneTitle}".`
+                    : 'Removed a file from its milestone.'
+            });
+            if (actError) console.error('assignFileMilestone activity log failed:', actError);
+        }
 
         return { success: true };
     },
@@ -501,13 +516,17 @@ export const actions = {
                 if (ms.paid_at) {
                     return fail(400, { error: 'A paid milestone\u2019s amount cannot be changed.' });
                 }
-                const { data: liveInv } = await admin
+                const { data: liveInv, error: liveInvError } = await admin
                     .from('invoices')
                     .select('id')
                     .eq('milestone_id', milestoneId)
                     .in('status', ['sent', 'overdue'])
                     .limit(1)
                     .maybeSingle();
+                if (liveInvError) {
+                    console.error('updateMilestone live-invoice lookup failed:', liveInvError);
+                    return fail(500, { error: 'Could not verify the milestone\u2019s invoices. Try again.' });
+                }
                 if (liveInv) {
                     return fail(400, { error: 'Void the milestone\u2019s invoice before changing its amount.' });
                 }
@@ -520,7 +539,8 @@ export const actions = {
         const { error } = await admin
             .from('project_milestones')
             .update(patch)
-            .eq('id', milestoneId);
+            .eq('id', milestoneId)
+            .eq('project_id', id);
 
         if (error) return fail(500, { error: 'Failed to update milestone' });
 
@@ -533,11 +553,14 @@ export const actions = {
                     : 'amount cleared'
             );
         }
-        await admin.from('project_activities').insert({
-            project_id: id,
-            action_type: 'update_milestone',
-            description: `Updated milestone "${ms.title}" (${changes.join(', ')})`
-        });
+        {
+            const { error: actError } = await admin.from('project_activities').insert({
+                project_id: id,
+                action_type: 'update_milestone',
+                description: `Updated milestone "${ms.title}" (${changes.join(', ')})`
+            });
+            if (actError) console.error('updateMilestone activity log failed:', actError);
+        }
 
         return { success: true };
     },

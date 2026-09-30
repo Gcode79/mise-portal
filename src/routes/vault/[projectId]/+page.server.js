@@ -14,6 +14,11 @@ import {
 	formatBytes
 } from '$lib/vault.js';
 import { releaseVaultFile } from '$lib/vaultRelease.js';
+import {
+	requireStudioWriteAccess,
+	loadSubscriptionProfile
+} from '$lib/subscription.js';
+import { getUserRole } from '$lib/roles.js';
 
 const BUCKET = 'workspace_files';
 const SNIFF_BYTES = 512;
@@ -108,6 +113,19 @@ export const actions = {
 		const client = locals.supabase;
 		const project = await requireVaultManager(client, locals, params.projectId);
 		const admin = getAdminClient();
+
+		// Subscription gate: a studio past grace can't upload new files.
+		// Runs before the cap check and the byte write — nothing billable
+		// starts until the gate passes.
+		{
+			const role = await getUserRole(client, user);
+			const profile = await loadSubscriptionProfile(client, user.id);
+			const blocked = requireStudioWriteAccess(
+				{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+				fail
+			);
+			if (blocked) return blocked;
+		}
 
 		const formData = await request.formData();
 		const file = formData.get('file');

@@ -10,7 +10,7 @@
 
 /**
  * @typedef {object} CheckoutSessionLike
- * @property {{ invoice_id?: string | null, project_id?: string | null } | null | undefined} [metadata]
+ * @property {{ invoice_id?: string | null, project_id?: string | null, milestone_id?: string | null } | null | undefined} [metadata]
  * @property {number | null | undefined} [amount_total]
  */
 
@@ -21,6 +21,7 @@
  * @property {string} status
  * @property {number} amount_cents
  * @property {string | null | undefined} [stripe_connected_account_id]
+ * @property {string | null | undefined} [milestone_id]
  */
 
 /**
@@ -38,6 +39,15 @@ export function classifyCheckoutEvent({ session, eventAccount, invoice }) {
 	const projectId = session?.metadata?.project_id ?? null;
 	if (!invoiceId || !projectId) return { action: 'ignore', reason: 'missing invoice metadata' };
 	if (!invoice) return { action: 'ignore', reason: 'invoice not found' };
+
+	// When the session carries a milestone id it must match the invoice row.
+	// A mismatch means stale or tampered metadata — never release on it.
+	// (Sessions issued before milestone metadata existed carry none, so the
+	// check only fires when the session actually claims a milestone.)
+	const mdMilestone = session?.metadata?.milestone_id ?? null;
+	if (mdMilestone && mdMilestone !== (invoice.milestone_id ?? null)) {
+		return { action: 'ignore', reason: 'milestone mismatch' };
+	}
 
 	// The event must come from the account the invoice was issued against.
 	// A cross-account event can never mark an invoice paid.

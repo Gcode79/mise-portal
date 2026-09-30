@@ -86,12 +86,34 @@ export const load = async ({ params, cookies, locals }) => {
 	// It's okay if there's no pending deliverable; the UI handles it.
 	// Invoices for this project (metadata only). Served via the admin client
 	// like the vault rows; entitlement was already checked above.
+	//
+	// Milestone columns only exist once migration 014 is applied, so a
+	// schema-error falls back to the pre-014 select instead of breaking
+	// the portal.
 	const admin = getAdminClient();
-	const { data: invoiceRows } = await admin
-		.from('invoices')
-		.select('id, amount_cents, currency, status, due_at, sent_at, paid_at, created_at')
-		.eq('project_id', project.id)
-		.order('created_at', { ascending: false });
+	let invoiceRows = [];
+	{
+		const withMs = await admin
+			.from('invoices')
+			.select('id, amount_cents, currency, status, due_at, sent_at, paid_at, created_at, milestone_id, project_milestones(title)')
+			.eq('project_id', project.id)
+			.order('created_at', { ascending: false });
+		if (withMs.error && /milestone_id|project_milestones/i.test(withMs.error.message || '')) {
+			const { data } = await admin
+				.from('invoices')
+				.select('id, amount_cents, currency, status, due_at, sent_at, paid_at, created_at')
+				.eq('project_id', project.id)
+				.order('created_at', { ascending: false });
+			invoiceRows = (data || []).map((r) => ({ ...r, milestone_id: null, milestone_title: null }));
+		} else if (withMs.error) {
+			console.error('project invoice load failed:', withMs.error);
+		} else {
+			invoiceRows = (withMs.data || []).map((r) => ({
+				...r,
+				milestone_title: r.project_milestones?.title ?? null
+			}));
+		}
+	}
 
 	// The studio's Connect state gates the "issue invoice" form.
 	const canIssue = canManageVault(access);
