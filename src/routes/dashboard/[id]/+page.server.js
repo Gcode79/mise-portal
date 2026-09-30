@@ -126,6 +126,7 @@ export const load = async ({ params, locals }) => {
         user: locals.user,
         role,
         mediaLightbox: await loadMediaLightboxPref(project?.agency_id),
+        studioName: await loadStudioName(project?.agency_id),
         invites: owner ? await loadInvites(id) : [],
         members: owner ? await loadMembers(id) : []
     };
@@ -147,6 +148,25 @@ const loadMediaLightboxPref = async (agencyId) => {
     } catch (e) {
         console.error('lightbox pref load failed:', e);
         return true;
+    }
+};
+
+/** Studio's display name for the nav brand. Best-effort: null when unset.
+ * @param {string | null | undefined} agencyId
+ */
+const loadStudioName = async (agencyId) => {
+    if (!agencyId) return null;
+    try {
+        const { data, error } = await getAdminClient()
+            .from('users')
+            .select('studio_name')
+            .eq('id', agencyId)
+            .maybeSingle();
+        if (error) return null;
+        return data?.studio_name || null;
+    } catch (e) {
+        console.error('studio name load failed:', e);
+        return null;
     }
 };
 

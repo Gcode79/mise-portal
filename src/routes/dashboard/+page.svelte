@@ -1,6 +1,7 @@
 <script>
     import { PLANS } from '$lib/pricing.js';
     import { studioWriteAccess, GRACE_PERIOD_DAYS } from '$lib/subscription.js';
+    import NavBar from '$lib/components/NavBar.svelte';
 
     let { data, form } = $props();
     let { user, role, userProfile, projects, activities, ownedProjectCount } = $derived(data);
@@ -45,24 +46,12 @@
 
 <div class="app-layout">
     <div class="background-mesh"></div>
-    <header class="glass-nav">
-        <div class="nav-content">
-            <div class="brand-cluster">
-                <div class="brand-logo"></div>
-                <span class="brand-mark">Mise Portal</span>
-            </div>
-            <div class="user-controls">
-                {#if role !== 'client'}
-                    <a href="/dashboard/new" class="admin-link">New project</a>
-                    <a href="/settings" class="admin-link">Settings</a>
-                {/if}
-                <span class="user-email">{user?.email}</span>
-                <form action="/?/logout" method="POST">
-                    <button class="logout-btn">Log out</button>
-                </form>
-            </div>
-        </div>
-    </header>
+    <NavBar
+        brandName={userProfile?.studio_name || 'Mise Portal'}
+        extraLinks={role !== 'client' ? [{ href: '/dashboard/new', label: 'New project' }] : []}
+        userEmail={user?.email ?? ''}
+        isClient={role === 'client'}
+    />
 
     <main class="main-content fade-in-up">
         <section class="welcome-header">
@@ -209,28 +198,6 @@
         background: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.03) 0%, rgba(10,10,10,0) 100%);
         z-index: -1;
     }
-
-    .glass-nav {
-        position: sticky; top: 0; z-index: 50;
-        background: rgba(255, 255, 255, 0.03);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border-bottom: 1px solid rgba(255,255,255,0.08);
-        padding: 1rem 2rem;
-    }
-
-    .nav-content { max-width: 1200px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; }
-
-    .brand-cluster { display: flex; align-items: center; gap: 0.75rem; }
-    .brand-logo { width: 24px; height: 24px; background: linear-gradient(135deg, #404040 0%, #737373 100%); border-radius: 6px; }
-    .brand-mark { font-weight: 600; font-size: 1rem; letter-spacing: -0.01em; color: rgba(255,255,255,0.92); }
-
-    .user-controls { display: flex; align-items: center; gap: 1.5rem; font-size: 0.875rem; }
-    .user-email { color: rgba(255,255,255,0.60); font-weight: 500; }
-    .admin-link { color: rgba(255,255,255,0.60); text-decoration: none; font-weight: 500; font-size: 0.875rem; transition: color 0.2s; }
-    .admin-link:hover { color: rgba(255,255,255,0.92); }
-    .logout-btn { background: none; border: none; color: rgba(255,255,255,0.60); font-weight: 500; cursor: pointer; transition: color 0.2s; }
-    .logout-btn:hover { color: rgba(255,255,255,0.92); }
 
     .main-content { max-width: 1200px; margin: 0 auto; padding: 3rem 2rem; }
     .fade-in-up { animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }

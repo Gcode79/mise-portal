@@ -1,8 +1,10 @@
 <script>
     import { enhance } from '$app/forms';
-    
+    import NavBar from '$lib/components/NavBar.svelte';
+
     let { data, form } = $props();
     let { project, files, milestones, activities, user, role } = $derived(data);
+    let studioName = $derived(data.studioName || 'Mise Portal');
     /** @type {Array<{id: string, expires_at: string, revoked_at: string | null, max_uses: number, uses: number, created_at: string}>} */
     let invites = $derived(data.invites ?? []);
     /** @type {Array<{user_id: string, email: string | null, joined_at: string}>} */
@@ -124,23 +126,13 @@
 </script>
 
 <div class="app-layout">
-    <header class="glass-nav">
-        <div class="nav-content">
-            <a href="/dashboard" class="back-link">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-                Back to Projects
-            </a>
-                <div class="user-controls" style="display: flex; gap: 1.5rem; align-items: center;">
-                    {#if role !== 'client'}
-                        <a href="/settings" class="nav-link">Settings</a>
-                    {/if}
-                    <span class="user-email" style="color: rgba(255,255,255,0.6); font-size: 0.875rem;">{data.user.email}</span>
-                    <form method="POST" action="/login?/logout" use:enhance style="margin: 0;">
-                        <button type="submit" class="logout-btn">Log out</button>
-                    </form>
-                </div>
-        </div>
-    </header>
+    <NavBar
+        brandName={studioName}
+        backHref="/dashboard"
+        backLabel="Back to Projects"
+        userEmail={data.user?.email ?? ''}
+        isClient={role === 'client'}
+    />
 
     <main class="main-content fade-in-up" style="--brand-color: {project.brand_color || '#171717'};">
         <header class="workspace-header">
@@ -503,24 +495,11 @@
 {/if}
 
 <style>
-    /* Top Nav Styling */
-    .nav-link { color: rgba(255,255,255,0.6); text-decoration: none; font-size: 0.875rem; transition: color 0.2s; }
-    .nav-link:hover { color: #FFFFFF; }
-    .logout-btn { background: none; border: none; color: rgba(255,255,255,0.6); font-size: 0.875rem; cursor: pointer; padding: 0; font-family: inherit; transition: color 0.2s; }
-    .logout-btn:hover { color: #FFFFFF; }
-
     /* Workspace Admin Links */
     .admin-link { background: rgba(255,255,255,0.05); color: #A3A3A3; border: 1px solid rgba(255,255,255,0.1); padding: 0.4rem 0.8rem; border-radius: 6px; font-size: 0.8125rem; text-decoration: none; transition: all 0.2s; }
     .admin-link:hover { background: rgba(255,255,255,0.1); color: #FFFFFF; }
 
     .app-layout { min-height: 100vh; background: #0A0A0A; font-family: "Inter", sans-serif; color: rgba(255,255,255,0.92); }
-
-    .glass-nav { position: sticky; top: 0; z-index: 50; background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255, 255, 255, 0.08); padding: 1rem 2rem; }
-    .nav-content { max-width: 1200px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; }
-
-    .back-link { display: flex; align-items: center; gap: 0.5rem; color: rgba(255,255,255,0.60); text-decoration: none; font-weight: 500; font-size: 0.875rem; transition: color 0.2s; }
-    .back-link:hover { color: rgba(255,255,255,0.92); }
-    .user-email { color: rgba(255,255,255,0.60); font-size: 0.875rem; font-weight: 500; }
 
     .main-content { max-width: 1200px; margin: 0 auto; padding: 4rem 2rem; }
     .fade-in-up { animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }

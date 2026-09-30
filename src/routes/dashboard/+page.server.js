@@ -23,7 +23,7 @@ export const load = async ({ locals }) => {
     {
         const withColumn = await locals.supabase
             .from('users')
-            .select('subscription_status, stripe_customer_id, role, plan, email, created_at, subscription_past_due_since')
+            .select('subscription_status, stripe_customer_id, role, plan, email, created_at, subscription_past_due_since, studio_name')
             .eq('email', user.email)
             .single();
         if (!withColumn.error) {
@@ -32,7 +32,7 @@ export const load = async ({ locals }) => {
             // Migration 013 pending: fall back without the new column.
             const withoutColumn = await locals.supabase
                 .from('users')
-                .select('subscription_status, stripe_customer_id, role, plan, email, created_at')
+                .select('subscription_status, stripe_customer_id, role, plan, email, created_at, studio_name')
                 .eq('email', user.email)
                 .single();
             if (withoutColumn.error && withoutColumn.error.code !== 'PGRST116') {

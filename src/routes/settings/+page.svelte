@@ -109,7 +109,7 @@
         </header>
 
         <!-- Membership hero -->
-        <section class="membership" aria-label="Membership">
+        <section class="membership" id="billing" aria-label="Membership">
             <div class="membership-main">
                 <div>
                     <p class="eyebrow">Membership</p>
