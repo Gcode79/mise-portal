@@ -108,4 +108,9 @@
     .divider { display: flex; align-items: center; text-align: center; margin: 1.5rem 0; }
     .divider::before, .divider::after { content: ''; flex: 1; border-bottom: 1px solid rgba(255,255,255,0.1); }
     .divider span { padding: 0 1rem; color: rgba(255,255,255,0.5); font-size: 0.8125rem; font-weight: 500; }
+
+    @media (max-width: 480px) {
+        .login-page { padding: 1rem; }
+        .login-card { padding: 1.75rem 1.25rem; }
+    }
 </style>

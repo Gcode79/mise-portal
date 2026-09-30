@@ -158,4 +158,12 @@
     .menu-divider { height: 1px; background: rgba(255,255,255,0.08); margin: 0.25rem 0; }
     .menu-logout { color: rgba(255,255,255,0.65); }
     .menu-logout:hover { color: #fca5a5; }
+
+    @media (max-width: 640px) {
+        .glass-nav { padding: 0.75rem 1rem; }
+        .nav-left { gap: 0.625rem; }
+        .nav-right { gap: 0.75rem; }
+        .back-link span { display: none; }
+        .nav-divider { display: none; }
+    }
 </style>

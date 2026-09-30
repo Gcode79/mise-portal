@@ -742,6 +742,7 @@
 
     @media (max-width: 768px) {
         .app-layout { padding: 1rem; }
+        .metrics-grid { grid-template-columns: 1fr; }
         .workspace-header-flex, .card-header-flex { flex-direction: column; align-items: flex-start; gap: 1rem; }
         .danger-btn, .upload-btn, .admin-submit-btn { width: 100%; justify-content: center; }
         .file-item { flex-direction: column; align-items: flex-start; gap: 1rem; }

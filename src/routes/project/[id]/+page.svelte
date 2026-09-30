@@ -412,7 +412,7 @@
 					<label class="field">
 						Amount (USD)
 						<input type="number" name="amount" min="1" step="0.01" required placeholder="500.00"
-							class="input" style="width: 10rem;" />
+							class="input amount-input" />
 					</label>
 					<label class="field">
 						Due date
@@ -963,7 +963,7 @@
 		background: rgba(255,255,255,0.1);
 		color: #fff;
 		font-weight: 600;
-		border-radius: 0.375rem;
+		border-radius: 8px;
 		border: 1px solid rgba(255,255,255,0.12);
 		cursor: pointer;
 		font-size: 0.875rem;
@@ -1091,5 +1091,19 @@
 		line-height: 1.5;
 		margin: 0;
 		padding: 1rem;
+	}
+	.amount-input { width: 10rem; }
+
+	/* Mobile: stack the portal chrome, keep tabs reachable. */
+	@media (max-width: 640px) {
+		.portal-inner { padding: 1rem; }
+		.project-title { font-size: 1.375rem; }
+		.portal-tabs { overflow-x: auto; scrollbar-width: none; }
+		.portal-tabs::-webkit-scrollbar { display: none; }
+		.portal-tab { white-space: nowrap; flex: none; }
+		.invoice-form { flex-direction: column; align-items: stretch; }
+		.amount-input { width: 100%; }
+		.invoice-form .input { width: 100%; box-sizing: border-box; }
+		.invoice-form .btn-dark { width: 100%; justify-content: center; }
 	}
 </style>
