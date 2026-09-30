@@ -201,7 +201,7 @@
 					<li>3 payment milestones per project</li>
 					<li>1K client previews</li>
 					<li>File sharing &amp; approvals</li>
-					<li>3% vault take rate</li>
+					<li>3% when clients pay — $0 when they don’t</li>
 				</ul>
 				<a class="btn btn-ghost" href="/signup?plan=solo">Choose Solo</a>
 			</div>
@@ -217,7 +217,7 @@
 					<li>10 payment milestones per project</li>
 					<li>2K client previews</li>
 					<li>Priority support</li>
-					<li>3% vault take rate</li>
+					<li>3% when clients pay — $0 when they don’t</li>
 				</ul>
 				<a class="btn btn-pri" href="/signup?plan=studio">Choose Studio</a>
 			</div>
@@ -234,7 +234,7 @@
 					<li>4K client previews</li>
 					<li>Remove Mise branding from your client portal</li>
 					<li>Custom domain — on the roadmap</li>
-					<li>2% vault take rate</li>
+					<li>2% when clients pay — $0 when they don’t</li>
 				</ul>
 				<a class="btn btn-ghost" href="#founding-watch">Join the waitlist</a>
 			</div>
@@ -276,8 +276,8 @@
 		<div class="head">
 			<p class="kicker">FOUNDING STUDIOS</p>
 			<h2>Lock <em>3%</em> for life.</h2>
-			<p class="lede">Mise takes 3% when your clients pay through the vault — 2% on the White-Label plan. That stacks with Stripe's 2.9% + 30¢, so roughly 5.9% + 30¢ per payment all-in. That rate goes up as demand grows — founding studios keep 3% forever.</p>
-			<p class="lede fee-roi">Why it's worth it: your finals stay locked until invoices clear. No chasing, no awkward emails, no "just checking in" — the fee buys the leverage you never had.</p>
+			<p class="lede">Mise earns 3% when your clients pay through the vault — 2% on the White-Label plan. If they don't pay, we earn nothing. That stacks with Stripe's 2.9% + 30¢, so roughly 5.9% + 30¢ per payment all-in. That rate goes up as demand grows — founding studios keep 3% forever.</p>
+			<p class="lede fee-roi">Why it's worth it: overdue invoices chase themselves — escalating reminders in your name, an automatic 5% late fee, then a final notice — and your dashboard shows every dollar Mise recovered for you. The fee buys the collection department you never had.</p>
 		</div>
 		<div class="found-inner">
 			<ul class="found-list">
