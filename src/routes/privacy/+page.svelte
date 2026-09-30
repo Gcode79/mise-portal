@@ -18,7 +18,7 @@
             Mise Portal ("Mise", "we") is a client portal for creative studios.
             This policy explains what data we collect, how we use it, and the
             choices you have. If you have questions, write to
-            <a href="mailto:info@miseportal.com">info@miseportal.com</a>.
+            <a href="mailto:support@miseportal.com">support@miseportal.com</a>.
         </p>
 
         <h2>1. What we collect</h2>
@@ -92,7 +92,7 @@
         <p>
             You can access, correct, or delete your personal information from
             your workspace settings, or by writing to
-            <a href="mailto:info@miseportal.com">info@miseportal.com</a>. We
+            <a href="mailto:support@miseportal.com">support@miseportal.com</a>. We
             respond to privacy requests within 30 days.
         </p>
 
@@ -111,7 +111,7 @@
 
         <h2>10. Contact</h2>
         <p>
-            Mise Portal — <a href="mailto:info@miseportal.com">info@miseportal.com</a>
+            Mise Portal — <a href="mailto:support@miseportal.com">support@miseportal.com</a>
         </p>
     </div>
 </div>

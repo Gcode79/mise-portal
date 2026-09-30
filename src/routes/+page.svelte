@@ -319,6 +319,11 @@
 				<a href="/privacy">Privacy</a>
 				<a href="/terms">Terms</a>
 			</nav>
+			<nav class="foot-col" aria-label="Contact">
+				<span class="foot-head">Contact</span>
+				<a href="mailto:hello@miseportal.com">hello@miseportal.com</a>
+				<a href="mailto:support@miseportal.com">support@miseportal.com</a>
+			</nav>
 		</div>
 		<div class="foot-base">
 			<span>&copy; 2026 Mise Portal. All rights reserved.</span>

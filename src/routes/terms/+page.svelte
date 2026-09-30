@@ -18,7 +18,7 @@
             These terms govern your use of Mise Portal ("Mise", "we"), the
             client portal for creative studios at miseportal.com. By creating
             an account or using the service, you agree to them. Questions go
-            to <a href="mailto:info@miseportal.com">info@miseportal.com</a>.
+            to <a href="mailto:support@miseportal.com">support@miseportal.com</a>.
         </p>
 
         <h2>1. The service</h2>
@@ -120,7 +120,7 @@
 
         <h2>12. Contact</h2>
         <p>
-            Mise Portal — <a href="mailto:info@miseportal.com">info@miseportal.com</a>
+            Mise Portal — <a href="mailto:support@miseportal.com">support@miseportal.com</a>
         </p>
     </div>
 </div>
