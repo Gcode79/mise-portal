@@ -10,7 +10,7 @@ export const load = async ({ params, locals: { supabase, user } }) => {
     const owner = role === ROLE_ADMIN || (role === ROLE_AGENCY && project.agency_id === user?.id);
     if (!owner) throw redirect(303, `/dashboard/${params.id}`);
 
-    return { project };
+    return { project, userEmail: user?.email ?? '' };
 };
 
 export const actions = {

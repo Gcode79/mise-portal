@@ -42,7 +42,7 @@
     );
     let subtitle = $derived(
         role === 'admin' ? 'Platform overview across all agencies.'
-        : role === 'agency' ? 'Your agency workspace overview.'
+        : role === 'agency' ? 'Projects overview across your studio.'
         : 'Your project overview.'
     );
 

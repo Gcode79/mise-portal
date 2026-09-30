@@ -1,14 +1,22 @@
 <script>
     import { enhance } from '$app/forms';
     import { inkForBrand } from '$lib/contrast.js';
+    import NavBar from '$lib/components/NavBar.svelte';
     let { data, form } = $props();
     let isSubmitting = $state(false);
 </script>
 
-<div class="admin-layout" style="--brand-color: {data.project.brand_color}; --brand-ink: {inkForBrand(data.project.brand_color)};">    <section class="admin-panel fade-in-up">
+<NavBar
+    brandName={data.project.project_name || 'Mise Portal'}
+    backHref="/dashboard/{data.project.id}"
+    backLabel="Back to Project"
+    userEmail={data.userEmail ?? ''}
+/>
+
+<div class="admin-layout" style="--brand-color: {data.project.brand_color}; --brand-ink: {inkForBrand(data.project.brand_color)};">
+    <section class="admin-panel fade-in-up">
         <div class="panel-header">
             <span class="brand-mark">Project Settings</span>
-            <a href="/dashboard/{data.project.id}" class="back-link">Back to Project</a>
         </div>
         
         <h2>Edit Configuration</h2>
