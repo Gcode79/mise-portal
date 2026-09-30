@@ -448,7 +448,7 @@
 	.bbar { display: flex; align-items: center; gap: 0.8rem; padding: 0.7rem 1rem; background: #0D1526; border-bottom: 1px solid rgba(125, 211, 252, 0.1); }
 	.dots { display: flex; gap: 0.4rem; }
 	.dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--faint); display: block; }
-	.url { flex: 1; background: var(--pill-bg); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 8px; font-size: 0.75rem; color: var(--muted); padding: 0.35rem 0.9rem; text-align: center; }
+	.url { flex: 1; min-width: 0; background: var(--pill-bg); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 8px; font-size: 0.75rem; color: var(--muted); padding: 0.35rem 0.9rem; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.bbody { display: grid; grid-template-columns: 200px 1fr; min-height: 380px; }
 	.bbody > * { min-width: 0; } /* grid blowout guard: long nowrap pills/filenames must shrink, not clip */
 	.side { background: #0A101D; border-right: 1px solid rgba(125, 211, 252, 0.1); padding: 1.2rem 0.9rem; }
@@ -466,7 +466,7 @@
 	.pill { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; border-radius: 999px; padding: 0.3rem 0.8rem; white-space: nowrap; }
 	.pill.amber { background: rgba(251, 191, 36, 0.14); color: #FBBF24; border: 1px solid rgba(251, 191, 36, 0.3); }
 	.pill.green { background: rgba(52, 211, 153, 0.12); color: #34D399; border: 1px solid rgba(52, 211, 153, 0.3); }
-	.frow { display: flex; align-items: center; gap: 1rem; background: var(--panel); border: 1px solid rgba(125, 211, 252, 0.1); border-radius: 12px; padding: 0.85rem 1rem; margin-bottom: 0.7rem; }
+	.frow { display: flex; align-items: center; gap: 1rem; background: var(--panel); border: 1px solid rgba(125, 211, 252, 0.1); border-radius: 12px; padding: 0.85rem 1rem; margin-bottom: 0.7rem; min-width: 0; }
 	.fic { width: 36px; height: 36px; border-radius: 9px; background: rgba(99, 102, 241, 0.14); border: 1px solid rgba(125, 211, 252, 0.2); display: flex; align-items: center; justify-content: center; flex: none; }
 	.fic svg { width: 17px; height: 17px; stroke: var(--cyan); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 	.frow .fn { flex: 1; min-width: 0; }
@@ -586,7 +586,11 @@
 		.story-grid, .steps, .plans, .found-inner { grid-template-columns: 1fr; }
 		.watch { padding: 1.5rem 1.25rem; }
 		.watch-row input { min-width: 100%; }
+		.links { gap: 0.7rem; }
 		.links a:not(.btn):not(.signin-link) { display: none; }
+		.links .btn { white-space: nowrap; flex-shrink: 0; padding: 0.45rem 0.85rem; font-size: 0.8rem; }
+		.brand { min-width: 0; }
+		.brand span { font-size: 1.15rem; }
 		.smain { padding: 1.1rem 1rem; }
 		.foot-grid { grid-template-columns: 1fr 1fr; }
 		.hero { padding: 3.5rem 0 2rem; }
