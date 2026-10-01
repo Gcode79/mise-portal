@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
-import { validatePlanChange, assertSubscriptionChangeable, pendingScheduleId, buildImmediateUpdateParams, buildDowngradeScheduleParams, downgradeMetadata, planChangeMessage, PRORATION_EXPLAINER } from '$lib/planChange.js';
+import { validatePlanChange, assertSubscriptionChangeable, pendingScheduleId, subscriptionPeriodEnd, buildImmediateUpdateParams, buildDowngradeScheduleParams, downgradeMetadata, planChangeMessage, PRORATION_EXPLAINER } from '$lib/planChange.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
@@ -180,9 +180,10 @@ export const load = async ({ locals }) => {
 		}),
 		isFounding: userRecord?.is_founding === true,
 		subscriptionStatus: userRecord?.subscription_status ?? 'none',
-		billingPeriodEnd: subscription?.current_period_end
-			? new Date(subscription.current_period_end * 1000).toISOString()
-			: null,
+		billingPeriodEnd: (() => {
+			const end = subscriptionPeriodEnd(subscription);
+			return end ? new Date(end * 1000).toISOString() : null;
+		})(),
 		cancelAtPeriodEnd: subscription?.cancel_at_period_end ?? false,
 		// A downgrade scheduled for period end (subscription metadata
 		// pending_plan). Shown on the card so the user sees what's coming.
@@ -213,7 +214,7 @@ export const load = async ({ locals }) => {
 			? {
 					id: subscription.id,
 					status: subscription.status,
-					current_period_end: subscription.current_period_end,
+					current_period_end: subscriptionPeriodEnd(subscription),
 					cancel_at_period_end: subscription.cancel_at_period_end
 				}
 			: null
@@ -638,7 +639,11 @@ export const actions = {
 			};
 		}
 
-		const startsOn = new Date(subscription.current_period_end * 1000).toLocaleDateString('en-US', {
+		const downgradePeriodEnd = subscriptionPeriodEnd(subscription);
+		if (!downgradePeriodEnd) {
+			return fail(400, { error: 'Could not read your billing period — try again.', planChange: true });
+		}
+		const startsOn = new Date(downgradePeriodEnd * 1000).toLocaleDateString('en-US', {
 			month: 'long',
 			day: 'numeric',
 			year: 'numeric'
@@ -737,7 +742,7 @@ export const actions = {
 			currentPriceId,
 			priceId: validation.priceId,
 			planKey: validation.planKey,
-			periodEnd: subscription.current_period_end
+			periodEnd: subscriptionPeriodEnd(subscription)
 		});
 		if (!built.ok) return fail(400, { error: built.error, planChange: true });
 
@@ -766,7 +771,9 @@ export const actions = {
 		}
 
 		// No users.plan write here: the webhook flips it when the new phase starts.
-		const startsOn = new Date(subscription.current_period_end * 1000).toLocaleDateString('en-US', {
+		// periodEnd was validated by buildDowngradeScheduleParams above, so the
+		// helper is guaranteed non-null here.
+		const startsOn = new Date(subscriptionPeriodEnd(subscription) * 1000).toLocaleDateString('en-US', {
 			month: 'long',
 			day: 'numeric',
 			year: 'numeric'

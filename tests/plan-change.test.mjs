@@ -8,8 +8,9 @@
 // assertSubscriptionChangeable (the shared guards), buildImmediateUpdateParams
 // (upgrade charge-today params + failed-payment hardening + idempotency),
 // buildDowngradeScheduleParams (period-end schedule shape),
-// downgradeMetadata (pending-plan markers), pendingScheduleId, formatCents,
-// and planChangeMessage (upgrade/downgrade copy).
+// downgradeMetadata (pending-plan markers), pendingScheduleId, subscriptionPeriodEnd
+// (item-level period end for the current Stripe API shape, top-level fallback),
+// formatCents, and planChangeMessage (upgrade/downgrade copy).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -17,6 +18,7 @@ import {
 	validatePlanChange,
 	assertSubscriptionChangeable,
 	pendingScheduleId,
+	subscriptionPeriodEnd,
 	buildImmediateUpdateParams,
 	buildDowngradeScheduleParams,
 	downgradeMetadata,
@@ -35,9 +37,11 @@ const liveSub = (overrides = {}) => ({
 	id: 'sub_123',
 	status: 'active',
 	cancel_at_period_end: false,
-	current_period_end: 1793491200,
 	metadata: { email: 'owner@studio.com', plan: 'solo' },
-	items: { data: [{ id: 'si_123', price: { id: 'price_solo' } }] },
+	// Current Stripe API shape: current_period_end lives on the
+	// subscription ITEM, not top-level on the subscription (the top-level
+	// fields were removed). subscriptionPeriodEnd() handles both.
+	items: { data: [{ id: 'si_123', price: { id: 'price_solo' }, current_period_end: 1793491200 }] },
 	...overrides
 });
 
@@ -267,6 +271,30 @@ describe('downgradeMetadata / pendingScheduleId', () => {
 			pendingScheduleId(liveSub({ metadata: { pending_schedule: 'sub_sched_1' } })),
 			'sub_sched_1'
 		);
+	});
+});
+
+describe('subscriptionPeriodEnd', () => {
+	it('reads the item-level period end (current Stripe API shape)', () => {
+		assert.equal(subscriptionPeriodEnd(liveSub()), 1793491200);
+	});
+
+	it('prefers the item-level value when both shapes are present', () => {
+		assert.equal(subscriptionPeriodEnd(liveSub({ current_period_end: 111 })), 1793491200);
+	});
+
+	it('falls back to the top-level field (older API shape)', () => {
+		const sub = liveSub({
+			items: { data: [{ id: 'si_123', price: { id: 'price_solo' } }] },
+			current_period_end: 1793491200
+		});
+		assert.equal(subscriptionPeriodEnd(sub), 1793491200);
+	});
+
+	it('returns null when the period end is unreadable', () => {
+		assert.equal(subscriptionPeriodEnd(liveSub({ items: { data: [] } })), null);
+		assert.equal(subscriptionPeriodEnd(liveSub({ items: null })), null);
+		assert.equal(subscriptionPeriodEnd(null), null);
 	});
 });
 

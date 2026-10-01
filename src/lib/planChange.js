@@ -77,6 +77,25 @@ export function assertSubscriptionChangeable({ subscription = null, priceId = nu
 }
 
 /**
+ * Read the billing period end off a Stripe subscription.
+ *
+ * Current Stripe API versions return current_period_end on the
+ * subscription ITEM, not on the subscription itself (the top-level
+ * fields were removed from the Subscription object). Older API versions
+ * return it top-level. Item-level first, top-level as fallback.
+ *
+ * @param {any} subscription
+ * @returns {number | null} epoch seconds, or null when unreadable
+ */
+export function subscriptionPeriodEnd(subscription) {
+	const itemEnd = subscription?.items?.data?.[0]?.current_period_end;
+	if (itemEnd != null && !Number.isNaN(Number(itemEnd))) return Number(itemEnd);
+	const topEnd = subscription?.current_period_end;
+	if (topEnd != null && !Number.isNaN(Number(topEnd))) return Number(topEnd);
+	return null;
+}
+
+/**
  * Read a pending scheduled-change marker off the subscription, if any.
  * @param {any} subscription
  * @returns {string | null} the Stripe subscription-schedule id, or null

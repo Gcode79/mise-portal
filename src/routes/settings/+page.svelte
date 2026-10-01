@@ -54,23 +54,29 @@
     const successMsg = data.success === 'true';
     const canceledMsg = data.canceled === 'true';
 
-    const m = data.membership ?? {};
-    const usage = data.usage ?? { clients: 0, storageBytes: 0 };
+    // Derived from data (not snapshots): after an action + invalidateAll(),
+    // the membership card, usage bars, and billing date must reflect the
+    // fresh load — plain consts go stale until a full page reload.
+    const m = $derived(data.membership ?? {});
+    const usage = $derived(data.usage ?? { clients: 0, storageBytes: 0 });
 
-    const billingDate = m.billingPeriodEnd
-        ? new Date(m.billingPeriodEnd).toLocaleDateString('en-US', {
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric'
-          })
-        : null;
+    const billingDate = $derived(
+        m.billingPeriodEnd
+            ? new Date(m.billingPeriodEnd).toLocaleDateString('en-US', {
+                  year: 'numeric',
+                  month: 'long',
+                  day: 'numeric'
+              })
+            : null
+    );
 
-    const takeRatePct = (m.takeRateBps / 100).toFixed(m.takeRateBps % 100 === 0 ? 0 : 1);
-    const clientLimitLabel = m.clientLimit == null ? 'Unlimited' : m.clientLimit;
-    const clientPct =
+    const takeRatePct = $derived((m.takeRateBps / 100).toFixed(m.takeRateBps % 100 === 0 ? 0 : 1));
+    const clientLimitLabel = $derived(m.clientLimit == null ? 'Unlimited' : m.clientLimit);
+    const clientPct = $derived(
         m.clientLimit == null || m.clientLimit === 0
             ? 0
-            : Math.min(100, Math.round((usage.clients / m.clientLimit) * 100));
+            : Math.min(100, Math.round((usage.clients / m.clientLimit) * 100))
+    );
 
     /** @param {number} bytes */
     function formatBytes(bytes) {
