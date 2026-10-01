@@ -134,10 +134,10 @@
         display: inline-flex; align-items: center; justify-content: center;
         width: 2rem; height: 2rem; border-radius: 999px;
         background: transparent; border: 1px solid transparent;
-        color: var(--ink-3); cursor: pointer; transition: all 0.2s; flex-shrink: 0;
+        color: var(--ink-3); cursor: pointer; transition: color 0.15s var(--ease-out), background 0.15s var(--ease-out), border-color 0.15s var(--ease-out); flex-shrink: 0;
     }
     .theme-toggle:hover { color: var(--ink); background: var(--surface-2); border-color: var(--border); }
-    .theme-toggle:focus-visible { outline: 2px solid var(--brand-color, #7DD3FC); outline-offset: 2px; }
+    .theme-toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     .nav-link { color: var(--ink-3); text-decoration: none; font-size: 0.875rem; transition: color 0.2s; }
     .nav-link:hover { color: var(--ink); }
 
@@ -147,16 +147,18 @@
         display: inline-flex; align-items: center; justify-content: center;
         width: 2rem; height: 2rem; border-radius: 999px;
         background: linear-gradient(135deg, #3f3f46 0%, #18181b 100%);
-        border: 1px solid var(--border-2);
+        border: 1px solid var(--border);
         color: #fafafa; font-size: 0.8rem; font-weight: 600;
-        transition: border-color 0.2s, transform 0.15s;
+        transition: border-color 0.15s var(--ease-out), transform 0.12s var(--ease-out);
     }
     :global(html[data-theme='light']) .avatar {
         background: linear-gradient(135deg, #d9e0ea 0%, #aeb9cb 100%);
         color: #141619;
     }
     .account-chip:hover .avatar { border-color: var(--border-2); }
-    .account-chip:active .avatar { transform: scale(0.94); }
+    .account-chip:active .avatar { transform: scale(0.97); }
+    .account-chip:focus-visible { outline: none; }
+    .account-chip:focus-visible .avatar { box-shadow: var(--focus-ring); }
     .avatar-img {
         width: 100%; height: 100%; border-radius: 999px;
         object-fit: cover; display: block;
@@ -171,8 +173,11 @@
         border: 1px solid var(--border);
         border-radius: 0.75rem;
         padding: 0.375rem;
-        box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+        box-shadow: var(--shadow-overlay);
+        transform-origin: top right;
+        animation: menuIn 0.15s var(--ease-out);
     }
+    @keyframes menuIn { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
     .menu-email {
         padding: 0.5rem 0.75rem; font-size: 0.75rem; color: var(--ink-4);
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -183,11 +188,13 @@
         padding: 0.55rem 0.75rem; border-radius: 0.5rem;
         font-size: 0.875rem; color: var(--ink-2);
         text-decoration: none; background: none; border: none; cursor: pointer;
+        transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out);
     }
     .menu-item:hover { background: var(--surface-2); color: var(--ink); }
+    .menu-item:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     .menu-divider { height: 1px; background: var(--surface-3); margin: 0.25rem 0; }
     .menu-logout { color: var(--ink-3); }
-    .menu-logout:hover { color: #fca5a5; }
+    .menu-logout:hover { color: var(--err); background: var(--err-quiet); }
 
     @media (max-width: 640px) {
         .glass-nav { padding: 0.75rem 1rem; }

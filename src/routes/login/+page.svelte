@@ -16,9 +16,9 @@
 <PublicHeader />
 <div class="login-page">
 	<div class="login-card">
-		<h1 class="login-title">Welcome to Mise</h1>
+		<h1 class="login-title">Sign in to Mise</h1>
 
-		<p class="login-subtitle">Log in or create your account with your email.</p>
+		<p class="login-subtitle">Use your email to sign in or create an account.</p>
 
 		{#if data?.linkError}
 			<div class="error-banner">{data.linkError}</div>
@@ -39,7 +39,7 @@
 					inputmode="numeric"
 					autocomplete="one-time-code"
 					aria-label="6-digit sign-in code"
-					class="login-input"
+					class="login-input mono"
 				/>
 				{#if form?.error}
 					<p class="error-text">{form.error}</p>
@@ -67,7 +67,7 @@
 					<p class="error-text">{form.error}</p>
 				{/if}
 				<button type="submit" formaction="?/login" class="cta-btn">Send Code</button>
-				<button type="submit" formaction="?/createAccount" class="secondary-btn">New here? Create account</button>
+				<button type="submit" formaction="?/createAccount" class="secondary-btn">Create account</button>
 				<p class="hint-text">Just paid? Create your account with the same email — your access is applied automatically.</p>
 			</form>
 		{/if}
@@ -77,7 +77,7 @@
 <style>
     .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 5.5rem 2rem 2rem; }
 
-    .login-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2.5rem; width: 100%; max-width: 420px; }
+    .login-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 2.5rem; width: 100%; max-width: 420px; }
 
     .login-title { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 1.5rem; color: var(--ink); text-align: center; }
     .login-subtitle { color: var(--ink-3); margin: 0 0 1rem; font-size: 0.9375rem; line-height: 1.5; text-align: center; }
@@ -85,31 +85,34 @@
 
     .login-form { display: flex; flex-direction: column; gap: 1rem; }
 
-    .login-input { background: var(--bg-raise); border: 1px solid var(--border-2); border-radius: 8px; padding: 0.75rem 1rem; color: var(--ink); font-size: 0.9375rem; outline: none; transition: border-color 0.2s, box-shadow 0.2s; width: 100%; box-sizing: border-box; text-align: center; }
+    .login-input { background: var(--bg-raise); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.75rem 1rem; color: var(--ink); font-size: 0.9375rem; outline: none; transition: border-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); width: 100%; box-sizing: border-box; text-align: center; }
     .login-input:not([type="color"]) { text-align: left; }
     .login-input[type="text"]:not([type="email"]) { text-align: center; letter-spacing: 0.25em; font-size: 1.25rem; }
-    .login-input:focus { border-color: var(--border-2); box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35); }
+    .login-input:hover { border-color: var(--border-2); }
+    .login-input:focus-visible { border-color: var(--accent-line); box-shadow: var(--focus-ring); }
     .login-input::placeholder { color: var(--ink-4); }
 
-    .cta-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.875rem 2rem; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 1rem; transition: transform 0.2s, background 0.2s; border: none; cursor: pointer; }
+    .cta-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.875rem 2rem; border-radius: var(--radius-control); text-decoration: none; font-weight: 600; font-size: 1rem; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out); border: none; cursor: pointer; }
     .cta-btn:hover { filter: brightness(1.08); transform: scale(1.02); }
-    .cta-btn:focus { outline: none; border-color: #6366F1; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25); }
+    .cta-btn:active { transform: scale(0.97); }
+    .cta-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     .cta-btn:disabled { background: var(--surface-3); color: var(--ink-4); cursor: not-allowed; transform: none; }
 
-    .secondary-btn { background: transparent; color: #7DD3FC; padding: 0.75rem 2rem; border-radius: 8px; font-weight: 600; font-size: 1rem; transition: transform 0.2s, background 0.2s; border: none; cursor: pointer; }
-    .secondary-btn:hover { background: rgba(125, 211, 252, 0.10); transform: scale(1.02); }
-    .secondary-btn:focus { outline: none; border-color: #6366F1; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25); }
+    .secondary-btn { background: transparent; color: var(--accent); padding: 0.75rem 2rem; border-radius: var(--radius-control); font-weight: 600; font-size: 1rem; transition: transform var(--dur-press) var(--ease-out), background var(--dur-press) var(--ease-out); border: none; cursor: pointer; }
+    .secondary-btn:hover { background: var(--accent-quiet); transform: scale(1.02); }
+    .secondary-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
     .hint-text { color: var(--ink-3); font-size: 0.8125rem; margin: 0; text-align: center; }
 
-    .success-banner { background: rgba(22, 163, 74, 0.15); color: #4ADE80; padding: 0.75rem 1rem; border-radius: 8px; font-size: 0.875rem; margin-bottom: 1.5rem; border: 1px solid rgba(22, 163, 74, 0.2); text-align: center; }
-    .error-banner { background: rgba(220, 38, 38, 0.15); color: #F87171; padding: 0.75rem 1rem; border-radius: 8px; font-size: 0.875rem; margin-bottom: 1rem; border: 1px solid rgba(220, 38, 38, 0.2); }
-    .error-text { color: #F87171; font-size: 0.8125rem; margin: 0; text-align: center; }
+    .success-banner { background: var(--ok-quiet); color: var(--ok); padding: 0.75rem 1rem; border-radius: var(--radius-control); font-size: 0.875rem; margin-bottom: 1.5rem; border: 1px solid var(--ok-line); text-align: center; }
+    .error-banner { background: var(--err-quiet); color: var(--err); padding: 0.75rem 1rem; border-radius: var(--radius-control); font-size: 0.875rem; margin-bottom: 1rem; border: 1px solid var(--err-line); }
+    .error-text { color: var(--err); font-size: 0.8125rem; margin: 0; text-align: center; }
 
     .oauth-form { display: flex; flex-direction: column; gap: 0; }
-    .google-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.75rem; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.875rem; border-radius: 8px; font-weight: 600; font-size: 0.9375rem; border: none; cursor: pointer; transition: transform 0.2s, background 0.2s; }
+    .google-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.75rem; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.875rem; border-radius: var(--radius-control); font-weight: 600; font-size: 0.9375rem; border: none; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out); }
     .google-btn:hover { filter: brightness(1.08); transform: scale(1.02); }
-    .google-btn:focus { outline: none; border-color: #6366F1; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25); }
+    .google-btn:active { transform: scale(0.97); }
+    .google-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     .divider { display: flex; align-items: center; text-align: center; margin: 1.5rem 0; }
     .divider::before, .divider::after { content: ''; flex: 1; border-bottom: 1px solid var(--border); }
     .divider span { padding: 0 1rem; color: var(--ink-3); font-size: 0.8125rem; font-weight: 500; }

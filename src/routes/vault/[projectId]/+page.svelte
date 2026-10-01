@@ -84,7 +84,7 @@
 	</header>
 
 	<section class="usage">
-		<div class="usage-row">
+		<div class="usage-row tnum">
 			<span>{data.usage.usedLabel} of {data.usage.capLabel} used across all projects</span>
 			<span class="plan">{data.usage.plan}</span>
 		</div>
@@ -93,7 +93,7 @@
 
 	{#if data.canManage}
 		<section class="drop">
-			<label class="btn" for="vault-file">
+			<label class="btn pri" for="vault-file">
 				{uploading ? `Uploading… ${progress}%` : 'Upload to vault'}
 			</label>
 			<input
@@ -157,27 +157,30 @@
 	.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
 	h1 { font-size: 1.5rem; color: var(--ink); margin: 0; }
 	.sub { color: var(--ink-3); font-size: 0.875rem; margin: 0.25rem 0 0; }
-	.usage { background: var(--bg); border: 1px solid var(--border); border-radius: 0.5rem; padding: 1rem; margin-bottom: 1.25rem; }
+	.usage { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 1rem; margin-bottom: 1.25rem; }
 	.usage-row { display: flex; justify-content: space-between; font-size: 0.8125rem; color: var(--ink-2); margin-bottom: 0.5rem; }
 	.plan { text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
-	.bar { background: var(--surface-3); border-radius: 999px; height: 6px; overflow: hidden; }
-	.fill { background: linear-gradient(90deg, #7DD3FC, #6366F1); height: 100%; transition: width 0.2s; }
-	.drop { background: var(--bg); border: 1px solid var(--border); border-radius: 0.5rem; padding: 1rem; margin-bottom: 1.25rem; }
+	.bar { background: var(--surface-3); border-radius: var(--radius-control); height: 6px; overflow: hidden; }
+	.fill { background: var(--ink-2); height: 100%; transition: width var(--dur-press) var(--ease-out); }
+	.drop { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 1rem; margin-bottom: 1.25rem; }
 	.hint { color: var(--ink-3); font-size: 0.8125rem; margin: 0.5rem 0 0; }
 	.files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-	.files li { display: flex; align-items: center; gap: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.75rem; flex-wrap: wrap; }
-	.icon { background: var(--surface-2); border: 1px solid var(--border); border-radius: 0.375rem; padding: 0.375rem 0.5rem; font-size: 0.6875rem; font-weight: 700; color: var(--ink-2); }
+	.files li { display: flex; align-items: center; gap: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 0.75rem; flex-wrap: wrap; }
+	.icon { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.375rem 0.5rem; font-size: 0.6875rem; font-weight: 700; color: var(--ink-2); }
 	.meta { display: flex; flex-direction: column; flex: 1; min-width: 12rem; }
 	.name { font-size: 0.875rem; color: var(--ink); word-break: break-all; }
-	.badge { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.5rem; border-radius: 999px; }
-	.badge.locked { background: #fef3c7; color: #92400e; }
-	.badge.released { background: #dcfce7; color: #166534; }
+	.badge { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.5rem; border-radius: 999px; border: 1px solid transparent; }
+	.badge.locked { background: var(--warn-quiet); color: var(--warn); border-color: var(--warn-line); }
+	.badge.released { background: var(--ok-quiet); color: var(--ok); border-color: var(--ok-line); }
 	.acts { display: flex; gap: 0.5rem; align-items: center; }
 	.empty, .error, .ok { font-size: 0.875rem; color: var(--ink-3); }
-	.error { color: #b91c1c; }
-	.ok { color: #166534; }
-	.btn { display: inline-block; background: #111827; color: #fff; padding: 0.5rem 1rem; border-radius: 8px; border: none; font-size: 0.875rem; font-weight: 600; text-decoration: none; cursor: pointer; }
-	.btn.pri { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; }
+	.error { color: var(--err); }
+	.ok { color: var(--ok); }
+	.btn { display: inline-block; background: var(--surface-3); color: var(--ink); padding: 0.5rem 1rem; border-radius: var(--radius-control); border: 1px solid var(--border-2); font-size: 0.875rem; font-weight: 600; text-decoration: none; cursor: pointer; font-family: inherit; transition: filter var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); }
+	.btn:hover { filter: brightness(1.15); }
+	.btn:active { transform: scale(0.97); }
+	.btn:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+	.btn.pri { background: var(--accent); color: var(--bg); border: none; }
 	.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--border-2); }
 	.btn.tiny { padding: 0.25rem 0.625rem; font-size: 0.75rem; }
 </style>

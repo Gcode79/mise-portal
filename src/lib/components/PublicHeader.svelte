@@ -69,9 +69,9 @@
         border: 1px solid transparent;
         color: var(--ink-3);
         cursor: pointer;
-        transition: all 0.2s;
+        transition: color 0.15s var(--ease-out), background 0.15s var(--ease-out), border-color 0.15s var(--ease-out);
         flex-shrink: 0;
     }
     .theme-toggle:hover { color: var(--ink); background: var(--surface-2); border-color: var(--border); }
-    .theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .theme-toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 </style>

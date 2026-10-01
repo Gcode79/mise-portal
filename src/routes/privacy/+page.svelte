@@ -20,7 +20,7 @@
             Mise Portal ("Mise", "we") is a client portal for creative studios.
             This policy explains what data we collect, how we use it, and the
             choices you have. If you have questions, write to
-            <a href="mailto:support@miseportal.com">support@miseportal.com</a>.
+            <a class="mono" href="mailto:support@miseportal.com">support@miseportal.com</a>.
         </p>
 
         <h2>1. What we collect</h2>
@@ -94,7 +94,7 @@
         <p>
             You can access, correct, or delete your personal information from
             your workspace settings, or by writing to
-            <a href="mailto:support@miseportal.com">support@miseportal.com</a>. We
+            <a class="mono" href="mailto:support@miseportal.com">support@miseportal.com</a>. We
             respond to privacy requests within 30 days.
         </p>
 
@@ -113,7 +113,7 @@
 
         <h2>10. Contact</h2>
         <p>
-            Mise Portal — <a href="mailto:support@miseportal.com">support@miseportal.com</a>
+            Mise Portal — <a class="mono" href="mailto:support@miseportal.com">support@miseportal.com</a>
         </p>
     </div>
 </div>
@@ -139,8 +139,10 @@
         text-decoration: none;
         font-size: 0.875rem;
         font-weight: 500;
+        transition: filter var(--dur-pop) var(--ease-out);
     }
     .back-link:hover { filter: brightness(1.2); }
+    .back-link:focus-visible { box-shadow: var(--focus-ring); outline: none; }
     .eyebrow {
         text-transform: uppercase;
         letter-spacing: 0.14em;
@@ -178,6 +180,7 @@
     strong { color: var(--ink); font-weight: 600; }
     a { color: var(--accent); }
     a:hover { filter: brightness(1.2); }
+    a:focus-visible { box-shadow: var(--focus-ring); outline: none; }
     @media (max-width: 640px) {
         h1 { font-size: 2rem; }
         .legal-wrap { padding: 2rem 1.25rem 4rem; }

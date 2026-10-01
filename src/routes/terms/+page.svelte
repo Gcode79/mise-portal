@@ -20,7 +20,7 @@
             These terms govern your use of Mise Portal ("Mise", "we"), the
             client portal for creative studios at miseportal.com. By creating
             an account or using the service, you agree to them. Questions go
-            to <a href="mailto:support@miseportal.com">support@miseportal.com</a>.
+            to <a class="mono" href="mailto:support@miseportal.com">support@miseportal.com</a>.
         </p>
 
         <h2>1. The service</h2>
@@ -122,7 +122,7 @@
 
         <h2>12. Contact</h2>
         <p>
-            Mise Portal — <a href="mailto:support@miseportal.com">support@miseportal.com</a>
+            Mise Portal — <a class="mono" href="mailto:support@miseportal.com">support@miseportal.com</a>
         </p>
     </div>
 </div>
@@ -148,8 +148,10 @@
         text-decoration: none;
         font-size: 0.875rem;
         font-weight: 500;
+        transition: filter var(--dur-pop) var(--ease-out);
     }
     .back-link:hover { filter: brightness(1.2); }
+    .back-link:focus-visible { box-shadow: var(--focus-ring); outline: none; }
     .eyebrow {
         text-transform: uppercase;
         letter-spacing: 0.14em;
@@ -186,6 +188,7 @@
     li::marker { color: color-mix(in srgb, var(--accent) 55%, transparent); }
     a { color: var(--accent); }
     a:hover { filter: brightness(1.2); }
+    a:focus-visible { box-shadow: var(--focus-ring); outline: none; }
     @media (max-width: 640px) {
         h1 { font-size: 2rem; }
         .legal-wrap { padding: 2rem 1.25rem 4rem; }

@@ -62,16 +62,20 @@
 
 <style>
     .admin-layout { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem; }
-    .admin-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2.5rem; width: 100%; max-width: 500px; }
+    .admin-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 2.5rem; width: 100%; max-width: 500px; }
     .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
     .brand-mark { font-weight: 700; color: var(--brand-color); }
-    .back-link { font-size: 0.8125rem; color: var(--ink-3); text-decoration: none; }
     h2 { font-size: 1.5rem; margin: 0 0 1.5rem; color: var(--ink); }
     .provision-form { display: flex; flex-direction: column; gap: 1.5rem; }
     .input-group { display: flex; flex-direction: column; gap: 0.5rem; }
     label { font-size: 0.8125rem; font-weight: 500; color: var(--ink); }
     label .hint { font-weight: 400; color: var(--ink-4); }
-    input { background: var(--bg-raise); border: 1px solid var(--border-2); border-radius: 8px; padding: 0.6rem 1rem; color: var(--ink); }
-    .submit-btn { background: var(--brand-color); color: var(--brand-ink); border: none; padding: 0.75rem; border-radius: 8px; cursor: pointer; }
-    .error-banner { background: rgba(220, 38, 38, 0.15); color: #F87171; padding: 0.75rem; border-radius: 6px; }
+    input { background: var(--bg-raise); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.6rem 1rem; color: var(--ink); transition: border-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); }
+    input:hover { border-color: var(--border-2); }
+    input:focus-visible { border-color: var(--border-2); box-shadow: var(--focus-ring); outline: none; }
+    .submit-btn { background: var(--brand-color); color: var(--brand-ink); border: none; padding: 0.75rem; border-radius: var(--radius-control); cursor: pointer; transition: filter var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); }
+    .submit-btn:hover:not(:disabled) { filter: brightness(1.08); }
+    .submit-btn:active:not(:disabled) { transform: scale(0.97); }
+    .submit-btn:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+    .error-banner { background: var(--err-quiet); color: var(--err); padding: 0.75rem; border-radius: var(--radius-control); border: 1px solid var(--err-line); }
 </style>

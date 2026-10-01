@@ -1,11 +1,16 @@
 <script>
     import { enhance } from '$app/forms';
+    import { onMount, tick } from 'svelte';
+    import { fade, scale } from 'svelte/transition';
     import { PLANS } from '$lib/pricing.js';
     import { studioWriteAccess, GRACE_PERIOD_DAYS } from '$lib/subscription.js';
     import NavBar from '$lib/components/NavBar.svelte';
 
     let { data, form } = $props();
     let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects } = $derived(data);
+    // Svelte's JS transitions ignore the CSS reduced-motion kill-switch, so
+    // gate their durations here: reduced motion means instant, not animated.
+    const reduceMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let isAdmin = $derived(role === 'admin');
     let isAgency = $derived(role === 'admin' || role === 'agency');
     const formatMoney = (cents) => `$${((cents || 0) / 100).toFixed(2)}`;
@@ -17,21 +22,20 @@
     // selection; defaults to the most recent project.
     let selectedId = $state(null);
     let activeProject = $derived(projects.find((p) => p.id === selectedId) ?? projects[0] ?? null);
-    // Radiogroup keyboard support for the project pills: arrows move between
-    // pills (wrapping), Home/End jump to the ends. Selection follows focus,
-    // matching the click behavior.
-    function pillKeydown(e, i) {
-        const last = projects.length - 1;
-        let next = null;
-        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = i === last ? 0 : i + 1;
-        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = i === 0 ? last : i - 1;
-        else if (e.key === 'Home') next = 0;
-        else if (e.key === 'End') next = last;
-        if (next === null) return;
-        e.preventDefault();
-        selectedId = projects[next].id;
-        document.querySelectorAll('.project-pill')[next]?.focus();
+    // Radiogroup keyboard support lives with the segmented-control helpers
+    // below (segKeydown). Selection follows focus, matching click behavior.
+    // Onboarding checklist dismissal: once the studio has outgrown the
+    // getting-started list, it can be hidden for good (localStorage).
+    let onboardDismissed = $state(false);
+    onMount(() => {
+        try { onboardDismissed = localStorage.getItem('mise-onboarding-dismissed') === '1'; } catch { /* storage unavailable */ }
+    });
+    function dismissOnboarding() {
+        onboardDismissed = true;
+        try { localStorage.setItem('mise-onboarding-dismissed', '1'); } catch { /* storage unavailable */ }
     }
+    // Studio tools modal state and behavior live near the activity helpers
+    // (initial focus, focus trap, Escape, focus restore on close).
     let isActive = $derived(userProfile?.subscription_status === 'active');
     let planName = $derived(userProfile?.plan && PLANS[userProfile.plan] ? PLANS[userProfile.plan].name : null);
     // Subscription enforcement state: drives the grace banner and read-only notice.
@@ -64,8 +68,142 @@
         const days = Math.floor(hours / 24);
         return `${days}d ago`;
     };
+
+    // Project segmented control: a sliding indicator follows the selected
+    // segment (Linear/Vercel tab idiom). Selection follows focus.
+    let segWrap = $state(null);
+    let segIndicator = $state(null);
+
+    function positionSeg() {
+        const wrap = segWrap, ind = segIndicator;
+        if (!wrap || !ind) return;
+        const active = wrap.querySelector('[aria-checked="true"]');
+        if (!active) { ind.style.opacity = '0'; return; }
+        ind.style.opacity = '1';
+        ind.style.transform = `translateX(${active.offsetLeft}px)`;
+        ind.style.width = `${active.offsetWidth}px`;
+    }
+
+    function segKeydown(e, i) {
+        const last = projects.length - 1;
+        let next = null;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = i === last ? 0 : i + 1;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = i === 0 ? last : i - 1;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = last;
+        if (next === null) return;
+        e.preventDefault();
+        selectedId = projects[next].id;
+        segWrap?.querySelectorAll('.seg-btn')[next]?.focus();
+    }
+
+    $effect(() => {
+        // Reposition the indicator when selection or the project list changes.
+        selectedId; projects;
+        tick().then(positionSeg);
+    });
+
+    $effect(() => {
+        window.addEventListener('resize', positionSeg);
+        return () => window.removeEventListener('resize', positionSeg);
+    });
+
+    // Absolute timestamp for tooltips; activity feed shows relative time with
+    // the full date available on hover (Stripe/Linear activity idiom).
+    const formatDateTime = (dateString) =>
+        new Date(dateString).toLocaleString('en-US', {
+            month: 'short', day: 'numeric', year: 'numeric',
+            hour: 'numeric', minute: '2-digit'
+        });
+
+    function dayLabel(dateString) {
+        const d = new Date(dateString);
+        const now = new Date();
+        const sameDay = (a, b) =>
+            a.getFullYear() === b.getFullYear() &&
+            a.getMonth() === b.getMonth() &&
+            a.getDate() === b.getDate();
+        if (sameDay(d, now)) return 'Today';
+        const yest = new Date(now);
+        yest.setDate(yest.getDate() - 1);
+        if (sameDay(d, yest)) return 'Yesterday';
+        return d.toLocaleDateString('en-US', {
+            month: 'long', day: 'numeric',
+            year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+        });
+    }
+
+    function groupActivities(list) {
+        const groups = [];
+        for (const a of list ?? []) {
+            const label = dayLabel(a.created_at);
+            const last = groups[groups.length - 1];
+            if (last && last.label === label) last.items.push(a);
+            else groups.push({ label, items: [a] });
+        }
+        return groups;
+    }
+    let groupedActivities = $derived(groupActivities(activities));
+
+    // Studio tools modal: full keyboard support — initial focus lands in the
+    // dialog, Tab cycles inside it, Escape closes, focus returns to the
+    // button that opened it.
+    let toolsOpen = $state(false);
+    let toolsTab = $state('billing');
+    let toolsLauncher = $state(null);
+    let modalCard = $state(null);
+
+    function openTools(tab, e) {
+        toolsLauncher = e?.currentTarget ?? null;
+        toolsTab = tab;
+        toolsOpen = true;
+    }
+
+    function closeTools() {
+        toolsOpen = false;
+        toolsLauncher?.focus();
+    }
+
+    const TOOL_TABS = ['billing', 'tax'];
+
+    function tabKeydown(e) {
+        const tabs = [...TOOL_TABS, ...((archivedProjects ?? []).length > 0 ? ['archived'] : [])];
+        const i = tabs.indexOf(toolsTab);
+        let next = null;
+        if (e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+        else if (e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+        if (next === null) return;
+        e.preventDefault();
+        toolsTab = next;
+        tick().then(() => modalCard?.querySelector(`[data-tab="${next}"]`)?.focus());
+    }
+
+    $effect(() => {
+        if (!toolsOpen) return;
+        document.body.style.overflow = 'hidden';
+        const onKey = (e) => {
+            if (e.key === 'Escape') { closeTools(); return; }
+            if (e.key === 'Tab') {
+                const card = modalCard;
+                if (!card) return;
+                const list = [...card.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+                    .filter((el) => !el.disabled && el.offsetParent !== null);
+                if (list.length === 0) return;
+                const first = list[0], last = list[list.length - 1];
+                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        tick().then(() => modalCard?.focus());
+        return () => {
+            document.body.style.overflow = '';
+            window.removeEventListener('keydown', onKey);
+        };
+    });
 </script>
 
+<svelte:window onresize={positionSeg} />
 <div class="app-layout">
     <div class="background-mesh"></div>
     <NavBar
@@ -79,12 +217,23 @@
     <main class="main-content fade-in-up">
         <section class="welcome-header">
             <div class="welcome-text">
-                <h1>Welcome back</h1>
+                <h1>Overview</h1>
                 <p class="welcome-subtitle">{subtitle}</p>
             </div>
-            <div class="status-badge {isActive ? 'active' : 'inactive'}">
-                <span class="badge-dot"></span>
-                {isActive ? `Active${planName ? ` — ${planName}` : ''}` : 'Not subscribed'}
+            <div class="header-actions">
+                {#if isAgency}
+                    <div class="tools-cluster" role="group" aria-label="Studio tools">
+                        <button type="button" class="tool-btn" onclick={(e) => openTools('billing', e)}>Manage billing</button>
+                        <button type="button" class="tool-btn" onclick={(e) => openTools('tax', e)}>Export taxes</button>
+                        {#if (archivedProjects ?? []).length > 0}
+                            <button type="button" class="tool-btn" onclick={(e) => openTools('archived', e)}>View archived ({(archivedProjects ?? []).length})</button>
+                        {/if}
+                    </div>
+                {/if}
+                <div class="status-badge {isActive ? 'active' : 'inactive'}">
+                    <span class="badge-dot"></span>
+                    {isActive ? `Active${planName ? ` — ${planName}` : ''}` : 'Not subscribed'}
+                </div>
             </div>
         </section>
 
@@ -106,7 +255,33 @@
             </div>
         {/if}
 
-        {#if onboarding && activeProject && onboarding[activeProject.id] && !onboarding[activeProject.id].hasPayment && projects.length > 0}
+        {#if isAgency && money}
+            <section class="money-strip" aria-label="Client money overview">
+                <div class="stat hero">
+                    <span class="stat-label">Collected</span>
+                    <span class="stat-value stat-collected">{formatMoney(money.paidCents)}</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-label">Outstanding</span>
+                    <span class="stat-value">{formatMoney(money.pendingCents)}</span>
+                </div>
+                <div class="stat" class:overdue={money.overdueCount > 0}>
+                    <span class="stat-label"><span class="od-dot" aria-hidden="true"></span>Overdue{money.overdueCount > 0 ? ` (${money.overdueCount})` : ''}</span>
+                    <span class="stat-value">{formatMoney(money.overdueCents)}</span>
+                </div>
+                {#if money.recoveredCents > 0}
+                    <div class="stat" title="Invoices paid after Mise's automated dunning touches — money recovered by the collection ladder">
+                        <span class="stat-label">Recovered by Mise</span>
+                        <span class="stat-value stat-collected">{formatMoney(money.recoveredCents)}</span>
+                    </div>
+                {/if}
+            </section>
+            {#if money.overdueCount > 0}
+                <p class="strip-note">Overdue invoices get automatic reminders — check a project for details.</p>
+            {/if}
+        {/if}
+
+        {#if !onboardDismissed && onboarding && activeProject && onboarding[activeProject.id] && !onboarding[activeProject.id].hasPayment && projects.length > 0}
             {@const ob = onboarding[activeProject.id]}
             {@const steps = [
                 { done: ob.hasProject, label: 'Create a project', cta: null },
@@ -126,6 +301,7 @@
                     <div class="onboarding-bar" role="progressbar" aria-valuenow={doneCount} aria-valuemax={steps.length} aria-label="Onboarding progress">
                         <div class="onboarding-fill" style="width: {(doneCount / steps.length) * 100}%"></div>
                     </div>
+                    <button type="button" class="onboard-dismiss" onclick={dismissOnboarding}>Dismiss</button>
                 </div>
                 <ol class="onboarding-steps">
                     {#each steps as step}
@@ -159,25 +335,27 @@
                 <div class="card-body">
                     {#if projects.length > 0}
                         {#if projects.length > 1}
-                            <div class="project-pills" role="radiogroup" aria-label="Select a project">
+                            <div class="project-seg" role="radiogroup" aria-label="Select a project" bind:this={segWrap}>
+                                <span class="seg-indicator" aria-hidden="true" bind:this={segIndicator}></span>
                                 {#each projects as p, i}
                                     <button
                                         type="button"
                                         role="radio"
                                         aria-checked={p.id === activeProject.id}
                                         tabindex={p.id === activeProject.id ? 0 : -1}
-                                        class="project-pill"
+                                        class="seg-btn"
                                         class:selected={p.id === activeProject.id}
                                         title={p.project_name}
                                         onclick={() => (selectedId = p.id)}
-                                        onkeydown={(e) => pillKeydown(e, i)}
+                                        onkeydown={(e) => segKeydown(e, i)}
                                     >
-                                        <span class="pill-dot" aria-hidden="true"></span>
-                                        <span class="pill-name">{p.project_name}</span>
+                                        <span class="seg-dot" aria-hidden="true"></span>
+                                        <span class="seg-name">{p.project_name}</span>
                                     </button>
                                 {/each}
                             </div>
                         {/if}
+                        <div class="workspace-featured">
                         <div class="workspace-info">
                             <div class="workspace-name">{activeProject.project_name}</div>
                             <div class="workspace-meta">
@@ -192,6 +370,7 @@
                             <a href="/dashboard/{activeProject.id}" class="quick-nav-link">
                                 Open Project <span class="arrow">&rarr;</span>
                             </a>
+                        </div>
                         </div>
                     {:else if isFirstRun}
                         <div class="first-run">
@@ -225,72 +404,6 @@
                 </div>
             </section>
 
-            <section class="card billing-shortcut">
-                <div class="card-head">
-                    <h2>Retainer & Billing</h2>
-                </div>
-                <div class="card-body">
-                    <div class="billing-info">
-                        <div class="billing-row">
-                            <span class="billing-label">Plan</span>
-                            <span class="billing-value">{planName ?? '—'}</span>
-                        </div>
-                        <div class="billing-row">
-                            <span class="billing-label">Status</span>
-                            <span class="billing-value status-{isActive ? 'active' : 'inactive'}">
-                                {isActive ? 'Active' : 'Inactive'}
-                            </span>
-                        </div>
-                    </div>
-                    <div class="billing-actions">
-                        {#if role !== 'client'}
-                            <a href="/settings" class="btn-secondary">Manage Settings</a>
-                            <form action="?/customerPortal" method="POST">
-                                <button type="submit" class="btn-primary">Manage Billing</button>
-                            </form>
-                        {/if}
-                        {#if form?.error}
-                            <p class="form-error">{form.error}</p>
-                        {/if}
-                    </div>
-                </div>
-            </section>
-
-            {#if isAgency}
-                {@const exportYear = new Date().getFullYear()}
-                {@const exportYears = [exportYear, exportYear - 1, exportYear - 2, exportYear - 3, exportYear - 4]}
-                <!--
-                Tax-time income export. Paid invoices → CSV for a year or a
-                custom range. Plain links/forms — the endpoint returns a
-                download, no JS needed. Dates are UTC day boundaries; refunds
-                and adjustments are not in v1.
-                -->
-                <section class="card tax-export" aria-label="Tax export">
-                    <div class="card-head">
-                        <h2>Tax export</h2>
-                    </div>
-                    <div class="card-body">
-                        <p class="muted-sm">Download every paid invoice as a CSV — one row per payment, plus per-currency totals. Dates are UTC.</p>
-                        <div class="tax-years">
-                            {#each exportYears as y (y)}
-                                <a href="/api/tax-export?year={y}" class="btn-secondary btn-sm">{y}</a>
-                            {/each}
-                        </div>
-                        <form method="GET" action="/api/tax-export" class="tax-range">
-                            <label class="field">
-                                From
-                                <input type="date" name="from" required class="input" />
-                            </label>
-                            <label class="field">
-                                To
-                                <input type="date" name="to" required class="input" />
-                            </label>
-                            <button type="submit" class="btn-secondary btn-sm">Download range</button>
-                        </form>
-                        <p class="muted-sm fine-print">Paid invoices only — refunds and adjustments aren't included in v1. Ranges over 5,000 invoices are refused rather than truncated; split the range if that happens.</p>
-                    </div>
-                </section>
-            {/if}
 
             <section class="card activity-log">
                 <div class="card-head">
@@ -299,14 +412,17 @@
                 <div class="card-body">
                     {#if activities.length > 0}
                         <div class="timeline">
-                            {#each activities as activity}
-                                <div class="timeline-item">
-                                    <div class="timeline-marker"></div>
-                                    <div class="timeline-content">
-                                        <p class="timeline-desc">{activity.description}</p>
-                                        <span class="timeline-time">{formatTimeAgo(activity.created_at)}</span>
+                            {#each groupedActivities as group}
+                                <div class="timeline-band">{group.label}</div>
+                                {#each group.items as activity}
+                                    <div class="timeline-item">
+                                        <div class="timeline-marker"></div>
+                                        <div class="timeline-content">
+                                            <p class="timeline-desc">{activity.description}</p>
+                                            <span class="timeline-time" title={formatDateTime(activity.created_at)}>{formatTimeAgo(activity.created_at)}</span>
+                                        </div>
                                     </div>
-                                </div>
+                                {/each}
                             {/each}
                         </div>
                     {:else}
@@ -314,64 +430,99 @@
                     {/if}
                 </div>
             </section>
+        </div>
 
-            {#if isAgency && money}
-                <section class="card money-glance" aria-label="Client money overview">
-                    <div class="card-head">
-                        <h2>Client money</h2>
-                    </div>
-                    <div class="card-body">
-                        <div class="money-rows">
-                            <div class="money-row">
-                                <span class="money-label">Outstanding</span>
-                                <span class="money-value">{formatMoney(money.pendingCents)}</span>
-                            </div>
-                            <div class="money-row" class:overdue={money.overdueCount > 0}>
-                                <span class="money-label">Overdue{money.overdueCount > 0 ? ` (${money.overdueCount})` : ''}</span>
-                                <span class="money-value">{formatMoney(money.overdueCents)}</span>
-                            </div>
-                            <div class="money-row">
-                                <span class="money-label">Collected</span>
-                                <span class="money-value money-collected">{formatMoney(money.paidCents)}</span>
-                            </div>
-                            {#if money.recoveredCents > 0}
-                                <div class="money-row">
-                                    <span class="money-label" title="Invoices paid after Mise's automated dunning touches — money recovered by the collection ladder">Recovered by Mise</span>
-                                    <span class="money-value money-collected">{formatMoney(money.recoveredCents)}</span>
-                                </div>
+        {#if toolsOpen}
+            <div class="modal-backdrop" in:fade={{ duration: reduceMotion ? 0 : 150 }} out:fade={{ duration: reduceMotion ? 0 : 180 }} onclick={closeTools}>
+                <div class="modal-card" role="dialog" aria-modal="true" aria-label="Studio tools" tabindex="-1" bind:this={modalCard} in:scale={{ duration: reduceMotion ? 0 : 220, start: 0.96 }} out:scale={{ duration: reduceMotion ? 0 : 180, start: 0.96 }} onclick={(e) => e.stopPropagation()}>
+                    <div class="modal-head">
+                        <div class="modal-tabs" role="tablist" aria-label="Studio tools" onkeydown={tabKeydown}>
+                            <button type="button" role="tab" id="tools-tab-billing" aria-controls="tools-panel-billing" data-tab="billing" aria-selected={toolsTab === 'billing'} tabindex={toolsTab === 'billing' ? 0 : -1} class="modal-tab" class:active={toolsTab === 'billing'} onclick={() => (toolsTab = 'billing')}>Billing</button>
+                            <button type="button" role="tab" id="tools-tab-tax" aria-controls="tools-panel-tax" data-tab="tax" aria-selected={toolsTab === 'tax'} tabindex={toolsTab === 'tax' ? 0 : -1} class="modal-tab" class:active={toolsTab === 'tax'} onclick={() => (toolsTab = 'tax')}>Tax export</button>
+                            {#if (archivedProjects ?? []).length > 0}
+                                <button type="button" role="tab" id="tools-tab-archived" aria-controls="tools-panel-archived" data-tab="archived" aria-selected={toolsTab === 'archived'} tabindex={toolsTab === 'archived' ? 0 : -1} class="modal-tab" class:active={toolsTab === 'archived'} onclick={() => (toolsTab = 'archived')}>Archived</button>
                             {/if}
                         </div>
-                        {#if money.overdueCount > 0}
-                            <p class="money-note">Overdue invoices get automatic reminders — check a project for details.</p>
+                        <button type="button" class="modal-close" onclick={closeTools} aria-label="Close studio tools">✕</button>
+                    </div>
+                    <div class="modal-body">
+                        {#if toolsTab === 'billing'}
+                            <div role="tabpanel" id="tools-panel-billing" aria-labelledby="tools-tab-billing" tabindex="0">
+                            <div class="billing-info">
+                                <div class="billing-row">
+                                    <span class="billing-label">Plan</span>
+                                    <span class="billing-value">{planName ?? '—'}</span>
+                                </div>
+                                <div class="billing-row">
+                                    <span class="billing-label">Status</span>
+                                    <span class="billing-value status-{isActive ? 'active' : 'inactive'}">
+                                        {isActive ? 'Active' : 'Inactive'}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="billing-actions">
+                                {#if role !== 'client'}
+                                    <a href="/settings" class="btn-secondary">Manage Settings</a>
+                                    <form action="?/customerPortal" method="POST">
+                                        <button type="submit" class="btn-primary">Manage Billing</button>
+                                    </form>
+                                {/if}
+                                {#if form?.error}
+                                    <p class="form-error">{form.error}</p>
+                                {/if}
+                            </div>
+                            </div>
+                        {:else if toolsTab === 'tax'}
+                            {@const exportYear = new Date().getFullYear()}
+                            {@const exportYears = [exportYear, exportYear - 1, exportYear - 2, exportYear - 3, exportYear - 4]}
+                            <div role="tabpanel" id="tools-panel-tax" aria-labelledby="tools-tab-tax" tabindex="0">
+                            <div class="tax-panel">
+                                <p class="muted-sm">Download every paid invoice as a CSV — one row per payment, plus per-currency totals. Dates are UTC.</p>
+                                <div class="tax-years">
+                                    {#each exportYears as y (y)}
+                                        <a href="/api/tax-export?year={y}" class="btn-secondary btn-sm">{y}</a>
+                                    {/each}
+                                </div>
+                                <form method="GET" action="/api/tax-export" class="tax-range">
+                                    <label class="field">
+                                        From
+                                        <input type="date" name="from" required class="input" />
+                                    </label>
+                                    <label class="field">
+                                        To
+                                        <input type="date" name="to" required class="input" />
+                                    </label>
+                                    <button type="submit" class="btn-secondary btn-sm">Download range</button>
+                                </form>
+                                <p class="muted-sm fine-print">Paid invoices only — refunds and adjustments aren't included in v1. Ranges over 5,000 invoices are refused rather than truncated; split the range if that happens.</p>
+                            </div>
+                            </div>
+                        {:else if toolsTab === 'archived'}
+                            <div role="tabpanel" id="tools-panel-archived" aria-labelledby="tools-tab-archived" tabindex="0">
+                            {#if (archivedProjects ?? []).length > 0}
+                                <ul class="archived-rows">
+                                    {#each (archivedProjects ?? []) as ap (ap.id)}
+                                        <li class="archived-row">
+                                            <span class="archived-name">{ap.project_name}</span>
+                                            <span class="archived-meta">{ap.client_email ?? 'No client email'}</span>
+                                            <form method="POST" action="?/unarchiveProject" use:enhance={() => {
+                                                return async ({ result, update }) => { await update(); };
+                                            }}>
+                                                <input type="hidden" name="project_id" value={ap.id} />
+                                                <button type="submit" class="btn-secondary btn-sm-restore">Restore</button>
+                                            </form>
+                                        </li>
+                                    {/each}
+                                </ul>
+                            {:else}
+                                <p class="empty-note">No archived projects.</p>
+                            {/if}
+                            </div>
                         {/if}
                     </div>
-                </section>
-            {/if}
-
-            {#if isAgency && (archivedProjects ?? []).length > 0}
-                <section class="card archived-list" aria-label="Archived projects">
-                    <div class="card-head">
-                        <h2>Archived projects</h2>
-                    </div>
-                    <div class="card-body">
-                        <ul class="archived-rows">
-                            {#each archivedProjects as ap (ap.id)}
-                                <li class="archived-row">
-                                    <span class="archived-name">{ap.project_name}</span>
-                                    <span class="archived-meta">{ap.client_email ?? 'No client email'}</span>
-                                    <form method="POST" action="?/unarchiveProject" use:enhance={() => {
-                                        return async ({ result, update }) => { await update(); };
-                                    }}>
-                                        <input type="hidden" name="project_id" value={ap.id} />
-                                        <button type="submit" class="btn-secondary btn-sm-restore">Restore</button>
-                                    </form>
-                                </li>
-                            {/each}
-                        </ul>
-                    </div>
-                </section>
-            {/if}
-        </div>
+                </div>
+            </div>
+        {/if}
     </main>
 </div>
 
@@ -385,7 +536,7 @@
     }
 
     .main-content { max-width: 1200px; margin: 0 auto; padding: 3rem 2rem; }
-    .fade-in-up { animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .fade-in-up { animation: fadeInUp 0.3s var(--ease-out) forwards; }
     @keyframes fadeInUp {
         from { opacity: 0; transform: translateY(16px); }
         to { opacity: 1; transform: translateY(0); }
@@ -393,11 +544,11 @@
 
     .welcome-header {
         display: flex; justify-content: space-between; align-items: center;
-        margin-bottom: 2.5rem; padding-bottom: 2rem;
+        margin-bottom: 2rem; padding-bottom: 1.5rem;
         border-bottom: 1px solid var(--border);
     }
-    .welcome-header h1 { font-size: 2rem; font-weight: 600; letter-spacing: -0.03em; margin: 0 0 0.25rem 0; color: var(--ink); }
-    .welcome-subtitle { color: var(--ink-3); margin: 0; font-size: 1rem; }
+    .welcome-header h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 0.25rem 0; color: var(--ink); }
+    .welcome-subtitle { color: var(--ink-3); margin: 0; font-size: 0.9375rem; }
 
     .status-badge {
         display: flex; align-items: center; gap: 0.5rem;
@@ -405,7 +556,7 @@
         font-size: 0.8125rem; font-weight: 500;
         border: 1px solid var(--border);
     }
-    .status-badge.active { background: rgba(22, 163, 74, 0.15); color: #4ADE80; border-color: rgba(22, 163, 74, 0.30); }
+    .status-badge.active { background: var(--ok-quiet); color: var(--ok); border-color: var(--ok-line); }
     .status-badge.inactive { background: var(--surface-2); color: var(--ink-3); }
     .badge-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 
@@ -416,7 +567,7 @@
     }
     .billing-banner strong { display: block; margin-bottom: 0.15rem; color: var(--ink); }
     .billing-banner span { color: var(--ink-2); }
-    .billing-banner-warning { background: rgba(251, 191, 36, 0.08); border-color: rgba(251, 191, 36, 0.30); }
+    .billing-banner-warning { background: var(--warn-quiet); border-color: var(--warn-line); }
 
     .onboarding-drive { margin-bottom: 1.5rem; border-color: rgba(99, 102, 241, 0.28); background: linear-gradient(180deg, rgba(99, 102, 241, 0.07), rgba(255,255,255,0.015)); }
     .onboarding-head { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-bottom: 1rem; }
@@ -424,43 +575,70 @@
     .onboarding-head p { margin: 0; font-size: 0.8125rem; color: var(--ink-3); }
     .onboarding-bar { flex: 1; max-width: 280px; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
     .onboarding-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #7DD3FC, #6366F1); transition: width 0.4s ease; }
-    .onboarding-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-    .onboarding-steps li { display: flex; align-items: center; gap: 0.75rem; padding: 0.625rem 0.875rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
+    .onboarding-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .onboarding-steps li { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0.25rem; border-bottom: 1px solid var(--border); }
+    .onboarding-steps li:last-child { border-bottom: none; }
     .step-check { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--border-2); display: inline-flex; align-items: center; justify-content: center; flex: none; color: #06121f; }
-    .onboarding-steps li.done .step-check { background: #34D399; border-color: #34D399; color: #06121f; }
+    .onboarding-steps li.done .step-check { background: var(--ok); border-color: var(--ok); color: #06121f; }
     .onboarding-steps li.done .step-label { color: var(--ink-3); text-decoration: line-through; }
     .step-label { font-size: 0.875rem; color: var(--ink-2); flex: 1; }
-    .onboarding-steps li.next { border-color: rgba(99, 102, 241, 0.45); background: rgba(99, 102, 241, 0.08); }
+    .onboarding-steps li.next { background: linear-gradient(90deg, rgba(99, 102, 241, 0.08), transparent); }
     .onboarding-steps li.next .step-check { border-color: #6366F1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }
-    .step-cta { font-size: 0.8125rem; font-weight: 600; color: #7DD3FC; text-decoration: none; white-space: nowrap; }
-    .step-cta:hover { color: #A5E3FF; }
+    .step-cta { font-size: 0.8125rem; font-weight: 600; color: var(--accent); text-decoration: none; white-space: nowrap; transition: color 0.15s var(--ease-out); }
+    .step-cta:hover { color: var(--ink); }
+    .step-cta:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
     .step-hint { display: block; font-size: 0.75rem; color: var(--ink-3); margin-top: 0.15rem; }
-    /* Client-money glance. */
-    .money-rows { display: flex; flex-direction: column; gap: 0.5rem; }
-    .money-row { display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-    .money-label { font-size: 0.8125rem; color: var(--ink-2); font-weight: 600; }
-    .money-value { font-size: 0.95rem; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
-    .money-row.overdue .money-label, .money-row.overdue .money-value { color: #F87171; }
-    .money-collected { color: #4ADE80; }
-    .money-note { font-size: 0.75rem; color: var(--ink-3); margin: 0.75rem 0 0; }
+    .onboard-dismiss { background: none; border: none; color: var(--ink-3); font-size: 0.75rem; font-weight: 500; cursor: pointer; padding: 0.25rem 0.5rem; flex: none; border-radius: 4px; transition: color 0.15s var(--ease-out); }
+    .onboard-dismiss:hover { color: var(--ink); text-decoration: underline; }
+    .onboard-dismiss:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    /* Client-money strip: KPI stat blocks across the top. Collected is the
+       hero — size equals importance. */
+    .money-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 0.75rem; }
+    .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
+    .stat.hero { grid-column: span 2; }
+    .stat-label { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-3); display: inline-flex; align-items: center; }
+    .stat-value { font-size: 1.75rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .stat.hero .stat-value { font-size: 2.25rem; }
+    .od-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--err); flex: none; margin-right: 0.375rem; }
+    .stat.overdue .stat-label, .stat.overdue .stat-value { color: var(--err); }
+    .stat-collected { color: var(--ok); }
+    .strip-note { font-size: 0.75rem; color: var(--ink-3); margin: 0 0 1.5rem; }
+    @media (max-width: 640px) { .stat.hero { grid-column: span 1; } }
     /* Archived projects. */
     .archived-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-    .archived-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+    .archived-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
     .archived-name { font-weight: 700; color: var(--ink-2); font-size: 0.875rem; }
     .archived-meta { font-size: 0.75rem; color: var(--ink-3); }
     .archived-row form { margin-left: auto; }
     .btn-sm-restore { font-size: 0.75rem; padding: 0.35rem 0.8rem; min-height: 32px; }
-    .billing-banner-locked { background: rgba(220, 38, 38, 0.08); border-color: rgba(220, 38, 38, 0.30); }
+    .billing-banner-locked { background: var(--err-quiet); border-color: var(--err-line); }
     .billing-banner .btn-secondary { flex-shrink: 0; }
 
-    .dashboard-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
-    @media (max-width: 1024px) { .dashboard-grid { grid-template-columns: 1fr; } }
+    .dashboard-grid { display: flex; flex-direction: column; gap: 1.5rem; }
+    /* Header actions: studio-tools launcher cluster + subscription status. */
+    .header-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    .tools-cluster { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .tool-btn {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        color: var(--ink-2);
+        font-size: 0.8125rem;
+        font-weight: 500;
+        padding: 0.5rem 0.875rem;
+        border-radius: var(--radius-control);
+        cursor: pointer;
+        transition: border-color 0.15s var(--ease-out), color 0.15s var(--ease-out), transform 0.12s var(--ease-out);
+    }
+    .tool-btn:hover { border-color: var(--border-2); color: var(--ink); }
+    .tool-btn:active { transform: scale(0.97); }
+    .tool-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     @media (max-width: 768px) { .main-content { padding: 1.5rem; } .welcome-header { flex-direction: column; align-items: flex-start; gap: 1rem; } }
 
     .card {
         background: var(--surface); border: 1px solid var(--border);
-        border-radius: 16px; padding: 1.5rem; display: flex; flex-direction: column;
-        transition: border-color 0.3s ease;
+        border-radius: var(--radius-card); box-shadow: var(--highlight-inset);
+        padding: 1.5rem; display: flex; flex-direction: column;
+        transition: border-color 0.2s var(--ease-out);
     }
     .card:hover { border-color: var(--border-2); }
 
@@ -468,59 +646,151 @@
     .card-head h2 { font-size: 1rem; font-weight: 600; margin: 0; color: var(--ink); letter-spacing: -0.01em; }
     .project-head { display: flex; align-items: center; gap: 0.625rem; }
     .count-badge {
-        font-size: 0.75rem; font-weight: 600; color: #7DD3FC;
-        background: rgba(125, 211, 252, 0.10); border: 1px solid rgba(125, 211, 252, 0.25);
+        font-size: 0.75rem; font-weight: 600; color: var(--accent);
+        background: var(--accent-quiet); border: 1px solid var(--accent-line);
         border-radius: 9999px; padding: 0.125rem 0.5625rem; line-height: 1.4;
     }
 
-    .project-pills {
-        display: flex; gap: 0.5rem; overflow-x: auto;
-        padding-bottom: 0.375rem; margin-bottom: 1.25rem;
+    /* Project selector: segmented control with a sliding indicator
+       (Linear/Vercel tab idiom) — not a row of pills. */
+    .project-seg {
+        position: relative; display: inline-flex; gap: 2px; max-width: 100%;
+        overflow-x: auto; padding: 4px; margin-bottom: 1.25rem;
+        background: var(--surface); border: 1px solid var(--border);
+        border-radius: var(--radius-control);
         scrollbar-width: thin; scrollbar-color: var(--ink-4) transparent;
     }
-    .project-pill {
-        flex: none; display: inline-flex; align-items: center; gap: 0.5rem;
-        max-width: 220px; padding: 0.5rem 0.875rem; border-radius: 9999px;
-        background: var(--surface); border: 1px solid var(--border);
-        color: var(--ink-2); font-size: 0.8125rem; font-weight: 500;
-        cursor: pointer; transition: border-color 0.2s, background 0.2s, color 0.2s, box-shadow 0.2s;
+    .seg-indicator {
+        position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; opacity: 0;
+        background: var(--surface-3); border: 1px solid var(--border-2);
+        border-radius: 6px; pointer-events: none;
+        transition: transform 0.2s var(--ease-out), width 0.2s var(--ease-out), opacity 0.15s var(--ease-out);
     }
-    .project-pill:hover { border-color: rgba(125, 211, 252, 0.40); color: var(--ink); }
-    .project-pill.selected {
-        background: rgba(99, 102, 241, 0.14); border-color: rgba(125, 211, 252, 0.55);
-        color: var(--ink);
-        box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.25), 0 4px 16px rgba(99, 102, 241, 0.25);
+    .seg-btn {
+        position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; gap: 0.5rem;
+        max-width: 220px; padding: 0.5rem 0.875rem; border-radius: 6px;
+        background: none; border: none;
+        color: var(--ink-3); font-size: 0.8125rem; font-weight: 500;
+        cursor: pointer; transition: color 0.15s var(--ease-out);
     }
-    .project-pill:focus-visible { outline: 2px solid #7DD3FC; outline-offset: 2px; }
-    .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: #10B981; flex: none; box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
-    .pill-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .seg-btn:hover { color: var(--ink); }
+    .seg-btn.selected { color: var(--ink); }
+    .seg-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    .seg-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
+    .seg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .workspace-info { margin-bottom: 1.5rem; }
+    .workspace-featured { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+    .workspace-featured .workspace-info { margin-bottom: 0; }
+    .workspace-featured .quick-nav { margin-top: 0; flex: none; }
+    @media (max-width: 640px) { .workspace-featured { flex-direction: column; align-items: flex-start; } }
     .workspace-name { font-size: 1.25rem; font-weight: 600; color: var(--ink); margin-bottom: 0.5rem; letter-spacing: -0.01em; }
     .workspace-meta { display: flex; flex-direction: column; gap: 0.375rem; }
     .meta-item { font-size: 0.8125rem; color: var(--ink-3); display: flex; align-items: center; gap: 0.375rem; }
     .meta-dot { width: 6px; height: 6px; border-radius: 50%; }
-    .meta-dot.active { background: #10B981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
+    .meta-dot.active { background: var(--ok); box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
 
     .quick-nav { margin-top: auto; }
-    .quick-nav-link { font-size: 0.875rem; font-weight: 500; color: #7DD3FC; text-decoration: none; display: inline-flex; align-items: center; gap: 0.25rem; transition: color 0.2s; }
-    .quick-nav-link:hover { color: #A5E3FF; }
-    .arrow { transition: transform 0.2s; }
+    .quick-nav-link { font-size: 0.875rem; font-weight: 500; color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 0.25rem; transition: color 0.15s var(--ease-out); border-radius: 4px; }
+    .quick-nav-link:hover { color: var(--ink); }
+    .quick-nav-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    .arrow { transition: transform 0.15s var(--ease-out); }
     .quick-nav-link:hover .arrow { transform: translateX(4px); }
 
     .billing-info { margin-bottom: 1.5rem; display: flex; flex-direction: column; gap: 0.75rem; }
     .billing-row { display: flex; justify-content: space-between; align-items: center; }
     .billing-label { font-size: 0.8125rem; color: var(--ink-3); }
     .billing-value { font-size: 0.875rem; font-weight: 500; color: var(--ink); }
-    .billing-value.status-active { color: #4ADE80; }
+    .billing-value.status-active { color: var(--ok); }
     .billing-value.status-inactive { color: var(--ink-3); }
 
     .billing-actions { display: flex; flex-direction: column; gap: 0.75rem; margin-top: auto; }
-    .form-error { color: #F87171; font-size: 0.8125rem; margin: 0; }
+    .form-error { color: var(--err); font-size: 0.8125rem; margin: 0; }
     /* Tax export card. */
-    .tax-export .card-body { display: flex; flex-direction: column; gap: 0.75rem; }
-    .tax-export .muted-sm { color: var(--ink-3); font-size: 0.8125rem; margin: 0; }
-    .tax-export .fine-print { font-size: 0.75rem; }
+    /* Tax export panel (inside the studio-tools modal). */
+    .tax-panel { display: flex; flex-direction: column; gap: 0.75rem; }
+    .tax-panel .muted-sm { color: var(--ink-3); font-size: 0.8125rem; margin: 0; }
+    .tax-panel .fine-print { font-size: 0.75rem; }
+    /* Studio tools modal: centered card with underline tab bar, like a
+       settings dialog — keeps occasional-use tools off the dashboard page.
+       Motion follows the overlay recipe: backdrop fades fast, the card
+       settles from 0.96 over ~220ms and exits decisively. */
+    .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        z-index: 50;
+    }
+    .modal-card {
+        background: var(--bg-raise);
+        border: 1px solid var(--border-2);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-overlay), var(--highlight-inset);
+        width: 100%;
+        max-width: 640px;
+        max-height: 85vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    .modal-card:focus-visible { outline: none; }
+    .modal-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1.25rem 1.5rem 0;
+        border-bottom: 1px solid var(--border);
+        flex: none;
+    }
+    .modal-tabs {
+        display: flex;
+        gap: 1.25rem;
+    }
+    .modal-tab {
+        background: none;
+        border: none;
+        border-bottom: 2px solid transparent;
+        color: var(--ink-3);
+        font-size: 0.875rem;
+        font-weight: 500;
+        padding: 0.5rem 0.125rem 0.875rem;
+        cursor: pointer;
+        transition: color 0.15s var(--ease-out), border-color 0.15s var(--ease-out);
+    }
+    .modal-tab:hover { color: var(--ink-2); }
+    .modal-tab.active { color: var(--ink); border-bottom-color: var(--accent); }
+    .modal-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
+    .modal-close {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        color: var(--ink-2);
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        cursor: pointer;
+        font-size: 0.875rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        margin-bottom: 0.75rem;
+        transition: color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), transform 0.12s var(--ease-out);
+    }
+    .modal-close:hover { color: var(--ink); border-color: var(--border-2); }
+    .modal-close:active { transform: scale(0.94); }
+    .modal-close:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    .modal-body { padding: 1.5rem; overflow-y: auto; }
+    @media (max-width: 640px) {
+        .modal-backdrop { padding: 1rem; }
+        .modal-card { max-height: 90vh; }
+        .modal-body { padding: 1.25rem; }
+    }
     .tax-years { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .tax-years .btn-sm { padding: 0.375rem 0.75rem; font-size: 0.8125rem; }
     .tax-range { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; }
@@ -528,30 +798,40 @@
     .tax-range .input {
         background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
         color: var(--ink); padding: 0.5rem 0.625rem; font-size: 0.875rem; color-scheme: dark;
+        transition: border-color 0.15s var(--ease-out);
     }
+    .tax-range .input:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
     .tax-range .btn-sm { padding: 0.5rem 0.875rem; font-size: 0.8125rem; cursor: pointer; }
     .btn-secondary {
         display: inline-flex; justify-content: center; align-items: center;
         background: var(--surface-3); color: var(--ink); text-decoration: none;
         padding: 0.625rem 1rem; border-radius: 8px; font-size: 0.875rem; font-weight: 500;
-        border: 1px solid var(--border); transition: background 0.2s, border-color 0.2s;
+        border: 1px solid var(--border);
+        transition: border-color 0.15s var(--ease-out), transform 0.12s var(--ease-out);
     }
-    .btn-secondary:hover { background: var(--surface-3); border-color: var(--border-2); }
+    .btn-secondary:hover { border-color: var(--border-2); }
+    .btn-secondary:active { transform: scale(0.97); }
+    .btn-secondary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     .btn-primary {
         display: inline-flex; justify-content: center; align-items: center;
         background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; text-decoration: none; border: none;
-        padding: 0.625rem 1rem; border-radius: 8px; font-size: 0.875rem; font-weight: 500;
-        cursor: pointer; transition: background 0.2s, transform 0.2s; width: 100%;
+        padding: 0.625rem 1rem; border-radius: 8px; font-size: 0.875rem; font-weight: 600;
+        cursor: pointer; transition: filter 0.15s var(--ease-out), transform 0.12s var(--ease-out); width: 100%;
     }
-    .btn-primary:hover { filter: brightness(1.08); transform: scale(1.02); }
-    .btn-primary:focus { outline: none; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25); }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-primary:active { transform: scale(0.97); }
+    .btn-primary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
-    .timeline { display: flex; flex-direction: column; gap: 1rem; max-height: 320px; overflow-y: auto; }
-    .timeline-item { display: flex; gap: 0.75rem; align-items: flex-start; }
+    .timeline { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
+    .timeline-band { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-4); padding: 0.625rem 0 0.375rem; }
+    .timeline-band:first-child { padding-top: 0; }
+    .timeline-item { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.625rem 0; border-bottom: 1px solid var(--border); }
+    .timeline-band + .timeline-item { padding-top: 0.25rem; }
+    .timeline-item:last-child { border-bottom: none; }
     .timeline-marker { width: 8px; height: 8px; border-radius: 50%; background: #6366F1; margin-top: 0.375rem; flex-shrink: 0; }
-    .timeline-content { flex: 1; min-width: 0; }
-    .timeline-desc { font-size: 0.8125rem; color: var(--ink); margin: 0 0 0.125rem 0; line-height: 1.5; }
-    .timeline-time { font-size: 0.75rem; color: var(--ink-4); }
+    .timeline-content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
+    .timeline-desc { font-size: 0.8125rem; color: var(--ink); margin: 0; line-height: 1.5; }
+    .timeline-time { font-size: 0.75rem; color: var(--ink-4); font-family: var(--font-mono); cursor: default; }
 
     .empty-note { font-size: 0.875rem; color: var(--ink-3); margin: 0; }
 

@@ -897,7 +897,7 @@
     .dropzone.dragging { border-color: var(--brand-color); background: var(--surface-2); transform: scale(1.02); box-shadow: 0 10px 25px -5px rgba(0,0,0,0.2); }
     .hidden-input { position: absolute; width: 0; height: 0; opacity: 0; overflow: hidden; }
     .dropzone-label { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; cursor: pointer; color: var(--ink-2) !important; font-size: 0.875rem; width: 100%; height: 100%; }
-    .dropzone span, .dropzone label, .dropzone p { color: var(--ink-3) !important; }
+    .dropzone span, .dropzone label { color: var(--ink-3) !important; }
     .dropzone-label .icon { font-size: 1.75rem; opacity: 0.8; }
     .dropzone-label strong { color: var(--brand-color); font-weight: 600; }
     .lock-toggle { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; font-size: 0.8rem; color: var(--ink-2); cursor: pointer; }

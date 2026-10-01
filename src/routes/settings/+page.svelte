@@ -47,9 +47,9 @@
     }
 
     const statusStyles = {
-        active: { bg: 'rgba(22, 163, 74, 0.12)', border: 'rgba(22, 163, 74, 0.35)', text: '#4ADE80' },
-        none: { bg: 'rgba(100, 116, 139, 0.12)', border: 'rgba(100, 116, 139, 0.3)', text: '#94A3B8' },
-        canceled: { bg: 'rgba(239, 68, 68, 0.12)', border: 'rgba(239, 68, 68, 0.35)', text: '#F87171' }
+        active: { bg: 'var(--ok-quiet)', border: 'var(--ok-line)', text: 'var(--ok)' },
+        none: { bg: 'var(--surface-2)', border: 'var(--border-2)', text: 'var(--ink-3)' },
+        canceled: { bg: 'var(--err-quiet)', border: 'var(--err-line)', text: 'var(--err)' }
     };
 
     /** @param {string} status */
@@ -118,7 +118,7 @@
                     <p class="eyebrow">Membership</p>
                     {#if m.planName}
                         <h2 class="plan-name">{m.planName}</h2>
-                        <p class="plan-price">${m.planPrice}<span>/month</span></p>
+                        <p class="plan-price tnum">${m.planPrice}<span>/month</span></p>
                     {:else}
                         <h2 class="plan-name">No plan yet</h2>
                         <p class="plan-price muted">Choose a plan below to unlock invoicing and the vault.</p>
@@ -181,7 +181,7 @@
                     <div class="usage-item">
                         <div class="usage-top">
                             <span class="usage-label">Active clients</span>
-                            <span class="usage-value">{usage.clients} / {clientLimitLabel}</span>
+                            <span class="usage-value tnum">{usage.clients} / {clientLimitLabel}</span>
                         </div>
                         {#if m.clientLimit != null}
                             <div class="meter" role="progressbar" aria-valuenow={clientPct} aria-valuemin="0" aria-valuemax="100">
@@ -194,7 +194,7 @@
                     <div class="usage-item">
                         <div class="usage-top">
                             <span class="usage-label">Vault storage</span>
-                            <span class="usage-value">{formatBytes(usage.storageBytes)}</span>
+                            <span class="usage-value tnum">{formatBytes(usage.storageBytes)}</span>
                         </div>
                         <p class="usage-note">Across all projects. Every file format is welcome.</p>
                     </div>
@@ -543,7 +543,7 @@
         font-weight: 600;
         letter-spacing: 0.14em;
         text-transform: uppercase;
-        color: #7DD3FC;
+        color: var(--accent);
         margin: 0 0 0.5rem;
         font-family: 'Inter', sans-serif;
     }
@@ -566,14 +566,14 @@
 
     /* Membership hero */
     .membership {
-        border-radius: 16px;
+        border-radius: var(--radius-card);
         padding: 1px;
         background: linear-gradient(135deg, rgba(99, 102, 241, 0.55), rgba(99, 102, 241, 0.06) 45%, rgba(255, 255, 255, 0.1));
     }
 
     .membership-main {
         background: var(--bg-soft);
-        border-radius: 15px;
+        border-radius: calc(var(--radius-card) - 1px);
         padding: 1.75rem;
         display: flex;
         justify-content: space-between;
@@ -631,7 +631,6 @@
         font-family: 'Inter', sans-serif;
         color: #1a1206;
         background: linear-gradient(135deg, #f5c86b, #d99a2b);
-        box-shadow: 0 2px 10px rgba(217, 154, 43, 0.35);
     }
 
     .take-rate,
@@ -642,7 +641,7 @@
     }
 
     .renews.warn {
-        color: #f87171;
+        color: var(--err);
     }
 
     .membership-actions {
@@ -670,7 +669,7 @@
     .panel {
         background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: 14px;
+        border-radius: var(--radius-card);
         padding: 1.75rem;
     }
 
@@ -772,16 +771,16 @@
 
     .meter {
         height: 8px;
-        border-radius: 9999px;
+        border-radius: var(--radius-control);
         background: var(--surface-3);
         overflow: hidden;
     }
 
     .meter-fill {
         height: 100%;
-        border-radius: 9999px;
+        border-radius: var(--radius-control);
         background: linear-gradient(90deg, #7DD3FC, #6366F1);
-        transition: width 0.4s ease;
+        transition: width var(--dur-modal) var(--ease-out);
     }
 
     /* Branding */
@@ -820,7 +819,7 @@
 
     .preview-portal {
         border: 1px solid var(--border);
-        border-radius: 12px;
+        border-radius: var(--radius-card);
         overflow: hidden;
         background: #0d0d0d;
     }
@@ -830,14 +829,14 @@
         align-items: center;
         gap: 0.625rem;
         padding: 0.75rem 1rem;
-        border-bottom: 2px solid #6366F1;
+        border-bottom: 2px solid var(--accent);
         background: var(--surface);
     }
 
     .preview-mark {
         width: 28px;
         height: 28px;
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -850,7 +849,7 @@
     .preview-logo {
         width: 28px;
         height: 28px;
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         object-fit: contain;
         background: var(--bg);
     }
@@ -871,7 +870,7 @@
 
     .preview-line {
         height: 10px;
-        border-radius: 9999px;
+        border-radius: var(--radius-control);
         background: var(--surface-3);
     }
 
@@ -879,7 +878,7 @@
         margin-top: 0.375rem;
         align-self: flex-start;
         padding: 0.5rem 1rem;
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         font-size: 0.8125rem;
         font-weight: 600;
         color: var(--ink);
@@ -905,13 +904,13 @@
     input[type='url'] {
         background: var(--surface-2);
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         padding: 0.625rem 0.875rem;
         font-size: 0.875rem;
         font-family: 'Inter', sans-serif;
         color: var(--ink);
         outline: none;
-        transition: border-color 0.2s, box-shadow 0.2s;
+        transition: border-color var(--dur-pop) var(--ease-out), box-shadow var(--dur-pop) var(--ease-out);
         width: 100%;
         box-sizing: border-box;
     }
@@ -920,9 +919,10 @@
         color: var(--ink-4);
     }
 
-    input:focus {
-        border-color: #6366F1;
-        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+    input:focus-visible {
+        border-color: var(--accent);
+        box-shadow: var(--focus-ring);
+        outline: none;
     }
 
     input:disabled {
@@ -941,9 +941,14 @@
         height: 40px;
         padding: 2px;
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         cursor: pointer;
         background: var(--surface-2);
+    }
+
+    input[type='color']:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
     }
 
     .color-input-row input[type='text'] {
@@ -953,19 +958,21 @@
     .plan-select {
         background: var(--surface-2);
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         padding: 0.625rem 0.875rem;
         font-size: 0.875rem;
         font-family: 'Inter', sans-serif;
         color: var(--ink);
         outline: none;
+        transition: border-color var(--dur-pop) var(--ease-out), box-shadow var(--dur-pop) var(--ease-out);
         width: 100%;
         box-sizing: border-box;
     }
 
-    .plan-select:focus {
-        border-color: #6366F1;
-        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+    .plan-select:focus-visible {
+        border-color: var(--accent);
+        box-shadow: var(--focus-ring);
+        outline: none;
     }
 
     .plan-select option {
@@ -1034,8 +1041,13 @@
         width: 1.25rem;
         height: 1.25rem;
         cursor: pointer;
-        accent-color: #6366F1;
+        accent-color: var(--accent);
         flex-shrink: 0;
+    }
+
+    .toggle-checkbox:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
     }
 
     .btn {
@@ -1044,13 +1056,18 @@
         justify-content: center;
         gap: 0.5rem;
         padding: 0.625rem 1.25rem;
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         font-size: 0.875rem;
         font-weight: 500;
         font-family: 'Inter', sans-serif;
         cursor: pointer;
         border: none;
-        transition: background-color 0.2s, transform 0.15s, box-shadow 0.2s;
+        transition: background-color var(--dur-pop) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-pop) var(--ease-out), filter var(--dur-pop) var(--ease-out);
+    }
+
+    .btn:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
     }
 
     .btn-primary {
@@ -1063,6 +1080,10 @@
         filter: brightness(1.08);
         transform: translateY(-1px);
         box-shadow: 0 2px 4px rgba(99, 102, 241, 0.4);
+    }
+
+    .btn-primary:active:not(:disabled) {
+        transform: scale(0.97);
     }
 
     .btn-primary:disabled {
@@ -1090,37 +1111,37 @@
 
     .banner {
         padding: 0.75rem 1rem;
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         font-size: 0.875rem;
         font-family: 'Inter', sans-serif;
         margin-bottom: 1rem;
     }
 
     .banner-success {
-        background: rgba(22, 163, 74, 0.12);
-        border: 1px solid rgba(22, 163, 74, 0.35);
-        color: #4ade80;
+        background: var(--ok-quiet);
+        border: 1px solid var(--ok-line);
+        color: var(--ok);
     }
 
     .banner-error {
-        background: rgba(239, 68, 68, 0.12);
-        border: 1px solid rgba(239, 68, 68, 0.35);
-        color: #f87171;
+        background: var(--err-quiet);
+        border: 1px solid var(--err-line);
+        color: var(--err);
     }
 
     .form-error {
         font-size: 0.875rem;
-        color: #f87171;
+        color: var(--err);
         margin-top: 0.75rem;
         font-family: 'Inter', sans-serif;
     }
 
     /* Account deletion danger zone. */
     .danger-zone {
-        border-color: rgba(239, 68, 68, 0.4);
+        border-color: var(--err-line);
     }
     .eyebrow-danger {
-        color: #f87171;
+        color: var(--err);
     }
     .danger-form {
         display: flex;
@@ -1139,26 +1160,40 @@
     .danger-form .input {
         background: var(--surface-2);
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         color: var(--ink);
         padding: 0.625rem 0.75rem;
         font-size: 0.875rem;
         font-family: 'Inter', sans-serif;
+        transition: border-color var(--dur-pop) var(--ease-out), box-shadow var(--dur-pop) var(--ease-out);
+    }
+    .danger-form .input:focus-visible {
+        border-color: var(--err);
+        box-shadow: var(--focus-ring);
+        outline: none;
     }
     .btn-danger {
         align-self: flex-start;
-        background: rgba(239, 68, 68, 0.12);
-        border: 1px solid rgba(239, 68, 68, 0.5);
-        color: #f87171;
+        background: var(--err-quiet);
+        border: 1px solid var(--err-line);
+        color: var(--err);
         padding: 0.625rem 1.25rem;
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         font-size: 0.875rem;
         font-weight: 600;
         font-family: 'Inter', sans-serif;
         cursor: pointer;
+        transition: border-color var(--dur-pop) var(--ease-out), transform var(--dur-press) var(--ease-out);
     }
     .btn-danger:hover {
-        background: rgba(239, 68, 68, 0.22);
+        border-color: var(--err);
+    }
+    .btn-danger:active {
+        transform: scale(0.97);
+    }
+    .btn-danger:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
     }
 
     @media (max-width: 640px) {
@@ -1189,9 +1224,13 @@
         font-weight: 600;
         color: var(--ink-3);
         text-decoration: none;
-        transition: color 0.15s ease;
+        transition: color var(--dur-pop) var(--ease-out);
     }
     .back-link:hover {
         color: var(--ink);
+    }
+    .back-link:focus-visible {
+        box-shadow: var(--focus-ring);
+        outline: none;
     }
 </style>

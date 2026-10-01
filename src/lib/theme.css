@@ -3,6 +3,30 @@
    The active theme is set via `data-theme` on <html> (see app.html pre-paint
    script); `toggleTheme()` in $lib/theme.js flips it and persists. */
 
+/* Self-hosted brand fonts (variable woff2, same origin — zero external font
+   requests). Latin subsets; weights 100–900 so every surface shares one file. */
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('/fonts/inter-normal.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'Fraunces';
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('/fonts/fraunces-normal.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'Fraunces';
+    font-style: italic;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('/fonts/fraunces-italic.woff2') format('woff2');
+}
+
 :root {
     --bg: #0a0a0a;
     --bg-soft: #101010;
@@ -20,6 +44,35 @@
     --accent: #7DD3FC;
     --shadow-soft: 0 0.5rem 2rem rgba(0, 0, 0, 0.5);
     --menu-bg: rgba(24, 24, 27, 0.92);
+    /* Premium token layer — the site-wide feel system (set 2026-09-30).
+       Radii: exactly two values (card 12px, control 8px). Pills (9999px) are
+       rationed to status chips and primary CTAs only.
+       Elevation on dark: lightness ladder (surface → surface-3) + 8% hairlines
+       + inset top specular highlight. Shadows live on overlays only, 2-layer.
+       Motion: everything under 300ms on --ease-out.
+       Accent discipline: --accent marks the next action; --ok/--warn/--err
+       carry meaning only, as quiet alpha variants. */
+    --radius-card: 12px;
+    --radius-control: 8px;
+    --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    --shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --dur-press: 120ms;
+    --dur-pop: 180ms;
+    --dur-modal: 220ms;
+    --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+    --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+    --accent-quiet: rgba(125, 211, 252, 0.1);
+    --accent-line: rgba(125, 211, 252, 0.28);
+    --ok: #4ade80;
+    --ok-quiet: rgba(74, 222, 128, 0.1);
+    --ok-line: rgba(74, 222, 128, 0.28);
+    --warn: #fbbf24;
+    --warn-quiet: rgba(251, 191, 36, 0.1);
+    --warn-line: rgba(251, 191, 36, 0.3);
+    --err: #f87171;
+    --err-quiet: rgba(248, 113, 113, 0.1);
+    --err-line: rgba(248, 113, 113, 0.3);
 }
 
 :root[data-theme='light'] {
@@ -39,4 +92,48 @@
     --accent: #0284C7;
     --shadow-soft: 0 0.5rem 2rem rgba(20, 22, 25, 0.12);
     --menu-bg: rgba(255, 255, 255, 0.94);
+    /* Premium token layer — light-theme values. */
+    --radius-card: 12px;
+    --radius-control: 8px;
+    --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    --shadow-overlay: 0 12px 32px rgba(20, 22, 25, 0.16), 0 2px 8px rgba(20, 22, 25, 0.1);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --dur-press: 120ms;
+    --dur-pop: 180ms;
+    --dur-modal: 220ms;
+    --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+    --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+    --accent-quiet: rgba(2, 132, 199, 0.08);
+    --accent-line: rgba(2, 132, 199, 0.3);
+    --ok: #16a34a;
+    --ok-quiet: rgba(22, 163, 74, 0.08);
+    --ok-line: rgba(22, 163, 74, 0.3);
+    --warn: #b45309;
+    --warn-quiet: rgba(180, 83, 9, 0.08);
+    --warn-line: rgba(180, 83, 9, 0.32);
+    --err: #dc2626;
+    --err-quiet: rgba(220, 38, 38, 0.08);
+    --err-line: rgba(220, 38, 38, 0.32);
+}
+
+/* Premium utilities — global, available to every route.
+   .kpi-label / .kpi-value: the tracked-out-uppercase-label-over-tight-number
+   anatomy. .tnum: tabular figures on every money value (no digit jitter).
+   .mono: machine values (IDs, invoice numbers, timestamps). */
+.tnum { font-variant-numeric: tabular-nums; }
+.kpi-label {
+    font-size: 0.6875rem; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--ink-3);
+}
+.kpi-value {
+    font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums; color: var(--ink);
+}
+.mono { font-family: var(--font-mono); font-size: 0.8125rem; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
 }

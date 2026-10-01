@@ -97,14 +97,15 @@
 
 <style>
     .new-project-layout { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 2rem; }
-    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2.5rem; width: 100%; max-width: 520px; }
-    .fade-in-up { animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 2.5rem; width: 100%; max-width: 520px; }
+    .fade-in-up { animation: fadeInUp var(--dur-modal) var(--ease-out) forwards; }
     @keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 
     .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
     .brand-mark { font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; color: var(--ink); }
-    .back-link { font-size: 0.8125rem; color: var(--ink-3); text-decoration: none; transition: color 0.2s; }
+    .back-link { font-size: 0.8125rem; color: var(--ink-3); text-decoration: none; transition: color var(--dur-press) var(--ease-out); }
     .back-link:hover { color: var(--ink); }
+    .back-link:focus-visible { box-shadow: var(--focus-ring); outline: none; border-radius: var(--radius-control); }
 
     h2 { font-size: 1.5rem; margin: 0 0 0.375rem 0; color: var(--ink); letter-spacing: -0.02em; }
     .subtitle { font-size: 0.875rem; color: var(--ink-3); margin: 0 0 2rem 0; line-height: 1.6; }
@@ -118,16 +119,19 @@
     .optional { font-weight: 400; color: var(--ink-4); font-size: 0.75rem; }
     .hint { font-size: 0.75rem; color: var(--ink-4); margin: 0; line-height: 1.5; }
 
-    input { background: var(--bg-raise); border: 1px solid var(--border-2); border-radius: 8px; padding: 0.6rem 1rem; font-size: 0.875rem; outline: none; transition: border-color 0.2s, box-shadow 0.2s; color: var(--ink); width: 100%; }
-    input:focus { border-color: var(--border-2); box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35); }
+    input { background: var(--bg-raise); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.6rem 1rem; font-size: 0.875rem; outline: none; transition: border-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); color: var(--ink); width: 100%; }
+    input:hover:not(:disabled) { border-color: var(--border-2); }
+    input:focus-visible { border-color: var(--border-2); box-shadow: var(--focus-ring); }
     input:disabled { background: var(--surface-2); color: var(--ink-4); cursor: not-allowed; }
     input[type="color"] { padding: 0.25rem; height: 2.5rem; cursor: pointer; }
 
-    .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; padding: 0.75rem; border-radius: 8px; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: background 0.2s; margin-top: 0.25rem; }
+    .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: var(--accent); color: var(--bg); border: none; padding: 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; font-weight: 600; cursor: pointer; transition: filter var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); margin-top: 0.25rem; }
     .submit-btn:hover:not(:disabled) { filter: brightness(1.08); }
-    .submit-btn:disabled { background: #7C2D12; cursor: not-allowed; }
+    .submit-btn:active:not(:disabled) { transform: scale(0.97); }
+    .submit-btn:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+    .submit-btn:disabled { background: var(--surface-3); color: var(--ink-4); cursor: not-allowed; }
 
-    .error-banner { background: rgba(220,38,38,0.15); color: #F87171; padding: 0.75rem; border-radius: 6px; font-size: 0.875rem; border: 1px solid rgba(220,38,38,0.2); }
+    .error-banner { background: var(--err-quiet); color: var(--err); padding: 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; border: 1px solid var(--err-line); }
 
     @keyframes spin { to { transform: rotate(360deg); } }
     .spinner { width: 14px; height: 14px; border: 2px solid var(--border-2); border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }

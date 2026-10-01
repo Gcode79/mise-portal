@@ -23,28 +23,28 @@
 
         <div class="stat-grid">
             <div class="stat-card">
-                <span class="stat-label">MRR</span>
-                <span class="stat-value">${money.totals.mrr ?? 0}/mo</span>
+                <span class="kpi-label">MRR</span>
+                <span class="kpi-value tnum">${money.totals.mrr ?? 0}/mo</span>
                 <span class="stat-sub">{money.totals.activeSubscriberCount ?? 0} active subscribers</span>
             </div>
             <div class="stat-card">
-                <span class="stat-label">Invoice volume paid</span>
-                <span class="stat-value">{fmt(money.totals.paidCents ?? 0)}</span>
+                <span class="kpi-label">Invoice volume paid</span>
+                <span class="kpi-value tnum">{fmt(money.totals.paidCents ?? 0)}</span>
                 <span class="stat-sub">lifetime through the platform</span>
             </div>
             <div class="stat-card highlight">
-                <span class="stat-label">Take earned</span>
-                <span class="stat-value">{fmt(money.totals.takeCents ?? 0)}</span>
+                <span class="kpi-label">Take earned</span>
+                <span class="kpi-value tnum">{fmt(money.totals.takeCents ?? 0)}</span>
                 <span class="stat-sub">platform share of paid invoices</span>
             </div>
             <div class="stat-card warning">
-                <span class="stat-label">Outstanding</span>
-                <span class="stat-value">{fmt(money.totals.pendingCents ?? 0)}</span>
+                <span class="kpi-label">Outstanding</span>
+                <span class="kpi-value tnum">{fmt(money.totals.pendingCents ?? 0)}</span>
                 <span class="stat-sub">{money.totals.pendingCount ?? 0} unpaid invoices</span>
             </div>
             <div class="stat-card">
-                <span class="stat-label">Active clients</span>
-                <span class="stat-value">{money.totals.clientCount ?? 0}</span>
+                <span class="kpi-label">Active clients</span>
+                <span class="kpi-value tnum">{money.totals.clientCount ?? 0}</span>
                 <span class="stat-sub">across {money.totals.subscriberCount ?? 0} studios</span>
             </div>
         </div>
@@ -56,7 +56,7 @@
                 <div class="ladder-card {tier.key === 'whitelabel' ? 'ladder-top' : ''}">
                     <div class="ladder-head">
                         <span class="ladder-name">{tier.name}</span>
-                        <span class="ladder-price">${tier.price}/mo</span>
+                        <span class="ladder-price tnum">${tier.price}/mo</span>
                     </div>
                     <ul class="ladder-list">
                         <li><span class="ladder-k">Clients</span> {tier.clientLimit ?? 'Unlimited'}</li>
@@ -208,7 +208,7 @@
                     <tbody>
                         {#each reconcile.stuck as s}
                             <tr>
-                                <td><span class="id-short">{s.invoiceId.slice(0, 8)}…</span></td>
+                                <td><span class="id-short mono">{s.invoiceId.slice(0, 8)}…</span></td>
                                 <td>{s.projectName}</td>
                                 <td>{s.milestoneTitle}</td>
                                 <td class="num">{s.stuckFiles}</td>
@@ -286,20 +286,21 @@
 <style>
     .admin-layout { min-height: 100vh; display: flex; justify-content: center; background: var(--bg); padding: 2rem; }
     .admin-inner { width: 100%; max-width: 1080px; }
-    .fade-in-up { animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .fade-in-up { animation: fadeInUp 0.3s var(--ease-out) forwards; }
     @keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 
     .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
     .brand-mark { font-weight: 700; font-size: 1.125rem; color: var(--ink); letter-spacing: -0.01em; }
-    .back-link { font-size: 0.8125rem; color: var(--ink-3); text-decoration: none; transition: color 0.2s; }
+    .back-link { font-size: 0.8125rem; color: var(--ink-3); text-decoration: none; transition: color var(--dur-pop) var(--ease-out); }
     .back-link:hover { color: var(--ink); }
+    .back-link:focus-visible { box-shadow: var(--focus-ring); outline: none; }
 
     h2 { font-size: 1.5rem; margin: 0 0 0.25rem 0; color: var(--ink); letter-spacing: -0.02em; }
     h3.table-title { font-size: 1.125rem; color: var(--ink); margin: 2.5rem 0 1rem 0; letter-spacing: -0.01em; }
     .subtitle { font-size: 0.875rem; color: var(--ink-3); margin: 0 0 2rem 0; }
     .empty-note { font-size: 0.875rem; color: var(--ink-3); }
-    .success-note { background: rgba(22, 163, 74, 0.12); color: #4ADE80; padding: 0.75rem; border-radius: 6px; font-size: 0.875rem; border: 1px solid rgba(22, 163, 74, 0.25); margin-bottom: 0.75rem; }
-    .id-short { font-family: ui-monospace, monospace; font-size: 0.8rem; color: var(--ink-3); }
+    .success-note { background: var(--ok-quiet); color: var(--ok); padding: 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; border: 1px solid var(--ok-line); margin-bottom: 0.75rem; }
+    .id-short { font-size: 0.8rem; color: var(--ink-3); }
     .reconcile-form { margin: 1rem 0 0.5rem; max-width: 320px; }
     .reconcile-btn { margin-top: 0; }
     .muted { color: var(--ink-4); }
@@ -308,7 +309,7 @@
     /* Tier ladder + preview rung integrity. Owner lens: the ladder is the
        product lever, and an unrecognized plan is a billing-integrity flag. */
     .ladder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
-    .ladder-card { background: var(--surface); border: 1px solid var(--border); border-radius: 0.75rem; padding: 1rem 1.1rem; }
+    .ladder-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1rem 1.1rem; }
     .ladder-card.ladder-top { border-color: rgba(234,88,12,0.5); }
     .ladder-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.6rem; }
     .ladder-name { font-weight: 700; color: var(--ink); }
@@ -316,18 +317,16 @@
     .ladder-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; color: var(--ink-2); }
     .ladder-k { display: inline-block; min-width: 4.5rem; color: var(--ink-3); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
     .rung { display: inline-block; font-weight: 800; font-size: 0.8rem; color: var(--ink); background: rgba(234,88,12,0.18); border: 1px solid rgba(234,88,12,0.4); border-radius: 0.375rem; padding: 0.1rem 0.5rem; }
-    .rung-flag { background: rgba(234,179,8,0.15); border-color: rgba(234,179,8,0.45); }
-    .plan-flag { color: #fbbf24; font-weight: 700; font-size: 0.8rem; cursor: help; }
-    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
-    .stat-card.highlight { border-color: rgba(74, 222, 128, 0.25); }
-    .stat-card.warning { border-color: rgba(251, 191, 36, 0.25); }
-    .stat-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); }
-    .stat-value { font-size: 1.5rem; font-weight: 700; color: var(--ink); letter-spacing: -0.02em; }
-    .stat-card.highlight .stat-value { color: #4ADE80; }
-    .stat-card.warning .stat-value { color: #FBBF24; }
+    .rung-flag { background: var(--warn-quiet); border-color: var(--warn-line); }
+    .plan-flag { color: var(--warn); font-weight: 700; font-size: 0.8rem; cursor: help; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
+    .stat-card.highlight { border-color: var(--ok-line); }
+    .stat-card.warning { border-color: var(--warn-line); }
+    .stat-card.highlight .kpi-value { color: var(--ok); }
+    .stat-card.warning .kpi-value { color: var(--warn); }
     .stat-sub { font-size: 0.75rem; color: var(--ink-4); }
 
-    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
     .money-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
     .money-table th { text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); font-weight: 600; padding: 0.875rem 1rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
     .money-table td { padding: 0.875rem 1rem; border-bottom: 1px solid var(--border); color: var(--ink-2); vertical-align: middle; }
@@ -337,39 +336,42 @@
     .money-table th.num { text-align: right; }
     .studio-name { font-weight: 600; color: var(--ink); }
     .studio-email { font-size: 0.75rem; color: var(--ink-4); }
-    .pending-amt { color: #FBBF24; font-weight: 600; display: block; }
+    .pending-amt { color: var(--warn); font-weight: 600; display: block; }
     .pending-count { font-size: 0.75rem; color: var(--ink-4); }
-    .take { color: #4ADE80; font-weight: 600; }
+    .take { color: var(--ok); font-weight: 600; }
     .pill { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px; }
-    .pill-success { background: rgba(74, 222, 128, 0.12); color: #4ADE80; }
+    .pill-success { background: var(--ok-quiet); color: var(--ok); }
     .pill-muted { background: var(--surface-2); color: var(--ink-3); }
-    .pill-error { background: rgba(239, 68, 68, 0.12); color: #F87171; }
+    .pill-error { background: var(--err-quiet); color: var(--err); }
 
     /* Account management actions. */
     .account-actions { display: flex; gap: 0.5rem; }
     .btn-mini {
         background: var(--surface-2); border: 1px solid var(--border); color: var(--ink);
-        font-size: 0.75rem; font-weight: 600; padding: 0.3rem 0.7rem; border-radius: 6px; cursor: pointer;
+        font-size: 0.75rem; font-weight: 600; padding: 0.3rem 0.7rem; border-radius: var(--radius-control); cursor: pointer;
     }
     .btn-mini:hover { border-color: var(--border-2); }
-    .btn-mini-danger { color: #F87171; border-color: rgba(239, 68, 68, 0.4); }
-    .btn-mini-danger:hover { background: rgba(239, 68, 68, 0.12); }
+    .btn-mini:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+    .btn-mini-danger { color: var(--err); border-color: var(--err-line); }
+    .btn-mini-danger:hover { background: var(--err-quiet); }
 
-    .provision-block { margin-top: 3rem; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2.5rem; max-width: 500px; }
+    .provision-block { margin-top: 3rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 2.5rem; max-width: 500px; }
     .provision-form { display: flex; flex-direction: column; gap: 1.5rem; }
     .input-group { display: flex; flex-direction: column; gap: 0.5rem; }
     label { font-size: 0.8125rem; font-weight: 500; color: var(--ink); }
-    input { background: var(--bg-raise); border: 1px solid var(--border-2); border-radius: 8px; padding: 0.6rem 1rem; font-size: 0.875rem; outline: none; transition: border-color 0.2s, box-shadow 0.2s; color: var(--ink); }
-    input:focus { border-color: var(--border-2); box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35); }
+    input { background: var(--bg-raise); border: 1px solid var(--border-2); border-radius: var(--radius-control); padding: 0.6rem 1rem; font-size: 0.875rem; outline: none; transition: border-color var(--dur-pop) var(--ease-out), box-shadow var(--dur-pop) var(--ease-out); color: var(--ink); }
+    input:focus-visible { border-color: var(--border-2); box-shadow: var(--focus-ring); outline: none; }
     input:disabled { background: var(--surface-2); color: var(--ink-4); cursor: not-allowed; }
 
-    .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: var(--brand-color); color: var(--brand-ink); border: none; padding: 0.75rem; border-radius: 8px; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: filter 0.2s; margin-top: 0.5rem; }
+    .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: var(--brand-color); color: var(--brand-ink); border: none; padding: 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: filter var(--dur-pop) var(--ease-out), transform var(--dur-press) var(--ease-out); margin-top: 0.5rem; }
     .submit-btn:hover:not(:disabled) { filter: brightness(1.15); }
+    .submit-btn:active:not(:disabled) { transform: scale(0.97); }
+    .submit-btn:focus-visible { box-shadow: var(--focus-ring); outline: none; }
     .submit-btn:disabled { background: var(--surface-3); color: var(--ink-4); cursor: not-allowed; }
 
     @keyframes spin { to { transform: rotate(360deg); } }
     .spinner { width: 14px; height: 14px; border: 2px solid var(--border-2); border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
-    .error-banner { background: rgba(220, 38, 38, 0.15); color: #F87171; padding: 0.75rem; border-radius: 6px; font-size: 0.875rem; border: 1px solid rgba(220, 38, 38, 0.2); }
+    .error-banner { background: var(--err-quiet); color: var(--err); padding: 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; border: 1px solid var(--err-line); }
 
     @media (max-width: 768px) {
         .admin-layout { padding: 1rem; }

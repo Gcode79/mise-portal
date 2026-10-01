@@ -52,7 +52,8 @@
         width: 100%;
         background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: 16px;
+        border-radius: var(--radius-card);
+        box-shadow: var(--highlight-inset);
         padding: 2.5rem 2rem;
         text-align: center;
     }
@@ -62,7 +63,7 @@
         font-weight: 600;
         letter-spacing: 0.14em;
         text-transform: uppercase;
-        color: #7DD3FC;
+        color: var(--accent);
         margin: 0 0 0.75rem;
         font-family: 'Inter', sans-serif;
     }
@@ -96,7 +97,7 @@
         align-items: center;
         justify-content: center;
         padding: 0.625rem 1.25rem;
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         font-size: 0.875rem;
         font-weight: 500;
         font-family: 'Inter', sans-serif;
@@ -105,12 +106,21 @@
         text-decoration: none;
         background: linear-gradient(135deg, #7DD3FC, #6366F1);
         color: #06121f;
-        transition: background-color 0.2s, transform 0.15s;
+        transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
     }
 
     .btn:hover {
         filter: brightness(1.08);
         transform: translateY(-1px);
+    }
+
+    .btn:active {
+        transform: scale(0.97);
+    }
+
+    .btn:focus-visible {
+        outline: none;
+        box-shadow: var(--focus-ring);
     }
 
     .btn-large {
@@ -123,7 +133,7 @@
 
     .banner {
         padding: 0.75rem 1rem;
-        border-radius: 8px;
+        border-radius: var(--radius-control);
         font-size: 0.875rem;
         font-family: 'Inter', sans-serif;
         margin-bottom: 1rem;
@@ -131,8 +141,8 @@
     }
 
     .banner-error {
-        background: rgba(239, 68, 68, 0.12);
-        border: 1px solid rgba(239, 68, 68, 0.35);
-        color: #f87171;
+        background: var(--err-quiet);
+        border: 1px solid var(--err-line);
+        color: var(--err);
     }
 </style>
