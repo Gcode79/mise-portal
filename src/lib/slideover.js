@@ -84,3 +84,23 @@ export function popPanelHistory(stack) {
 	const next = list.slice(0, -1);
 	return { stack: next, current: next[next.length - 1] };
 }
+
+// ---------------------------------------------------------------------------
+// Breakout rule (contract rule 2).
+//
+// The panel is a layer, never a browser: a click inside the frame that
+// targets a primary surface closes the panel and navigates the page
+// beneath instead of rendering the landing page inside a drawer. Related
+// content (docs cross-links, nested resource pages) navigates inside the
+// panel with the back arrow above.
+// ---------------------------------------------------------------------------
+
+/** Primary surfaces: the app's front doors. Exact matches only. */
+const BREAKOUT_PATHS = new Set(['/', '/login', '/signup', '/dashboard']);
+
+/**
+ * @param {string} pathname e.g. "/login" — never a full URL
+ */
+export function isBreakoutPath(pathname) {
+	return typeof pathname === 'string' && BREAKOUT_PATHS.has(pathname);
+}

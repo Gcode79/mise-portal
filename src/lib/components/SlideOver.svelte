@@ -1,17 +1,27 @@
 <!-- src/lib/components/SlideOver.svelte
-     Site-wide slide-over panel. Rendered once in the root layout; any page
-     opens it via the slideOver store or the `slideover` link action.
-     Same panel language as the client-portal preview that proved it:
-     right-docked, scrim behind, X / click-outside / Escape to dismiss,
-     "Open in new tab" escape hatch, 220ms decisive entry, full-screen on
-     mobile. Links inside the panel navigate the frame, so a back arrow
-     appears once there is somewhere to go back to, and the title and
-     "Open in new tab" always describe the frame's real location. -->
+     CONTRACT: a slide-over is a temporary layer that previews one resource
+     in place, without disturbing the user's context.
+     1. One resource, honestly chromed — title and "Open in new tab" always
+        describe what's shown. Stale chrome is a defect.
+     2. A layer, never a browser — related content may navigate inside, but
+        only with the panel-level back arrow. Primary surfaces (/login,
+        /signup, /dashboard, /) break out: the panel closes and the page
+        beneath navigates.
+     3. Dismissal restores — X, Escape, backdrop return the exact prior
+        state; the page underneath never navigates while the panel lives.
+     4. Never traps — downloads, external links, auth, destructive actions
+        break out. The user can always leave.
+     5. Decisive motion, still content — 220ms entry, then everything sits
+        still. Nothing in the panel moves except the panel itself. -->
 <script>
+	import { goto } from '$app/navigation';
 	import { slideOver } from '$lib/slideover.svelte.js';
+	import { isBreakoutPath } from '$lib/slideover.js';
 
 	let /** @type {HTMLButtonElement | null} */ closeBtn = $state(null);
 	let /** @type {HTMLIFrameElement | null} */ frame = $state(null);
+	/** Documents already armed with the breakout listener — reloads must not double-arm. */
+	const armedDocs = new WeakSet();
 
 	$effect(() => {
 		if (!slideOver.isOpen) return;
@@ -37,10 +47,48 @@
 		try {
 			url = frame?.contentWindow?.location.href ?? url;
 			docTitle = frame?.contentDocument?.title ?? '';
+			armBreakout(frame?.contentDocument);
 		} catch {
-			/* cross-origin: keep last known entry */
+			/* cross-origin: keep last known entry, no interception */
 		}
 		if (url) slideOver.trackNavigation(url, docTitle);
+	}
+
+	// Contract rule 2: a plain click inside the frame that targets a primary
+	// surface breaks out — close the panel, navigate the page beneath.
+	// Capture phase so the frame's own router never sees it. Everything
+	// else (related content, downloads, external, new-tab clicks) keeps
+	// native behavior; the back arrow covers in-panel navigation.
+	/** @param {Document | null | undefined} doc */
+	function armBreakout(doc) {
+		if (!doc || armedDocs.has(doc)) return;
+		armedDocs.add(doc);
+		doc.addEventListener('click', onFrameClick, true);
+	}
+
+	/** @param {MouseEvent} e */
+	function onFrameClick(e) {
+		const /** @type {HTMLAnchorElement | null} */ a =
+			/** @type {Element | null} */ (e.target)?.closest?.('a') ?? null;
+		if (!a) return;
+		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+		if (a.target === '_blank' || a.target === '_top') return;
+		if (a.hasAttribute('download')) return;
+		const href = a.getAttribute('href');
+		if (!href) return;
+		let url;
+		try {
+			url = new URL(href, frame?.contentWindow?.location.href);
+		} catch {
+			return;
+		}
+		// External, mailto:, tel: — origin is null or foreign; native.
+		if (url.origin !== window.location.origin) return;
+		if (!isBreakoutPath(url.pathname)) return;
+		e.preventDefault();
+		e.stopPropagation();
+		slideOver.close();
+		goto(url.pathname + url.search + url.hash);
 	}
 </script>
 

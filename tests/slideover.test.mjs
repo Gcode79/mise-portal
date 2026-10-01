@@ -16,7 +16,8 @@ import { isPanelableHref, shouldPanelizeClick } from '../src/lib/slideover.js';
 import {
 	samePanelUrl,
 	pushPanelHistory,
-	popPanelHistory
+	popPanelHistory,
+	isBreakoutPath
 } from '../src/lib/slideover.js';
 
 const plainClick = { button: 0 };
@@ -150,5 +151,32 @@ describe('popPanelHistory', () => {
 		assert.equal(popPanelHistory([{ url: '/a', title: 'A' }]), null);
 		assert.equal(popPanelHistory([]), null);
 		assert.equal(popPanelHistory(null), null);
+	});
+});
+
+describe('isBreakoutPath', () => {
+	it('breaks out the primary surfaces', () => {
+		for (const p of ['/', '/login', '/signup', '/dashboard']) {
+			assert.equal(isBreakoutPath(p), true, p);
+		}
+	});
+
+	it('keeps related content inside the panel', () => {
+		for (const p of [
+			'/privacy',
+			'/terms',
+			'/dashboard/abc',
+			'/project/x',
+			'/dashboard/abc/settings',
+			'/login/extra'
+		]) {
+			assert.equal(isBreakoutPath(p), false, p);
+		}
+	});
+
+	it('rejects non-string pathnames', () => {
+		assert.equal(isBreakoutPath(null), false);
+		assert.equal(isBreakoutPath(undefined), false);
+		assert.equal(isBreakoutPath(42), false);
 	});
 });
