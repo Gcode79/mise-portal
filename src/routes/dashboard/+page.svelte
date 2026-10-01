@@ -471,7 +471,7 @@
                             </div>
                             <div class="billing-actions">
                                 {#if role !== 'client'}
-                                    <a href="/settings" class="btn-secondary">Manage Settings</a>
+                                    <a href="/settings" class="btn-primary">Manage Settings</a>
                                     <form action="?/customerPortal" method="POST">
                                         <button type="submit" class="btn-primary">Manage Billing</button>
                                     </form>
@@ -489,7 +489,7 @@
                                 <p class="muted-sm">Download every paid invoice as a CSV — one row per payment, plus per-currency totals. Dates are UTC.</p>
                                 <div class="tax-years">
                                     {#each exportYears as y (y)}
-                                        <a href="/api/tax-export?year={y}" class="btn-secondary btn-sm">{y}</a>
+                                        <a href="/api/tax-export?year={y}" class="btn-primary btn-sm">{y}</a>
                                     {/each}
                                 </div>
                                 <form method="GET" action="/api/tax-export" class="tax-range">
@@ -501,7 +501,7 @@
                                         To
                                         <input type="date" name="to" required class="input" />
                                     </label>
-                                    <button type="submit" class="btn-secondary btn-sm">Download range</button>
+                                    <button type="submit" class="btn-primary btn-sm">Download range</button>
                                 </form>
                                 <p class="muted-sm fine-print">Paid invoices only — refunds and adjustments aren't included in v1. Ranges over 5,000 invoices are refused rather than truncated; split the range if that happens.</p>
                             </div>
@@ -628,17 +628,17 @@
     .header-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
     .tools-cluster { display: flex; gap: 0.5rem; flex-wrap: wrap; }
     .tool-btn {
-        background: var(--surface-2);
-        border: 1px solid var(--border);
-        color: var(--ink-2);
+        background: linear-gradient(135deg, #7DD3FC, #6366F1);
+        border: none;
+        color: #06121f;
         font-size: 0.8125rem;
-        font-weight: 500;
+        font-weight: 600;
         padding: 0.5rem 0.875rem;
         border-radius: var(--radius-control);
         cursor: pointer;
-        transition: border-color 0.15s var(--ease-out), color 0.15s var(--ease-out), transform 0.12s var(--ease-out);
+        transition: filter 0.15s var(--ease-out), transform 0.12s var(--ease-out);
     }
-    .tool-btn:hover { border-color: var(--border-2); color: var(--ink); }
+    .tool-btn:hover { filter: brightness(1.08); }
     .tool-btn:active { transform: scale(0.97); }
     .tool-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     @media (max-width: 768px) { .main-content { padding: 1.5rem; } .welcome-header { flex-direction: column; align-items: flex-start; gap: 1rem; } }
@@ -802,6 +802,7 @@
     }
     .tax-years { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .tax-years .btn-sm { padding: 0.375rem 0.75rem; font-size: 0.8125rem; }
+    .tax-years .btn-primary, .tax-range .btn-primary { width: auto; }
     .tax-range { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; }
     .tax-range .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8125rem; color: var(--ink-2); }
     .tax-range .input {

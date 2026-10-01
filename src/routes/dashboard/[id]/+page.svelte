@@ -788,8 +788,8 @@
     .file-details { display: flex; flex-direction: column; overflow: hidden; }
     .file-name { font-size: 0.875rem; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .file-meta { font-size: 0.75rem; color: var(--ink-3); }
-    .download-btn { background: var(--surface); border: 1px solid var(--border); padding: 0.35rem 0.75rem; border-radius: 8px; font-size: 0.75rem; font-weight: 500; color: var(--ink); cursor: pointer; transition: all 0.2s; }
-    .download-btn:hover { background: var(--surface-2); border-color: var(--border-2); }
+    .download-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); border: none; padding: 0.35rem 0.75rem; border-radius: 8px; font-size: 0.75rem; font-weight: 600; color: #06121f; cursor: pointer; transition: filter 0.2s; }
+    .download-btn:hover { filter: brightness(1.08); }
 
     .timeline { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1.25rem; position: relative; }
     .timeline::before { content: ''; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; background: var(--surface-3); z-index: 0; }

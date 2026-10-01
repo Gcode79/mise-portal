@@ -196,16 +196,17 @@
 	.so-back:hover { background: var(--surface-2); color: var(--ink); border-color: var(--border); }
 	.so-panel-actions { display: flex; align-items: center; gap: 0.6rem; flex-shrink: 0; }
 	.so-open-tab {
-		background: var(--surface-2);
-		color: var(--ink-3);
-		border: 1px solid var(--border);
+		background: linear-gradient(135deg, #7DD3FC, #6366F1);
+		color: #06121f;
+		border: none;
 		padding: 0.4rem 0.8rem;
 		border-radius: 8px;
 		font-size: 0.8125rem;
+		font-weight: 600;
 		text-decoration: none;
-		transition: background 0.2s, color 0.2s;
+		transition: filter 0.2s;
 	}
-	.so-open-tab:hover { background: var(--surface-3); color: var(--ink); }
+	.so-open-tab:hover { filter: brightness(1.08); }
 	.so-close {
 		display: inline-flex;
 		align-items: center;
