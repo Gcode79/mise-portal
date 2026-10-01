@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
+import { validatePlanChange, buildPlanUpdateParams, planChangeMessage } from '$lib/planChange.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
@@ -518,6 +519,88 @@ export const actions = {
 			console.error('Portal error:', err);
 			return fail(500, { error: 'Failed to launch billing portal.' });
 		}
+	},
+
+	// Self-service plan change: Solo <-> Studio <-> White-Label on the live
+	// Stripe subscription. Proration is handled by Stripe
+	// (create_prorations): upgrades charge the difference immediately,
+	// downgrades credit the next invoice. The customer.subscription.updated
+	// webhook re-confirms the plan from subscription metadata, so the
+	// immediate DB write below is an optimistic fast-path, not the
+	// source of truth.
+	changePlan: async ({ request, locals }) => {
+		const { env } = serverEnv();
+		const user = locals.user;
+		const role = await getUserRole(locals.supabase, user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+
+		const formData = await request.formData();
+		const requestedPlan = (formData.get('plan') || '').toString();
+
+		const { data: userRecord } = await locals.supabase
+			.from('users')
+			.select('stripe_customer_id, plan')
+			.eq('email', user.email)
+			.single();
+
+		const customerId = userRecord?.stripe_customer_id;
+		if (!customerId) return fail(400, { error: 'No billing customer found.', planChange: true });
+
+		const validation = validatePlanChange({
+			currentPlan: userRecord?.plan ?? null,
+			requestedPlan,
+			env
+		});
+		if (!validation.ok) return fail(400, { error: validation.error, planChange: true });
+
+		if (!env.STRIPE_SECRET_KEY) {
+			console.error('changePlan: missing STRIPE_SECRET_KEY env var');
+			return fail(500, { error: 'Billing is not configured yet.', planChange: true });
+		}
+		const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+
+		let subscription = null;
+		try {
+			const subs = await stripe.subscriptions.list({ customer: customerId, limit: 1 });
+			subscription = subs.data[0] ?? null;
+		} catch (err) {
+			console.error('changePlan: subscription lookup failed:', err);
+			return fail(500, { error: 'Could not reach the billing provider. Try again.', planChange: true });
+		}
+
+		const built = buildPlanUpdateParams({
+			subscription,
+			priceId: validation.priceId,
+			planKey: validation.planKey
+		});
+		if (!built.ok) return fail(400, { error: built.error, planChange: true });
+
+		try {
+			await stripe.subscriptions.update(subscription.id, built.params);
+		} catch (err) {
+			console.error('changePlan: Stripe update failed:', err);
+			return fail(500, {
+				error: 'The plan change failed at the billing provider. No charge was made.',
+				planChange: true
+			});
+		}
+
+		// Optimistic plan write: the webhook confirms it moments later from
+		// subscription metadata. plan is not client-writable (see grants.js),
+		// so this must go through the admin client.
+		const { error: dbErr } = await getAdminClient()
+			.from('users')
+			.update({ plan: validation.planKey })
+			.eq('id', user.id);
+		if (dbErr) {
+			console.error('changePlan: plan write failed, webhook will sync:', dbErr);
+		}
+
+		return {
+			success: true,
+			planChange: true,
+			message: planChangeMessage(validation.planKey, validation.direction)
+		};
 	},
 
 	// Self-service account deletion → soft-delete. The row stays (so all

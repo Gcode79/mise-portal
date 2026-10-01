@@ -6,6 +6,7 @@
     let isBranding = $state(false);
     let isWhiteLabel = $state(false);
     let isAvatar = $state(false);
+    let showPlanChange = $state(false);
 
     // Live brand preview state (mirrors the branding form inputs).
     // nameDraft starts untouched so the field shows the saved value; once
@@ -153,6 +154,17 @@
                 </div>
                 <div class="membership-actions">
                     {#if m.subscriptionStatus === 'active'}
+                        {#if !m.cancelAtPeriodEnd}
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                onclick={() => (showPlanChange = !showPlanChange)}
+                                aria-expanded={showPlanChange}
+                                aria-controls="plan-change-panel"
+                            >
+                                {showPlanChange ? 'Hide plans' : 'Change plan'}
+                            </button>
+                        {/if}
                         <form method="POST" action="?/customerPortal">
                             <button type="submit" class="btn btn-primary">Manage billing</button>
                         </form>
@@ -174,6 +186,39 @@
                         </form>
                     {/if}
                 </div>
+                {#if showPlanChange && m.subscriptionStatus === 'active' && !m.cancelAtPeriodEnd}
+                    <form method="POST" action="?/changePlan" class="plan-change" id="plan-change-panel">
+                        <p class="plan-change-note">
+                            Switch plans anytime. Upgrades charge the prorated difference today;
+                            downgrades credit your next invoice.
+                        </p>
+                        <div class="plan-options" role="radiogroup" aria-label="Choose a plan">
+                            {#each data.planOrder as key}
+                                {@const p = data.plans[key]}
+                                {@const delta = p.price - (m.planPrice ?? 0)}
+                                <label class="plan-option" class:current={key === m.planKey}>
+                                    <input type="radio" name="plan" value={key} checked={key === m.planKey} />
+                                    <span class="plan-option-name">{p.name}</span>
+                                    <span class="plan-option-price tnum">${p.price}<span>/mo</span></span>
+                                    {#if key === m.planKey}
+                                        <span class="plan-option-tag">Current plan</span>
+                                    {:else if delta > 0}
+                                        <span class="plan-option-delta tnum">+${delta}/mo</span>
+                                    {:else}
+                                        <span class="plan-option-delta tnum">−${Math.abs(delta)}/mo</span>
+                                    {/if}
+                                </label>
+                            {/each}
+                        </div>
+                        {#if form?.error && form?.planChange}
+                            <div class="banner banner-error">{form.error}</div>
+                        {/if}
+                        {#if form?.success && form?.planChange}
+                            <div class="banner banner-success">{form.message}</div>
+                        {/if}
+                        <button type="submit" class="btn btn-primary">Confirm plan change</button>
+                    </form>
+                {/if}
             </div>
         </section>
 
@@ -278,7 +323,7 @@
                             if (e.currentTarget.files?.length) e.currentTarget.form?.requestSubmit();
                         }}
                     />
-                    {#if form?.error}
+                    {#if form?.error && !form?.planChange}
                         <div class="banner banner-error">{form.error}</div>
                     {/if}
                     {#if form?.success}
@@ -371,7 +416,7 @@
                         />
                     </div>
 
-                    {#if form?.error}
+                    {#if form?.error && !form?.planChange}
                         <div class="banner banner-error">{form.error}</div>
                     {/if}
                     {#if form?.success}
@@ -469,7 +514,7 @@
                     />
                 </label>
 
-                {#if form?.error}
+                {#if form?.error && !form?.planChange}
                     <div class="banner banner-error">{form.error}</div>
                 {/if}
                 {#if form?.success}
@@ -651,6 +696,7 @@
     .membership-actions {
         display: flex;
         align-items: center;
+        gap: 0.75rem;
     }
 
     .subscribe-form {
@@ -658,6 +704,111 @@
         flex-direction: column;
         gap: 0.5rem;
         min-width: 240px;
+    }
+
+    .btn-secondary {
+        background: var(--surface-2);
+        border: 1px solid var(--border-2);
+        color: var(--ink);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+        border-color: var(--accent);
+    }
+
+    .btn-secondary:active:not(:disabled) {
+        transform: scale(0.97);
+    }
+
+    /* Plan change panel */
+    .plan-change {
+        margin-top: 1.25rem;
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        align-items: flex-start;
+    }
+
+    .plan-change-note {
+        font-size: 0.875rem;
+        color: var(--ink-3);
+        line-height: 1.6;
+        margin: 0;
+        max-width: 60ch;
+        font-family: 'Inter', sans-serif;
+    }
+
+    .plan-options {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+        width: 100%;
+    }
+
+    .plan-option {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.25rem;
+        padding: 1rem;
+        border: 1px solid var(--border-2);
+        border-radius: var(--radius-control);
+        cursor: pointer;
+        transition: border-color var(--dur-pop) var(--ease-out);
+        font-family: 'Inter', sans-serif;
+    }
+
+    .plan-option:hover {
+        border-color: var(--accent);
+    }
+
+    .plan-option.current {
+        border-color: var(--accent);
+        background: var(--accent-quiet);
+    }
+
+    .plan-option input[type='radio'] {
+        accent-color: var(--accent);
+        margin: 0 0 0.5rem;
+    }
+
+    .plan-option-name {
+        font-size: 0.9375rem;
+        font-weight: 600;
+        color: var(--ink);
+    }
+
+    .plan-option-price {
+        font-size: 0.875rem;
+        color: var(--ink-2);
+    }
+
+    .plan-option-price span {
+        color: var(--ink-3);
+        font-size: 0.75rem;
+    }
+
+    .plan-option-tag {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-top: 0.25rem;
+    }
+
+    .plan-option-delta {
+        font-size: 0.8125rem;
+        color: var(--ink-3);
+        margin-top: 0.25rem;
+    }
+
+    @media (max-width: 640px) {
+        .plan-options {
+            grid-template-columns: 1fr;
+        }
     }
 
     .field-label {
