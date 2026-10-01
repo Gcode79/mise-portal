@@ -1,6 +1,7 @@
 <script>
     // Public route — no authentication required.
     import PublicHeader from '$lib/components/PublicHeader.svelte';
+    import { slideover } from '$lib/slideover.svelte.js';
 </script>
 
 <svelte:head>
@@ -102,7 +103,7 @@
             the end of the current billing period. After cancellation your
             workspaces become read-only for a grace period so you can export
             your files, then they are deleted per our
-            <a href="/privacy">Privacy Policy</a>.
+            <a href="/privacy" use:slideover={{ title: 'Privacy Policy' }}>Privacy Policy</a>.
         </p>
 
         <h2>10. Disclaimers and liability</h2>

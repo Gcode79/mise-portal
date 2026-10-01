@@ -201,3 +201,57 @@ describe('migration 031 contract', () => {
 		assert.ok(!deletes.includes('project_storage_cleanup'), 'ledger rows must survive the wipe');
 	});
 });
+
+// --- Migration 032 static contract -----------------------------------------
+// Bucket-level RLS for workspace_files (storage.objects policies). Static
+// scans only — the live behavior (user-keyed upload/remove/signed-url
+// against the real schema) still needs a runtime proof after apply.
+
+const migration032 = readFileSync(join(root, 'migrations', '032_workspace_files_storage_rls.sql'), 'utf8');
+
+describe('migration 032 contract', () => {
+	it('uses only SQL comments (// comments abort Postgres with 42601)', () => {
+		assert.equal((migration032.match(/^\s*\/\//m) || []).length, 0);
+	});
+
+	it('defines the entitlement helper as SECURITY DEFINER with a locked search_path', () => {
+		assert.match(migration032, /security definer/);
+		assert.match(migration032, /set search_path = public/);
+	});
+
+	it('covers all four entitlement legs: admin, owning agency, linked client, legacy email client', () => {
+		assert.match(migration032, /u\.role = 'admin'/);
+		assert.match(migration032, /p\.agency_id = auth\.uid\(\)/);
+		assert.match(migration032, /p\.client_id = auth\.uid\(\)/);
+		assert.match(migration032, /lower\(p\.client_email\) = lower\(auth\.jwt\(\) ->> 'email'\)/);
+	});
+
+	it('scopes every policy to the workspace_files bucket only', () => {
+		const bucketRefs = migration032.match(/bucket_id = 'workspace_files'/g) || [];
+		assert.equal(bucketRefs.length, 3);
+		assert.equal((migration032.match(/bucket_id = '/g) || []).length, 3);
+	});
+
+	it('grants select, insert, and delete — and deliberately no update', () => {
+		assert.match(migration032, /create policy workspace_files_select[\s\S]*?for select to authenticated/);
+		assert.match(migration032, /create policy workspace_files_insert[\s\S]*?for insert to authenticated/);
+		assert.match(migration032, /create policy workspace_files_delete[\s\S]*?for delete to authenticated/);
+		assert.equal((migration032.match(/for update/g) || []).length, 0);
+	});
+
+	it('derives the project id from the first path segment and fails closed on malformed keys', () => {
+		assert.match(migration032, /\(storage\.foldername\(name\)\)\[1\]/);
+		assert.match(migration032, /\^?\[0-9a-fA-F-\]/);
+	});
+
+	it('never references a workspace_files TABLE (workspace_files is the bucket name — the table does not exist)', () => {
+		assert.equal((migration032.match(/public\.workspace_files/g) || []).length, 0);
+	});
+
+	it('revokes helper execute from public, anon, and authenticated', () => {
+		assert.match(
+			migration032,
+			/revoke all on function public\.storage_project_access\(uuid\) from public, anon, authenticated/
+		);
+	});
+});

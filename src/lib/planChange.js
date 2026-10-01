@@ -96,6 +96,28 @@ export function subscriptionPeriodEnd(subscription) {
 }
 
 /**
+ * Format a Stripe epoch-seconds timestamp as a billing date ("October 30,
+ * 2026"). Pinned to UTC: Stripe timestamps are UTC instants, and every
+ * surface (membership card, downgrade preview, confirm message) must show
+ * the SAME date for the same instant. An unpinned toLocaleDateString
+ * renders in the ambient timezone — the browser's for the card, the
+ * worker's (UTC) for server-rendered previews — so the same renewal read
+ * as Oct 29 in HST and Oct 30 in UTC. One timezone everywhere, no drift.
+ *
+ * @param {number | null | undefined} epochSeconds
+ * @returns {string | null} formatted date, or null when unreadable
+ */
+export function formatBillingDate(epochSeconds) {
+	if (epochSeconds == null || Number.isNaN(Number(epochSeconds))) return null;
+	return new Date(Number(epochSeconds) * 1000).toLocaleDateString('en-US', {
+		timeZone: 'UTC',
+		month: 'long',
+		day: 'numeric',
+		year: 'numeric'
+	});
+}
+
+/**
  * Read a pending scheduled-change marker off the subscription, if any.
  * @param {any} subscription
  * @returns {string | null} the Stripe subscription-schedule id, or null

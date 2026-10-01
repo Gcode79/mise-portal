@@ -1,5 +1,6 @@
 <script>
 	import PublicHeader from '$lib/components/PublicHeader.svelte';
+	import { slideover } from '$lib/slideover.svelte.js';
 
 	let { data, form } = $props();
 	let { plans, planOrder, selectedPlan } = $derived(data);
@@ -53,7 +54,7 @@
 		</ul>
 
 		<p class="fine-print">
-			By continuing, you agree to our <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>.
+			By continuing, you agree to our <a href="/terms" use:slideover={{ title: 'Terms of Service' }}>Terms of Service</a> and <a href="/privacy" use:slideover={{ title: 'Privacy Policy' }}>Privacy Policy</a>.
 		</p>
 
 		<p class="fine-print">

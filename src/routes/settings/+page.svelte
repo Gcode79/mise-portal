@@ -1,6 +1,7 @@
 <script>
     import { enhance } from '$app/forms';
     import { invalidateAll } from '$app/navigation';
+    import { formatBillingDate } from '$lib/planChange.js';
 
     let { data, form } = $props();
 
@@ -62,11 +63,7 @@
 
     const billingDate = $derived(
         m.billingPeriodEnd
-            ? new Date(m.billingPeriodEnd).toLocaleDateString('en-US', {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric'
-              })
+            ? formatBillingDate(Date.parse(m.billingPeriodEnd) / 1000)
             : null
     );
 

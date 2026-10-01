@@ -1,6 +1,7 @@
 <script>
 	import { onMount } from 'svelte';
 	import { theme, initTheme, toggleTheme } from '$lib/theme.js';
+	import { slideover } from '$lib/slideover.svelte.js';
 
 	let name = $state('');
 	let email = $state('');
@@ -347,8 +348,8 @@
 			</nav>
 			<nav class="foot-col" aria-label="Legal">
 				<span class="foot-head">Legal</span>
-				<a href="/privacy">Privacy</a>
-				<a href="/terms">Terms</a>
+				<a href="/privacy" use:slideover={{ title: 'Privacy Policy' }}>Privacy</a>
+				<a href="/terms" use:slideover={{ title: 'Terms of Service' }}>Terms</a>
 			</nav>
 			<nav class="foot-col" aria-label="Contact">
 				<span class="foot-head">Contact</span>

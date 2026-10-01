@@ -48,7 +48,11 @@
 			// Stripe can return a session with no URL — never navigate to
 			// "/null". Treat it as a failed start with a human message.
 			if (!resData?.url) throw new Error('Stripe did not return a checkout link.');
-			window.location.href = resData.url;
+			// When previewed in the owner's portal slide-over (iframe), a
+			// payment must break out to the full tab — Stripe refuses to be
+			// framed, and paying inside the little panel is broken UX.
+			if (window.self !== window.top) window.top.location.href = resData.url;
+			else window.location.href = resData.url;
 		} catch (err) {
 			checkingOut = null;
 			const raw = err instanceof Error ? err.message : '';
@@ -597,7 +601,7 @@
 					<p class="notice-text">
 						Connect Stripe to issue invoices and get paid through the portal.
 					</p>
-					<a href="/settings" class="notice-link">Go to Settings →</a>
+					<a href="/settings" target="_top" class="notice-link">Go to Settings →</a>
 				</div>
 			{:else}
 				<form method="POST" action="?/issueInvoice" class="invoice-form">

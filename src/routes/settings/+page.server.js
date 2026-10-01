@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
-import { validatePlanChange, assertSubscriptionChangeable, pendingScheduleId, subscriptionPeriodEnd, buildImmediateUpdateParams, buildDowngradeScheduleParams, downgradeMetadata, planChangeMessage, PRORATION_EXPLAINER } from '$lib/planChange.js';
+import { validatePlanChange, assertSubscriptionChangeable, pendingScheduleId, subscriptionPeriodEnd, formatBillingDate, buildImmediateUpdateParams, buildDowngradeScheduleParams, downgradeMetadata, planChangeMessage, PRORATION_EXPLAINER } from '$lib/planChange.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
@@ -640,14 +640,10 @@ export const actions = {
 		}
 
 		const downgradePeriodEnd = subscriptionPeriodEnd(subscription);
-		if (!downgradePeriodEnd) {
+		const startsOn = formatBillingDate(downgradePeriodEnd);
+		if (!startsOn) {
 			return fail(400, { error: 'Could not read your billing period — try again.', planChange: true });
 		}
-		const startsOn = new Date(downgradePeriodEnd * 1000).toLocaleDateString('en-US', {
-			month: 'long',
-			day: 'numeric',
-			year: 'numeric'
-		});
 		return {
 			planPreview: {
 				planKey: validation.planKey,
@@ -773,11 +769,7 @@ export const actions = {
 		// No users.plan write here: the webhook flips it when the new phase starts.
 		// periodEnd was validated by buildDowngradeScheduleParams above, so the
 		// helper is guaranteed non-null here.
-		const startsOn = new Date(subscriptionPeriodEnd(subscription) * 1000).toLocaleDateString('en-US', {
-			month: 'long',
-			day: 'numeric',
-			year: 'numeric'
-		});
+		const startsOn = formatBillingDate(subscriptionPeriodEnd(subscription));
 		return {
 			success: true,
 			planChange: true,

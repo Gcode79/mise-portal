@@ -5,6 +5,7 @@
     import { PLANS } from '$lib/pricing.js';
     import { studioWriteAccess, GRACE_PERIOD_DAYS } from '$lib/subscription.js';
     import NavBar from '$lib/components/NavBar.svelte';
+    import { slideover } from '$lib/slideover.svelte.js';
 
     let { data, form } = $props();
     let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects } = $derived(data);
@@ -320,7 +321,7 @@
                                 <span class="step-hint">{step.hint}</span>
                             {/if}
                             {#if !step.done && step === nextStep && step.cta}
-                                <a href={step.href} class="step-cta">{step.cta} &rarr;</a>
+                                <a href={step.href} class="step-cta" use:slideover={{ title: activeProject.project_name ?? 'Project', subtitle: step.label }}>{step.cta} &rarr;</a>
                             {/if}
                         </li>
                     {/each}
@@ -371,7 +372,11 @@
                             </div>
                         </div>
                         <div class="quick-nav">
-                            <a href="/dashboard/{activeProject.id}" class="quick-nav-link">
+                            <a
+                                href="/dashboard/{activeProject.id}"
+                                class="quick-nav-link"
+                                use:slideover={{ title: activeProject.project_name ?? 'Project', subtitle: 'Project overview' }}
+                            >
                                 Open Project <span class="arrow">&rarr;</span>
                             </a>
                         </div>

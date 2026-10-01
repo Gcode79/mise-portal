@@ -24,6 +24,7 @@ import {
 	downgradeMetadata,
 	formatCents,
 	planChangeMessage,
+	formatBillingDate,
 	PRORATION_EXPLAINER
 } from '../src/lib/planChange.js';
 
@@ -332,5 +333,22 @@ describe('planChangeMessage', () => {
 
 	it('exports the plain-language proration explainer', () => {
 		assert.match(PRORATION_EXPLAINER, /remaining days/i);
+	});
+});
+
+describe('formatBillingDate', () => {
+	// 2026-10-30T05:00:00Z reads as Oct 29 in Honolulu (UTC-10) and Oct 30
+	// in UTC. The membership card (browser tz), the downgrade preview
+	// (worker tz), and the confirm message must all agree — the 2026-10-01
+	// test-mode downgrade showed Oct 29 / Oct 30 / Oct 31 across surfaces.
+	it('pins to UTC so every surface agrees on the same instant', () => {
+		const epoch = Date.parse('2026-10-30T05:00:00Z') / 1000;
+		assert.equal(formatBillingDate(epoch), 'October 30, 2026');
+	});
+
+	it('returns null for missing or unreadable input', () => {
+		assert.equal(formatBillingDate(null), null);
+		assert.equal(formatBillingDate(undefined), null);
+		assert.equal(formatBillingDate(NaN), null);
 	});
 });

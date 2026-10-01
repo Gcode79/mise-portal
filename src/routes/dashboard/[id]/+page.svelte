@@ -3,6 +3,7 @@
     import { onMount } from 'svelte';
     import { inkForBrand } from '$lib/contrast.js';
     import NavBar from '$lib/components/NavBar.svelte';
+    import { slideOver } from '$lib/slideover.svelte.js';
 
     let { data, form } = $props();
     let { project, files, milestones, invoices, activities, user, role } = $derived(data);
@@ -143,33 +144,15 @@
     // confirmed=true.
     let confirmInvoice = $state(null);
 
-    // Client portal slide-over: the owner previews the portal in a
-    // right-docked panel (iframe, same-origin so the session carries over)
+    // Client portal slide-over: the owner previews the portal in the shared
+    // site-wide panel (same-origin iframe so the session carries over)
     // instead of a new tab.
-    let showPortalPanel = $state(false);
-    let portalCloseBtn = $state(null);
-
     function openPortalPanel() {
-        showPortalPanel = true;
+        slideOver.open(`/project/${project.id}`, {
+            title: 'Client portal',
+            subtitle: 'Owner view — clients see the payment-focused version.'
+        });
     }
-
-    function closePortalPanel() {
-        showPortalPanel = false;
-    }
-
-    $effect(() => {
-        if (!showPortalPanel) return;
-        document.documentElement.style.overflow = 'hidden';
-        portalCloseBtn?.focus();
-        const onKey = (e) => {
-            if (e.key === 'Escape') closePortalPanel();
-        };
-        window.addEventListener('keydown', onKey);
-        return () => {
-            document.documentElement.style.overflow = '';
-            window.removeEventListener('keydown', onKey);
-        };
-    });
 
     function showToast(message, type = 'success') {
         const id = Math.random().toString(36).substr(2, 9);
@@ -716,27 +699,6 @@
     </div>
 {/if}
 
-{#if showPortalPanel}
-    <!-- Client portal slide-over: same panel language as the Muse settings
-         card — right-docked, scrim behind, X / click-outside / Escape to
-         dismiss. The portal loads lazily in a same-origin iframe only while
-         the panel is open. -->
-    <div class="portal-backdrop" role="presentation" onclick={closePortalPanel}></div>
-    <section class="portal-panel" role="dialog" aria-modal="true" aria-label="Client portal preview">
-        <header class="portal-panel-header">
-            <div>
-                <h2>Client portal</h2>
-                <p>Owner view — clients see the payment-focused version.</p>
-            </div>
-            <div class="portal-panel-actions">
-                <a href="/project/{project.id}" target="_blank" rel="noopener" class="admin-link">Open in new tab</a>
-                <button type="button" class="portal-close" onclick={closePortalPanel} bind:this={portalCloseBtn} aria-label="Close portal preview">✕</button>
-            </div>
-        </header>
-        <iframe src="/project/{project.id}" title="Client portal preview" class="portal-frame"></iframe>
-    </section>
-{/if}
-
 <style>
     /* Project Admin Links */
     .admin-link { background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--border); padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.8125rem; text-decoration: none; transition: all 0.2s; }
@@ -970,23 +932,8 @@
     .unsupported-media { padding: 4rem; text-align: center; }
     .unsupported-media p { color: var(--ink-3); margin-bottom: 1.5rem; }
 
-    /* Client portal slide-over panel. */
+    /* Shared site-wide slide-over now lives in src/lib/components/SlideOver.svelte. */
     button.admin-link { display: inline-flex; align-items: center; gap: 0.35rem; font: inherit; cursor: pointer; }
-    .portal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(8px); z-index: 9990; animation: portalFade 0.18s ease-out; }
-    .portal-panel { position: fixed; z-index: 9991; top: 1rem; right: 1rem; bottom: 1rem; width: min(880px, calc(100vw - 2rem)); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; overflow: hidden; animation: portalSlideIn 0.22s cubic-bezier(0.32, 0.72, 0, 1); }
-    .portal-panel-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); flex-shrink: 0; }
-    .portal-panel-header h2 { margin: 0; font-size: 1rem; font-weight: 600; color: var(--ink); }
-    .portal-panel-header p { margin: 0.15rem 0 0; font-size: 0.78rem; color: var(--ink-3); }
-    .portal-panel-actions { display: flex; align-items: center; gap: 0.6rem; flex-shrink: 0; }
-    .portal-close { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--ink-3); font-size: 0.9rem; cursor: pointer; transition: all 0.2s; }
-    .portal-close:hover { background: var(--surface-2); color: var(--ink); border-color: var(--border); }
-    .portal-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bg); }
-    @keyframes portalSlideIn { from { transform: translateX(4rem); opacity: 0; } to { transform: none; opacity: 1; } }
-    @keyframes portalFade { from { opacity: 0; } to { opacity: 1; } }
-    @media (max-width: 640px) {
-        .portal-panel { top: 0; right: 0; bottom: 0; width: 100vw; border: 0; border-radius: 0; }
-        .portal-panel-header p { display: none; }
-    }
 
     @media (max-width: 768px) {
         .app-layout { padding: 1rem; }
