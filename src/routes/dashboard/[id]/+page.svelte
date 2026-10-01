@@ -5,6 +5,7 @@
     import NavBar from '$lib/components/NavBar.svelte';
     import { slideOver } from '$lib/slideover.svelte.js';
     import { milestoneStanding as milestoneStandingPure } from '$lib/standing.js';
+    import { activityDotTone } from '$lib/activityTone.js';
 
     let { data, form } = $props();
     let { project, files, milestones, invoices, activities, user, role } = $derived(data);
@@ -625,7 +626,7 @@
                         <ul class="activity-list fade-in-up">
                             {#each activities as activity}
                                 <li class="activity-item">
-                                    <div class="activity-dot"></div>
+                                    <div class="activity-dot tone-{activityDotTone(activity.action_type)}"></div>
                                     <div class="activity-details">
                                         <p class="activity-desc">{activity.description}</p>
                                         <span class="activity-time">{new Date(activity.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</span>
@@ -905,6 +906,10 @@
     .activity-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1rem; }
     .activity-item { display: flex; gap: 0.75rem; align-items: flex-start; }
     .activity-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--surface-3); margin-top: 0.35rem; flex-shrink: 0; }
+    .activity-dot.tone-success { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-quiet); }
+    .activity-dot.tone-warning { background: var(--warn); box-shadow: 0 0 0 4px var(--warn-quiet); }
+    .activity-dot.tone-danger { background: var(--err); box-shadow: 0 0 0 4px rgba(248, 113, 113, 0.14); }
+    .activity-dot.tone-info { background: #7DD3FC; box-shadow: 0 0 0 4px rgba(125, 211, 252, 0.14); }
     .activity-details { display: flex; flex-direction: column; gap: 0.15rem; }
     .activity-desc { font-size: 0.8125rem; color: var(--ink); margin: 0; line-height: 1.4; }
     .activity-time { font-size: 0.75rem; color: var(--ink-3); }
