@@ -712,7 +712,7 @@
 
 <style>
     /* Project Admin Links */
-    .admin-link { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; text-decoration: none; transition: filter 0.2s; white-space: nowrap; }
+    .admin-link { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; text-decoration: none; transition: filter 0.2s; white-space: nowrap; box-sizing: border-box; }
     .admin-link:hover { filter: brightness(1.08); color: #06121f; }
 
     .app-layout { min-height: 100vh; background: var(--bg); font-family: "Inter", sans-serif; color: var(--ink); }
@@ -773,7 +773,7 @@
 
     .card-header-flex { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
     .card-header-flex .metric-title { margin-bottom: 0; }
-    .upload-btn { display: flex; align-items: center; gap: 0.35rem; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: filter 0.2s; border: none; white-space: nowrap; }
+    .upload-btn { display: flex; align-items: center; gap: 0.35rem; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: filter 0.2s; border: none; white-space: nowrap; box-sizing: border-box; }
     .upload-btn:hover:not(.uploading) { filter: brightness(1.08); }
     .upload-btn.uploading { background: var(--bg); color: var(--ink-4); border-color: var(--border-2); cursor: not-allowed; }
     
@@ -884,7 +884,7 @@
     .admin-input:focus { border-color: var(--brand-color); }
     .admin-input::placeholder { color: var(--ink-4); }
     .date-input { flex-grow: 0; width: auto; color: var(--ink-3); }
-    .admin-submit-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; border-radius: 8px; padding: 0.5rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: filter 0.2s; white-space: nowrap; }
+    .admin-submit-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; border-radius: 8px; padding: 0.5rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: filter 0.2s; white-space: nowrap; box-sizing: border-box; }
     .admin-submit-btn:hover { filter: brightness(1.08); }
 
     .file-actions { display: flex; align-items: center; gap: 0.5rem; }
@@ -925,7 +925,7 @@
     .workspace-header-flex h1 {
         margin: 0;
     }
-    .danger-btn { background: rgba(254,242,242,0.1); color: #F87171; border: 1px solid rgba(252,165,165,0.3); padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: all 0.2s; }
+    .danger-btn { background: rgba(254,242,242,0.1); color: #F87171; border: 1px solid rgba(252,165,165,0.3); padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: all 0.2s; box-sizing: border-box; }
     .danger-btn:hover { background: rgba(248,113,113,0.15); border-color: rgba(248,113,113,0.5); }
 
     .dropzone { border: 2px dashed var(--border-2); border-radius: 12px; padding: 2.5rem 2rem; text-align: center; transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); background: var(--surface); position: relative; cursor: pointer; margin-bottom: 1rem; }

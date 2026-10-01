@@ -827,6 +827,7 @@
         background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; text-decoration: none; border: none;
         padding: 0.625rem 1rem; border-radius: 8px; font-size: 0.875rem; font-weight: 600;
         cursor: pointer; transition: filter 0.15s var(--ease-out), transform 0.12s var(--ease-out); width: 100%;
+        box-sizing: border-box;
     }
     .btn-primary:hover { filter: brightness(1.08); }
     .btn-primary:active { transform: scale(0.97); }
