@@ -69,7 +69,12 @@ export const actions = {
 
         // Financial guard: any paid invoice blocks deletion. Money history is
         // never destroyed by a project delete — count only, no row data.
-        const { count: paidCount, error: paidErr } = await supabase
+        // NOTE: public.invoices has RLS enabled with no user-facing SELECT
+        // policies, so this MUST use the admin client. The user-scoped client
+        // always counts 0 (RLS deny-all), which would make this guard dead
+        // and let the call fall through to the RPC's generic error.
+        const admin = getAdminClient();
+        const { count: paidCount, error: paidErr } = await admin
             .from('invoices')
             .select('id', { count: 'exact', head: true })
             .eq('project_id', params.id)
@@ -91,7 +96,6 @@ export const actions = {
         // impossible, so "nothing was changed" is finally an honest error.
         // Storage objects are queued in the cleanup ledger in the same
         // transaction; the RPC returns how many were queued.
-        const admin = getAdminClient();
         const { data: queued, error: rpcErr } = await admin.rpc('delete_project', {
             p_project_id: params.id,
             p_actor_id: user?.id ?? null,
