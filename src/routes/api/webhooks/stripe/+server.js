@@ -57,9 +57,21 @@ export const POST = async ({ request }) => {
 	}
 
 	try {
+		let handled = true;
 		switch (event.type) {
 			case 'checkout.session.completed': {
 				const session = event.data.object;
+				// Invoice payments are owned by /api/webhooks/stripe-connect.
+				// If the session carries invoice metadata, this is not a plan
+				// purchase — skip it entirely. Claiming the event ID here
+				// would poison the Connect handler's idempotency: its
+				// apply_invoice_payment RPC dedups on the same
+				// processed_stripe_events table and would see this event as
+				// already handled, silently dropping a real payment.
+				if (session.metadata?.invoice_id) {
+					handled = false;
+					break;
+				}
 				const customerId = typeof session.customer === 'string' ? session.customer : session.customer?.id;
 				// Lowercased to match users.email, which the handle_new_user
 				// trigger stores from the auth record and signup already
@@ -323,6 +335,7 @@ export const POST = async ({ request }) => {
 
 			default:
 				console.log(`Unhandled Stripe event: ${event.type}`);
+				handled = false;
 		}
 
 		// Idempotency, claim-AFTER: every case above is idempotent (guarded
@@ -331,10 +344,17 @@ export const POST = async ({ request }) => {
 		// Claiming after — not before — means a mid-processing crash still
 		// retries instead of being swallowed as a duplicate. A failed claim
 		// never fails the webhook: the work already succeeded.
-		try {
-			await claimStripeEvent(admin, event);
-		} catch (claimErr) {
-			console.error('Stripe webhook: event claim failed:', claimErr?.message ?? claimErr);
+		//
+		// Only claim events this endpoint actually handled. Claiming an
+		// unhandled event (or an invoice payment owned by stripe-connect)
+		// would poison the shared processed_stripe_events dedup table and
+		// cause the owning handler to skip it as a duplicate.
+		if (handled) {
+			try {
+				await claimStripeEvent(admin, event);
+			} catch (claimErr) {
+				console.error('Stripe webhook: event claim failed:', claimErr?.message ?? claimErr);
+			}
 		}
 
 		return json({ received: true });
