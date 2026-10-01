@@ -15,7 +15,7 @@
 
 import { error, redirect } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { canAccessProject, loadProjectForUser, previewImageCapForPlan, previewImageLabel } from '$lib/vault.js';
+import { canAccessProject, isClientSuspended, loadProjectForUser, previewImageCapForPlan, previewImageLabel } from '$lib/vault.js';
 
 const BUCKET = 'workspace_files';
 const PREVIEW_TTL_SECONDS = 3600;
@@ -36,6 +36,7 @@ export const GET = async ({ params, locals }) => {
 
 	const access = await canAccessProject(client, locals.user, project);
 	if (!access.allowed) throw error(403, 'You do not have access to this vault.');
+	if (isClientSuspended(project, access)) throw error(403, 'Client access to this project is suspended.');
 
 	const admin = getAdminClient();
 	const { data: file } = await admin

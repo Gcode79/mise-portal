@@ -190,6 +190,23 @@ export function canManageVault(access) {
 }
 
 /**
+ * True when the caller's CLIENT leg is suspended for this project.
+ *
+ * Both client legs (client_email match and invite membership) resolve to
+ * role ROLE_CLIENT in canAccessProject(), so one check covers both. Studio
+ * legs (admin, owning agency) are never suspended — the studio keeps
+ * working while the client sees the suspended wall.
+ *
+ * Pure — unit-tested in tests/vault.test.mjs.
+ *
+ * @param {{ client_suspended?: boolean } | null | undefined} project
+ * @param {{allowed: boolean, role: string|null} | null | undefined} access
+ */
+export function isClientSuspended(project, access) {
+	return !!project?.client_suspended && access?.allowed === true && access?.role === ROLE_CLIENT;
+}
+
+/**
  * Load a project row for a signed-in user.
  *
  * The user-scoped RLS policy on projects (`tenant_projects_select`) has no

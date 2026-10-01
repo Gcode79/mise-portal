@@ -11,7 +11,7 @@
 // means even a mislabelled file downloads instead of running.
 import { error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { canAccessProject, loadProjectForUser, vaultResponseHeaders } from '$lib/vault.js';
+import { canAccessProject, isClientSuspended, loadProjectForUser, vaultResponseHeaders } from '$lib/vault.js';
 
 const BUCKET = 'workspace_files';
 
@@ -38,6 +38,7 @@ export const GET = async ({ params, locals, setHeaders }) => {
 
 	const access = await canAccessProject(client, locals.user, project);
 	if (!access.allowed) throw error(403, 'You do not have access to this vault.');
+	if (isClientSuspended(project, access)) throw error(403, 'Client access to this project is suspended.');
 
 	const admin = getAdminClient();
 	const { data: file } = await admin

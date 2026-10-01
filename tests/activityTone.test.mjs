@@ -107,4 +107,9 @@ describe('activityDotTone', () => {
 		assert.equal(activityDotTone('refund_partial'), 'warning');
 		assert.equal(activityDotTone('vault_relock'), 'warning');
 	});
+
+	it('maps the client-suspend lifecycle to the right tones', () => {
+		assert.equal(activityDotTone('client_suspended'), 'warning');
+		assert.equal(activityDotTone('client_reinstated'), 'success');
+	});
 });

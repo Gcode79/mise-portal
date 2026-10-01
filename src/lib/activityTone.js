@@ -26,7 +26,9 @@ const SUCCESS_TYPES = new Set([
 	'late_fee_waived',
 	// Written by the apply_invoice_payment RPC (migrations/007, 012):
 	'invoice_paid',
-	'dispute_won'
+	'dispute_won',
+	// Written by the resumeClient dashboard action: access restored.
+	'client_reinstated'
 ]);
 
 /** Action types that are negative or destructive. Red dot. */
@@ -58,6 +60,9 @@ const WARNING_TYPES = new Set([
 	// out or files were re-locked — terminal but needs the studio's eyes.
 	'invoice_refunded',
 	'refund_partial',
+	// Written by the suspendClient dashboard action: the studio cut the
+	// client leg — needs the studio's eyes until resolved.
+	'client_suspended',
 	'vault_relock'
 ]);
 

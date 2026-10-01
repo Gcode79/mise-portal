@@ -5,7 +5,7 @@
 // project id supplied in the body — the URL id alone is never trusted.
 import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { canAccessProject, loadProjectForUser } from '$lib/vault.js';
+import { canAccessProject, isClientSuspended, loadProjectForUser } from '$lib/vault.js';
 import { getProjectInvoice, createCheckoutSession } from '$lib/invoices.js';
 
 /** @type {import('./$types').RequestHandler} */
@@ -39,6 +39,9 @@ export const POST = async ({ params, request, locals, url }) => {
 
 	const access = await canAccessProject(client, locals.user, project);
 	if (!access.allowed) throw error(403, 'You do not have access to this project.');
+	// Suspended client leg: uniform denial. The wall directs the client to
+	// the studio; the owner reinstates with one click once paid.
+	if (isClientSuspended(project, access)) throw error(403, 'Client access to this project is suspended.');
 
 	const admin = getAdminClient();
 	const invoice = await getProjectInvoice(admin, params.id, project.id);

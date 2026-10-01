@@ -2,7 +2,7 @@
 import { fail, error } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { canAccessProject, canManageVault, loadProjectForUser } from '$lib/vault.js';
+import { canAccessProject, canManageVault, isClientSuspended, loadProjectForUser } from '$lib/vault.js';
 import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices } from '$lib/invoices.js';
 import { createRetainer, pauseRetainer, resumeRetainer, cancelRetainer } from '$lib/retainers.js';
 import {
@@ -78,6 +78,24 @@ function failIfArchived(project) {
 	}
 	return null;
 }
+
+/**
+ * Suspended client leg: a client-leg caller whose project is suspended must
+ * fail closed on every mutating action. The studio leg is unaffected.
+ * SvelteKit form actions do not re-run load, so every client action calls
+ * this — a crafted POST against a suspended project must fail closed.
+ * JS property check (not a query filter): client_suspended may not exist
+ * pre-migration-033, and a missing-column filter would 500; a check on a
+ * possibly-undefined property is safe.
+ * @param {{ client_suspended?: boolean } | null | undefined} project
+ * @param {{ allowed: boolean, role: string | null }} access
+ */
+function failIfClientSuspended(project, access) {
+	if (isClientSuspended(project, access)) {
+		return fail(403, { error: 'Client access to this project is suspended. Contact your studio.' });
+	}
+	return null;
+}
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ params, cookies, locals }) => {
 	// Auth is enforced by src/hooks.server.js before this runs.
@@ -119,6 +137,20 @@ export const load = async ({ params, cookies, locals }) => {
 			vaultFiles: [],
 			milestones: [],
 			error: `You're signed in as ${locals.user?.email ?? 'an unknown address'}, but this project was shared with a different email address. Ask your studio which email they have on file, or sign in with that address.`
+		};
+	}
+
+	// Suspended client leg: the studio keeps working, but a client-leg caller
+	// (client_email match or invite member) hits the suspended wall instead
+	// of the portal. Rendered in-portal, not a bare error page.
+	if (isClientSuspended(project, access)) {
+		return {
+			project: null,
+			deliverable: null,
+			vaultFiles: [],
+			milestones: [],
+			suspended: true,
+			projectName: project.project_name ?? 'This project'
 		};
 	}
 
@@ -334,6 +366,7 @@ export const load = async ({ params, cookies, locals }) => {
 
 	return {
 		project,
+		clientSuspended: !!project.client_suspended,
 		deliverable: deliverable || null,
 		vaultFiles: vaultRows || [],
 		milestones: milestoneRows || [],
@@ -450,6 +483,8 @@ export const actions = {
 		if (archived) return archived;
 		const clientOnly = requireClientLeg(access, 'approve deliverables');
 		if (clientOnly) return clientOnly;
+		const suspendedFail = failIfClientSuspended(project, access);
+		if (suspendedFail) return suspendedFail;
 
 		// 1. Update the deliverable status, scoped to BOTH the deliverable id and
 		//    the entitled project. A deliverable id from another tenant matches
@@ -538,6 +573,8 @@ export const actions = {
 		if (archived) return archived;
 		const clientOnly = requireClientLeg(access, 'withdraw approvals');
 		if (clientOnly) return clientOnly;
+		const suspendedFail = failIfClientSuspended(project, access);
+		if (suspendedFail) return suspendedFail;
 
 		const { data: deliverable, error } = await (viaMemberFallback ? getAdminClient() : supabase)
 			.from('deliverables')
@@ -605,6 +642,8 @@ export const actions = {
 		if (archived) return archived;
 		const clientOnly = requireClientLeg(access, 'request revisions');
 		if (clientOnly) return clientOnly;
+		const suspendedFail = failIfClientSuspended(project, access);
+		if (suspendedFail) return suspendedFail;
 
 		// Confirm the deliverable belongs to this project before touching it.
 		const { data: deliverable } = await (viaMemberFallback ? getAdminClient() : supabase)
@@ -992,6 +1031,8 @@ export const actions = {
 		const access = await canAccessProject(supabase, locals.user, project);
 		const legFail = requireClientLeg(access, 'sign contracts');
 		if (legFail) return legFail;
+		const suspendedFail = failIfClientSuspended(project, access);
+		if (suspendedFail) return suspendedFail;
 		const archived = failIfArchived(project);
 		if (archived) return archived;
 
@@ -1087,6 +1128,8 @@ export const actions = {
 		const access = await canAccessProject(supabase, locals.user, project);
 		const legFail = requireClientLeg(access, 'answer intake questions');
 		if (legFail) return legFail;
+		const suspendedFail = failIfClientSuspended(project, access);
+		if (suspendedFail) return suspendedFail;
 		const archived = failIfArchived(project);
 		if (archived) return archived;
 		if (!locals.user?.email) {

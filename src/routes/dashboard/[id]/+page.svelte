@@ -202,6 +202,12 @@
                             <span class="pulse-dot"></span>
                             {project.status.toUpperCase()}
                         </div>
+                        {#if project.client_suspended}
+                            <div class="status-badge suspended-flag" title="Client access is suspended — the client sees a suspended wall. You keep full working access.">
+                                <span class="pulse-dot"></span>
+                                CLIENT SUSPENDED
+                            </div>
+                        {/if}
                     </div>
 
                     {#if canManage}
@@ -211,6 +217,15 @@
                             <form method="POST" action="?/archiveProject" use:enhance onsubmit={(e) => { if (!confirm('Archive this project? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
                                 <button type="submit" class="admin-link">Archive Project</button>
                             </form>
+                            {#if project.client_suspended}
+                                <form method="POST" action="?/resumeClient" use:enhance onsubmit={(e) => { if (!confirm('Reinstate client access to this project?')) e.preventDefault(); }}>
+                                    <button type="submit" class="admin-link">Resume client</button>
+                                </form>
+                            {:else}
+                                <form method="POST" action="?/suspendClient" use:enhance onsubmit={(e) => { if (!confirm('Suspend client access? You keep full working access — the client will see a suspended wall until you reinstate them.')) e.preventDefault(); }}>
+                                    <button type="submit" class="admin-link">Suspend client</button>
+                                </form>
+                            {/if}
                         </div>
                     {/if}
                 </div>
@@ -732,6 +747,8 @@
     .status-badge { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.875rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
     .status-badge.active { background: rgba(16,185,129,0.15); color: #4ADE80; border: 1px solid rgba(16,185,129,0.2); }
     .status-badge.draft { background: rgba(115,115,115,0.15); color: var(--ink-3); border: 1px solid rgba(115,115,115,0.2); }
+    .status-badge.suspended-flag { background: rgba(245,158,11,0.15); color: #FBBF24; border: 1px solid rgba(245,158,11,0.3); }
+    .suspended-flag .pulse-dot { background: #F59E0B; }
     .pulse-dot { width: 6px; height: 6px; border-radius: 50%; }
     .active .pulse-dot { background: #10B981; }
     .draft .pulse-dot { background: var(--ink-4); }

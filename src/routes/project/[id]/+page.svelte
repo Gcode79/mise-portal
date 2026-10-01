@@ -221,6 +221,11 @@
 	<div class="portal-inner">
 	{#if data.error}
 		<p class="error-text">{data.error}</p>
+	{:else if data.suspended}
+		<div class="suspended-wall">
+			<h1 class="project-title">Access suspended</h1>
+			<p class="project-sub">{data.projectName} is currently on hold. Please contact your studio to restore access.</p>
+		</div>
 	{:else}
 	<header class="portal-header">
 		<div class="brand-row">
@@ -250,6 +255,9 @@
 			{/if}
 		</div>
 	</header>
+	{#if data.clientSuspended}
+		<div class="suspended-banner">Client access is suspended — clients see a suspended wall. You keep full working access.</div>
+	{/if}
 
 	<nav class="portal-tabs" aria-label="Project sections">
 		{#each [['vault', 'Vault'], ['bookings', 'Bookings'], ['invoices', 'Invoices']] as [key, label]}
@@ -1765,6 +1773,27 @@
 		line-height: 1.5;
 		margin: 0;
 		padding: 1rem;
+	}
+	.suspended-wall {
+		background: rgba(245,158,11,0.08);
+		border: 1px solid rgba(245,158,11,0.3);
+		border-radius: var(--radius-card);
+		padding: 2.5rem 2rem;
+		text-align: center;
+		max-width: 32rem;
+		margin: 4rem auto;
+	}
+	.suspended-wall .project-title { margin: 0 0 0.75rem; }
+	.suspended-banner {
+		background: rgba(245,158,11,0.1);
+		border: 1px solid rgba(245,158,11,0.3);
+		border-radius: var(--radius-card);
+		color: #FBBF24;
+		font-size: 0.8125rem;
+		font-weight: 600;
+		padding: 0.75rem 1rem;
+		margin-bottom: 1.25rem;
+		text-align: center;
 	}
 	.amount-input { width: 10rem; }
 

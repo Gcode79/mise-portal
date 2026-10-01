@@ -922,6 +922,43 @@ export const actions = {
         throw redirect(303, '/dashboard');
     },
 
+    suspendClient: async ({ params, locals }) => {
+        const { data: project } = await locals.supabase.from('projects').select('agency_id, project_name').eq('id', params.id).single();
+        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+        const { id } = params;
+
+        const { error } = await locals.supabase.from('projects').update({ client_suspended: true }).eq('id', id);
+        if (error) return fail(500, { error: error.message });
+
+        // Every important state change leaves a record — no silent failures.
+        const { error: actError } = await getAdminClient().from('project_activities').insert({
+            project_id: id,
+            action_type: 'client_suspended',
+            description: `Client access suspended for ${project?.project_name ?? 'the project'} — the studio keeps working, the client sees a suspended wall.`
+        });
+        if (actError) console.error('suspend activity log failed:', actError);
+
+        return { success: true, clientSuspended: true };
+    },
+
+    resumeClient: async ({ params, locals }) => {
+        const { data: project } = await locals.supabase.from('projects').select('agency_id, project_name').eq('id', params.id).single();
+        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+        const { id } = params;
+
+        const { error } = await locals.supabase.from('projects').update({ client_suspended: false }).eq('id', id);
+        if (error) return fail(500, { error: error.message });
+
+        const { error: actError } = await getAdminClient().from('project_activities').insert({
+            project_id: id,
+            action_type: 'client_reinstated',
+            description: `Client access reinstated for ${project?.project_name ?? 'the project'}.`
+        });
+        if (actError) console.error('resume activity log failed:', actError);
+
+        return { success: true, clientSuspended: false };
+    },
+
     resendInvoice: async ({ request, params, locals }) => {
         const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
         if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
