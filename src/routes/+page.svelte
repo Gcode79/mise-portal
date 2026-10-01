@@ -565,8 +565,8 @@
 	.foot-col a:hover { color: var(--cyan); }
 	.foot-col a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 	.social-links { display: flex; gap: 0.9rem; align-items: center; }
-	.social-links a { color: var(--muted); display: inline-flex; transition: color 0.2s, transform 0.2s; }
-	.social-links a:hover { color: var(--cyan); transform: translateY(-1px); }
+	.social-links a { color: var(--muted); display: inline-flex; transition: color 0.2s; }
+	.social-links a:hover { color: var(--cyan); }
 	.foot-base { border-top: 1px solid var(--foot-border); padding-top: 1.25rem; color: var(--foot-lo); font-size: 0.78rem; }
 
 	/* Mobile */

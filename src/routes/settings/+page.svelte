@@ -1419,7 +1419,6 @@
 
     .btn-primary:hover:not(:disabled) {
         filter: brightness(1.08);
-        transform: translateY(-1px);
         box-shadow: 0 2px 4px rgba(99, 102, 241, 0.4);
     }
 
@@ -1441,7 +1440,6 @@
     }
 
     .btn-subscribe-cta:hover:not(:disabled) {
-        transform: translateY(-2px);
         box-shadow: 0 6px 16px rgba(99, 102, 241, 0.45);
     }
 

@@ -97,7 +97,7 @@
     .login-input::placeholder { color: var(--ink-4); }
 
     .cta-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.875rem 2rem; border-radius: var(--radius-control); text-decoration: none; font-weight: 600; font-size: 1rem; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out); border: none; cursor: pointer; }
-    .cta-btn:hover { filter: brightness(1.08); transform: scale(1.02); }
+    .cta-btn:hover { filter: brightness(1.08); }
     .cta-btn:active { transform: scale(0.97); }
     .cta-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     .cta-btn:disabled { background: var(--surface-3); color: var(--ink-4); cursor: not-allowed; transform: none; }

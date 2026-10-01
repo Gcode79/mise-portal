@@ -115,7 +115,6 @@
 
     .btn:hover {
         filter: brightness(1.08);
-        transform: translateY(-1px);
     }
 
     .btn:active {
