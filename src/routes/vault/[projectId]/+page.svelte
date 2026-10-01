@@ -74,6 +74,10 @@
 	);
 </script>
 
+<svelte:head>
+	<title>Vault — {data.project.project_name} — Mise Portal</title>
+</svelte:head>
+
 <div class="vault">
 	<header class="head">
 		<div>

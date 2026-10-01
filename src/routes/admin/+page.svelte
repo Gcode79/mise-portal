@@ -11,6 +11,10 @@
         '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 </script>
 
+<svelte:head>
+    <title>Admin — Mise Portal</title>
+</svelte:head>
+
 <div class="admin-layout" style="--brand-color: #171717; --brand-ink: {inkForBrand('#171717')};">
     <div class="admin-inner fade-in-up">
         <div class="panel-header">

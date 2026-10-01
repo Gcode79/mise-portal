@@ -157,6 +157,10 @@
 
 </script>
 
+<svelte:head>
+    <title>{project?.project_name ?? 'Project'} — Mise Portal</title>
+</svelte:head>
+
 <div class="app-layout">
     <NavBar
         brandName={studioName}

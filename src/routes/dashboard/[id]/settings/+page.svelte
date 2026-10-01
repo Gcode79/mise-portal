@@ -6,6 +6,10 @@
     let isSubmitting = $state(false);
 </script>
 
+<svelte:head>
+    <title>Project settings — Mise Portal</title>
+</svelte:head>
+
 <NavBar
     brandName={data.project.project_name || 'Mise Portal'}
     backHref="/dashboard/{data.project.id}"

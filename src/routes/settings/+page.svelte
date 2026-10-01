@@ -90,6 +90,10 @@
     });
 </script>
 
+<svelte:head>
+    <title>Settings — Mise Portal</title>
+</svelte:head>
+
 <section class="settings-page">
     <div class="settings-inner">
         <a href="/dashboard" class="back-link">

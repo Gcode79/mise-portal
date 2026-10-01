@@ -2,6 +2,10 @@
     let { data, form } = $props();
 </script>
 
+<svelte:head>
+    <title>{data.valid ? `${data.projectName} — Mise Portal` : `This link isn't valid — Mise Portal`}</title>
+</svelte:head>
+
 <section class="invite-page">
     <div class="invite-card">
         {#if !data.valid}

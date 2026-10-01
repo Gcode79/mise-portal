@@ -203,6 +203,10 @@
     });
 </script>
 
+<svelte:head>
+    <title>Overview — Mise Portal</title>
+</svelte:head>
+
 <svelte:window onresize={positionSeg} />
 <div class="app-layout">
     <div class="background-mesh"></div>

@@ -13,6 +13,10 @@
 	});
 </script>
 
+<svelte:head>
+	<title>Sign in — Mise Portal</title>
+</svelte:head>
+
 <PublicHeader />
 <div class="login-page">
 	<div class="login-card">

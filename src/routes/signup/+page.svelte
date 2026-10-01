@@ -6,6 +6,10 @@
 	let plan = $state(form?.plan ?? selectedPlan ?? 'studio');
 </script>
 
+<svelte:head>
+	<title>Create account — Mise Portal</title>
+</svelte:head>
+
 <PublicHeader />
 <div class="signup-page">
 	<div class="signup-card">

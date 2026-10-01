@@ -5,6 +5,10 @@
     let isSubmitting = $state(false);
 </script>
 
+<svelte:head>
+    <title>New project — Mise Portal</title>
+</svelte:head>
+
 <div class="new-project-layout">
     <section class="panel fade-in-up">
         <div class="panel-header">
