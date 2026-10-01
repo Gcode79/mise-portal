@@ -73,10 +73,13 @@ describe('PROJECT_DELETE_CHILD_TABLES', () => {
 			'contracts',
 			'retainers',
 			'project_invites',
+			'project_members',
 			'intake_questions',
 			'intake_answers',
+			'project_files',
 			'workspace_files',
-			'project_milestones'
+			'project_milestones',
+			'project_activities'
 		]) {
 			assert.ok(PROJECT_DELETE_CHILD_TABLES.includes(table), `missing child table: ${table}`);
 		}

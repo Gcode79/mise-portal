@@ -1,7 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { validateProjectDeletion, PROJECT_DELETE_CHILD_TABLES } from '$lib/projectDeletion.js';
+import { validateProjectDeletion } from '$lib/projectDeletion.js';
+import { sweepStorageCleanup } from '$lib/storageCleanup.js';
 
 export const load = async ({ params, locals: { supabase, user } }) => {
     const role = await getUserRole(supabase, user);
@@ -83,36 +84,34 @@ export const actions = {
         });
         if (guardError) return fail(400, { error: guardError, deleteProject: true });
 
-        // Privileged wipe: the admin client runs the cascade after the owner
-        // check above, so a partially-applied delete can't leave orphaned
-        // rows where RLS delete coverage is uncertain. Children first, then
-        // the project row.
+        // Atomic wipe (migration 031): the RPC re-verifies ownership, the
+        // typed name, and the paid-invoice guard inside one transaction,
+        // then deletes every child row and the project row. Any failure
+        // rolls the whole transaction back — partial deletion is
+        // impossible, so "nothing was changed" is finally an honest error.
+        // Storage objects are queued in the cleanup ledger in the same
+        // transaction; the RPC returns how many were queued.
         const admin = getAdminClient();
-
-        // Collect storage paths before the workspace_files rows disappear.
-        const { data: files } = await admin
-            .from('workspace_files')
-            .select('file_path')
-            .eq('project_id', params.id);
-        const storagePaths = (files || []).map((f) => f.file_path).filter(Boolean);
-
-        for (const table of PROJECT_DELETE_CHILD_TABLES) {
-            const { error: childErr } = await admin.from(table).delete().eq('project_id', params.id);
-            if (childErr) {
-                return fail(500, {
-                    error: `Deletion stopped while clearing ${table} — nothing else was removed. Try again or contact support.`,
-                    deleteProject: true
-                });
-            }
+        const { data: queued, error: rpcErr } = await admin.rpc('delete_project', {
+            p_project_id: params.id,
+            p_actor_id: user?.id ?? null,
+            p_typed_name: typedName
+        });
+        if (rpcErr) {
+            console.error('project delete: atomic wipe failed', params.id, rpcErr.message);
+            return fail(500, {
+                error: 'Project could not be deleted — nothing was changed. Try again or contact support.',
+                deleteProject: true
+            });
         }
 
-        if (storagePaths.length) {
-            const { error: storageErr } = await admin.storage.from('workspace_files').remove(storagePaths);
-            if (storageErr) console.error('project delete: storage cleanup failed', params.id, storageErr.message);
+        // Best-effort immediate storage cleanup. Anything left pending is
+        // swept by POST /api/cron/storage-cleanup; the ledger is the
+        // record either way, so orphaned objects are never silent.
+        if ((queued ?? 0) > 0) {
+            const sweep = await sweepStorageCleanup(admin, { projectId: params.id });
+            if (!sweep.ok) console.error('project delete: immediate storage sweep failed', params.id);
         }
-
-        const { error: projectErr } = await admin.from('projects').delete().eq('id', params.id);
-        if (projectErr) return fail(500, { error: 'Project could not be deleted.', deleteProject: true });
 
         // Joshua's call: land back on the project dashboard after deletion.
         throw redirect(303, '/dashboard');

@@ -3,18 +3,25 @@
 // Deletion contract for projects. Deleting a project is destructive and
 // irreversible, so it runs behind three guards:
 //
-//   1. Ownership — enforced in the server action (same owner rule as editing
-//      the project: admin, or the agency the project belongs to).
-//   2. Typed confirmation — the project name must be typed exactly.
+//   1. Ownership — enforced in the server action AND re-verified inside the
+//      delete_project RPC (admin, or the agency the project belongs to).
+//   2. Typed confirmation — the project name must be typed exactly,
+//      re-checked inside the RPC against the locked row.
 //   3. Financial protection — any paid invoice blocks deletion outright.
 //      Money history is never destroyed by a project delete; the owner is
-//      pointed at archiving instead.
+//      pointed at archiving instead. Re-checked inside the RPC so a payment
+//      landing mid-delete cannot slip through.
 //
-// Child tables are deleted explicitly (auditable, ordered) with the project
-// row last. Tables with ON DELETE CASCADE from projects would follow anyway;
-// the explicit pass keeps the wipe deterministic even where the FK lacks it.
-// Storage objects are removed from their exact recorded paths before the
-// workspace_files rows disappear.
+// Atomicity (migration 031): the wipe runs in ONE Postgres transaction in
+// the delete_project RPC — row lock, guard re-verification, ordered child
+// deletes, project row last. Any failure rolls everything back, so partial
+// deletion is impossible. Storage objects are recorded in the
+// project_storage_cleanup ledger in the same transaction and deleted
+// asynchronously (see src/lib/storageCleanup.js); orphaned objects are
+// tracked, retryable work — never silent.
+//
+// PROJECT_DELETE_CHILD_TABLES documents the wipe order. The RPC is the
+// authoritative implementation — this list must match migration 031.
 
 export const PROJECT_DELETE_CHILD_TABLES = [
 	'intake_answers',
@@ -22,6 +29,7 @@ export const PROJECT_DELETE_CHILD_TABLES = [
 	'contracts',
 	'retainers',
 	'project_invites',
+	'project_members',
 	'project_milestones',
 	'project_files',
 	'workspace_files',
