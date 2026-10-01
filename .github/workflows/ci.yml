@@ -1,0 +1,31 @@
+# Mise CI — runs the full test suite on every push to main.
+#
+# Green checkmark = safe to deploy. Red X = something broke, do not deploy.
+# This is the "fix without proof is a claim" standard, automated.
+name: Mise CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Verify build
+        run: npm run build
