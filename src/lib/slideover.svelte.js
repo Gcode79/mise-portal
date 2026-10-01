@@ -11,6 +11,7 @@
 //
 //   <a href="/dashboard/123" use:slideover={{ title: 'Project overview' }}>…</a>
 import { shouldPanelizeClick } from './slideover.js';
+import { pushPanelHistory, popPanelHistory } from './slideover.js';
 
 class SlideOverState {
 	/** @type {string | null} */
@@ -19,6 +20,8 @@ class SlideOverState {
 	title = $state('');
 	/** @type {string} */
 	subtitle = $state('');
+	/** @type {Array<{ url: string, title: string }>} in-panel navigation stack */
+	history = $state([]);
 
 	/**
 	 * @param {string} src
@@ -28,16 +31,57 @@ class SlideOverState {
 		this.src = src;
 		this.title = title;
 		this.subtitle = subtitle;
+		this.history = [{ url: src, title }];
 	}
 
 	close() {
 		this.src = null;
 		this.title = '';
 		this.subtitle = '';
+		this.history = [];
 	}
 
 	get isOpen() {
 		return this.src !== null;
+	}
+
+	/** The panel chrome follows where the frame actually is, not where it opened. */
+	get currentUrl() {
+		return this.history.length ? this.history[this.history.length - 1].url : this.src;
+	}
+
+	get canGoBack() {
+		return this.history.length > 1;
+	}
+
+	/**
+	 * Called on iframe load with the frame's real location (same-origin).
+	 * The component reads contentWindow.location.href / contentDocument.title
+	 * in a try/catch and passes them here; a cross-origin frame keeps the
+	 * last known entry.
+	 * @param {string} url
+	 * @param {string} docTitle
+	 */
+	trackNavigation(url, docTitle) {
+		const base = typeof window !== 'undefined' ? window.location.origin : undefined;
+		const next = pushPanelHistory(this.history, url, docTitle, base);
+		if (next === this.history) return; // initial load, reload, or back-nav: nothing new
+		const entryTitle = docTitle || this.title;
+		this.history = next.map((entry, i) =>
+			i === next.length - 1 ? { url: entry.url, title: entryTitle } : entry
+		);
+		this.title = entryTitle;
+	}
+
+	/** Back arrow: restore the previous entry; the iframe follows via src. */
+	goBack() {
+		const popped = popPanelHistory(this.history);
+		if (!popped) return;
+		this.history = popped.stack;
+		this.src = popped.current.url;
+		this.title = popped.current.title;
+		// The src change fires another load event; trackNavigation sees the
+		// URL already on top of the stack and ignores it.
 	}
 }
 

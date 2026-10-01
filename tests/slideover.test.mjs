@@ -13,6 +13,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { isPanelableHref, shouldPanelizeClick } from '../src/lib/slideover.js';
+import {
+	samePanelUrl,
+	pushPanelHistory,
+	popPanelHistory
+} from '../src/lib/slideover.js';
 
 const plainClick = { button: 0 };
 
@@ -72,5 +77,78 @@ describe('shouldPanelizeClick', () => {
 	it('rejects external hrefs even on a plain click', () => {
 		assert.equal(shouldPanelizeClick(plainClick, { href: 'https://miseportal.com/' }), false);
 		assert.equal(shouldPanelizeClick(plainClick, { href: '//cdn.example/x.js' }), false);
+	});
+});
+
+describe('samePanelUrl', () => {
+	it('treats relative and absolute forms of the same URL as equal', () => {
+		assert.equal(
+			samePanelUrl('/privacy', 'https://miseportal.com/privacy', 'https://miseportal.com'),
+			true
+		);
+	});
+
+	it('distinguishes different paths and query strings', () => {
+		assert.equal(
+			samePanelUrl('/privacy', 'https://miseportal.com/terms', 'https://miseportal.com'),
+			false
+		);
+		assert.equal(samePanelUrl('/a?x=1', '/a?x=2', 'https://miseportal.com'), false);
+	});
+
+	it('falls back to string comparison for unparseable URLs', () => {
+		assert.equal(samePanelUrl(':::', ':::'), true);
+		assert.equal(samePanelUrl(':::', '???'), false);
+	});
+});
+
+describe('pushPanelHistory', () => {
+	it('pushes a new entry for a new URL', () => {
+		const next = pushPanelHistory(
+			[{ url: '/privacy', title: 'Privacy' }],
+			'https://miseportal.com/terms',
+			'Terms',
+			'https://miseportal.com'
+		);
+		assert.equal(next.length, 2);
+		assert.equal(next[1].url, 'https://miseportal.com/terms');
+		assert.equal(next[1].title, 'Terms');
+	});
+
+	it('ignores the initial load (relative open href vs absolute frame URL)', () => {
+		const stack = [{ url: '/privacy', title: 'Privacy' }];
+		assert.equal(
+			pushPanelHistory(stack, 'https://miseportal.com/privacy', 'Privacy', 'https://miseportal.com'),
+			stack
+		);
+	});
+
+	it('ignores reloads of the current entry', () => {
+		const stack = [
+			{ url: '/a', title: 'A' },
+			{ url: '/b', title: 'B' }
+		];
+		assert.equal(pushPanelHistory(stack, 'https://x/b', 'B', 'https://x'), stack);
+	});
+
+	it('starts a fresh stack from a non-array', () => {
+		assert.deepEqual(pushPanelHistory(null, '/a', 'A'), [{ url: '/a', title: 'A' }]);
+	});
+});
+
+describe('popPanelHistory', () => {
+	it('pops one entry and returns the new current', () => {
+		const res = popPanelHistory([
+			{ url: '/a', title: 'A' },
+			{ url: '/b', title: 'B' }
+		]);
+		assert.deepEqual(res.current, { url: '/a', title: 'A' });
+		assert.equal(res.stack.length, 1);
+	});
+
+	it('returns null when there is nowhere to go back to', () => {
+		assert.equal(popPanelHistory([{ url: '/a', title: 'A' }]), null);
+		assert.equal(popPanelHistory([]), null);
+		assert.equal(popPanelHistory(null), null);
 	});
 });
