@@ -789,7 +789,7 @@
     .file-details { display: flex; flex-direction: column; overflow: hidden; }
     .file-name { font-size: 0.875rem; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .file-meta { font-size: 0.75rem; color: var(--ink-3); }
-    .download-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); border: none; padding: 0.35rem 0.75rem; border-radius: 8px; font-size: 0.75rem; font-weight: 600; color: #06121f; cursor: pointer; transition: filter 0.2s; }
+    .download-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); border: none; padding: 0.35rem 0.75rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; color: #06121f; cursor: pointer; transition: filter 0.2s; }
     .download-btn:hover { filter: brightness(1.08); }
 
     .timeline { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1.25rem; position: relative; }
@@ -954,7 +954,7 @@
     .unsupported-media p { color: var(--ink-3); margin-bottom: 1.5rem; }
 
     /* Shared site-wide slide-over now lives in src/lib/components/SlideOver.svelte. */
-    button.admin-link { display: inline-flex; align-items: center; gap: 0.35rem; font: inherit; cursor: pointer; }
+    button.admin-link { display: inline-flex; align-items: center; gap: 0.35rem; font-family: inherit; font-size: 0.8125rem; cursor: pointer; }
 
     @media (max-width: 768px) {
         .app-layout { padding: 1rem; }
