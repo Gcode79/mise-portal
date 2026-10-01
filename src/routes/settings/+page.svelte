@@ -1,5 +1,6 @@
 <script>
     import { enhance } from '$app/forms';
+    import { invalidateAll } from '$app/navigation';
 
     let { data, form } = $props();
 
@@ -7,6 +8,38 @@
     let isWhiteLabel = $state(false);
     let isAvatar = $state(false);
     let showPlanChange = $state(false);
+
+    // Two-step plan change: preview the exact billing effect, then confirm.
+    let /** @type {any} */ preview = $state(null);
+    let previewing = $state(false);
+    let confirming = $state(false);
+
+    /** @param {number | null | undefined} cents */
+    const formatDollars = (cents) => `$${(Number(cents ?? 0) / 100).toFixed(2)}`;
+
+    function previewSubmit() {
+        previewing = true;
+        return async ({ result, update }) => {
+            await update();
+            previewing = false;
+            if (result.type === 'success' && result.data?.planPreview) {
+                preview = result.data.planPreview;
+            }
+        };
+    }
+
+    function confirmSubmit() {
+        confirming = true;
+        return async ({ result, update }) => {
+            await update();
+            confirming = false;
+            if (result.type === 'success' && result.data?.success) {
+                preview = null;
+                showPlanChange = false;
+                await invalidateAll();
+            }
+        };
+    }
 
     // Live brand preview state (mirrors the branding form inputs).
     // nameDraft starts untouched so the field shows the saved value; once
@@ -147,6 +180,9 @@
                         {#if billingDate}
                             <span class="renews">Renews {billingDate}</span>
                         {/if}
+                        {#if m.pendingPlan && data.plans[m.pendingPlan]}
+                            <span class="renews">Switching to {data.plans[m.pendingPlan].name} on {billingDate}</span>
+                        {/if}
                         {#if m.cancelAtPeriodEnd}
                             <span class="renews warn">Cancels at period end</span>
                         {/if}
@@ -186,38 +222,116 @@
                         </form>
                     {/if}
                 </div>
+                {#if form?.error && form?.planChange}
+                    <div class="banner banner-error" role="alert">{form.error}</div>
+                {/if}
+                {#if form?.success && form?.planChange}
+                    <div class="banner banner-success">{form.message}</div>
+                {/if}
                 {#if showPlanChange && m.subscriptionStatus === 'active' && !m.cancelAtPeriodEnd}
-                    <form method="POST" action="?/changePlan" class="plan-change" id="plan-change-panel">
-                        <p class="plan-change-note">
-                            Switch plans anytime. Upgrades charge the prorated difference today;
-                            downgrades credit your next invoice.
-                        </p>
-                        <div class="plan-options" role="radiogroup" aria-label="Choose a plan">
-                            {#each data.planOrder as key}
-                                {@const p = data.plans[key]}
-                                {@const delta = p.price - (m.planPrice ?? 0)}
-                                <label class="plan-option" class:current={key === m.planKey}>
-                                    <input type="radio" name="plan" value={key} checked={key === m.planKey} />
-                                    <span class="plan-option-name">{p.name}</span>
-                                    <span class="plan-option-price tnum">${p.price}<span>/mo</span></span>
-                                    {#if key === m.planKey}
-                                        <span class="plan-option-tag">Current plan</span>
-                                    {:else if delta > 0}
-                                        <span class="plan-option-delta tnum">+${delta}/mo</span>
+                    <div class="plan-change" id="plan-change-panel">
+                        <p class="plan-change-note">{data.prorationExplainer}</p>
+
+                        {#if !preview}
+                            <!-- Step 1: choose a plan, then review the exact billing effect. -->
+                            <form
+                                method="POST"
+                                action="?/previewPlanChange"
+                                use:enhance={previewSubmit}
+                                class="plan-change-step"
+                            >
+                                <div class="plan-options" role="radiogroup" aria-label="Choose a plan">
+                                    {#each data.planOrder as key}
+                                        {@const p = data.plans[key]}
+                                        {@const delta = p.price - (m.planPrice ?? 0)}
+                                        {@const selectable = data.planAvailable?.[key] ?? false}
+                                        <label
+                                            class="plan-option"
+                                            class:current={key === m.planKey}
+                                            class:disabled={!selectable}
+                                        >
+                                            <input
+                                                type="radio"
+                                                name="plan"
+                                                value={key}
+                                                checked={key === m.planKey}
+                                                disabled={!selectable}
+                                            />
+                                            <span class="plan-option-name">{p.name}</span>
+                                            <span class="plan-option-price tnum"
+                                                >${p.price}<span>/mo</span></span
+                                            >
+                                            {#if key === m.planKey}
+                                                <span class="plan-option-tag">Current plan</span>
+                                            {:else if m.pendingPlan === key}
+                                                <span class="plan-option-tag">Starts {billingDate}</span>
+                                            {:else if !selectable}
+                                                <span class="plan-option-note">Coming soon — join the waitlist</span>
+                                            {:else if delta > 0}
+                                                <span class="plan-option-delta tnum">+${delta}/mo</span>
+                                            {:else}
+                                                <span class="plan-option-delta tnum">−${Math.abs(delta)}/mo</span>
+                                            {/if}
+                                        </label>
+                                    {/each}
+                                </div>
+                                <button type="submit" class="btn btn-primary" disabled={previewing}>
+                                    {previewing ? 'Reviewing…' : 'Review plan change'}
+                                </button>
+                            </form>
+                        {:else}
+                            <!-- Step 2: review the exact billing effect, then confirm. -->
+                            <div class="plan-review">
+                                <p class="plan-review-title eyebrow">Review your change</p>
+                                <p class="plan-review-line">
+                                    Switch from <strong>{preview.currentPlanName}</strong> to
+                                    <strong>{preview.planName}</strong>.
+                                </p>
+                                {#if preview.direction === 'upgrade'}
+                                    {#if preview.trialing}
+                                        <p class="plan-review-line">
+                                            Nothing is charged until your trial ends — the new price
+                                            applies from here on.
+                                        </p>
                                     {:else}
-                                        <span class="plan-option-delta tnum">−${Math.abs(delta)}/mo</span>
+                                        <p class="plan-review-amount tnum">
+                                            Due today: {formatDollars(preview.dueTodayCents)}
+                                        </p>
                                     {/if}
-                                </label>
-                            {/each}
-                        </div>
-                        {#if form?.error && form?.planChange}
-                            <div class="banner banner-error">{form.error}</div>
+                                {:else}
+                                    <p class="plan-review-line">
+                                        Your {preview.currentPlanName} plan stays active until
+                                        {preview.startsOn}. The {preview.planName} plan starts that
+                                        day — nothing changes today.
+                                    </p>
+                                {/if}
+                                <div class="plan-review-actions">
+                                    <form
+                                        method="POST"
+                                        action="?/changePlan"
+                                        use:enhance={confirmSubmit}
+                                        class="plan-review-form"
+                                    >
+                                        <input type="hidden" name="plan" value={preview.planKey} />
+                                        <button type="submit" class="btn btn-primary" disabled={confirming}>
+                                            {confirming
+                                                ? 'Processing…'
+                                                : preview.direction === 'upgrade'
+                                                  ? 'Confirm and pay'
+                                                  : 'Confirm downgrade'}
+                                        </button>
+                                    </form>
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary"
+                                        onclick={() => (preview = null)}
+                                    >
+                                        Back
+                                    </button>
+                                </div>
+                            </div>
                         {/if}
-                        {#if form?.success && form?.planChange}
-                            <div class="banner banner-success">{form.message}</div>
-                        {/if}
-                        <button type="submit" class="btn btn-primary">Confirm plan change</button>
-                    </form>
+                    </div>
                 {/if}
             </div>
         </section>
@@ -803,6 +917,72 @@
         font-size: 0.8125rem;
         color: var(--ink-3);
         margin-top: 0.25rem;
+    }
+
+    .plan-option.disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+
+    .plan-option.disabled:hover {
+        border-color: var(--border-2);
+    }
+
+    .plan-option-note {
+        font-size: 0.8125rem;
+        color: var(--ink-3);
+        margin-top: 0.25rem;
+    }
+
+    .plan-change-step {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        align-items: flex-start;
+        width: 100%;
+    }
+
+    .plan-review {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        width: 100%;
+    }
+
+    .plan-review-title {
+        margin: 0;
+    }
+
+    .plan-review-line {
+        margin: 0;
+        font-size: 0.9375rem;
+        color: var(--ink-2);
+        line-height: 1.6;
+        font-family: 'Inter', sans-serif;
+        max-width: 60ch;
+    }
+
+    .plan-review-line strong {
+        color: var(--ink);
+        font-weight: 600;
+    }
+
+    .plan-review-amount {
+        margin: 0;
+        font-size: 1.25rem;
+        font-weight: 700;
+        color: var(--ink);
+        font-family: 'Inter', sans-serif;
+    }
+
+    .plan-review-actions {
+        display: flex;
+        gap: 0.75rem;
+        align-items: center;
+    }
+
+    .plan-review-form {
+        display: contents;
     }
 
     @media (max-width: 640px) {

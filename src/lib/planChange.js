@@ -1,7 +1,23 @@
 // Plan-change decision logic. Pure — no I/O, no Stripe, no database.
-// The settings ?/changePlan action calls these, then executes the returned
-// Stripe update. Tested in tests/plan-change.test.mjs.
+// The settings previewPlanChange / changePlan actions call these, then
+// execute the returned Stripe calls. Tested in tests/plan-change.test.mjs.
+//
+// Behavior follows the premium reference study (Stripe customer portal,
+// Linear, Mercury — 2026-09-30):
+// - Upgrades apply immediately and charge the prorated difference TODAY
+//   (always_invoice), with payment_behavior='error_if_incomplete' so a
+//   declined card keeps the user on the old plan instead of flipping the
+//   plan on a failed invoice.
+// - Downgrades take effect at the NEXT BILLING DATE via a subscription
+//   schedule (end_behavior 'release'): the user keeps the current plan
+//   until then, with no immediate charge or credit.
+// - Trialing subscriptions always use the immediate path (no money has
+//   moved yet, so there is nothing to prorate or schedule).
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from './pricing.js';
+
+/** Plain-language proration explainer shown before confirmation. */
+export const PRORATION_EXPLAINER =
+	'Plan changes prorate the remaining days in your billing period.';
 
 /**
  * Validate a plan-change request.
@@ -30,11 +46,11 @@ export function validatePlanChange({ currentPlan = null, requestedPlan = null, e
 }
 
 /**
- * Build the stripe.subscriptions.update() params for a validated change.
- * @param {{ subscription?: any, priceId?: string, planKey?: string }}
- * @returns {{ ok: true, params: object } | { ok: false, error: string }}
+ * Shared guards for any plan change against a live Stripe subscription.
+ * @param {{ subscription?: any, priceId?: string | null }}
+ * @returns {{ ok: true, item: any, currentPriceId: string | null } | { ok: false, error: string }}
  */
-export function buildPlanUpdateParams({ subscription = null, priceId = null, planKey = null }) {
+export function assertSubscriptionChangeable({ subscription = null, priceId = null }) {
 	if (!subscription?.id) {
 		return { ok: false, error: 'No active subscription found. Start a subscription first.' };
 	}
@@ -57,24 +73,155 @@ export function buildPlanUpdateParams({ subscription = null, priceId = null, pla
 	if (item.price?.id === priceId) {
 		return { ok: false, error: "You're already on that plan's billing." };
 	}
+	return { ok: true, item, currentPriceId: item.price?.id ?? null };
+}
+
+/**
+ * Read a pending scheduled-change marker off the subscription, if any.
+ * @param {any} subscription
+ * @returns {string | null} the Stripe subscription-schedule id, or null
+ */
+export function pendingScheduleId(subscription) {
+	const id = subscription?.metadata?.pending_schedule;
+	return typeof id === 'string' && id.length > 0 ? id : null;
+}
+
+/**
+ * Build the stripe.subscriptions.update() params for the immediate path:
+ * upgrades (any status) and downgrades while trialing.
+ *
+ * - Active upgrades: proration_behavior 'always_invoice' so the prorated
+ *   difference is charged TODAY (matches "Confirm and pay"), with
+ *   payment_behavior 'error_if_incomplete' so a declined card throws and
+ *   the subscription stays on the old plan.
+ * - Trialing: 'create_prorations' — no money has moved yet, so nothing is
+ *   invoiced; the correct price simply applies from here on.
+ *
+ * @param {{ subscription?: any, item?: any, priceId?: string, planKey?: string, direction?: 'upgrade' | 'downgrade' }}
+ * @returns {{ params: object, idempotencyKey: string }}
+ */
+export function buildImmediateUpdateParams({
+	subscription = null,
+	item = null,
+	priceId = null,
+	planKey = null,
+	direction = 'upgrade'
+}) {
+	const trialing = subscription?.status === 'trialing';
+	const params = {
+		items: [{ id: item.id, price: priceId }],
+		proration_behavior: trialing ? 'create_prorations' : 'always_invoice',
+		// The customer.subscription.updated webhook reads metadata.plan
+		// first, so the plan syncs deterministically from this write.
+		// Any scheduled-change markers are cleared: the immediate path
+		// supersedes them (the action releases the schedule first).
+		metadata: { ...(subscription?.metadata ?? {}), plan: planKey, pending_plan: '', pending_schedule: '' }
+	};
+	if (!trialing && direction === 'upgrade') {
+		// Declined prorated charge => Stripe throws, subscription untouched.
+		params.payment_behavior = 'error_if_incomplete';
+	}
+	// Stable per intent: a double-submit within the window replays the same
+	// params, so a cached success is harmless (the action writes users.plan
+	// itself and never trusts the response body).
+	const idempotencyKey = `plan-change-${subscription?.id ?? 'none'}-${priceId}`;
+	return { params, idempotencyKey };
+}
+
+/**
+ * Build the stripe.subscriptionSchedules.create() params for an active
+ * downgrade: current price runs to the end of the billing period, then the
+ * cheaper price takes over. end_behavior 'release' detaches the schedule
+ * once the new phase starts, leaving a normal subscription behind.
+ *
+ * @param {{ customerId?: string, currentPriceId?: string | null, priceId?: string, planKey?: string, periodEnd?: number | null }}
+ * @returns {{ ok: true, scheduleParams: object } | { ok: false, error: string }}
+ */
+export function buildDowngradeScheduleParams({
+	customerId = null,
+	currentPriceId = null,
+	priceId = null,
+	planKey = null,
+	periodEnd = null
+}) {
+	if (!customerId) {
+		return { ok: false, error: 'No billing customer found.' };
+	}
+	if (!currentPriceId) {
+		return { ok: false, error: 'Could not read your current billing price — contact support.' };
+	}
+	if (!periodEnd || Number.isNaN(Number(periodEnd))) {
+		return { ok: false, error: 'Could not read your billing period — try again.' };
+	}
 	return {
 		ok: true,
-		params: {
-			items: [{ id: item.id, price: priceId }],
-			proration_behavior: 'create_prorations',
-			// The customer.subscription.updated webhook reads metadata.plan
-			// first, so the plan syncs deterministically from this write.
-			metadata: { ...(subscription.metadata ?? {}), plan: planKey }
+		scheduleParams: {
+			customer: customerId,
+			start_date: 'now',
+			end_behavior: 'release',
+			metadata: { target_plan: planKey },
+			phases: [
+				{
+					items: [{ price: currentPriceId }],
+					end_date: Number(periodEnd),
+					proration_behavior: 'none'
+				},
+				{
+					items: [{ price: priceId }],
+					proration_behavior: 'none'
+				}
+			]
 		}
 	};
 }
 
 /**
- * User-facing confirmation line for a completed change.
+ * Subscription metadata written right after a downgrade schedule is
+ * created. plan stays on the CURRENT plan (entitlements don't change until
+ * the new phase starts); pending_plan tells the
+ * customer.subscription.updated webhook to resolve the plan from the
+ * active price instead of the stale metadata.plan, and pending_schedule
+ * lets a later change release this schedule first.
  */
-export function planChangeMessage(planKey, direction) {
+export function downgradeMetadata({ subscription = null, planKey = null, currentPlanKey = null, scheduleId = null }) {
+	return {
+		...(subscription?.metadata ?? {}),
+		plan: currentPlanKey,
+		pending_plan: planKey,
+		pending_schedule: scheduleId ?? ''
+	};
+}
+
+/** Format integer cents as USD, e.g. 1240 -> "$12.40". */
+export function formatCents(cents) {
+	const n = Number(cents ?? 0);
+	return `$${(n / 100).toFixed(2)}`;
+}
+
+/**
+ * User-facing confirmation line for a completed change.
+ * @param {string} planKey
+ * @param {'upgrade' | 'downgrade'} direction
+ * @param {{ amountCents?: number | null, startsOn?: string | null, currentName?: string | null, trialing?: boolean }} details
+ */
+export function planChangeMessage(planKey, direction, details = {}) {
 	const name = PLANS[planKey]?.name ?? planKey;
-	return direction === 'upgrade'
-		? `You're now on the ${name} plan. The prorated difference was charged today.`
-		: `You're now on the ${name} plan. A prorated credit will apply to your next invoice.`;
+	const { amountCents = null, startsOn = null, currentName = null, trialing = false } = details;
+	if (direction === 'upgrade') {
+		if (trialing) {
+			return `You're on the ${name} plan. Nothing is charged until your trial ends.`;
+		}
+		// amountCents is known at preview time; the confirm step keeps the
+		// message generic rather than guessing the charged amount.
+		if (amountCents == null) {
+			return `You're on the ${name} plan. The prorated difference was charged today.`;
+		}
+		const due = Number(amountCents);
+		return due > 0
+			? `You're on the ${name} plan. ${formatCents(due)} was charged today.`
+			: `You're on the ${name} plan. No charge today — the difference applies to your next invoice.`;
+	}
+	const when = startsOn ?? 'your next billing date';
+	const kept = currentName ? ` Your ${currentName} plan stays active until then.` : '';
+	return `You're set — the ${name} plan starts ${when}.${kept}`;
 }

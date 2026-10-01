@@ -253,13 +253,29 @@ export const POST = async ({ request }) => {
 				const customerId = typeof subscription.customer === 'string' ? subscription.customer : subscription.customer?.id;
 				if (customerId) {
 					const updates = { subscription_status: subscription.status };
-					let planKey = subscription.metadata?.plan ?? null;
-					if (!planKey) {
+					const pendingPlan = subscription.metadata?.pending_plan || null;
+					let planKey = null;
+					if (pendingPlan) {
+						// A scheduled plan change (e.g. a downgrade waiting
+						// for period end) is in flight: the ACTIVE price is
+						// the source of truth, not the stale metadata.plan.
 						for (const item of subscription.items?.data ?? []) {
 							const fromPrice = planKeyFromPriceId(item?.price?.id, env);
 							if (fromPrice) {
 								planKey = fromPrice;
 								break;
+							}
+						}
+						if (!planKey) planKey = subscription.metadata?.plan ?? null;
+					} else {
+						planKey = subscription.metadata?.plan ?? null;
+						if (!planKey) {
+							for (const item of subscription.items?.data ?? []) {
+								const fromPrice = planKeyFromPriceId(item?.price?.id, env);
+								if (fromPrice) {
+									planKey = fromPrice;
+									break;
+								}
 							}
 						}
 					}
@@ -268,6 +284,26 @@ export const POST = async ({ request }) => {
 					if (subscription.status !== 'past_due') updates.subscription_past_due_since = null;
 					const { error } = await admin.from('users').update(updates).eq('stripe_customer_id', customerId);
 					if (error) console.error('subscription sync failed:', error);
+
+					// The scheduled change has landed (the active price now
+					// matches the pending plan): clear the markers. The
+					// resulting subscription.updated re-enters this handler
+					// without pending_plan and resolves the same plan, so a
+					// redelivery is a harmless no-op.
+					if (pendingPlan && planKey === pendingPlan) {
+						try {
+							await stripe.subscriptions.update(subscription.id, {
+								metadata: {
+									...(subscription.metadata ?? {}),
+									plan: pendingPlan,
+									pending_plan: '',
+									pending_schedule: ''
+								}
+							});
+						} catch (metaErr) {
+							console.error('pending-plan marker clear failed:', metaErr?.message ?? metaErr);
+						}
+					}
 				}
 				break;
 			}

@@ -4,17 +4,25 @@
 // Run with: npm test  (node --test tests/)
 //
 // Covers validatePlanChange (plan key validation, same-plan rejection,
-// missing price env, upgrade/downgrade direction + delta math) and
-// buildPlanUpdateParams (Stripe update shape, metadata merge, and every
-// rejection: no subscription, bad status, cancel-at-period-end, missing
-// item, already-on-price).
+// missing price env, upgrade/downgrade direction + delta math),
+// assertSubscriptionChangeable (the shared guards), buildImmediateUpdateParams
+// (upgrade charge-today params + failed-payment hardening + idempotency),
+// buildDowngradeScheduleParams (period-end schedule shape),
+// downgradeMetadata (pending-plan markers), pendingScheduleId, formatCents,
+// and planChangeMessage (upgrade/downgrade copy).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
 	validatePlanChange,
-	buildPlanUpdateParams,
-	planChangeMessage
+	assertSubscriptionChangeable,
+	pendingScheduleId,
+	buildImmediateUpdateParams,
+	buildDowngradeScheduleParams,
+	downgradeMetadata,
+	formatCents,
+	planChangeMessage,
+	PRORATION_EXPLAINER
 } from '../src/lib/planChange.js';
 
 const ENV = {
@@ -27,6 +35,7 @@ const liveSub = (overrides = {}) => ({
 	id: 'sub_123',
 	status: 'active',
 	cancel_at_period_end: false,
+	current_period_end: 1793491200,
 	metadata: { email: 'owner@studio.com', plan: 'solo' },
 	items: { data: [{ id: 'si_123', price: { id: 'price_solo' } }] },
 	...overrides
@@ -79,83 +88,221 @@ describe('validatePlanChange', () => {
 	});
 });
 
-describe('buildPlanUpdateParams', () => {
-	it('builds the Stripe update with proration and merged metadata', () => {
-		const r = buildPlanUpdateParams({
-			subscription: liveSub(),
-			priceId: 'price_studio',
-			planKey: 'studio'
-		});
+describe('assertSubscriptionChangeable', () => {
+	it('accepts an active subscription and returns the item', () => {
+		const r = assertSubscriptionChangeable({ subscription: liveSub(), priceId: 'price_studio' });
 		assert.equal(r.ok, true);
-		assert.deepEqual(r.params.items, [{ id: 'si_123', price: 'price_studio' }]);
-		assert.equal(r.params.proration_behavior, 'create_prorations');
-		// Existing metadata (email) survives; plan is overwritten.
-		assert.deepEqual(r.params.metadata, { email: 'owner@studio.com', plan: 'studio' });
+		assert.equal(r.item.id, 'si_123');
+		assert.equal(r.currentPriceId, 'price_solo');
+	});
+
+	it('accepts trialing subscriptions', () => {
+		const r = assertSubscriptionChangeable({ subscription: liveSub({ status: 'trialing' }), priceId: 'price_studio' });
+		assert.equal(r.ok, true);
 	});
 
 	it('rejects a missing subscription', () => {
-		const r = buildPlanUpdateParams({ subscription: null, priceId: 'price_studio', planKey: 'studio' });
+		const r = assertSubscriptionChangeable({ subscription: null, priceId: 'price_studio' });
 		assert.equal(r.ok, false);
 	});
 
-	it('rejects non-active, non-trialing statuses', () => {
+	it('rejects non-active, non-trialing statuses, naming them', () => {
 		for (const status of ['past_due', 'canceled', 'incomplete']) {
-			const r = buildPlanUpdateParams({
+			const r = assertSubscriptionChangeable({
 				subscription: liveSub({ status }),
-				priceId: 'price_studio',
-				planKey: 'studio'
+				priceId: 'price_studio'
 			});
 			assert.equal(r.ok, false, status);
 			assert.match(r.error, new RegExp(status));
 		}
 	});
 
-	it('allows trialing subscriptions', () => {
-		const r = buildPlanUpdateParams({
-			subscription: liveSub({ status: 'trialing' }),
-			priceId: 'price_studio',
-			planKey: 'studio'
-		});
-		assert.equal(r.ok, true);
-	});
-
 	it('rejects a subscription set to cancel at period end', () => {
-		const r = buildPlanUpdateParams({
+		const r = assertSubscriptionChangeable({
 			subscription: liveSub({ cancel_at_period_end: true }),
-			priceId: 'price_studio',
-			planKey: 'studio'
+			priceId: 'price_studio'
 		});
 		assert.equal(r.ok, false);
 		assert.match(r.error, /cancel/);
 	});
 
 	it('rejects a subscription with no billable item', () => {
-		const r = buildPlanUpdateParams({
+		const r = assertSubscriptionChangeable({
 			subscription: liveSub({ items: { data: [] } }),
-			priceId: 'price_studio',
-			planKey: 'studio'
+			priceId: 'price_studio'
 		});
 		assert.equal(r.ok, false);
 	});
 
 	it('rejects when the item is already on the target price', () => {
-		const r = buildPlanUpdateParams({
-			subscription: liveSub(),
+		const r = assertSubscriptionChangeable({ subscription: liveSub(), priceId: 'price_solo' });
+		assert.equal(r.ok, false);
+	});
+});
+
+describe('buildImmediateUpdateParams', () => {
+	it('charges active upgrades today and hardens against failed payment', () => {
+		const sub = liveSub();
+		const { params, idempotencyKey } = buildImmediateUpdateParams({
+			subscription: sub,
+			item: sub.items.data[0],
+			priceId: 'price_studio',
+			planKey: 'studio',
+			direction: 'upgrade'
+		});
+		assert.deepEqual(params.items, [{ id: 'si_123', price: 'price_studio' }]);
+		assert.equal(params.proration_behavior, 'always_invoice');
+		assert.equal(params.payment_behavior, 'error_if_incomplete');
+		// Existing metadata survives; plan flips; pending markers clear.
+		assert.deepEqual(params.metadata, {
+			email: 'owner@studio.com',
+			plan: 'studio',
+			pending_plan: '',
+			pending_schedule: ''
+		});
+		assert.equal(idempotencyKey, 'plan-change-sub_123-price_studio');
+	});
+
+	it('uses create_prorations for trialing subscriptions (no charge yet)', () => {
+		const sub = liveSub({ status: 'trialing' });
+		const { params } = buildImmediateUpdateParams({
+			subscription: sub,
+			item: sub.items.data[0],
+			priceId: 'price_studio',
+			planKey: 'studio',
+			direction: 'upgrade'
+		});
+		assert.equal(params.proration_behavior, 'create_prorations');
+		assert.equal(params.payment_behavior, undefined);
+	});
+
+	it('does not add payment hardening to non-upgrade immediate paths', () => {
+		const sub = liveSub();
+		const { params } = buildImmediateUpdateParams({
+			subscription: sub,
+			item: sub.items.data[0],
+			priceId: 'price_studio',
+			planKey: 'studio',
+			direction: 'downgrade'
+		});
+		assert.equal(params.proration_behavior, 'always_invoice');
+		assert.equal(params.payment_behavior, undefined);
+	});
+});
+
+describe('buildDowngradeScheduleParams', () => {
+	it('schedules the current price to period end, then the cheaper price', () => {
+		const r = buildDowngradeScheduleParams({
+			customerId: 'cus_123',
+			currentPriceId: 'price_studio',
 			priceId: 'price_solo',
-			planKey: 'solo'
+			planKey: 'solo',
+			periodEnd: 1793491200
+		});
+		assert.equal(r.ok, true);
+		const p = r.scheduleParams;
+		assert.equal(p.customer, 'cus_123');
+		assert.equal(p.start_date, 'now');
+		assert.equal(p.end_behavior, 'release');
+		assert.equal(p.metadata.target_plan, 'solo');
+		assert.equal(p.phases.length, 2);
+		assert.deepEqual(p.phases[0].items, [{ price: 'price_studio' }]);
+		assert.equal(p.phases[0].end_date, 1793491200);
+		assert.equal(p.phases[0].proration_behavior, 'none');
+		assert.deepEqual(p.phases[1].items, [{ price: 'price_solo' }]);
+	});
+
+	it('rejects a missing customer', () => {
+		const r = buildDowngradeScheduleParams({
+			customerId: null,
+			currentPriceId: 'price_studio',
+			priceId: 'price_solo',
+			planKey: 'solo',
+			periodEnd: 1793491200
+		});
+		assert.equal(r.ok, false);
+	});
+
+	it('rejects an unreadable current price', () => {
+		const r = buildDowngradeScheduleParams({
+			customerId: 'cus_123',
+			currentPriceId: null,
+			priceId: 'price_solo',
+			planKey: 'solo',
+			periodEnd: 1793491200
+		});
+		assert.equal(r.ok, false);
+	});
+
+	it('rejects an unreadable period end', () => {
+		const r = buildDowngradeScheduleParams({
+			customerId: 'cus_123',
+			currentPriceId: 'price_studio',
+			priceId: 'price_solo',
+			planKey: 'solo',
+			periodEnd: null
 		});
 		assert.equal(r.ok, false);
 	});
 });
 
+describe('downgradeMetadata / pendingScheduleId', () => {
+	it('keeps plan on the current plan and marks the pending one', () => {
+		const sub = liveSub();
+		const meta = downgradeMetadata({
+			subscription: sub,
+			planKey: 'solo',
+			currentPlanKey: 'studio',
+			scheduleId: 'sub_sched_1'
+		});
+		assert.equal(meta.plan, 'studio');
+		assert.equal(meta.pending_plan, 'solo');
+		assert.equal(meta.pending_schedule, 'sub_sched_1');
+		assert.equal(meta.email, 'owner@studio.com');
+	});
+
+	it('reads a pending schedule id, or null when absent', () => {
+		assert.equal(pendingScheduleId(liveSub()), null);
+		assert.equal(
+			pendingScheduleId(liveSub({ metadata: { pending_schedule: 'sub_sched_1' } })),
+			'sub_sched_1'
+		);
+	});
+});
+
+describe('formatCents', () => {
+	it('formats integer cents as USD', () => {
+		assert.equal(formatCents(1240), '$12.40');
+		assert.equal(formatCents(0), '$0.00');
+		assert.equal(formatCents(null), '$0.00');
+	});
+});
+
 describe('planChangeMessage', () => {
-	it('tells upgraders they were charged the difference today', () => {
+	it('tells upgraders the prorated difference was charged today', () => {
 		assert.match(planChangeMessage('studio', 'upgrade'), /Studio/);
 		assert.match(planChangeMessage('studio', 'upgrade'), /prorated difference was charged today/);
 	});
 
-	it('tells downgraders a credit applies to the next invoice', () => {
-		assert.match(planChangeMessage('solo', 'downgrade'), /Solo/);
-		assert.match(planChangeMessage('solo', 'downgrade'), /prorated credit.*next invoice/);
+	it('names the exact amount when the preview amount is known', () => {
+		assert.match(planChangeMessage('studio', 'upgrade', { amountCents: 1240 }), /\$12\.40 was charged today/);
+	});
+
+	it('tells trialing upgraders nothing is charged until the trial ends', () => {
+		assert.match(planChangeMessage('studio', 'upgrade', { trialing: true }), /trial ends/);
+	});
+
+	it('tells downgraders the current plan stays active until the start date', () => {
+		const msg = planChangeMessage('solo', 'downgrade', {
+			startsOn: 'October 30, 2026',
+			currentName: 'Studio'
+		});
+		assert.match(msg, /Solo/);
+		assert.match(msg, /October 30, 2026/);
+		assert.match(msg, /Studio plan stays active until then/);
+	});
+
+	it('exports the plain-language proration explainer', () => {
+		assert.match(PRORATION_EXPLAINER, /remaining days/i);
 	});
 });

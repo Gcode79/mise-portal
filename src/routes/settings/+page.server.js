@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
-import { validatePlanChange, buildPlanUpdateParams, planChangeMessage } from '$lib/planChange.js';
+import { validatePlanChange, assertSubscriptionChangeable, pendingScheduleId, buildImmediateUpdateParams, buildDowngradeScheduleParams, downgradeMetadata, planChangeMessage, PRORATION_EXPLAINER } from '$lib/planChange.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
@@ -183,7 +183,10 @@ export const load = async ({ locals }) => {
 		billingPeriodEnd: subscription?.current_period_end
 			? new Date(subscription.current_period_end * 1000).toISOString()
 			: null,
-		cancelAtPeriodEnd: subscription?.cancel_at_period_end ?? false
+		cancelAtPeriodEnd: subscription?.cancel_at_period_end ?? false,
+		// A downgrade scheduled for period end (subscription metadata
+		// pending_plan). Shown on the card so the user sees what's coming.
+		pendingPlan: subscription?.metadata?.pending_plan || null
 	};
 
 	return {
@@ -191,6 +194,15 @@ export const load = async ({ locals }) => {
 		role,
 		plans: PLANS,
 		planOrder: PLAN_ORDER,
+		// Which plans can actually be selected in the change-plan panel.
+		// White-Label is waitlist-only (product decision 2026-09-30) and
+		// never selectable here, even if its price env var exists.
+		planAvailable: {
+			solo: !!env.STRIPE_PRICE_SOLO,
+			studio: !!env.STRIPE_PRICE_STUDIO,
+			whitelabel: false
+		},
+		prorationExplainer: PRORATION_EXPLAINER,
 		currentPlan,
 		membership,
 		usage,
@@ -209,6 +221,70 @@ export const load = async ({ locals }) => {
 };
 
 /** @type {import('./$types').Actions} */
+async function getPlanChangeContext(locals, requestedPlan) {
+	const { env } = serverEnv();
+	const user = locals.user;
+	const role = await getUserRole(locals.supabase, user);
+	requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+
+	const { data: userRecord } = await locals.supabase
+		.from('users')
+		.select('stripe_customer_id, plan')
+		.eq('email', user.email)
+		.single();
+
+	const customerId = userRecord?.stripe_customer_id;
+	if (!customerId) {
+		return { ok: false, response: fail(400, { error: 'No billing customer found.', planChange: true }) };
+	}
+
+	const validation = validatePlanChange({
+		currentPlan: userRecord?.plan ?? null,
+		requestedPlan,
+		env
+	});
+	if (!validation.ok) {
+		return { ok: false, response: fail(400, { error: validation.error, planChange: true }) };
+	}
+
+	if (!env.STRIPE_SECRET_KEY) {
+		console.error('planChange: missing STRIPE_SECRET_KEY env var');
+		return { ok: false, response: fail(500, { error: 'Billing is not configured yet.', planChange: true }) };
+	}
+	const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+
+	let subscription = null;
+	try {
+		const subs = await stripe.subscriptions.list({ customer: customerId, limit: 1 });
+		subscription = subs.data[0] ?? null;
+	} catch (err) {
+		console.error('planChange: subscription lookup failed:', err);
+		return { ok: false, response: fail(500, { error: 'Could not reach the billing provider. Try again.', planChange: true }) };
+	}
+
+	const changeable = assertSubscriptionChangeable({ subscription, priceId: validation.priceId });
+	if (!changeable.ok) {
+		return { ok: false, response: fail(400, { error: changeable.error, planChange: true }) };
+	}
+
+	return {
+		ok: true,
+		env,
+		user,
+		stripe,
+		customerId,
+		currentPlanKey: userRecord?.plan ?? null,
+		validation,
+		subscription,
+		item: changeable.item,
+		currentPriceId: changeable.currentPriceId
+	};
+}
+
+// Step 1 of the plan change: show the exact billing effect BEFORE
+// anything is charged. Upgrades get a real Stripe proration preview
+// ("Due today: $X"); downgrades show the date the new plan starts.
+
 export const actions = {
 	updateBranding: async ({ request, locals }) => {
 		const role = await getUserRole(locals.supabase, locals.user);
@@ -521,85 +597,184 @@ export const actions = {
 		}
 	},
 
-	// Self-service plan change: Solo <-> Studio <-> White-Label on the live
-	// Stripe subscription. Proration is handled by Stripe
-	// (create_prorations): upgrades charge the difference immediately,
-	// downgrades credit the next invoice. The customer.subscription.updated
-	// webhook re-confirms the plan from subscription metadata, so the
-	// immediate DB write below is an optimistic fast-path, not the
-	// source of truth.
-	changePlan: async ({ request, locals }) => {
-		const { env } = serverEnv();
-		const user = locals.user;
-		const role = await getUserRole(locals.supabase, user);
-		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
-
+	// Shared loader for the plan-change actions: validates the requested plan
+	// and fetches the live Stripe subscription. Returns { ok: true, ...ctx }
+	// or { ok: false, response } where response is a fail() payload.
+	previewPlanChange: async ({ request, locals }) => {
 		const formData = await request.formData();
 		const requestedPlan = (formData.get('plan') || '').toString();
+		const ctx = await getPlanChangeContext(locals, requestedPlan);
+		if (!ctx.ok) return ctx.response;
+		const { validation, subscription, stripe, customerId, item } = ctx;
 
-		const { data: userRecord } = await locals.supabase
-			.from('users')
-			.select('stripe_customer_id, plan')
-			.eq('email', user.email)
-			.single();
+		const currentPlanName = PLANS[ctx.currentPlanKey]?.name ?? 'Current';
+		const planName = PLANS[validation.planKey].name;
 
-		const customerId = userRecord?.stripe_customer_id;
-		if (!customerId) return fail(400, { error: 'No billing customer found.', planChange: true });
+		if (validation.direction === 'upgrade' || subscription.status === 'trialing') {
+			let preview;
+			try {
+				preview = await stripe.invoices.createPreview({
+					customer: customerId,
+					subscription: subscription.id,
+					subscription_details: {
+						items: [{ id: item.id, price: validation.priceId }],
+						proration_behavior: subscription.status === 'trialing' ? 'create_prorations' : 'always_invoice',
+						proration_date: Math.floor(Date.now() / 1000)
+					}
+				});
+			} catch (err) {
+				console.error('previewPlanChange: proration preview failed:', err);
+				return fail(500, { error: 'Could not preview the billing effect. Try again.', planChange: true });
+			}
+			return {
+				planPreview: {
+					planKey: validation.planKey,
+					planName,
+					currentPlanName,
+					direction: 'upgrade',
+					trialing: subscription.status === 'trialing',
+					dueTodayCents: preview.amount_due ?? 0
+				}
+			};
+		}
 
-		const validation = validatePlanChange({
-			currentPlan: userRecord?.plan ?? null,
-			requestedPlan,
-			env
+		const startsOn = new Date(subscription.current_period_end * 1000).toLocaleDateString('en-US', {
+			month: 'long',
+			day: 'numeric',
+			year: 'numeric'
 		});
-		if (!validation.ok) return fail(400, { error: validation.error, planChange: true });
+		return {
+			planPreview: {
+				planKey: validation.planKey,
+				planName,
+				currentPlanName,
+				direction: 'downgrade',
+				startsOn
+			}
+		};
+	},
 
-		if (!env.STRIPE_SECRET_KEY) {
-			console.error('changePlan: missing STRIPE_SECRET_KEY env var');
-			return fail(500, { error: 'Billing is not configured yet.', planChange: true });
+	// Step 2 of the plan change: execute after the user reviewed the
+	// preview. Upgrades apply immediately and charge today — a declined
+	// card throws (payment_behavior 'error_if_incomplete') and the plan
+	// does NOT change. Downgrades are scheduled at the next billing date
+	// via a subscription schedule; users.plan flips only when the new
+	// phase starts, through the customer.subscription.updated webhook.
+	changePlan: async ({ request, locals }) => {
+		const formData = await request.formData();
+		const requestedPlan = (formData.get('plan') || '').toString();
+		const ctx = await getPlanChangeContext(locals, requestedPlan);
+		if (!ctx.ok) return ctx.response;
+		const { validation, subscription, stripe, customerId, item, currentPriceId, currentPlanKey } = ctx;
+
+		// A pending scheduled change (e.g. a downgrade waiting for period
+		// end) is released first so the new choice supersedes it cleanly.
+		// The markers are cleared proactively: a release-triggered
+		// subscription.updated must not flip the plan transiently.
+		const pendingId = pendingScheduleId(subscription);
+		if (pendingId) {
+			try {
+				await stripe.subscriptionSchedules.release(pendingId);
+			} catch (err) {
+				console.error('changePlan: pending schedule release failed (proceeding):', err?.message ?? err);
+			}
+			try {
+				await stripe.subscriptions.update(subscription.id, {
+					metadata: { ...(subscription.metadata ?? {}), pending_plan: '', pending_schedule: '' }
+				});
+			} catch (err) {
+				console.error('changePlan: pending marker clear failed (proceeding):', err?.message ?? err);
+			}
 		}
-		const stripe = new Stripe(env.STRIPE_SECRET_KEY);
 
-		let subscription = null;
-		try {
-			const subs = await stripe.subscriptions.list({ customer: customerId, limit: 1 });
-			subscription = subs.data[0] ?? null;
-		} catch (err) {
-			console.error('changePlan: subscription lookup failed:', err);
-			return fail(500, { error: 'Could not reach the billing provider. Try again.', planChange: true });
+		const currentPlanName = PLANS[currentPlanKey]?.name ?? 'Current';
+		const immediate = validation.direction === 'upgrade' || subscription.status === 'trialing';
+
+		if (immediate) {
+			const { params, idempotencyKey } = buildImmediateUpdateParams({
+				subscription,
+				item,
+				priceId: validation.priceId,
+				planKey: validation.planKey,
+				direction: validation.direction
+			});
+			try {
+				await stripe.subscriptions.update(subscription.id, params, { idempotencyKey });
+			} catch (err) {
+				console.error('changePlan: Stripe update failed:', err?.message ?? err);
+				const cardProblem = err?.type === 'StripeCardError';
+				return fail(cardProblem ? 402 : 500, {
+					error: cardProblem
+						? 'Your card could not be charged — update your payment method in Manage billing, then try again. Your plan has not changed.'
+						: 'The plan change failed at the billing provider. No charge was made.',
+					planChange: true
+				});
+			}
+
+			// Optimistic plan write: the webhook confirms it moments later
+			// from subscription metadata. plan is not client-writable (see
+			// grants.js), so this must go through the admin client.
+			const { error: dbErr } = await getAdminClient()
+				.from('users')
+				.update({ plan: validation.planKey })
+				.eq('id', ctx.user.id);
+			if (dbErr) {
+				console.error('changePlan: plan write failed, webhook will sync:', dbErr);
+			}
+
+			return {
+				success: true,
+				planChange: true,
+				message: planChangeMessage(validation.planKey, 'upgrade', {
+					trialing: subscription.status === 'trialing'
+				})
+			};
 		}
 
-		const built = buildPlanUpdateParams({
-			subscription,
+		// Scheduled downgrade at period end.
+		const built = buildDowngradeScheduleParams({
+			customerId,
+			currentPriceId,
 			priceId: validation.priceId,
-			planKey: validation.planKey
+			planKey: validation.planKey,
+			periodEnd: subscription.current_period_end
 		});
 		if (!built.ok) return fail(400, { error: built.error, planChange: true });
 
+		let schedule;
 		try {
-			await stripe.subscriptions.update(subscription.id, built.params);
+			schedule = await stripe.subscriptionSchedules.create(built.scheduleParams);
 		} catch (err) {
-			console.error('changePlan: Stripe update failed:', err);
-			return fail(500, {
-				error: 'The plan change failed at the billing provider. No charge was made.',
-				planChange: true
+			console.error('changePlan: schedule creation failed:', err?.message ?? err);
+			return fail(500, { error: 'The plan change failed at the billing provider. Nothing was scheduled.', planChange: true });
+		}
+
+		// Mark the subscription so the webhook resolves the plan from the
+		// ACTIVE price while the schedule is pending (metadata.plan stays
+		// on the current plan — entitlements don't change until period end).
+		try {
+			await stripe.subscriptions.update(subscription.id, {
+				metadata: downgradeMetadata({
+					subscription,
+					planKey: validation.planKey,
+					currentPlanKey,
+					scheduleId: schedule.id
+				})
 			});
+		} catch (err) {
+			console.error('changePlan: pending-plan marker failed (schedule still valid):', err?.message ?? err);
 		}
 
-		// Optimistic plan write: the webhook confirms it moments later from
-		// subscription metadata. plan is not client-writable (see grants.js),
-		// so this must go through the admin client.
-		const { error: dbErr } = await getAdminClient()
-			.from('users')
-			.update({ plan: validation.planKey })
-			.eq('id', user.id);
-		if (dbErr) {
-			console.error('changePlan: plan write failed, webhook will sync:', dbErr);
-		}
-
+		// No users.plan write here: the webhook flips it when the new phase starts.
+		const startsOn = new Date(subscription.current_period_end * 1000).toLocaleDateString('en-US', {
+			month: 'long',
+			day: 'numeric',
+			year: 'numeric'
+		});
 		return {
 			success: true,
 			planChange: true,
-			message: planChangeMessage(validation.planKey, validation.direction)
+			message: planChangeMessage(validation.planKey, 'downgrade', { startsOn, currentName: currentPlanName })
 		};
 	},
 
