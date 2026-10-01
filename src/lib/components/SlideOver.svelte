@@ -16,7 +16,7 @@
 <script>
 	import { goto } from '$app/navigation';
 	import { slideOver } from '$lib/slideover.svelte.js';
-	import { isBreakoutPath } from '$lib/slideover.js';
+	import { classifyFrameClick } from '$lib/slideover.js';
 
 	let /** @type {HTMLButtonElement | null} */ closeBtn = $state(null);
 	let /** @type {HTMLIFrameElement | null} */ frame = $state(null);
@@ -54,11 +54,14 @@
 		if (url) slideOver.trackNavigation(url, docTitle);
 	}
 
-	// Contract rule 2: a plain click inside the frame that targets a primary
-	// surface breaks out — close the panel, navigate the page beneath.
-	// Capture phase so the frame's own router never sees it. Everything
-	// else (related content, downloads, external, new-tab clicks) keeps
-	// native behavior; the back arrow covers in-panel navigation.
+	// Contract rule 2: the panel owns every click inside the frame. Capture
+	// phase, so the frame's own slide-over wiring and SPA router never see
+	// the event — otherwise related links open nested panels or navigate
+	// without a reload (stale chrome, no history). Primary surfaces break
+	// out: close the panel, navigate the page beneath. Related content
+	// reloads the frame in place, so onFrameLoad tracks it and the back
+	// arrow appears. Downloads, external links, new-tab targets, and
+	// modified clicks keep native behavior.
 	/** @param {Document | null | undefined} doc */
 	function armBreakout(doc) {
 		if (!doc || armedDocs.has(doc)) return;
@@ -71,24 +74,30 @@
 		const /** @type {HTMLAnchorElement | null} */ a =
 			/** @type {Element | null} */ (e.target)?.closest?.('a') ?? null;
 		if (!a) return;
-		if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-		if (a.target === '_blank' || a.target === '_top') return;
-		if (a.hasAttribute('download')) return;
 		const href = a.getAttribute('href');
-		if (!href) return;
-		let url;
-		try {
-			url = new URL(href, frame?.contentWindow?.location.href);
-		} catch {
-			return;
-		}
-		// External, mailto:, tel: — origin is null or foreign; native.
-		if (url.origin !== window.location.origin) return;
-		if (!isBreakoutPath(url.pathname)) return;
+		const { kind, dest } = classifyFrameClick({
+			href,
+			hasDownload: a.hasAttribute('download'),
+			target: a.getAttribute('target'),
+			button: e.button,
+			metaKey: e.metaKey,
+			ctrlKey: e.ctrlKey,
+			shiftKey: e.shiftKey,
+			altKey: e.altKey,
+			base: frame?.contentWindow?.location.href ?? window.location.href,
+			origin: window.location.origin
+		});
+		if (kind === 'native' || !dest) return;
 		e.preventDefault();
 		e.stopPropagation();
-		slideOver.close();
-		goto(url.pathname + url.search + url.hash);
+		if (kind === 'breakout') {
+			slideOver.close();
+			goto(dest);
+			return;
+		}
+		// In-place: assign through the store so the iframe reloads, the
+		// load event fires, and the navigation is tracked with history.
+		slideOver.src = dest;
 	}
 </script>
 

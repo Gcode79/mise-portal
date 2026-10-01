@@ -104,3 +104,46 @@ const BREAKOUT_PATHS = new Set(['/', '/login', '/signup', '/dashboard']);
 export function isBreakoutPath(pathname) {
 	return typeof pathname === 'string' && BREAKOUT_PATHS.has(pathname);
 }
+
+// ---------------------------------------------------------------------------
+// Frame click classification (contract rule 2).
+//
+// Clicks inside the panel frame are owned by the panel, never by the
+// framed page. The framed document runs the full app: its links carry the
+// site-wide slide-over wiring (use:slideover) and its SPA router, so an
+// unintercepted click would open a nested panel or navigate without a
+// reload — stale chrome, no history, no back arrow. The parent intercepts
+// in the capture phase, before the frame's own handlers see the event:
+// - 'breakout': primary surfaces — close the panel, navigate the page beneath.
+// - 'in-place': related content — reload the frame at the URL so the load
+//   event tracks it and the back arrow appears.
+// - 'native': downloads, external links, new-tab targets, modified or
+//   non-left clicks — the panel must not touch these.
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {{ href: string | null, hasDownload: boolean, target: string | null,
+ *   button?: number, metaKey?: boolean, ctrlKey?: boolean, shiftKey?: boolean,
+ *   altKey?: boolean, base: string, origin: string }} click
+ * @returns {{ kind: 'breakout' | 'in-place' | 'native', dest: string }}
+ *   dest is pathname + search + hash for breakout/in-place, '' for native.
+ */
+export function classifyFrameClick(click) {
+	const native = { kind: /** @type {const} */ ('native'), dest: '' };
+	if (!click.href) return native;
+	if (click.hasDownload) return native;
+	if ((click.button ?? 0) !== 0) return native;
+	if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return native;
+	if (click.target === '_blank' || click.target === '_top') return native;
+	let url;
+	try {
+		url = new URL(click.href, click.base);
+	} catch {
+		return native;
+	}
+	if (url.origin !== click.origin) return native;
+	const dest = url.pathname + url.search + url.hash;
+	return isBreakoutPath(url.pathname)
+		? { kind: 'breakout', dest }
+		: { kind: 'in-place', dest };
+}

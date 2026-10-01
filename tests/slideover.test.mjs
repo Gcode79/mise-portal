@@ -17,7 +17,8 @@ import {
 	samePanelUrl,
 	pushPanelHistory,
 	popPanelHistory,
-	isBreakoutPath
+	isBreakoutPath,
+	classifyFrameClick
 } from '../src/lib/slideover.js';
 
 const plainClick = { button: 0 };
@@ -178,5 +179,85 @@ describe('isBreakoutPath', () => {
 		assert.equal(isBreakoutPath(null), false);
 		assert.equal(isBreakoutPath(undefined), false);
 		assert.equal(isBreakoutPath(42), false);
+	});
+});
+
+describe('classifyFrameClick', () => {
+	const ORIGIN = 'https://miseportal.com';
+	const frame = (overrides = {}) => ({
+		href: '/privacy',
+		hasDownload: false,
+		target: null,
+		button: 0,
+		metaKey: false,
+		ctrlKey: false,
+		shiftKey: false,
+		altKey: false,
+		base: `${ORIGIN}/terms`,
+		origin: ORIGIN,
+		...overrides
+	});
+
+	it('breaks out primary surfaces with pathname + search + hash', () => {
+		assert.deepEqual(classifyFrameClick(frame({ href: '/' })), {
+			kind: 'breakout',
+			dest: '/'
+		});
+		assert.deepEqual(classifyFrameClick(frame({ href: '/login' })), {
+			kind: 'breakout',
+			dest: '/login'
+		});
+		assert.deepEqual(classifyFrameClick(frame({ href: '/signup?plan=studio' })), {
+			kind: 'breakout',
+			dest: '/signup?plan=studio'
+		});
+	});
+
+	it('navigates related content in place, preserving query and hash', () => {
+		assert.deepEqual(classifyFrameClick(frame({ href: '/privacy' })), {
+			kind: 'in-place',
+			dest: '/privacy'
+		});
+		assert.deepEqual(classifyFrameClick(frame({ href: '/terms#refunds' })), {
+			kind: 'in-place',
+			dest: '/terms#refunds'
+		});
+	});
+
+	it('resolves relative hrefs against the frame location', () => {
+		assert.deepEqual(classifyFrameClick(frame({ href: 'privacy', base: `${ORIGIN}/terms` })), {
+			kind: 'in-place',
+			dest: '/privacy'
+		});
+	});
+
+	it('keeps native behavior for downloads, new-tab targets, and modified clicks', () => {
+		for (const overrides of [
+			{ hasDownload: true },
+			{ target: '_blank' },
+			{ target: '_top' },
+			{ button: 1 },
+			{ metaKey: true },
+			{ ctrlKey: true },
+			{ shiftKey: true },
+			{ altKey: true }
+		]) {
+			const { kind, dest } = classifyFrameClick(frame(overrides));
+			assert.equal(kind, 'native', JSON.stringify(overrides));
+			assert.equal(dest, '');
+		}
+	});
+
+	it('keeps native behavior for external, mailto, and missing hrefs', () => {
+		for (const href of [
+			'https://example.com/privacy',
+			'//example.com/privacy',
+			'mailto:hello@miseportal.com',
+			null,
+			''
+		]) {
+			const { kind } = classifyFrameClick(frame({ href }));
+			assert.equal(kind, 'native', String(href));
+		}
 	});
 });
