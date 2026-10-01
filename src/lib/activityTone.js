@@ -9,6 +9,12 @@
 //   'neutral' — unknown or missing action type (falls back to the gray dot)
 //
 // No database, no network. Tested in tests/activityTone.test.mjs.
+//
+// Source-of-truth note: action types are written by BOTH src/ code and
+// database RPCs (migrations/007, 012, 021, 024). A sweep of only one side
+// misses real production types (2026-10-01: 'invoice_paid' from the
+// apply_invoice_payment RPC rendered gray because the src/-only sweep
+// missed it). Keep this mapping covering both.
 
 /** Action types that move the project forward. Green dot. */
 const SUCCESS_TYPES = new Set([
@@ -17,7 +23,10 @@ const SUCCESS_TYPES = new Set([
 	'restore_file',
 	'retainer_started',
 	'retainer_resumed',
-	'late_fee_waived'
+	'late_fee_waived',
+	// Written by the apply_invoice_payment RPC (migrations/007, 012):
+	'invoice_paid',
+	'dispute_won'
 ]);
 
 /** Action types that are negative or destructive. Red dot. */
@@ -28,7 +37,11 @@ const DANGER_TYPES = new Set([
 	'dispute_unprocessed',
 	'retainer_cancelled',
 	'retainer_run_failed',
-	'refund_unprocessed'
+	'refund_unprocessed',
+	// Written by RPCs (migrations/007, 021):
+	'invoice_disputed',
+	'dispute_lost',
+	'invoice_payment_failed'
 ]);
 
 /** Action types that need the studio's attention. Amber dot. */
@@ -40,7 +53,12 @@ const WARNING_TYPES = new Set([
 	'late_fee_applied',
 	'retainer_paused',
 	'void_payment_received',
-	'duplicate_payment'
+	'duplicate_payment',
+	// Written by the refund/dispute RPCs (migration 021): money moved back
+	// out or files were re-locked — terminal but needs the studio's eyes.
+	'invoice_refunded',
+	'refund_partial',
+	'vault_relock'
 ]);
 
 /** Action types that are neutral records. Blue dot. */
