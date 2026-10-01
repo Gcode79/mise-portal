@@ -18,3 +18,18 @@
 export function isArchivedProject(project) {
 	return !!project?.is_archived;
 }
+
+/**
+ * Where to send a request for an archived project on a full-page surface
+ * (the project dashboard page). Returns the redirect target, or null when
+ * the project is live. Archived projects are read-only history — a full
+ * page must never render one as active, so it bounces to the dashboard
+ * where View archived offers Restore. This matches the archive action's
+ * own post-archive redirect. Single source of truth for the target so
+ * every full-page surface agrees.
+ * @param {{ is_archived?: boolean } | null | undefined} project
+ * @returns {string | null}
+ */
+export function archivedProjectRedirectTarget(project) {
+	return isArchivedProject(project) ? '/dashboard' : null;
+}

@@ -11,7 +11,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { isArchivedProject } from '../src/lib/projectGuards.js';
+import { isArchivedProject, archivedProjectRedirectTarget } from '../src/lib/projectGuards.js';
 
 describe('isArchivedProject', () => {
 	it('returns true when is_archived is set', () => {
@@ -36,5 +36,30 @@ describe('isArchivedProject', () => {
 		assert.equal(isArchivedProject({ is_archived: 1 }), true);
 		assert.equal(isArchivedProject({ is_archived: 0 }), false);
 		assert.equal(isArchivedProject({ is_archived: null }), false);
+	});
+});
+
+describe('archivedProjectRedirectTarget', () => {
+	it('sends archived projects to the dashboard (restore lives there)', () => {
+		assert.equal(archivedProjectRedirectTarget({ is_archived: true }), '/dashboard');
+	});
+
+	it('returns null for live projects — the page renders normally', () => {
+		assert.equal(archivedProjectRedirectTarget({ is_archived: false }), null);
+	});
+
+	it('returns null when the column is absent (pre-migration-016 safe)', () => {
+		assert.equal(archivedProjectRedirectTarget({}), null);
+		assert.equal(archivedProjectRedirectTarget({ id: 'p1', project_name: 'Acme' }), null);
+	});
+
+	it('returns null for null/undefined projects (never throws)', () => {
+		assert.equal(archivedProjectRedirectTarget(null), null);
+		assert.equal(archivedProjectRedirectTarget(undefined), null);
+	});
+
+	it('treats truthy non-boolean values as archived', () => {
+		assert.equal(archivedProjectRedirectTarget({ is_archived: 1 }), '/dashboard');
+		assert.equal(archivedProjectRedirectTarget({ is_archived: 0 }), null);
 	});
 });

@@ -7,7 +7,7 @@ import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscrip
 import { vaultCapForPlan, studioUsage, formatBytes, canAccessProject } from '$lib/vault.js';
 import { sendEmail, portalBaseUrl } from '$lib/email.js';
 import { agencyBrand } from '$lib/vaultRelease.js';
-import { isArchivedProject } from '$lib/projectGuards.js';
+import { isArchivedProject, archivedProjectRedirectTarget } from '$lib/projectGuards.js';
 
 /** Agency-side access: admin always; agency only for their own projects. */
 const isOwner = async (locals, project) => {
@@ -44,6 +44,17 @@ export const load = async ({ params, locals }) => {
 
     if (!owner && !isClient) {
         throw error(403, 'Unauthorized: You do not have access to this workspace.');
+    }
+
+    // Archived projects are read-only history: bounce to the dashboard,
+    // where View archived offers Restore. Matches the archive action's own
+    // post-archive redirect, so arriving at an archived project behaves the
+    // same as archiving it. Without this, the page renders an archived
+    // project as ACTIVE (the portal correctly 410s it) — the two surfaces
+    // disagree about the same row.
+    const archivedTarget = archivedProjectRedirectTarget(project);
+    if (archivedTarget) {
+        throw redirect(303, archivedTarget);
     }
 
     const { data: files, error: filesError } = await locals.supabase
