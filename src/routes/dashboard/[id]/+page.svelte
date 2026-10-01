@@ -4,6 +4,7 @@
     import { inkForBrand } from '$lib/contrast.js';
     import NavBar from '$lib/components/NavBar.svelte';
     import { slideOver } from '$lib/slideover.svelte.js';
+    import { milestoneStanding as milestoneStandingPure } from '$lib/standing.js';
 
     let { data, form } = $props();
     let { project, files, milestones, invoices, activities, user, role } = $derived(data);
@@ -13,6 +14,11 @@
     // reading these pills need to know what happens next.
     const invoiceStatusLabel = (s) => s === 'sent' ? 'Awaiting payment' : s === 'overdue' ? 'Overdue' : s === 'paid' ? 'Paid' : s === 'void' ? 'Voided' : s === 'refunded' ? 'Refunded' : s === 'disputed' ? 'Disputed' : s;
     const invoiceStatusPill = (s) => s === 'paid' ? 'pill-success' : s === 'overdue' ? 'pill-error' : s === 'sent' ? 'pill-info' : 'pill-neutral';
+    // Milestone correspondence standing (studio-only signal) — pure helper in
+    // $lib/standing.js; the page passes its live files/activities.
+    function milestoneStanding(m) {
+        return milestoneStandingPure(m, files, activities);
+    }
     // Contrast-safe text for brand-colored buttons — the studio can pick any
     // brand color, and hardcoded white text breaks on light brands.
     let brandInk = $derived(inkForBrand(project?.brand_color));
@@ -202,7 +208,7 @@
                             <button type="button" onclick={openPortalPanel} class="admin-link" title="Preview the client portal in a slide-over panel (owner view — clients see the payment-focused version)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Open client portal</button>
                             <a href="/dashboard/{project.id}/settings" class="admin-link"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Edit Project</a>
                             <form method="POST" action="?/archiveProject" use:enhance onsubmit={(e) => { if (!confirm('Archive this project? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
-                                <button type="submit" class="danger-btn" style="background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--border); padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.8125rem; cursor: pointer;">Archive Project</button>
+                                <button type="submit" class="admin-link">Archive Project</button>
                             </form>
                         </div>
                     {/if}
@@ -294,8 +300,9 @@
             <ul class="timeline fade-in-up">
                 {#each milestones as milestone}
                     {@const msFiles = files.filter((f) => f.milestone_id === milestone.id)}
-                    <li class="timeline-item {milestone.status}">
-                        <div class="timeline-marker"></div>
+                    {@const standing = milestoneStanding(milestone)}
+                    <li class="timeline-item {milestone.status} standing-{standing}">
+                        <div class="timeline-marker" title={standing === 'stale' ? 'Client quiet 7+ days — needs a nudge' : 'Good standing'}></div>
                         <div class="timeline-content">
                             <h4 class="timeline-title">{milestone.title}</h4>
                             {#if milestone.due_date}
@@ -310,6 +317,9 @@
                                     <span class="pill pill-success">Paid</span>
                                 {:else if milestone.amount_cents}
                                     <span class="pill pill-warning">Unpaid</span>
+                                {/if}
+                                {#if standing === 'stale'}
+                                    <span class="pill pill-error">Client quiet 7+ days</span>
                                 {/if}
                             </div>
                             {#if canManage}
@@ -701,8 +711,8 @@
 
 <style>
     /* Project Admin Links */
-    .admin-link { background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--border); padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.8125rem; text-decoration: none; transition: all 0.2s; }
-    .admin-link:hover { background: var(--surface-3); color: var(--ink); }
+    .admin-link { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; text-decoration: none; transition: filter 0.2s; white-space: nowrap; }
+    .admin-link:hover { filter: brightness(1.08); color: #06121f; }
 
     .app-layout { min-height: 100vh; background: var(--bg); font-family: "Inter", sans-serif; color: var(--ink); }
 
@@ -762,8 +772,8 @@
 
     .card-header-flex { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
     .card-header-flex .metric-title { margin-bottom: 0; }
-    .upload-btn { display: flex; align-items: center; gap: 0.35rem; background: var(--brand-color); color: var(--brand-ink); padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.75rem; font-weight: 500; cursor: pointer; transition: all 0.2s; border: 1px solid transparent; }
-    .upload-btn:hover:not(.uploading) { filter: brightness(0.9); }
+    .upload-btn { display: flex; align-items: center; gap: 0.35rem; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: filter 0.2s; border: none; white-space: nowrap; }
+    .upload-btn:hover:not(.uploading) { filter: brightness(1.08); }
     .upload-btn.uploading { background: var(--bg); color: var(--ink-4); border-color: var(--border-2); cursor: not-allowed; }
     
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -788,6 +798,12 @@
 
     .timeline-item.completed .timeline-marker { border-color: #10B981; background: var(--bg-raise); box-shadow: 0 0 0 4px rgba(16,185,129,0.15); }
     .timeline-item.in_progress .timeline-marker { border-color: #3B82F6; border-width: 4px; background: var(--bg-raise); }
+    /* Correspondence standing owns the marker color: green = good standing
+       (settled, or client active within 7 days), red = unsettled milestone
+       with 7+ days of client silence. The status select keeps the workflow
+       state (pending / in progress / completed) textually. */
+    .timeline-item.standing-ok .timeline-marker { border-color: #10B981; border-width: 2px; background: var(--bg-raise); box-shadow: 0 0 0 4px rgba(16,185,129,0.15); }
+    .timeline-item.standing-stale .timeline-marker { border-color: #EF4444; border-width: 2px; background: var(--bg-raise); box-shadow: 0 0 0 4px rgba(239,68,68,0.18); }
     
     .timeline-content { display: flex; flex-direction: column; gap: 0.25rem; padding-bottom: 0.25rem; }
     .timeline-title { font-size: 0.875rem; font-weight: 500; color: var(--ink); margin: 0; transition: color 0.2s; }
@@ -822,10 +838,10 @@
     .invoice-meta { font-size: 0.75rem; color: var(--ink-3); }
     .invoice-actions { display: flex; gap: 0.5rem; margin-left: auto; }
     .invoice-actions form { display: inline; }
-    .mini-btn { font-size: 0.75rem; font-weight: 600; padding: 0.35rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-2); background: var(--surface-2); color: var(--ink-2); cursor: pointer; min-height: 32px; }
-    .mini-btn:hover { border-color: var(--brand); color: var(--ink); }
-    .mini-btn-danger { color: #F87171; border-color: rgba(248, 113, 113, 0.35); }
-    .mini-btn-danger:hover { background: rgba(248, 113, 113, 0.1); border-color: #F87171; color: #F87171; }
+    .mini-btn { font-size: 0.8125rem; font-weight: 600; padding: 0.5rem 1rem; border-radius: 8px; border: none; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; cursor: pointer; min-height: 32px; transition: filter 0.2s; white-space: nowrap; }
+    .mini-btn:hover { filter: brightness(1.08); }
+    .mini-btn-danger { background: transparent; border: 1px solid rgba(248, 113, 113, 0.35); color: #F87171; }
+    .mini-btn-danger:hover { background: rgba(248, 113, 113, 0.1); border-color: #F87171; color: #F87171; filter: none; }
     .pill { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; padding: 0.2rem 0.6rem; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
     .pill-success { color: #4ADE80; background: rgba(74, 222, 128, 0.12); border-color: rgba(74, 222, 128, 0.3); }
     .pill-error { color: #F87171; background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.3); }
@@ -867,8 +883,8 @@
     .admin-input:focus { border-color: var(--brand-color); }
     .admin-input::placeholder { color: var(--ink-4); }
     .date-input { flex-grow: 0; width: auto; color: var(--ink-3); }
-    .admin-submit-btn { background: var(--brand-color); color: var(--brand-ink); border: none; border-radius: 8px; padding: 0.35rem 0.875rem; font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: filter 0.2s; }
-    .admin-submit-btn:hover { filter: brightness(1.15); }
+    .admin-submit-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; border-radius: 8px; padding: 0.5rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: filter 0.2s; white-space: nowrap; }
+    .admin-submit-btn:hover { filter: brightness(1.08); }
 
     .file-actions { display: flex; align-items: center; gap: 0.5rem; }
     .delete-btn { display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid transparent; color: var(--ink-3); padding: 0.35rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; }
@@ -939,7 +955,8 @@
         .app-layout { padding: 1rem; }
         .metrics-grid { grid-template-columns: 1fr; }
         .workspace-header-flex, .card-header-flex { flex-direction: column; align-items: flex-start; gap: 1rem; }
-        .danger-btn, .upload-btn, .admin-submit-btn { width: 100%; justify-content: center; }
+        .admin-controls { flex-wrap: wrap; }
+        .danger-btn, .upload-btn, .admin-submit-btn, .admin-link { width: 100%; justify-content: center; }
         .file-item { flex-direction: column; align-items: flex-start; gap: 1rem; }
         .file-actions { width: 100%; justify-content: space-between; }
         .dropzone { padding: 1.5rem 1rem; }

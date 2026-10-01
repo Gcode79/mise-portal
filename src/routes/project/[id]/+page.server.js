@@ -468,6 +468,20 @@ export const actions = {
 			return fail(500, { error: 'Failed to approve deliverable.' });
 		}
 
+		// Correspondence log: an approval is the strongest client-engagement
+		// signal, and the milestone standing rule reads it from here. Best
+		// effort — logging must never fail the approval itself.
+		try {
+			const { error: activityError } = await supabase.from('project_activities').insert({
+				project_id: project.id,
+				action_type: 'deliverable_approved',
+				description: `Deliverable approved: "${deliverable.title || 'deliverable'}"`
+			});
+			if (activityError) console.error('Approval activity log failed:', activityError);
+		} catch (activityError) {
+			console.error('Approval activity log failed:', activityError);
+		}
+
 		// 2. Construct the "Fat Payload" for OpenCode & Zapier
 		const eventPayload = {
 			event_id: `evt_${crypto.randomUUID()}`,

@@ -6,6 +6,7 @@
 	let { data, form } = $props();
 
 	import { inkForBrand } from '$lib/contrast.js';
+	import { timeAgo } from '$lib/standing.js';
 	import { invalidateAll } from '$app/navigation';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
@@ -33,6 +34,8 @@
 		if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
 		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 	};
+	// Relative "Sent yesterday" timestamps for the Acme-card file rows (pure
+	// helper in $lib/standing.js so it can be unit-tested).
 
 	async function startCheckout(invoiceId) {
 		checkingOut = invoiceId;
@@ -264,8 +267,15 @@
 	{#if data.deliverable}
 	<!-- Deliverable, invoice-row style. The preview opens as a slide-out panel. -->
 	<section class="deliverable-section">
-		<h2 class="section-title">Deliverable</h2>
-		<p class="section-sub">Review and approve your studio's latest asset.</p>
+		<div class="section-head">
+			<div>
+				<h2 class="section-title">Deliverable</h2>
+				<p class="section-sub">Review and approve your studio's latest asset.</p>
+			</div>
+			{#if data.deliverable.status !== 'approved'}
+				<span class="pill pill-warning">1 awaiting approval</span>
+			{/if}
+		</div>
 		<ul class="file-list">
 			<li class="file-row">
 				<span class="file-kind">FILE</span>
@@ -280,7 +290,7 @@
 						<span class="file-name">{data.deliverable.title ?? 'Asset'}</span>
 					{/if}
 					<span class="file-type">
-						{data.deliverable.status === 'approved' ? 'Approved' : 'Awaiting your review'}
+						{data.deliverable.created_at ? `Sent ${timeAgo(data.deliverable.created_at)}` : (data.deliverable.status === 'approved' ? 'Approved' : 'Awaiting your review')}
 					</span>
 				</span>
 				<span class="pill {data.deliverable.status === 'approved' ? 'pill-success' : 'pill-warning'}">
@@ -307,7 +317,7 @@
 	<section class="vault-section">
 		<h2 class="section-title">Vault</h2>
 		<p class="section-sub">
-			Finals unlock when your studio releases them.
+			Finals unlock when your studio releases them.{(data.vaultFiles ?? []).length > 0 ? ` · ${(data.vaultFiles ?? []).length} file${(data.vaultFiles ?? []).length === 1 ? '' : 's'}` : ''}
 		</p>
 
 		{#if (data.milestones ?? []).length > 0}
@@ -340,13 +350,18 @@
 			<ul class="file-list">
 				{#each data.vaultFiles as f (f.id)}
 					{@const fms = (data.milestones ?? []).find((m) => m.id === f.milestone_id)}
+					{@const fkind = f.preview_kind === 'image' ? 'IMG' : f.preview_kind === 'pdf' ? 'PDF' : f.preview_kind === 'video' ? 'VID' : f.preview_kind === 'audio' ? 'AUD' : 'FILE'}
 					<li class="file-row">
-						<span class="file-kind">
-							{f.preview_kind === 'image' ? 'IMG' : f.preview_kind === 'pdf' ? 'PDF' : f.preview_kind === 'video' ? 'VID' : f.preview_kind === 'audio' ? 'AUD' : 'FILE'}
-						</span>
+						<span class="file-kind" aria-hidden="true">{fkind}</span>
 						<span class="file-meta">
-							<span class="file-name">{f.file_name}</span>
-							<span class="file-type">{f.content_type}{formatFileSize(f.file_size) ? ` · ${formatFileSize(f.file_size)}` : ''}</span>
+							{#if f.released_at}
+								<a href="/vault/{data.project.id}/f/{f.id}" class="file-name">{f.file_name}</a>
+							{:else if f.preview_kind === 'image'}
+								<button type="button" class="file-name" onclick={() => openVaultPreview(f)}>{f.file_name}</button>
+							{:else}
+								<span class="file-name">{f.file_name}</span>
+							{/if}
+							<span class="file-type">{f.created_at ? `Sent ${timeAgo(f.created_at)}` : formatFileSize(f.file_size)}</span>
 							{#if fms}
 								<span class="file-milestone">Milestone: {fms.title}{fms.amount_cents ? ` — unlocks on $${(fms.amount_cents / 100).toFixed(2)} payment` : ''}</span>
 							{:else if !f.released_at}
@@ -369,10 +384,6 @@
 						</span>
 						{#if f.released_at}
 							<span class="pill pill-success">Available</span>
-							<a
-								href="/vault/{data.project.id}/f/{f.id}"
-								class="btn-download"
-							>Download</a>
 						{:else}
 							<span class="pill pill-warning">Locked</span>
 							{#if f.preview_kind === 'image'}
@@ -1290,14 +1301,24 @@
 		background: none;
 		border: none;
 		padding: 0;
-		font-size: 0.875rem;
-		font-weight: 600;
+		font-size: 1rem;
+		font-weight: 650;
 		color: var(--ink);
 		cursor: pointer;
 		text-align: left;
 		word-break: break-all;
 	}
-	.asset-link:hover { text-decoration: underline; }
+	.asset-link:hover { color: var(--accent); text-decoration: underline; }
+	.section-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.section-head .pill {
+		flex-shrink: 0;
+		margin-top: 0.125rem;
+	}
 	.section-title {
 		font-size: 1.125rem;
 		font-weight: 600;
@@ -1333,13 +1354,19 @@
 		flex-wrap: wrap;
 	}
 	.file-kind {
-		background: var(--surface-2);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-control);
-		padding: 0.375rem 0.5rem;
+		width: 2.75rem;
+		height: 2.75rem;
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		background: var(--accent-quiet);
+		border: 1px solid var(--accent-line);
+		border-radius: 0.75rem;
 		font-size: 0.6875rem;
-		font-weight: 700;
-		color: var(--ink-2);
+		font-weight: 800;
+		letter-spacing: 0.04em;
+		color: var(--accent);
 	}
 	.file-meta {
 		display: flex;
@@ -1348,9 +1375,34 @@
 		min-width: 12rem;
 	}
 	.file-name {
-		font-size: 0.875rem;
+		font-size: 1rem;
+		font-weight: 650;
 		color: var(--ink);
 		word-break: break-all;
+	}
+	/* The filename IS the link (Acme-card pattern): reset anchor/button
+	   chrome so it reads as the card's bold name, with a hover affordance. */
+	.file-row a.file-name,
+	.file-row button.file-name {
+		background: none;
+		border: none;
+		padding: 0;
+		font: inherit;
+		color: var(--ink);
+		text-decoration: none;
+		cursor: pointer;
+		text-align: left;
+	}
+	.file-row a.file-name:hover,
+	.file-row button.file-name:hover {
+		color: var(--accent);
+		text-decoration: underline;
+	}
+	.file-row a.file-name:focus-visible,
+	.file-row button.file-name:focus-visible {
+		box-shadow: var(--focus-ring);
+		outline: none;
+		border-radius: var(--radius-control);
 	}
 	/* Locked-image preview thumbnail: tiered-resolution preview behind a
 	   watermark, opening the slide-out panel on click. */
@@ -1433,8 +1485,8 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.5rem;
-		background: var(--brand);
-		color: var(--brand-ink);
+		background: linear-gradient(135deg, #7DD3FC, #6366F1);
+		color: #06121f;
 		font-weight: 600;
 		font-size: 0.875rem;
 		padding: 0.625rem 1.25rem;
@@ -1443,6 +1495,7 @@
 		border: none;
 		cursor: pointer;
 		font-family: inherit;
+		white-space: nowrap;
 		transition: filter var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
 	}
 	.btn-brand:hover { filter: brightness(1.1); }
@@ -1474,32 +1527,20 @@
 	.btn-ghost:focus-visible { box-shadow: var(--focus-ring); outline: none; }
 	.btn-dark {
 		padding: 0.5rem 1.25rem;
-		background: var(--surface-3);
-		color: var(--ink);
+		background: linear-gradient(135deg, #7DD3FC, #6366F1);
+		color: #06121f;
 		font-weight: 600;
 		border-radius: var(--radius-control);
-		border: 1px solid var(--border-2);
+		border: none;
 		cursor: pointer;
 		font-size: 0.875rem;
 		font-family: inherit;
+		white-space: nowrap;
 		transition: filter var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
 	}
 	.btn-dark:hover { filter: brightness(1.15); }
 	.btn-dark:active { transform: scale(0.97); }
 	.btn-dark:focus-visible { box-shadow: var(--focus-ring); outline: none; }
-	.btn-download {
-		font-size: 0.75rem;
-		font-weight: 600;
-		color: var(--ink);
-		background: var(--surface-3);
-		border: 1px solid var(--border-2);
-		padding: 0.25rem 0.625rem;
-		border-radius: var(--radius-control);
-		text-decoration: none;
-		transition: filter var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
-	}
-	.btn-download:hover { filter: brightness(1.15); }
-	.btn-download:focus-visible { box-shadow: var(--focus-ring); outline: none; }
 	.approved-banner {
 		display: flex;
 		align-items: center;
