@@ -1,0 +1,92 @@
+// tests/project-deletion.test.mjs
+//
+// Project deletion guard tests. Pure logic — no database, no network, no
+// SvelteKit. Run with: npm test  (node --test tests/)
+//
+// The deleteProject server action re-runs validateProjectDeletion on every
+// request; the client-side button state is UX only and never authoritative.
+
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { validateProjectDeletion, PROJECT_DELETE_CHILD_TABLES } from '../src/lib/projectDeletion.js';
+
+describe('validateProjectDeletion', () => {
+	it('allows deletion when the typed name matches exactly and no paid invoices exist', () => {
+		assert.equal(
+			validateProjectDeletion({ expectedName: 'Acme Redesign', typedName: 'Acme Redesign', paidInvoiceCount: 0 }),
+			null
+		);
+	});
+
+	it('blocks when the typed name does not match', () => {
+		assert.equal(
+			validateProjectDeletion({ expectedName: 'Acme Redesign', typedName: 'acme redesign', paidInvoiceCount: 0 }),
+			'Type the project name exactly to confirm deletion.'
+		);
+	});
+
+	it('trims surrounding whitespace before comparing', () => {
+		assert.equal(
+			validateProjectDeletion({ expectedName: '  Acme Redesign ', typedName: 'Acme Redesign', paidInvoiceCount: 0 }),
+			null
+		);
+	});
+
+	it('blocks when the typed name is empty', () => {
+		assert.equal(
+			validateProjectDeletion({ expectedName: 'Acme Redesign', typedName: '', paidInvoiceCount: 0 }),
+			'Type the project name exactly to confirm deletion.'
+		);
+	});
+
+	it('blocks deletion when any paid invoice exists, even with a matching name', () => {
+		assert.equal(
+			validateProjectDeletion({ expectedName: 'Acme Redesign', typedName: 'Acme Redesign', paidInvoiceCount: 1 }),
+			'This project has paid invoices, so deletion is blocked to protect financial records. Archive it instead.'
+		);
+	});
+
+	it('checks the typed name before the financial guard', () => {
+		assert.equal(
+			validateProjectDeletion({ expectedName: 'Acme Redesign', typedName: 'wrong', paidInvoiceCount: 3 }),
+			'Type the project name exactly to confirm deletion.'
+		);
+	});
+
+	it('treats null/undefined inputs as blocked', () => {
+		assert.equal(
+			validateProjectDeletion({ expectedName: null, typedName: 'x', paidInvoiceCount: 0 }),
+			'Type the project name exactly to confirm deletion.'
+		);
+		assert.equal(
+			validateProjectDeletion({ expectedName: undefined, typedName: undefined, paidInvoiceCount: 0 }),
+			'Type the project name exactly to confirm deletion.'
+		);
+	});
+});
+
+describe('PROJECT_DELETE_CHILD_TABLES', () => {
+	it('covers the known project child tables, invoices included', () => {
+		for (const table of [
+			'invoices',
+			'contracts',
+			'retainers',
+			'project_invites',
+			'intake_questions',
+			'intake_answers',
+			'workspace_files',
+			'project_milestones'
+		]) {
+			assert.ok(PROJECT_DELETE_CHILD_TABLES.includes(table), `missing child table: ${table}`);
+		}
+	});
+
+	it('lists each table exactly once', () => {
+		assert.equal(new Set(PROJECT_DELETE_CHILD_TABLES).size, PROJECT_DELETE_CHILD_TABLES.length);
+	});
+
+	it('never lists projects itself (the project row is deleted last, separately)', () => {
+		assert.ok(!PROJECT_DELETE_CHILD_TABLES.includes('projects'));
+	});
+});
