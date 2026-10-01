@@ -3,7 +3,7 @@ import { fail, error } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, canManageVault, isClientSuspended, loadProjectForUser } from '$lib/vault.js';
-import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices } from '$lib/invoices.js';
+import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices, annotateInvoicePaymentStates } from '$lib/invoices.js';
 import { createRetainer, pauseRetainer, resumeRetainer, cancelRetainer } from '$lib/retainers.js';
 import {
 	createContract,
@@ -237,13 +237,13 @@ export const load = async ({ params, cookies, locals }) => {
 	{
 		const withMs = await admin
 			.from('invoices')
-			.select('id, amount_cents, currency, status, due_at, sent_at, paid_at, created_at, milestone_id, project_milestones(title)')
+			.select('id, amount_cents, currency, status, due_at, sent_at, paid_at, created_at, stripe_checkout_session_id, milestone_id, project_milestones(title)')
 			.eq('project_id', project.id)
 			.order('created_at', { ascending: false });
 		if (withMs.error && /milestone_id|project_milestones/i.test(withMs.error.message || '')) {
 			const { data } = await admin
 				.from('invoices')
-				.select('id, amount_cents, currency, status, due_at, sent_at, paid_at, created_at')
+				.select('id, amount_cents, currency, status, due_at, sent_at, paid_at, created_at, stripe_checkout_session_id')
 				.eq('project_id', project.id)
 				.order('created_at', { ascending: false });
 			invoiceRows = (data || []).map((r) => ({ ...r, milestone_id: null, milestone_title: null }));
@@ -256,6 +256,11 @@ export const load = async ({ params, cookies, locals }) => {
 			}));
 		}
 	}
+	// Live checkout state: an invoice with an open Stripe session shows
+	// "Payment pending" (+ Resume) instead of a bare "Pay now", so a client
+	// who went to Stripe and came back never thinks the payment vanished.
+	// Fail-closed inside: rows stay unannotated on any Stripe/config error.
+	await annotateInvoicePaymentStates(invoiceRows);
 
 	// The studio's Connect state gates the "issue invoice" form.
 	const canIssue = canManageVault(access);

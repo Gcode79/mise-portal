@@ -438,6 +438,61 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 }
 
 /**
+ * Pure classifier: what the client should see for an invoice that has a
+ * Stripe Checkout session id stored.
+ *
+ * - 'open'     -> 'pending'    (the client started checkout but hasn't paid;
+ *                              show "Payment pending" + a Resume button)
+ * - 'complete' -> 'processing' (paid at Stripe, webhook hasn't flipped the
+ *                              invoice yet; show "Confirming payment")
+ * - anything else (expired, etc.) -> null (behave as if no session exists;
+ *                              the next Pay click mints a fresh session)
+ *
+ * @param {string | null | undefined} sessionStatus the Stripe session status
+ * @returns {'pending' | 'processing' | null}
+ */
+export function classifyCheckoutSessionStatus(sessionStatus) {
+	if (sessionStatus === 'open') return 'pending';
+	if (sessionStatus === 'complete') return 'processing';
+	return null;
+}
+
+/**
+ * Annotate payable invoice rows with their live checkout state so the portal
+ * can show "Payment pending" instead of a bare "Pay now" after the client
+ * clicks through to Stripe and comes back.
+ *
+ * Fail-closed: any Stripe or config error leaves the row unannotated and the
+ * UI falls back to today's behavior. Only invoices that are still payable
+ * (sent/overdue) with a stored session id are checked.
+ *
+ * @param {Array<any>} invoices mutable invoice rows; each may gain `payment_state`
+ */
+export async function annotateInvoicePaymentStates(invoices) {
+	const payable = (invoices || []).filter(
+		(inv) => ['sent', 'overdue'].includes(inv?.status) && inv?.stripe_checkout_session_id
+	);
+	if (payable.length === 0) return;
+	let stripe;
+	try {
+		stripe = platformStripe();
+	} catch {
+		return;
+	}
+	await Promise.all(
+		payable.map(async (inv) => {
+			try {
+				const session = await stripe.checkout.sessions.retrieve(inv.stripe_checkout_session_id);
+				const state = classifyCheckoutSessionStatus(session?.status);
+				if (state) inv.payment_state = state;
+			} catch (err) {
+				console.error('checkout session state lookup failed (non-fatal):', err?.message ?? err);
+			}
+		})
+	);
+}
+
+/**
  * Load an invoice by id, scoped to a project (tenant guard).
  * @param {any} admin
  * @param {string} invoiceId

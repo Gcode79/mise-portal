@@ -25,6 +25,14 @@
 	// feels broken and gives no retry path.
 	let checkingOut = $state(null);
 	let checkoutError = $state('');
+	// Forced confirming state: when Stripe returns the client with
+	// ?invoice=paid, the webhook may not have flipped the invoice yet. Force
+	// THIS invoice's row into "Confirming payment" immediately so the client
+	// never sees a "Pay now" button after paying. Optimistic UI only — the
+	// confirmPayment poll below still verifies with the server before any
+	// "Payment received" claim, and the flag clears on every outcome.
+	/** @type {string | null} */
+	let forceProcessingId = $state(null);
 	// Invoice pills speak the client's language, not the studio's internal
 	// state machine: "sent" describes our action, not their next step.
 	const invoiceStatusLabel = (s) => s === 'sent' ? 'Awaiting payment' : s === 'overdue' ? 'Overdue' : s === 'paid' ? 'Paid' : s === 'void' ? 'Voided' : s === 'refunded' ? 'Refunded' : s === 'disputed' ? 'Disputed' : s;
@@ -137,6 +145,10 @@
 				setNote('Checkout was closed. If you completed a payment, your files will unlock once it\u2019s confirmed — otherwise, no charge was made. You can try again below.', 'var(--warn)');
 			} else {
 				setNote('Confirming your payment…', 'var(--warn)');
+				// Force the returned invoice into the confirming state NOW —
+				// the server-rendered row may still say "Pay now" because the
+				// webhook hasn't landed. Cleared by confirmPayment below.
+				if (returnInvoiceId) forceProcessingId = returnInvoiceId;
 				confirmPayment(returnInvoiceId);
 			}
 			window.history.replaceState({}, '', window.location.pathname);
@@ -177,6 +189,7 @@
 				if (res.ok) {
 					const { recentlyPaid, released_count } = await res.json();
 					if (recentlyPaid) {
+						forceProcessingId = null;
 						await invalidateAll();
 						setPaidNote(released_count);
 						return;
@@ -196,6 +209,7 @@
 			if (res.ok) {
 				const { recentlyPaid, released_count } = await res.json();
 				if (recentlyPaid) {
+					forceProcessingId = null;
 					setPaidNote(released_count);
 					return;
 				}
@@ -203,6 +217,11 @@
 		} catch {
 			// Fall through to the timeout copy below.
 		}
+		// Verification failed or timed out: release the forced state so the
+		// row falls back to the server's truth (still pending/processing, or
+		// Pay now if nothing is actually in flight) instead of sticking on
+		// "Confirming".
+		forceProcessingId = null;
 		setNote(
 			"We couldn't confirm your payment yet — if you completed checkout, your files will unlock automatically once it's confirmed. Contact your studio if nothing changes.",
 			'var(--warn)'
@@ -969,6 +988,7 @@
 		{:else}
 			<ul class="file-list">
 				{#each data.invoices as inv (inv.id)}
+					{@const confirming = inv.payment_state === 'processing' || forceProcessingId === inv.id}
 					<li class="file-row">
 						<span class="invoice-amount tnum">
 							${(inv.amount_cents / 100).toFixed(2)}
@@ -976,6 +996,15 @@
 						<span class="pill {inv.status === 'paid' ? 'pill-success' : inv.status === 'overdue' ? 'pill-error' : inv.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
 							{invoiceStatusLabel(inv.status)}
 						</span>
+						{#if inv.payment_state === 'pending'}
+							<span class="pill pill-warning" title="You started checkout for this invoice — no payment has been taken yet">
+								Payment pending
+							</span>
+						{:else if confirming}
+							<span class="pill pill-warning" title="Your payment is being confirmed — your files will unlock automatically">
+								Confirming payment
+							</span>
+						{/if}
 						{#if inv.milestone_title}
 							<span class="pill pill-info" title="Milestone invoice — paying releases this milestone's files">
 								⛏ {inv.milestone_title}
@@ -993,13 +1022,22 @@
 							{/if}
 						</span>
 						{#if (inv.status === 'sent' || inv.status === 'overdue') && !data.canIssueInvoice}
-							<button
-								type="button"
-								class="btn-brand btn-sm pay-btn"
-								title="Pay securely via Stripe"
-								disabled={checkingOut === inv.id}
-								onclick={() => startCheckout(inv.id)}
-							>{checkingOut === inv.id ? 'Starting checkout…' : 'Pay now'}</button>
+							{#if confirming}
+								<button
+									type="button"
+									class="btn-brand btn-sm pay-btn"
+									disabled
+									title="Your payment is being confirmed"
+								>Confirming…</button>
+							{:else}
+								<button
+									type="button"
+									class="btn-brand btn-sm pay-btn"
+									title={inv.payment_state === 'pending' ? 'Continue your secure Stripe checkout' : 'Pay securely via Stripe'}
+									disabled={checkingOut === inv.id}
+									onclick={() => startCheckout(inv.id)}
+								>{checkingOut === inv.id ? 'Starting checkout…' : inv.payment_state === 'pending' ? 'Resume payment' : 'Pay now'}</button>
+							{/if}
 						{/if}
 					</li>
 				{/each}
