@@ -8,7 +8,7 @@
     import { slideover } from '$lib/slideover.svelte.js';
 
     let { data, form } = $props();
-    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects } = $derived(data);
+    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices } = $derived(data);
     // Svelte's JS transitions ignore the CSS reduced-motion kill-switch, so
     // gate their durations here: reduced motion means instant, not animated.
     const reduceMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -34,6 +34,35 @@
     function dismissOnboarding() {
         onboardDismissed = true;
         try { localStorage.setItem('mise-onboarding-dismissed', '1'); } catch { /* storage unavailable */ }
+    }
+    // Outstanding invoice checkout: same flow as the project page's
+    // startCheckout — POST to /api/invoices/[id]/checkout, then navigate to
+    // the Stripe URL. Shared so clients can pay from the dashboard without
+    // drilling into each project.
+    let checkingOut = $state(null);
+    let checkoutError = $state('');
+    async function startCheckout(invoiceId, projectId) {
+        checkingOut = invoiceId;
+        checkoutError = '';
+        try {
+            const res = await fetch(`/api/invoices/${invoiceId}/checkout`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ project_id: projectId })
+            });
+            const resData = await res.json();
+            if (!res.ok) throw new Error(resData?.message || 'Checkout failed.');
+            if (!resData?.url) throw new Error('Stripe did not return a checkout link.');
+            // Break out of any iframe (portal slide-over) — Stripe refuses framing.
+            if (window.self !== window.top) window.top.location.href = resData.url;
+            else window.location.href = resData.url;
+        } catch (err) {
+            checkingOut = null;
+            const raw = err instanceof Error ? err.message : '';
+            checkoutError =
+                (raw ? raw + ' ' : '') +
+                "Checkout couldn't start — try again, or contact your studio if it keeps failing.";
+        }
     }
     // Studio tools modal state and behavior live near the activity helpers
     // (initial focus, focus trap, Escape, focus restore on close).
@@ -241,6 +270,43 @@
                 </div>
             </div>
         </section>
+
+        {#if !isAgency && (outstandingInvoices ?? []).length > 0}
+            <section class="outstanding-balance" aria-label="Outstanding balance">
+                <div class="outstanding-header">
+                    <div>
+                        <h2>Outstanding Balance</h2>
+                        <p class="outstanding-sub">Paying an invoice releases the locked files it covers automatically.</p>
+                    </div>
+                    <div class="outstanding-total">
+                        {formatMoney((outstandingInvoices ?? []).reduce((sum, inv) => sum + (inv.amount_cents || 0), 0))}
+                    </div>
+                </div>
+                {#if checkoutError}
+                    <p class="checkout-error" role="alert">{checkoutError}</p>
+                {/if}
+                <ul class="outstanding-list">
+                    {#each (outstandingInvoices ?? []) as inv (inv.id)}
+                        <li class="outstanding-row">
+                            <div class="outstanding-info">
+                                <span class="outstanding-project">{inv.project_name}</span>
+                                <span class="outstanding-meta">
+                                    {formatMoney(inv.amount_cents)}
+                                    · {inv.status === 'overdue' ? 'Overdue' : 'Due on receipt'}
+                                    {#if inv.due_date} · due {formatDate(inv.due_date)}{/if}
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                class="btn-brand pay-btn"
+                                disabled={checkingOut === inv.id}
+                                onclick={() => startCheckout(inv.id, inv.project_id)}
+                            >{checkingOut === inv.id ? 'Starting checkout…' : 'Pay now'}</button>
+                        </li>
+                    {/each}
+                </ul>
+            </section>
+        {/if}
 
         {#if isAgency && !access.allowed}
             <div class="billing-banner billing-banner-locked">
@@ -577,6 +643,27 @@
     .billing-banner strong { display: block; margin-bottom: 0.15rem; color: var(--ink); }
     .billing-banner span { color: var(--ink-2); }
     .billing-banner-warning { background: var(--warn-quiet); border-color: var(--warn-line); }
+
+    /* Outstanding balance (client): impossible-to-miss payment CTA. */
+    .outstanding-balance {
+        padding: 1.25rem 1.5rem; border-radius: 14px; margin-bottom: 1.5rem;
+        border: 1px solid rgba(99, 102, 241, 0.35);
+        background: linear-gradient(180deg, rgba(99, 102, 241, 0.10), rgba(255,255,255,0.02));
+    }
+    .outstanding-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+    .outstanding-header h2 { margin: 0 0 0.25rem; font-size: 1.125rem; font-weight: 700; color: var(--ink); }
+    .outstanding-sub { margin: 0; font-size: 0.8125rem; color: var(--ink-3); }
+    .outstanding-total { font-size: 1.5rem; font-weight: 800; color: var(--ink); white-space: nowrap; }
+    .outstanding-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+    .outstanding-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+        padding: 0.875rem 1rem; border-radius: 10px;
+        background: var(--surface-2); border: 1px solid var(--line);
+    }
+    .outstanding-info { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+    .outstanding-project { font-weight: 600; color: var(--ink); font-size: 0.9375rem; }
+    .outstanding-meta { font-size: 0.8125rem; color: var(--ink-3); }
+    .checkout-error { color: var(--err); font-size: 0.875rem; margin: 0 0 0.75rem; }
 
     .onboarding-drive { margin-bottom: 1.5rem; border-color: rgba(99, 102, 241, 0.28); background: linear-gradient(180deg, rgba(99, 102, 241, 0.07), rgba(255,255,255,0.015)); }
     .onboarding-head { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-bottom: 1rem; }

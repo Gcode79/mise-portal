@@ -227,6 +227,38 @@ export const load = async ({ locals }) => {
         }
     }
 
+    // Client outstanding balance: unpaid invoices across the client's
+    // projects, surfaced directly on the dashboard so paying doesn't require
+    // drilling into each project. Invoices has RLS enabled with no
+    // user-facing SELECT policies, so this reads through the admin client
+    // scoped to the client's own project ids (same pattern as the money
+    // glance above — no cross-tenant leak).
+    let outstandingInvoices = [];
+    if (role !== ROLE_ADMIN && role !== ROLE_AGENCY && (projects || []).length > 0) {
+        try {
+            const projectIds = projects.map((p) => p.id);
+            const projectNames = {};
+            for (const p of projects) projectNames[p.id] = p.project_name;
+            const { data: unpaid, error: unpaidErr } = await getAdminClient()
+                .from('invoices')
+                .select('id, project_id, amount_cents, status, due_date, created_at')
+                .in('project_id', projectIds)
+                .in('status', ['sent', 'overdue'])
+                .order('created_at', { ascending: false });
+            if (unpaidErr) throw unpaidErr;
+            outstandingInvoices = (unpaid || []).map((inv) => ({
+                id: inv.id,
+                project_id: inv.project_id,
+                project_name: projectNames[inv.project_id] || 'Project',
+                amount_cents: inv.amount_cents || 0,
+                status: inv.status,
+                due_date: inv.due_date || null,
+            }));
+        } catch (e) {
+            console.error('dashboard outstanding invoices failed:', e);
+        }
+    }
+
     return {
         user,
         role,
@@ -236,6 +268,7 @@ export const load = async ({ locals }) => {
         onboarding,
         money,
         archivedProjects,
+        outstandingInvoices,
         // Agencies with nothing to show get a guided first-run state instead of
         // an empty list. `owned` is the agency/admin-owned count, which is what
         // the first-run copy is about — a client seeing someone else's project in
