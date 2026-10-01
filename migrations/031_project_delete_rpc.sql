@@ -19,11 +19,17 @@
 --   3. Re-verifies the typed-name confirmation against the locked row.
 --   4. Re-checks the financial guard: any paid invoice aborts the delete.
 --      Money history is never destroyed by a project delete.
---   5. Records every storage object referenced by project_files and
---      workspace_files rows (both live in the workspace_files bucket) into
---      the project_storage_cleanup ledger — atomically with the row
+--   5. Records every storage object referenced by project_files rows (vault
+--      uploads; file_path is the object key in the workspace_files bucket)
+--      into the project_storage_cleanup ledger — atomically with the row
 --      deletes, so the wipe and its cleanup record cannot diverge.
---   6. Deletes all child rows in explicit order, then the project row.
+--      (There is no workspace_files TABLE — workspace_files is the bucket
+--      name. An earlier implementation confused the two and queried a
+--      phantom table, so no storage object was ever cleaned. Corrected
+--      here: the only file-metadata table is project_files.)
+--   6. Deletes all child rows in explicit order, then the project row —
+--      including deliverables (legacy approval rows; file_url is a plain
+--      URL, not a storage object, so rows are deleted without ledgering).
 --      Any error rolls the whole transaction back: partial deletion is
 --      impossible, and the caller can report "nothing was changed" honestly.
 --
@@ -119,23 +125,21 @@ begin
 	end if;
 
 	-- 5. Record storage objects in the cleanup ledger, atomically with the
-	-- wipe. Both project_files (vault uploads) and workspace_files rows
-	-- reference objects in the workspace_files bucket.
+	-- wipe. project_files.file_path is the object key in the
+	-- workspace_files bucket (workspace_files is the bucket name, not a
+	-- table — there is no workspace_files table).
 	insert into public.project_storage_cleanup (project_id, bucket, object_path, status)
 	select p_project_id, 'workspace_files', file_path, 'pending'
 	from public.project_files
-	where project_id = p_project_id
-		and file_path is not null
-	union
-	select p_project_id, 'workspace_files', file_path, 'pending'
-	from public.workspace_files
 	where project_id = p_project_id
 		and file_path is not null;
 
 	get diagnostics v_queued = row_count;
 
 	-- 6. Explicit ordered wipe, project row last. Any error aborts the
-	-- whole transaction.
+	-- whole transaction. deliverables rows are deleted too (legacy
+	-- approval panel); their file_url is a plain URL, not a storage
+	-- object, so they are not ledgered.
 	delete from public.intake_answers where project_id = p_project_id;
 	delete from public.intake_questions where project_id = p_project_id;
 	delete from public.contracts where project_id = p_project_id;
@@ -144,7 +148,7 @@ begin
 	delete from public.project_members where project_id = p_project_id;
 	delete from public.project_milestones where project_id = p_project_id;
 	delete from public.project_files where project_id = p_project_id;
-	delete from public.workspace_files where project_id = p_project_id;
+	delete from public.deliverables where project_id = p_project_id;
 	delete from public.project_activities where project_id = p_project_id;
 	delete from public.invoices where project_id = p_project_id;
 	delete from public.projects where id = p_project_id;

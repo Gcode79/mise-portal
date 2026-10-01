@@ -8,8 +8,14 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 import { validateProjectDeletion, PROJECT_DELETE_CHILD_TABLES } from '../src/lib/projectDeletion.js';
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+const migration031 = readFileSync(join(repoRoot, 'migrations/031_project_delete_rpc.sql'), 'utf8');
 
 describe('validateProjectDeletion', () => {
 	it('allows deletion when the typed name matches exactly and no paid invoices exist', () => {
@@ -77,7 +83,7 @@ describe('PROJECT_DELETE_CHILD_TABLES', () => {
 			'intake_questions',
 			'intake_answers',
 			'project_files',
-			'workspace_files',
+			'deliverables',
 			'project_milestones',
 			'project_activities'
 		]) {
@@ -91,5 +97,10 @@ describe('PROJECT_DELETE_CHILD_TABLES', () => {
 
 	it('never lists projects itself (the project row is deleted last, separately)', () => {
 		assert.ok(!PROJECT_DELETE_CHILD_TABLES.includes('projects'));
+	});
+
+	it('matches migration 031 wipe list exactly (app contract and RPC must never drift)', () => {
+		const deletes = [...migration031.matchAll(/delete from public\.(\w+)/g)].map((m) => m[1]);
+		assert.deepEqual(deletes, [...PROJECT_DELETE_CHILD_TABLES, 'projects']);
 	});
 });

@@ -32,7 +32,7 @@ export const PROJECT_DELETE_CHILD_TABLES = [
 	'project_members',
 	'project_milestones',
 	'project_files',
-	'workspace_files',
+	'deliverables',
 	'project_activities',
 	'invoices'
 ];

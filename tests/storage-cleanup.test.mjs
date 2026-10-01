@@ -168,16 +168,36 @@ describe('migration 031 contract', () => {
 		assert.match(migration, /archive it instead/);
 	});
 
-	it('queues storage objects from BOTH file tables (vault uploads live in project_files)', () => {
+	it('queues storage objects from the project_files table only', () => {
 		assert.match(migration, /from public\.project_files/);
-		assert.match(migration, /from public\.workspace_files/);
 		assert.match(migration, /project_storage_cleanup/);
+	});
+
+	it('never references a workspace_files TABLE (workspace_files is the bucket name — the table does not exist)', () => {
+		assert.equal((migration.match(/public\.workspace_files/g) || []).length, 0);
+	});
+
+	it('wipes deliverables rows too (legacy approval panel, project-scoped)', () => {
+		assert.match(migration, /delete from public\.deliverables where project_id = p_project_id/);
 	});
 
 	it('wipes children explicitly with the project row last', () => {
 		const deletes = [...migration.matchAll(/delete from public\.(\w+)/g)].map((m) => m[1]);
-		assert.ok(deletes.length >= 11, `expected 11+ deletes, got ${deletes.length}`);
-		assert.equal(deletes[deletes.length - 1], 'projects');
+		const expected = [
+			'intake_answers',
+			'intake_questions',
+			'contracts',
+			'retainers',
+			'project_invites',
+			'project_members',
+			'project_milestones',
+			'project_files',
+			'deliverables',
+			'project_activities',
+			'invoices',
+			'projects'
+		];
+		assert.deepEqual(deletes, expected);
 		assert.ok(!deletes.includes('project_storage_cleanup'), 'ledger rows must survive the wipe');
 	});
 });
