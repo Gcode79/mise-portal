@@ -436,7 +436,8 @@
 
 	/* Hero */
 	.hero { padding: 5.5rem 0 4rem; text-align: center; position: relative; overflow: hidden; }
-	.hero-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 3.5rem; align-items: center; text-align: left; max-width: 1200px; }
+	.hero .wrap { max-width: 1400px; }
+	.hero-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 4rem; align-items: center; text-align: left; width: 100%; }
 	.hero-copy .eyebrow { margin-bottom: 1.25rem; }
 	.hero-copy h1 { font-size: clamp(2rem, 3.5vw, 2.9rem); }
 	.hero-copy .cta-row { justify-content: flex-start; }
