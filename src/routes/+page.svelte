@@ -78,8 +78,8 @@
 <header class="hero">
 	<div class="wrap">
 		<span class="eyebrow">EVERYTHING IN ITS PLACE</span>
-		<h1>The client portal for <em class="grad">creative studios.</em></h1>
-		<p class="lede">Share work, collect approvals, and give every client a sealed workspace that's unmistakably yours. Less chasing, more creating.</p>
+		<h1>Your files stay <em class="grad">locked</em> until you're paid.</h1>
+		<p class="lede">Mise is the client portal for creative studios. Share work, collect approvals, and lock final deliverables so they release automatically the moment the invoice clears. Less chasing, more creating.</p>
 		<div class="cta-row">
 			<a class="btn btn-pri" href="/signup">Get started</a>
 			<a class="btn btn-ghost" href="#pricing">See plans</a>
@@ -238,6 +238,11 @@
 			</div>
 		</div>
 		<p class="matrix-note">Plan limits are targets while the vault ships — enforcement lands before billing.</p>
+		<div class="fee-math">
+			<h3>About the 3%.</h3>
+			<p>On a $5,000 invoice, Mise costs $150 — only when you get paid. $0 when you don't. No monthly minimums, no setup fees, no charge for chasing.</p>
+			<p>If the vault lock and automatic collection get you paid two weeks faster — or save you one awkward "just following up" email — it's already paid for itself. You're not buying software. You're buying the end of chasing payments.</p>
+		</div>
 	</div>
 </section>
 
@@ -516,6 +521,10 @@
 
 	/* Plan limits note */
 	.matrix-note { margin-top: 1rem; color: var(--muted); font-size: 0.82rem; text-align: center; }
+	.fee-math { max-width: 640px; margin: 2.5rem auto 0; padding: 1.75rem 2rem; border-radius: 12px; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.18); text-align: left; }
+	.fee-math h3 { font-size: 1.15rem; margin: 0 0 0.75rem; color: var(--ink); }
+	.fee-math p { color: var(--muted); font-size: 0.95rem; line-height: 1.6; margin: 0 0 0.75rem; }
+	.fee-math p:last-child { margin-bottom: 0; }
 
 	/* Switching */
 	.switch { padding: 5rem 0; text-align: center; }
