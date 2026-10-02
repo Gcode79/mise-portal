@@ -70,18 +70,6 @@ revoke all on function public.storage_project_access(uuid) from public, anon, au
 -- Bucket policies (workspace_files only)
 -- ---------------------------------------------------------------------------
 
--- Drop the dashboard-created bucket-wide policies if they exist. They were
--- hand-added (default wizard names, not from any migration) with a predicate
--- of ONLY `bucket_id = 'workspace_files'` — no project or path check, so any
--- authenticated user could read every object's metadata and upload anywhere.
---
--- This drop is REQUIRED, not cosmetic. Postgres OR's multiple PERMISSIVE
--- policies for the same command, so leaving them in place would make the
--- entitlement-scoped policies below inert: the old one still grants, and no
--- amount of tightening here could deny it.
-drop policy if exists "Allow authenticated reads"   on storage.objects;
-drop policy if exists "Allow authenticated uploads" on storage.objects;
-
 -- First path segment must be a uuid; anything else fails closed without
 -- raising a cast exception.
 -- NOTE: storage.foldername() is provided by Supabase storage; the avatars

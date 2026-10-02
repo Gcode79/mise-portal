@@ -439,9 +439,9 @@
                         </div>
                         <div class="quick-nav">
                             <a
-                                href="/dashboard/{activeProject.id}"
+                                href={role === 'client' ? `/project/${activeProject.id}` : `/dashboard/${activeProject.id}`}
                                 class="quick-nav-link"
-                                use:slideover={{ title: activeProject.project_name ?? 'Project', subtitle: 'Project overview' }}
+                                use:slideover={{ title: activeProject.project_name ?? 'Project', subtitle: role === 'client' ? 'Client portal' : 'Project overview' }}
                             >
                                 Open Project <span class="arrow">&rarr;</span>
                             </a>
