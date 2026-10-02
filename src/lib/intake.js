@@ -252,13 +252,19 @@ function friendlyRpcError(message) {
 	return m ? m[0] : 'Could not submit answers.';
 }
 
-async function logProjectActivity(admin, { projectId, actorId, action, details }) {
+async function logProjectActivity(admin, { projectId, action, details }) {
 	try {
-		await admin.from('project_activity').insert({
+		// Build a human-readable description from the action and details,
+		// matching the project_activities schema (project_id, action_type,
+		// description). The old code wrote to a non-existent 'project_activity'
+		// table with wrong column names, silently losing the audit trail.
+		const detailStr = details && typeof details === 'object'
+			? Object.entries(details).map(([k, v]) => `${k}: ${v}`).join(', ')
+			: String(details ?? '');
+		await admin.from('project_activities').insert({
 			project_id: projectId,
-			actor_id: actorId ?? null,
-			action,
-			details: details ?? {}
+			action_type: action,
+			description: detailStr ? `${action} — ${detailStr}` : action
 		});
 	} catch (err) {
 		console.error('intake activity log failed:', err);

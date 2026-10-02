@@ -7,7 +7,7 @@
 import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getSupabase } from '$lib/supabaseClient.js';
-import { canAccessProject } from '$lib/vault.js';
+import { canAccessProject, isClientSuspended } from '$lib/vault.js';
 import { getUserRole, ROLE_CLIENT } from '$lib/roles.js';
 import { signContract, getContract } from '$lib/contracts.js';
 import { notifyStudioContractSigned } from '$lib/email.js';
@@ -20,7 +20,7 @@ export const POST = async ({ params, locals, request, getClientAddress }) => {
 	const admin = getAdminClient();
 	const { data: project } = await admin
 		.from('projects')
-		.select('id, agency_id, client_email, project_name, is_archived')
+		.select('id, agency_id, client_email, project_name, is_archived, client_suspended')
 		.eq('id', params.projectId)
 		.maybeSingle();
 	if (!project) throw error(404, 'Project not found.');
@@ -28,6 +28,7 @@ export const POST = async ({ params, locals, request, getClientAddress }) => {
 	const access = await canAccessProject(locals.supabase ?? getSupabase(), user, project);
 	if (!access.allowed) throw error(403, access.reason || 'Not allowed.');
 	if (access.role !== ROLE_CLIENT) throw error(403, 'Only the project client can sign.');
+	if (isClientSuspended(project, access)) throw error(403, 'Client access to this project is suspended.');
 
 	let body = {};
 	try {

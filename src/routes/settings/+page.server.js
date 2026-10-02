@@ -528,7 +528,9 @@ export const actions = {
 			if (!customerId) {
 				const customer = await stripe.customers.create({ email: user.email });
 				customerId = customer.id;
-				await locals.supabase
+				// Server-only write: stripe_customer_id is not writable by
+				// the authenticated role (revoked in migration 035).
+				await getAdminClient()
 					.from('users')
 					.upsert({ email: user.email, stripe_customer_id: customerId }, { onConflict: 'email' });
 			}
@@ -578,7 +580,9 @@ export const actions = {
 				const customers = await stripe.customers.list({ email: user.email, limit: 1 });
 				if (customers.data.length > 0) {
 					customerId = customers.data[0].id;
-					await locals.supabase
+					// Server-only write: stripe_customer_id is not writable by
+					// the authenticated role (revoked in migration 035).
+					await getAdminClient()
 						.from('users')
 						.upsert({ email: user.email, stripe_customer_id: customerId }, { onConflict: 'email' });
 				}

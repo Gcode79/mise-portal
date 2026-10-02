@@ -227,9 +227,12 @@ describe('migration 032 contract', () => {
 	});
 
 	it('scopes every policy to the workspace_files bucket only', () => {
-		const bucketRefs = migration032.match(/bucket_id = 'workspace_files'/g) || [];
+		// Strip SQL comments before counting — a comment references the
+		// bucket name descriptively and must not inflate the policy count.
+		const codeOnly = migration032.replace(/^--.*$/gm, '');
+		const bucketRefs = codeOnly.match(/bucket_id = 'workspace_files'/g) || [];
 		assert.equal(bucketRefs.length, 3);
-		assert.equal((migration032.match(/bucket_id = '/g) || []).length, 3);
+		assert.equal((codeOnly.match(/bucket_id = '/g) || []).length, 3);
 	});
 
 	it('grants select, insert, and delete — and deliberately no update', () => {

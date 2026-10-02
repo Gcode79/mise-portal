@@ -140,7 +140,12 @@ export const POST = async ({ request }) => {
 						if (planKey) updates.plan = planKey;
 						if (existing.role !== ROLE_ADMIN) updates.role = 'agency';
 						const { error: updateError } = await admin.from('users').update(updates).eq('email', email);
-						if (updateError) console.error('webhook user update failed:', updateError);
+						if (updateError) {
+							// Fail the webhook so Stripe retries. Returning 200 here would
+							// leave the subscription out of sync with no recovery path —
+							// the pending grant below must not be deleted on failure.
+							throw new Error(`webhook user update failed: ${updateError.message}`);
+						}
 						await admin.from('pending_agency_grants').delete().eq('email', email);
 					} else {
 						// Brand-new agency: no user row yet (created on first login).
@@ -149,7 +154,9 @@ export const POST = async ({ request }) => {
 							{ email, plan: planKey, stripe_customer_id: customerId },
 							{ onConflict: 'email' }
 						);
-						if (grantError) console.error('grant upsert failed:', grantError);
+						if (grantError) {
+							throw new Error(`grant upsert failed: ${grantError.message}`);
+						}
 					}
 				} else {
 					console.error('checkout.session.completed: missing email or customer', event.id);
