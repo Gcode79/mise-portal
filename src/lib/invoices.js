@@ -360,6 +360,17 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 				// signed-in user at checkout — not just client_email, which
 				// may be a different person (magic-invite members can pay).
 				customer_email: payerEmail || project.client_email || undefined,
+				// Premium checkout customization: invoice-specific messaging on
+				// the Stripe-hosted page. Brand logo/colors come from the Stripe
+				// Dashboard (Settings → Branding); this is the per-invoice copy.
+				custom_text: {
+					submit: {
+						message: `Payment for ${project.project_name} — your files unlock immediately after payment is confirmed.`
+					},
+					terms_of_service_acceptance: {
+						message: `By paying this invoice you agree to the studio's terms of service.`
+					}
+				},
 				// The invoice id rides along so the post-return poll can verify THIS
 				// invoice specifically, not just "any recent payment on the project".
 				success_url: `${origin}/project/${project.id}?invoice=paid&invoice_id=${invoice.id}`,
