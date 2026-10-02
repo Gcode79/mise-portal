@@ -70,6 +70,8 @@ revoke all on function public.storage_project_access(uuid) from public, anon, au
 -- Bucket policies (workspace_files only)
 -- ---------------------------------------------------------------------------
 
+-- Drop the dashboard-created bucket-wide policies if they exist. They were
+-- hand-added (default wizard names, not from any migration) with a predicate
 -- of ONLY `bucket_id = 'workspace_files'` — no project or path check, so any
 -- authenticated user could read every object's metadata and upload anywhere.
 --
