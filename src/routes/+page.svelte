@@ -280,8 +280,7 @@
 			<p class="kicker">FOUNDING STUDIOS</p>
 			<h2>Lock <em>3%</em> for life.</h2>
 			<p class="lede">Mise earns 3% when your clients pay through the vault — 2% on the White-Label plan. If they don't pay, we earn nothing. That stacks with Stripe's 2.9% + 30¢, so roughly 5.9% + 30¢ per payment all-in. That rate goes up as demand grows — founding studios keep 3% forever.</p>
-			<p class="lede fee-roi">Why it's worth it: overdue invoices chase themselves — escalating reminders in your name, an automatic 5% late fee, then a final notice — and your dashboard shows every dollar Mise recovered for you. The fee buys the collection department you never had.</p>
-			<p class="lede fee-roi">Monthly retainers bill themselves — Mise issues the invoice on schedule and chases it if it's late.</p>
+			<p class="lede fee-roi">Why it's worth it: overdue invoices chase themselves — escalating reminders in your name, an automatic 5% late fee, then a final notice. Monthly retainers bill and chase themselves too. Your dashboard shows every dollar Mise recovered for you. The fee buys the collection department you never had.</p>
 		</div>
 		<div class="found-inner">
 			<ul class="found-list">
