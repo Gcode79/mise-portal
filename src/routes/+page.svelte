@@ -76,13 +76,15 @@
 </nav>
 
 <header class="hero">
-	<div class="wrap">
-		<span class="eyebrow">EVERYTHING IN ITS PLACE</span>
-		<h1>Your files stay <em class="grad">locked</em> until you're paid.</h1>
-		<p class="lede">Mise is the client portal for creative studios. Share work, collect approvals, and lock final deliverables so they release automatically the moment the invoice clears. Less chasing, more creating.</p>
-		<div class="cta-row">
-			<a class="btn btn-pri" href="/signup">Get started</a>
-			<a class="btn btn-ghost" href="#pricing">See plans</a>
+	<div class="wrap hero-grid">
+		<div class="hero-copy">
+			<span class="eyebrow">EVERYTHING IN ITS PLACE</span>
+			<h1>Your files stay <em class="grad">locked</em> until you're paid.</h1>
+			<p class="lede">Mise is the client portal for creative studios. Share work, collect approvals, and lock final deliverables so they release automatically the moment the invoice clears. Less chasing, more creating.</p>
+			<div class="cta-row">
+				<a class="btn btn-pri" href="/signup">Get started</a>
+				<a class="btn btn-ghost" href="#pricing">See plans</a>
+			</div>
 		</div>
 
 		<div class="browser">
@@ -434,6 +436,10 @@
 
 	/* Hero */
 	.hero { padding: 5.5rem 0 4rem; text-align: center; position: relative; overflow: hidden; }
+	.hero-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 3.5rem; align-items: center; text-align: left; max-width: 1200px; }
+	.hero-copy .eyebrow { margin-bottom: 1.25rem; }
+	.hero-copy h1 { font-size: clamp(2rem, 3.5vw, 2.9rem); }
+	.hero-copy .cta-row { justify-content: flex-start; }
 	.hero::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 60% 45% at 50% 28%, rgba(99, 102, 241, 0.14), transparent 70%); pointer-events: none; }
 	.eyebrow { display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: var(--cyan); border: 1px solid rgba(125, 211, 252, 0.3); border-radius: 999px; padding: 0.45rem 1.1rem; margin-bottom: 1.75rem; }
 	h1 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(2.6rem, 6vw, 4.4rem); letter-spacing: -0.02em; line-height: 1.08; margin-bottom: 1.4rem; }
@@ -441,7 +447,7 @@
 	.cta-row { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin-bottom: 3.5rem; }
 
 	/* Browser mockup */
-	.browser { max-width: 880px; margin: 0 auto; border-radius: 12px; overflow: hidden; border: 1px solid rgba(125, 211, 252, 0.18); box-shadow: 0 40px 120px rgba(0, 0, 0, 0.6), 0 0 80px rgba(99, 102, 241, 0.1); background: var(--abyss2); text-align: left; }
+	.browser { max-width: 880px; margin: 0 auto; border-radius: 12px; overflow: hidden; border: 1px solid rgba(125, 211, 252, 0.18); box-shadow: 0 40px 120px rgba(0, 0, 0, 0.6), 0 0 80px rgba(99, 102, 241, 0.1); background: var(--abyss2); text-align: left; width: 100%; }
 	.bbar { display: flex; align-items: center; gap: 0.8rem; padding: 0.7rem 1rem; background: #0D1526; border-bottom: 1px solid rgba(125, 211, 252, 0.1); }
 	.dots { display: flex; gap: 0.4rem; }
 	.dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--faint); display: block; }
@@ -591,6 +597,8 @@
 		.smain { padding: 1.1rem 1rem; }
 		.foot-grid { grid-template-columns: 1fr 1fr; }
 		.hero { padding: 3.5rem 0 2rem; }
+		.hero-grid { grid-template-columns: 1fr; gap: 2rem; text-align: center; }
+		.hero-copy .cta-row { justify-content: center; }
 		.band img { height: 52vh; }
 		.bbody { grid-template-columns: 1fr; }
 		.side { display: none; }
