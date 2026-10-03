@@ -79,8 +79,8 @@
 	<div class="wrap hero-grid">
 		<div class="hero-copy">
 			<span class="eyebrow">EVERYTHING IN ITS PLACE</span>
-			<h1>Your files stay <em class="grad">locked</em> until you're paid.</h1>
-			<p class="lede">Mise is the client portal for creative studios. Share work, collect approvals, and lock final deliverables so they release automatically the moment the invoice clears. Less chasing, more creating.</p>
+			<h1>The client portal <em class="grad">creative studios</em> deserve.</h1>
+			<p class="lede">We're building Mise — share work, collect approvals, and lock final deliverables so they release automatically the moment the invoice clears. Vault locking ships at launch. Join as a founding studio and lock your rate for life.</p>
 			<div class="cta-row">
 				<a class="btn btn-pri" href="/signup">Get started</a>
 				<a class="btn btn-ghost" href="#pricing">See plans</a>
@@ -239,7 +239,7 @@
 				<a class="btn btn-ghost" href="#founding-watch">Join the waitlist</a>
 			</div>
 		</div>
-		<p class="matrix-note">Plan limits are targets while the vault ships — enforcement lands before billing.</p>
+		<p class="matrix-note">Mise is in pre-launch. Vault locking and plan limits ship before billing begins — founding studios get early access.</p>
 		<div class="fee-math">
 			<h3>About the 3%.</h3>
 			<p>On a $5,000 invoice, Mise costs $150 — only when you get paid. $0 when you don't. No monthly minimums, no setup fees, no charge for chasing.</p>
@@ -293,7 +293,7 @@
 			</ul>
 			<div class="found-cta">
 				<a class="btn btn-pri" href="#founding-watch">Notify me at cutover</a>
-				<p class="found-note">25 spots. When they're gone, the rate lock goes with them.</p>
+				<p class="found-note">Founding studios lock 3% for life and help shape what we build first.</p>
 			</div>
 		</div>
 
@@ -489,7 +489,7 @@
 	.band .cap span { font-family: 'Fraunces', serif; font-style: italic; font-size: clamp(1.6rem, 4vw, 2.6rem); color: #F2F6FB; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.8); letter-spacing: -0.01em; }
 
 	/* Story */
-	.story { padding: 6rem 0 2rem; }
+	.story { padding: 3rem 0 1.5rem; }
 	.kicker { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: var(--cyan); margin-bottom: 1rem; }
 	h2 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(1.9rem, 4vw, 2.8rem); letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 1rem; }
 	.story-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 2.5rem 0; }
@@ -500,7 +500,7 @@
 	.fusion { text-align: center; font-family: 'Fraunces', serif; font-size: clamp(1.2rem, 2.6vw, 1.6rem); font-style: italic; color: var(--ink); max-width: 640px; margin: 1rem auto 0; line-height: 1.5; }
 
 	/* Product */
-	.product { padding: 5rem 0; }
+	.product { padding: 3rem 0; }
 	.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; margin-top: 2.5rem; }
 	.step { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 2rem; }
 	.step .n { font-family: 'Fraunces', serif; font-style: italic; font-size: 1rem; color: var(--cyan); margin-bottom: 1rem; }
@@ -510,7 +510,7 @@
 	.icon svg { width: 22px; height: 22px; stroke: var(--cyan); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 	/* Pricing */
-	.pricing { padding: 5rem 0 6rem; }
+	.pricing { padding: 3rem 0 3.5rem; }
 	.pricing .head { text-align: center; margin-bottom: 3rem; }
 	.plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; align-items: stretch; }
 	.plan { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 2.4rem 2rem; display: flex; flex-direction: column; }
@@ -533,15 +533,15 @@
 	.fee-math p:last-child { margin-bottom: 0; }
 
 	/* Switching */
-	.switch { padding: 5rem 0; text-align: center; }
+	.switch { padding: 3rem 0; text-align: center; }
 	.switch .lede { max-width: 640px; }
 
 	/* Who it's not for */
-	.notfor { padding: 5rem 0; text-align: center; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
+	.notfor { padding: 3rem 0; text-align: center; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
 	.notfor .lede { max-width: 660px; }
 
 	/* Founding studios */
-	.founding { padding: 5rem 0 4rem; }
+	.founding { padding: 3rem 0 2.5rem; }
 	.fee-roi { margin-top: 1rem; color: var(--cyan); font-weight: 500; }
 	.founding .head { text-align: center; margin-bottom: 2.75rem; }
 	.founding .lede { max-width: 620px; }
@@ -567,7 +567,7 @@
 	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 	/* Final CTA */
-	.final { text-align: center; padding: 4rem 0 6rem; }
+	.final { text-align: center; padding: 2.5rem 0 3.5rem; }
 	.final img { width: 72px; height: 72px; margin-bottom: 1.5rem; }
 
 	/* Footer */
