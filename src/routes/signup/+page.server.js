@@ -58,6 +58,15 @@ export const actions = {
 			const session = await stripe.checkout.sessions.create({
 				customer: customer.id,
 				mode: 'subscription',
+				ui_mode: 'hosted_page',
+				billing_address_collection: 'auto',
+				phone_number_collection: { enabled: false },
+				automatic_tax: { enabled: false },
+				allow_promotion_codes: false,
+				payment_method_collection: 'always',
+				submit_type: 'auto',
+				integration_identifier: 'hosted_web_0001',
+				origin_context: 'web',
 				line_items: [{ price: priceId, quantity: 1 }],
 				// Land on /dashboard, not /login. The dashboard load runs
 				// applyPendingGrants(), which is what promotes a brand-new buyer
