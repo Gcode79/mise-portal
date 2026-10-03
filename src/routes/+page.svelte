@@ -63,7 +63,7 @@
 			<a href="#product">Product</a>
 			<a href="#pricing">Pricing</a>
 			<a href="/login" class="signin-link">Sign in</a>
-			<a class="btn btn-pri btn-sm" href="/signup">Get started</a>
+			<a class="btn btn-pri btn-sm" href="#founding-watch">Join waitlist</a>
 			<button type="button" class="theme-toggle" onclick={toggleTheme} aria-label={$theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} title="Toggle color theme">
 				{#if $theme === 'light'}
 					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -82,7 +82,7 @@
 			<h1>The client portal <em class="grad">creative studios</em> deserve.</h1>
 			<p class="lede">We're building Mise — share work, collect approvals, and lock final deliverables so they release automatically the moment the invoice clears. Vault locking ships at launch. Join as a founding studio and lock your rate for life.</p>
 			<div class="cta-row">
-				<a class="btn btn-pri" href="/signup">Get started</a>
+				<a class="btn btn-pri" href="#founding-watch">Join waitlist</a>
 				<a class="btn btn-ghost" href="#pricing">See plans</a>
 			</div>
 		</div>
@@ -197,7 +197,7 @@
 				<p class="price">$29<small>/month</small></p>
 				<ul>
 					<li>Up to 5 clients</li>
-					<li>25 GB file vault</li>
+					<li>100 GB file vault</li>
 					<li>3 payment milestones per project</li>
 					<li>1K client previews</li>
 					<li>File sharing &amp; approvals</li>
@@ -213,7 +213,7 @@
 				<ul>
 					<li>Everything in Solo</li>
 					<li>Up to 25 clients</li>
-					<li>100 GB file vault</li>
+					<li>500 GB file vault</li>
 					<li>10 payment milestones per project</li>
 					<li>2K client previews</li>
 					<li>Priority support</li>
@@ -229,7 +229,7 @@
 				<ul>
 					<li>Everything in Studio</li>
 					<li>Unlimited clients</li>
-					<li>500 GB file vault</li>
+					<li>2 TB file vault</li>
 					<li>Unlimited payment milestones</li>
 					<li>4K client previews</li>
 					<li>Remove Mise branding from your client portal</li>
@@ -323,8 +323,8 @@
 	<div class="wrap">
 		<img src="/images/mise-tunnel-mark.png" alt="Mise" width="72" height="72" />
 		<h2>Ready when <em>you</em> are.</h2>
-		<p class="lede" style="margin-bottom:2rem">Set up in minutes. Invite your first client today.</p>
-		<a class="btn btn-pri" href="/signup">Get started</a>
+		<p class="lede" style="margin-bottom:2rem">Join the waitlist. We'll notify you at launch.</p>
+		<a class="btn btn-pri" href="#founding-watch">Join waitlist</a>
 	</div>
 </section>
 
