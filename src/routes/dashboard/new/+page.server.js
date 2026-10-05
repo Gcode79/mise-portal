@@ -123,7 +123,7 @@ export const actions = {
             }
             newProject = data;
         } catch (e) {
-            console.error('Project insert failed:', e?.message);
+            console.error('Project insert failed:', /** @type {any} */ (e)?.message);
             return fail(500, { ...values, error: 'Could not create the project. Please try again.' });
         }
 

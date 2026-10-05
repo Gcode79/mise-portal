@@ -35,7 +35,8 @@ export const POST = async ({ params, locals, request }) => {
 	// Studio write access: subscription must allow writes (API route adaptation —
 	// requireStudioWriteAccess expects (user, fail) for form actions; here we
 	// check directly and throw a 403 via error()).
-	const access = studioWriteAccess(locals.user);
+	// ownProject() above already threw 401 if no user, so locals.user is set.
+	const access = studioWriteAccess(/** @type {any} */ (locals.user));
 	if (!access.allowed) throw error(403, access.message || 'Subscription does not allow writes.');
 
 	/** @type {any} */

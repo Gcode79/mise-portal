@@ -1,4 +1,4 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, redirect, error } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
@@ -35,7 +35,6 @@ export const load = async ({ locals }) => {
 	}
 
 	const role = await getUserRole(locals.supabase, user);
-	if (!role) throw error(403, 'Workspace settings are for agency accounts.');
 	requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY], 'Workspace settings are for agency accounts.');
 
 	const { data: userRecord } = await locals.supabase

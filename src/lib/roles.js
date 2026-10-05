@@ -25,12 +25,12 @@ export async function getUserRole(supabase, user) {
 }
 
 /** Throw 403 unless role is in the allowed list. Returns the role for chaining.
- * @param {string} role
+ * @param {string | null} role
  * @param {string[]} allowed
  * @param {string} [message]
  * @returns {string}
  */
 export function requireRoles(role, allowed, message = 'Unauthorized') {
-	if (!allowed.includes(role)) throw error(403, message);
-	return role;
+	if (!role || !allowed.includes(role)) throw error(403, message);
+	return /** @type {string} */ (role);
 }

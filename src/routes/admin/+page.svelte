@@ -7,6 +7,7 @@
 
     const money = $derived(data.money ?? { rows: [], totals: {} });
     const reconcile = $derived(data.reconcile ?? { available: false, stuck: [] });
+    /** @param {number} cents @returns {string} */
     const fmt = (cents) =>
         '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 </script>

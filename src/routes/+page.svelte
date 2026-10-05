@@ -12,6 +12,7 @@
 
 	onMount(() => initTheme());
 
+	/** @param {SubmitEvent} e */
 	async function submitInterest(e) {
 		e.preventDefault();
 		error = '';
