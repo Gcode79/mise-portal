@@ -52,6 +52,25 @@ export async function applyPendingGrants(admin, user) {
 			console.error('applyPendingGrants promotion failed:', promoteErr);
 			return null;
 		}
+		// Clickwrap audit trail: log the ToS/Privacy acceptance now that the
+		// user row exists. Idempotent — a redelivered grant re-run won't
+		// duplicate because the grant is deleted below.
+		if (grant.tos_version) {
+			const { error: acceptErr } = await admin.from('terms_acceptances').insert({
+				user_id: user.id,
+				email,
+				ip_address: grant.consent_ip || null,
+				accepted_at: grant.consent_at || new Date().toISOString(),
+				tos_version: grant.tos_version,
+				privacy_version: grant.privacy_version || 'unknown',
+				user_agent: grant.consent_ua || null
+			});
+			if (acceptErr) {
+				console.error('applyPendingGrants terms acceptance log failed:', acceptErr.message);
+				// Non-fatal: the grant still applies. The missing audit row
+				// is logged for manual backfill.
+			}
+		}
 		await admin.from('pending_agency_grants').delete().eq('email', email);
 		return grant.plan;
 	} catch (err) {

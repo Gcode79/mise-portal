@@ -147,7 +147,9 @@
             Disputes will be resolved by binding arbitration in Honolulu,
             Hawaii, under the rules of the American Arbitration Association,
             rather than in court — except that either party may seek
-            injunctive relief in any court of competent jurisdiction.
+            injunctive relief in any court of competent jurisdiction. You
+            waive any right to participate in a class action, class
+            arbitration, or other representative proceeding against us.
         </p>
 
         <h2>15. Changes to these terms</h2>

@@ -58,6 +58,10 @@ export const actions = {
 			// crashing the whole route at import time.
 			const stripe = new Stripe(env.STRIPE_SECRET_KEY);
 			const customer = await stripe.customers.create({ email });
+			// Clickwrap audit trail: capture consent metadata at form time and
+			// pass through Stripe metadata so the webhook can log it when the
+			// user row is created. TOS_VERSION must match the "Last updated"
+			// date on /terms.
 			const session = await stripe.checkout.sessions.create({
 				customer: customer.id,
 				mode: 'subscription',
@@ -80,7 +84,15 @@ export const actions = {
 				// ends up back here, so the grant still applies.
 				success_url: `${url.origin}/dashboard?welcome=agency`,
 				cancel_url: `${url.origin}/signup?plan=${planKey}`,
-				metadata: { plan: planKey, email },
+				metadata: {
+					plan: planKey,
+					email,
+					tos_version: '2026-10-05',
+					privacy_version: '2026-09-30',
+					consent_ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('cf-connecting-ip') || 'unknown',
+					consent_ua: (request.headers.get('user-agent') || '').slice(0, 500),
+					consent_at: new Date().toISOString()
+				},
 				subscription_data: {
 					trial_period_days: 14,
 					metadata: { plan: planKey, email }

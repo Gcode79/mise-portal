@@ -155,12 +155,39 @@ export const POST = async ({ request }) => {
 							// the pending grant below must not be deleted on failure.
 							throw new Error(`webhook user update failed: ${updateError.message}`);
 						}
+						// Clickwrap audit trail: user row exists, log acceptance directly.
+						// Idempotent via the stripe event claim (webhook redeliveries
+						// won't re-run this block).
+						if (session.metadata?.tos_version) {
+							const { data: userRow } = await admin.from('users').select('id').eq('email', email).single();
+							if (userRow) {
+								await admin.from('terms_acceptances').insert({
+									user_id: userRow.id,
+									email,
+									ip_address: session.metadata?.consent_ip || null,
+									accepted_at: session.metadata?.consent_at || new Date().toISOString(),
+									tos_version: session.metadata.tos_version,
+									privacy_version: session.metadata?.privacy_version || 'unknown',
+									user_agent: session.metadata?.consent_ua || null
+								});
+							}
+						}
 						await admin.from('pending_agency_grants').delete().eq('email', email);
 					} else {
 						// Brand-new agency: no user row yet (created on first login).
 						// Park the grant; applyPendingGrants() applies it on first page load.
+						// Consent metadata rides along so the acceptance can be audit-logged.
 						const { error: grantError } = await admin.from('pending_agency_grants').upsert(
-							{ email, plan: planKey, stripe_customer_id: customerId },
+							{
+								email,
+								plan: planKey,
+								stripe_customer_id: customerId,
+								tos_version: session.metadata?.tos_version || null,
+								privacy_version: session.metadata?.privacy_version || null,
+								consent_ip: session.metadata?.consent_ip || null,
+								consent_ua: session.metadata?.consent_ua || null,
+								consent_at: session.metadata?.consent_at || null
+							},
 							{ onConflict: 'email' }
 						);
 						if (grantError) {
