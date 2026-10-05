@@ -481,7 +481,7 @@
 			role="presentation"
 			onclick={closePreview}
 		></div>
-		<aside class="preview-panel" role="dialog" aria-modal="true" aria-label="Asset preview">
+		<div class="preview-panel" role="dialog" aria-modal="true" aria-label="Asset preview">
 			<div class="preview-head">
 				<div>
 					<h3 class="preview-title">{vaultPreview?.name ?? data.deliverable.title ?? 'Asset'}</h3>
@@ -619,7 +619,7 @@
 					</div>
 				{/if}
 			</div>
-		</aside>
+		</div>
 	{/if}
 
 	<div hidden={activeTab !== 'invoices'}>

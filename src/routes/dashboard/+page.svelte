@@ -525,10 +525,10 @@
         </div>
 
         {#if toolsOpen}
-            <div class="modal-backdrop" in:fade={{ duration: reduceMotion ? 0 : 150 }} out:fade={{ duration: reduceMotion ? 0 : 180 }} onclick={closeTools}>
-                <div class="modal-card" role="dialog" aria-modal="true" aria-label="Studio tools" tabindex="-1" bind:this={modalCard} in:scale={{ duration: reduceMotion ? 0 : 220, start: 0.96 }} out:scale={{ duration: reduceMotion ? 0 : 180, start: 0.96 }} onclick={(e) => e.stopPropagation()}>
+            <div class="modal-backdrop" role="button" tabindex="0" aria-label="Close dialog" in:fade={{ duration: reduceMotion ? 0 : 150 }} out:fade={{ duration: reduceMotion ? 0 : 180 }} onclick={closeTools} onkeydown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') closeTools(); }}>
+                <div class="modal-card" role="dialog" aria-modal="true" aria-label="Studio tools" tabindex="-1" bind:this={modalCard} in:scale={{ duration: reduceMotion ? 0 : 220, start: 0.96 }} out:scale={{ duration: reduceMotion ? 0 : 180, start: 0.96 }} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
                     <div class="modal-head">
-                        <div class="modal-tabs" role="tablist" aria-label="Studio tools" onkeydown={tabKeydown}>
+                        <div class="modal-tabs" role="tablist" aria-label="Studio tools" tabindex="0" onkeydown={tabKeydown}>
                             <button type="button" role="tab" id="tools-tab-billing" aria-controls="tools-panel-billing" data-tab="billing" aria-selected={toolsTab === 'billing'} tabindex={toolsTab === 'billing' ? 0 : -1} class="modal-tab" class:active={toolsTab === 'billing'} onclick={() => (toolsTab = 'billing')}>Billing</button>
                             <button type="button" role="tab" id="tools-tab-tax" aria-controls="tools-panel-tax" data-tab="tax" aria-selected={toolsTab === 'tax'} tabindex={toolsTab === 'tax' ? 0 : -1} class="modal-tab" class:active={toolsTab === 'tax'} onclick={() => (toolsTab = 'tax')}>Tax export</button>
                             {#if (archivedProjects ?? []).length > 0}

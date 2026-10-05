@@ -55,11 +55,14 @@
     const displayName = $derived(nameDraft ?? data.branding?.studioName ?? '');
     // Initialized from saved values: the color text field is the clearable
     // source of truth (empty it to clear), the picker is a visual aid.
+    // svelte-ignore state_referenced_locally -- intentional snapshot: these are
+    // editable drafts bound with bind:value, not live views of server data.
     let previewColor = $state(data.branding?.brandColor ?? '#6366F1');
+    // svelte-ignore state_referenced_locally -- intentional snapshot (see above).
     let previewLogo = $state(data.branding?.logoUrl ?? '');
 
-    const successMsg = /** @type {any} */ (data).success === 'true';
-    const canceledMsg = /** @type {any} */ (data).canceled === 'true';
+    const successMsg = $derived(/** @type {any} */ (data).success === 'true');
+    const canceledMsg = $derived(/** @type {any} */ (data).canceled === 'true');
 
     // Derived from data (not snapshots): after an action + invalidateAll(),
     // the membership card, usage bars, and billing date must reflect the
@@ -100,12 +103,13 @@
         return statusStyles[/** @type {keyof typeof statusStyles} */ (status)] || statusStyles.none;
     }
 
-    const statusLabel =
+    const statusLabel = $derived(
         m.subscriptionStatus === 'active'
             ? 'Active'
             : m.subscriptionStatus === 'none'
               ? 'No subscription'
-              : m.subscriptionStatus;
+              : m.subscriptionStatus
+    );
 
     // Stripe Connect onboarding: POST for a fresh onboarding link, then hand
     // the browser to Stripe. Runs once after mount.
@@ -411,7 +415,7 @@
                 {#if data.profile?.avatarUrl}
                     <img
                         src={data.profile.avatarUrl}
-                        alt="Your profile photo"
+                        alt="Your profile"
                         class="avatar-preview"
                     />
                 {:else}

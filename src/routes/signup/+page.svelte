@@ -5,6 +5,8 @@
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
 	let { plans, planOrder, selectedPlan } = $derived(data);
+	// svelte-ignore state_referenced_locally -- intentional snapshot: user picks
+	// a plan via radio buttons; must not reset if props update.
 	let plan = $state(form?.plan ?? selectedPlan ?? 'studio');
 </script>
 

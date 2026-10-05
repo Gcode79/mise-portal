@@ -104,9 +104,9 @@
 						<span>Mise</span>
 					</div>
 					<div class="snav">
-						<a class="on">Projects</a>
-						<a>Approvals <span class="badge">2</span></a>
-						<a>Clients</a>
+						<button type="button" class="on">Projects</button>
+						<button type="button">Approvals <span class="badge">2</span></button>
+						<button type="button">Clients</button>
 					</div>
 				</aside>
 				<div class="smain">
@@ -568,8 +568,8 @@
 	.sbrand img { width: 26px; height: 26px; display: block; }
 	.sbrand span { font-family: 'Fraunces', serif; font-weight: 600; font-size: 1.05rem; }
 	.snav { display: flex; flex-direction: column; gap: 0.25rem; }
-	.snav a { display: flex; align-items: center; justify-content: space-between; text-decoration: none; color: var(--muted); font-size: 0.83rem; font-weight: 500; padding: 0.55rem 0.7rem; border-radius: 9px; }
-	.snav a.on { background: rgba(99, 102, 241, 0.16); color: var(--ink); }
+	.snav button { display: flex; align-items: center; justify-content: space-between; text-decoration: none; color: var(--muted); font-size: 0.83rem; font-weight: 500; padding: 0.55rem 0.7rem; border-radius: 9px; background: none; border: none; width: 100%; text-align: left; cursor: pointer; font-family: inherit; }
+	.snav button.on { background: rgba(99, 102, 241, 0.16); color: var(--ink); }
 	.badge { font-size: 0.68rem; font-weight: 700; background: linear-gradient(135deg, var(--cyan), var(--indigo)); color: #06121f; border-radius: 999px; padding: 0.1rem 0.5rem; }
 	.smain { padding: 1.4rem 1.5rem; }
 	.phead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.2rem; flex-wrap: wrap; gap: 0.6rem; }
@@ -674,7 +674,6 @@
 	/* Founding studios */
 	.founding { padding: 3rem 0 2.5rem; }
 	.founding .head { text-align: center; margin-bottom: 2.75rem; }
-	.founding .lede { max-width: 620px; }
 	.fee-blocks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; max-width: 960px; margin: 2rem auto 0; text-align: left; }
 	.fee-block { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 1.6rem; }
 	.fee-block h4 { font-size: 1rem; font-weight: 700; margin-bottom: 0.6rem; color: var(--ink); }

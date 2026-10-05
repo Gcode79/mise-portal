@@ -42,20 +42,24 @@
             {#if form?.error && !form?.deleteProject}<div class="error-banner">{form.error}</div>{/if}
 
             <div class="input-group">
-                <label>Project Name</label>
+                <label>Project Name
                 <input type="text" name="project_name" value={data.project.project_name} required />
+                </label>
             </div>
             <div class="input-group">
-                <label>Client Email</label>
+                <label>Client Email
                 <input type="email" name="client_email" value={data.project.client_email || ''} />
+                </label>
             </div>
             <div class="input-group">
-                <label>Brand Color</label>
+                <label>Brand Color
                 <input type="color" name="brand_color" value={data.project.brand_color} />
+                </label>
             </div>
             <div class="input-group">
-                <label>Logo URL</label>
+                <label>Logo URL
                 <input type="url" name="logo_url" value={data.project.logo_url || ''} />
+                </label>
             </div>
             <div class="input-group">
                 <label for="booking_url">Booking link <span class="hint">(Calendly / Cal.com URL)</span></label>
@@ -85,7 +89,7 @@
                 invoices, contracts, retainers and intake records. Projects with paid
                 invoices can't be deleted — archive those instead.
             </p>
-            <button type="button" class="delete-btn" on:click={() => (confirmingDelete = true)}>
+            <button type="button" class="delete-btn" onclick={() => (confirmingDelete = true)}>
                 Delete project
             </button>
         {:else}
@@ -114,7 +118,7 @@
                     <button type="submit" class="delete-confirm-btn" disabled={isDeleting || !deleteReady}>
                         {isDeleting ? 'Deleting...' : 'Permanently delete'}
                     </button>
-                    <button type="button" class="cancel-btn" on:click={cancelDelete}>Cancel</button>
+                    <button type="button" class="cancel-btn" onclick={cancelDelete}>Cancel</button>
                 </div>
             </form>
         {/if}

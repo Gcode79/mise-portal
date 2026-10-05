@@ -668,6 +668,8 @@
                         </ul>
                     {/if}
                 </div>
+            </div>
+        </div>
 
 <div class="toast-container">
     {#each toasts as toast (toast.id)}
@@ -722,8 +724,8 @@
 </div>
 
 {#if selectedMedia}
-    <div class="lightbox-overlay fade-in-up" onclick={closeMedia}>
-        <div class="lightbox-content" onclick={(e) => e.stopPropagation()}>
+    <div class="lightbox-overlay fade-in-up" role="button" tabindex="0" onclick={closeMedia} onkeydown={(e) => { if (e.key === 'Escape') closeMedia(); }}>
+        <div class="lightbox-content" role="button" tabindex="0" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
             <button class="close-lightbox" onclick={closeMedia}>✕</button>
             
             {#if mediaType === 'image'}
@@ -731,7 +733,7 @@
             {:else if mediaType === 'pdf'}
                 <iframe src={selectedMedia} title="PDF Preview" frameborder="0"></iframe>
             {:else if mediaType === 'video'}
-                <video src={selectedMedia} controls autoplay></video>
+                <video src={selectedMedia} controls autoplay><track kind="captions" src="" srclang="en" label="English" /></video>
             {:else}
                 <div class="unsupported-media">
                     <p>Preview not available for this file type.</p>
