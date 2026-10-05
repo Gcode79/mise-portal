@@ -38,6 +38,9 @@ export const actions = {
 		if (planKey === 'whitelabel') {
 			return fail(400, { email, plan: planKey, error: 'White-Label is coming soon — pick Solo or Studio to start today.' });
 		}
+		if (formData.get('terms_agreed') !== 'on') {
+			return fail(400, { email, plan: planKey, error: 'Please agree to the Terms of Service and Privacy Policy to continue.' });
+		}
 
 		const priceId = env[PLAN_PRICE_ENV[/** @type {keyof typeof PLAN_PRICE_ENV} */ (planKey)]];
 		if (!priceId) {

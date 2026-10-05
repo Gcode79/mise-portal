@@ -111,17 +111,53 @@
             Mise is provided "as is", without warranties of any kind. To the
             maximum extent the law allows, our total liability for any claim
             relating to the service is limited to the fees you paid us in the
-            12 months before the claim arose.
+            12 months before the claim arose. We are not liable for indirect,
+            incidental, special, or consequential damages, including lost
+            profits or lost data, even if we were advised of the possibility.
         </p>
 
-        <h2>11. Changes to these terms</h2>
+        <h2>11. License grant</h2>
+        <p>
+            We grant you a limited, non-exclusive, non-transferable, and
+            revocable license to access and use Mise as a service during your
+            subscription. The software is licensed, not sold. You may not
+            reverse-engineer, decompile, modify, resell, sublicense, or use
+            automated tools to scrape the platform.
+        </p>
+
+        <h2>12. Our intellectual property</h2>
+        <p>
+            All source code, software architecture, branding, trademarks,
+            custom UI elements, and other intellectual property in Mise
+            remain our exclusive property. Nothing in these terms transfers
+            any ownership interest to you.
+        </p>
+
+        <h2>13. Aggregate data</h2>
+        <p>
+            You retain ownership of your proprietary content. We may collect
+            anonymized, aggregated usage telemetry — stripped of anything
+            that identifies you or your clients — to operate, benchmark, and
+            improve the service.
+        </p>
+
+        <h2>14. Governing law and disputes</h2>
+        <p>
+            These terms are governed by the laws of the State of Hawaii.
+            Disputes will be resolved by binding arbitration in Honolulu,
+            Hawaii, under the rules of the American Arbitration Association,
+            rather than in court — except that either party may seek
+            injunctive relief in any court of competent jurisdiction.
+        </p>
+
+        <h2>15. Changes to these terms</h2>
         <p>
             We may update these terms as the product grows. Material changes
             will be posted here with a new "last updated" date, and continued
             use of Mise after they take effect means you accept them.
         </p>
 
-        <h2>12. Contact</h2>
+        <h2>16. Contact</h2>
         <p>
             Mise Portal — <a class="mono" href="mailto:support@miseportal.com">support@miseportal.com</a>
         </p>

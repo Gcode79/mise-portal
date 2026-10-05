@@ -8,6 +8,7 @@
 	// svelte-ignore state_referenced_locally -- intentional snapshot: user picks
 	// a plan via radio buttons; must not reset if props update.
 	let plan = $state(form?.plan ?? selectedPlan ?? 'studio');
+	let agreed = $state(false);
 </script>
 
 <svelte:head>
@@ -47,7 +48,12 @@
 				<p class="error-text">{form.error}</p>
 			{/if}
 
-			<button type="submit" class="cta-btn">Continue to secure checkout</button>
+			<label class="clickwrap">
+				<input type="checkbox" name="terms_agreed" bind:checked={agreed} required />
+				<span>I agree to the <a href="/terms" use:slideover={{ title: 'Terms of Service' }}>Terms of Service</a> and <a href="/privacy" use:slideover={{ title: 'Privacy Policy' }}>Privacy Policy</a>.</span>
+			</label>
+
+			<button type="submit" class="cta-btn" disabled={!agreed}>Continue to secure checkout</button>
 		</form>
 
 		<ul class="assurances">
@@ -55,10 +61,6 @@
 			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>No charge until it ends</li>
 			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Cancel anytime</li>
 		</ul>
-
-		<p class="fine-print">
-			By continuing, you agree to our <a href="/terms" use:slideover={{ title: 'Terms of Service' }}>Terms of Service</a> and <a href="/privacy" use:slideover={{ title: 'Privacy Policy' }}>Privacy Policy</a>.
-		</p>
 
 		<p class="fine-print">
 			Already have an account?
@@ -93,6 +95,10 @@
 	.cta-btn:active { transform: scale(0.97); }
 	.cta-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 	.error-text { color: var(--err); font-size: 0.8125rem; margin: 0; text-align: center; }
+	.clickwrap { display: flex; align-items: flex-start; gap: 0.625rem; cursor: pointer; font-size: 0.875rem; color: var(--ink-3); line-height: 1.5; }
+	.clickwrap input[type="checkbox"] { margin-top: 0.2rem; accent-color: var(--accent); width: 1rem; height: 1rem; flex: none; cursor: pointer; }
+	.clickwrap a { color: var(--accent); text-decoration: none; }
+	.cta-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 	.assurances { list-style: none; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 1.25rem 0 0; padding: 0; }
 	.assurances li { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--ink-3); font-size: 0.8125rem; font-weight: 500; }
 	.assurances svg { color: var(--ok); flex: none; }
