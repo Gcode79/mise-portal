@@ -54,6 +54,8 @@ begin
     (v_project_id, '00000000-0000-0000-0000-000000000003/released-file.pdf', true, now(), null),
     -- T3: soft-deleted (was released, now trashed)
     (v_project_id, '00000000-0000-0000-0000-000000000003/trashed-file.pdf', true, now(), now()),
+    -- T3b: soft-deleted + NEVER released (unpaid invoice, then trashed) — critical case
+    (v_project_id, '00000000-0000-0000-0000-000000000003/trashed-locked-file.pdf', true, null, now()),
     -- T5: non-vault file
     (v_project_id, '00000000-0000-0000-0000-000000000003/regular-doc.pdf', false, null, null),
     -- T4: released file in suspended project
@@ -138,6 +140,35 @@ begin
     raise exception 'T3 FAILED: studio can read trashed file via RLS';
   else
     raise notice 'T3 PASSED: studio denied trashed file via RLS (uses admin client in app)';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- T3b: Soft-deleted + NEVER released (GAP 1 critical case)
+-- A vault file with unpaid invoice that was trashed must NEVER be readable.
+-- This is the inversion bug: deleted_at was ANDed inside the blocker, so
+-- trashed+locked files were readable. Must be denied for everyone.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_result boolean;
+begin
+  -- Client: denied (critical — unpaid invoice + trashed = still locked)
+  perform test_set_auth('00000000-0000-0000-0000-000000000002', 'client@test.com');
+  select public.storage_vault_file_readable('00000000-0000-0000-0000-000000000003/trashed-locked-file.pdf') into v_result;
+  if v_result then
+    raise exception 'T3b FAILED: client can read trashed+unreleased file (vault promise inverted!)';
+  else
+    raise notice 'T3b PASSED: client denied trashed+unreleased file';
+  end if;
+
+  -- Studio via RLS: also denied
+  perform test_set_auth('00000000-0000-0000-0000-000000000001', 'studio@test.com');
+  select public.storage_vault_file_readable('00000000-0000-0000-0000-000000000003/trashed-locked-file.pdf') into v_result;
+  if v_result then
+    raise exception 'T3b FAILED: studio can read trashed+unreleased file via RLS';
+  else
+    raise notice 'T3b PASSED: studio denied trashed+unreleased file via RLS';
   end if;
 end $$;
 
