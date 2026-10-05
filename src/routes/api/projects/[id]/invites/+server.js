@@ -47,13 +47,13 @@ export const POST = async ({ params, locals, request, url }) => {
 	// Subscription gate: a studio past grace can't invite new clients.
 	{
 		const role = await getUserRole(locals.supabase, locals.user);
-		const profile = await loadSubscriptionProfile(locals.supabase, locals.user.id);
+		const profile = await loadSubscriptionProfile(locals.supabase, /** @type {any} */ (locals.user).id);
 		const access = studioWriteAccess({
 			role,
 			subscription_status: profile?.subscription_status,
 			subscription_past_due_since: profile?.subscription_past_due_since
 		});
-		if (!access.allowed) throw error(403, access.message);
+		if (!access.allowed) throw error(403, access.message ?? 'Not allowed');
 	}
 	let /** @type {{ maxUses?: unknown, ttlDays?: unknown }} */ body = {};
 	try {

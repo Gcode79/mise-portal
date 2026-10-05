@@ -47,7 +47,7 @@ export const POST = async ({ request }) => {
 		console.error('invoice-reminders: archived lookup failed, aborting sweep:', archivedError.message);
 		return json({ error: 'Archived-project lookup failed.' }, { status: 500 });
 	}
-	const archivedIds = new Set((archivedProjects ?? []).map((p) => p.id));
+	const archivedIds = new Set((archivedProjects ?? []).map(/** @param {any} p @returns {any} */ (p) => p.id));
 
 	// Sent invoices past due. Overdue ones already flipped stay overdue and
 	// keep their reminder cadence. Invoices with no due date are treated as
@@ -212,7 +212,7 @@ export const POST = async ({ request }) => {
 						} catch (expireErr) {
 							console.error(
 								'invoice-reminders: stale session expire failed (non-fatal):',
-								expireErr?.message ?? expireErr
+								/** @type {any} */ (expireErr)?.message ?? expireErr
 							);
 						}
 					}
@@ -259,6 +259,7 @@ export const POST = async ({ request }) => {
 
 		// First touch stamps dunning_entered_at — the recovery-attribution
 		// trigger keys off it. Never overwritten once set.
+		/** @type {{ last_reminder_at: string; reminder_count: number; dunning_stage: number; dunning_entered_at?: string }} */
 		const bookkeeping = {
 			last_reminder_at: now.toISOString(),
 			reminder_count: (inv.reminder_count ?? 0) + 1,
@@ -288,6 +289,8 @@ export const POST = async ({ request }) => {
  * The debt went cold: REMINDER_MAX reminders sent, still unpaid. Tell the
  * studio owner once so it never rots silently. The activity row doubles as
  * the sent-once marker — no migration needed.
+ * @param {any} admin
+ * @param {any} inv
  * @returns {Promise<boolean>} true when a new escalation was sent
  */
 async function escalateColdDebt(admin, inv) {

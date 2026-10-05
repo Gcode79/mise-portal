@@ -11,6 +11,7 @@ const MAX_NAME = 120;
 const MAX_EMAIL = 254;
 const CHALLENGES = new Set(['organized', 'approvals', 'paid-first', 'tools']);
 
+/** @param {string} error @returns {Response} */
 const bad = (error) => json({ error }, { status: 400 });
 
 export const POST = async ({ request }) => {
@@ -47,7 +48,7 @@ export const POST = async ({ request }) => {
 			return json({ error: 'Could not save that. Please try again.' }, { status: 500 });
 		}
 	} catch (e) {
-		console.error('founding-interest handler error:', e?.message);
+		console.error('founding-interest handler error:', /** @type {any} */ (e)?.message);
 		return json({ error: 'Could not save that. Please try again.' }, { status: 500 });
 	}
 

@@ -19,6 +19,11 @@ import { canAccessProject, loadProjectForUser } from '$lib/vault.js';
  * reconciler — different timestamps — doesn't belong to this payment).
  * The client banner branches on it so it never claims "your files are
  * ready" when this payment released nothing.
+ * @param {any} admin
+ * @param {string} projectId
+ * @param {string | null} milestoneId
+ * @param {string} paidAt
+ * @returns {Promise<number>}
  */
 async function countReleasedFiles(admin, projectId, milestoneId, paidAt) {
 	const base = () =>

@@ -7,7 +7,7 @@ import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { createContract, listContracts } from '$lib/contracts.js';
-import { requireStudioWriteAccess } from '$lib/subscription.js';
+import { studioWriteAccess } from '$lib/subscription.js';
 
 async function ownProject(/** @type {any} */ locals, /** @type {string} */ projectId) {
 	const user = locals.user;
@@ -32,8 +32,13 @@ export const GET = async ({ params, locals }) => {
 
 export const POST = async ({ params, locals, request }) => {
 	await ownProject(locals, params.projectId);
-	await requireStudioWriteAccess(locals);
+	// Studio write access: subscription must allow writes (API route adaptation —
+	// requireStudioWriteAccess expects (user, fail) for form actions; here we
+	// check directly and throw a 403 via error()).
+	const access = studioWriteAccess(locals.user);
+	if (!access.allowed) throw error(403, access.message || 'Subscription does not allow writes.');
 
+	/** @type {any} */
 	let body = {};
 	try {
 		body = await request.json();
@@ -43,7 +48,7 @@ export const POST = async ({ params, locals, request }) => {
 	try {
 		const contract = await createContract(getAdminClient(), {
 			projectId: params.projectId,
-			agencyId: locals.user.id,
+			agencyId: /** @type {any} */ (locals.user).id,
 			title: body.title,
 			body: body.body
 		});

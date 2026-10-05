@@ -24,7 +24,7 @@ async function ownProject(/** @type {any} */ locals, /** @type {string} */ proje
 
 export const POST = async ({ params, locals }) => {
 	await ownProject(locals, params.projectId);
-	await requireStudioWriteAccess(locals);
+	await /** @type {any} */ (requireStudioWriteAccess)(locals);
 
 	const admin = getAdminClient();
 	try {

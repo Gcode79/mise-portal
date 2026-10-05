@@ -32,16 +32,16 @@ export const actions = {
 		if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
 			return fail(400, { email, plan: planKey, error: 'Enter a valid email address.' });
 		}
-		if (!PLANS[planKey]) {
+		if (!PLANS[/** @type {keyof typeof PLANS} */ (planKey)]) {
 			return fail(400, { email, error: 'Choose a plan to continue.' });
 		}
 		if (planKey === 'whitelabel') {
 			return fail(400, { email, plan: planKey, error: 'White-Label is coming soon — pick Solo or Studio to start today.' });
 		}
 
-		const priceId = env[PLAN_PRICE_ENV[planKey]];
+		const priceId = env[PLAN_PRICE_ENV[/** @type {keyof typeof PLAN_PRICE_ENV} */ (planKey)]];
 		if (!priceId) {
-			console.error(`Signup blocked: missing ${PLAN_PRICE_ENV[planKey]} env var`);
+			console.error(`Signup blocked: missing ${PLAN_PRICE_ENV[/** @type {keyof typeof PLAN_PRICE_ENV} */ (planKey)]} env var`);
 			return fail(500, { email, plan: planKey, error: 'Billing is not configured yet. Please try again later.' });
 		}
 		if (!env.STRIPE_SECRET_KEY) {
@@ -83,7 +83,7 @@ export const actions = {
 					metadata: { plan: planKey, email }
 				}
 			});
-			throw redirect(303, session.url);
+			throw redirect(303, /** @type {string} */ (session.url));
 		} catch (err) {
 			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
 			console.error('Signup checkout error:', err);

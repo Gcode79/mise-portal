@@ -122,7 +122,7 @@ export const POST = async ({ request }) => {
 		// checkout.session.completed, checkout.session.async_payment_succeeded,
 		// and the defensive payment_intent.succeeded path.
 		/**
-		 * @param {{ invoiceId: string | null, projectId: string | null, invoice: any, amountCents: number | null, piId: string | null, feeCents: number | null, payerEmail?: string | null }} args
+		 * @param {{ invoiceId: string | null, projectId: string | null, invoice: any, amountCents: number | null, piId: string | null | undefined, feeCents: number | null, payerEmail?: string | null | undefined }} args
 		 */
 		const applyInvoicePayment = async ({ invoiceId, projectId, invoice, amountCents, piId, feeCents, payerEmail = null }) => {
 			const { data: project } = await admin
@@ -170,7 +170,7 @@ export const POST = async ({ request }) => {
 							description:
 								`Late fee of $${(live.late_fee_cents / 100).toFixed(2)} waived — the client ` +
 								`completed checkout for the pre-fee amount before the fee landed. ` +
-								`Invoice paid in full at $${(amountCents / 100).toFixed(2)}.`
+								`Invoice paid in full at $${((amountCents ?? 0) / 100).toFixed(2)}.`
 						});
 					}
 				}
@@ -208,7 +208,7 @@ export const POST = async ({ request }) => {
 				// intent after our snapshot was taken. Reading the stale
 				// snapshot here would misclassify a real double charge
 				// as "race resolved" and tell nobody.
-				const freshRace = await getProjectInvoice(admin, invoiceId, projectId);
+				const freshRace = await getProjectInvoice(admin, /** @type {string} */ (invoiceId), /** @type {string} */ (projectId));
 				const seenPi = freshRace?.stripe_payment_intent_id ?? null;
 				if (seenPi && piId && piId !== seenPi) {
 					try {
@@ -284,6 +284,7 @@ export const POST = async ({ request }) => {
 		// PGRST202) and the webhook degrades to a paper-trail + email path
 		// instead of crashing. The invoice stays paid until 021 is applied —
 		// the owner email says exactly that so the studio reconciles it.
+		/** @param {any} err @returns {boolean} */
 		const isMissingRpc = (err) =>
 			err?.code === '42883' ||
 			err?.code === 'PGRST202' ||
@@ -317,7 +318,7 @@ export const POST = async ({ request }) => {
 							});
 				if (decision.action === 'ignore') {
 					if (invoice?.status === 'void') {
-						await alertVoidPayment(projectId, invoice, eventPayerEmail(event));
+						await alertVoidPayment(/** @type {string} */ (projectId), invoice, eventPayerEmail(event));
 					} else {
 						ignore(decision.reason, event.id);
 					}
@@ -332,7 +333,7 @@ export const POST = async ({ request }) => {
 					// Re-read AFTER classification: `invoice` is a pre-webhook
 					// snapshot, and a concurrent payment may have stored its
 					// payment intent after our snapshot was taken.
-					const freshNoop = await getProjectInvoice(admin, invoiceId, projectId);
+					const freshNoop = await getProjectInvoice(admin, /** @type {string} */ (invoiceId), /** @type {string} */ (projectId));
 					const seenPi = freshNoop?.stripe_payment_intent_id ?? null;
 					const evtPi =
 						typeof session.payment_intent === 'string'
@@ -386,7 +387,7 @@ export const POST = async ({ request }) => {
 					amountCents: session.amount_total,
 					piId,
 					feeCents: applicationFeeCents,
-					payerEmail: eventPayerEmail(event)
+					payerEmail: /** @type {string | null} */ (eventPayerEmail(event) ?? null)
 				});
 				break;
 			}
@@ -619,7 +620,7 @@ export const POST = async ({ request }) => {
 					// otherwise.
 					console.error(
 						'connect webhook: apply_invoice_refund unavailable (migration 021 pending):',
-						err.message
+						/** @type {any} */ (err).message
 					);
 					try {
 						if (await claimStripeEvent(admin, event)) {
@@ -751,7 +752,7 @@ export const POST = async ({ request }) => {
 					if (!isMissingRpc(err)) throw err;
 					console.error(
 						'connect webhook: apply_invoice_dispute unavailable (migration 021 pending):',
-						err.message
+						/** @type {any} */ (err).message
 					);
 					try {
 						if (await claimStripeEvent(admin, event)) {

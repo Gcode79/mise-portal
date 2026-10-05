@@ -7,6 +7,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { serverEnv } from './serverEnv.js';
 
+/** @type {any} */
 let cached = null;
 
 export function getAdminClient() {

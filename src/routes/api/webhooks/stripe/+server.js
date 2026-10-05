@@ -7,8 +7,12 @@ import { claimStripeEvent } from '$lib/stripeWebhook.js';
 import { notifyStudioPaymentFailed, notifyStudioPaymentRecovered } from '$lib/email.js';
 import { ROLE_ADMIN } from '$lib/roles.js';
 
+/** @param {string} priceId @param {Record<string, string | undefined>} env @returns {string | null} */
 const planKeyFromPriceId = (priceId, env) =>
-	Object.keys(PLAN_PRICE_ENV).find((k) => env[PLAN_PRICE_ENV[k]] === priceId) ?? null;
+	Object.keys(PLAN_PRICE_ENV).find(
+		/** @param {string} k @returns {boolean} */
+		(k) => env[/** @type {keyof typeof PLAN_PRICE_ENV} */ (k)] === priceId
+	) ?? null;
 
 export const POST = async ({ request }) => {
 	// Resolved per-request: `$env/dynamic/private` compiles to an empty object
@@ -20,12 +24,16 @@ export const POST = async ({ request }) => {
 		console.error('Stripe webhook: missing stripe-signature header');
 		return json({ error: 'Missing signature' }, { status: 400 });
 	}
+	if (!env.STRIPE_WEBHOOK_SECRET) {
+		console.error('Stripe webhook: STRIPE_WEBHOOK_SECRET not configured');
+		return json({ error: 'Server misconfigured' }, { status: 500 });
+	}
 
 	let admin;
 	try {
 		admin = getAdminClient();
 	} catch (e) {
-		console.error('Stripe webhook: Supabase admin not configured:', e.message);
+		console.error('Stripe webhook: Supabase admin not configured:', /** @type {any} */ (e).message);
 		return json({ error: 'Server misconfigured' }, { status: 500 });
 	}
 
@@ -136,6 +144,7 @@ export const POST = async ({ request }) => {
 								console.error('subscription status lookup failed, defaulting to active:', err);
 							}
 						}
+						/** @type {{ subscription_status: string; stripe_customer_id: string; plan?: string; role?: string }} */
 						const updates = { subscription_status: subscriptionStatus, stripe_customer_id: customerId };
 						if (planKey) updates.plan = planKey;
 						if (existing.role !== ROLE_ADMIN) updates.role = 'agency';
@@ -219,7 +228,7 @@ export const POST = async ({ request }) => {
 								await notifyStudioPaymentFailed({ email: fallbackEmail });
 							}
 						} catch (e) {
-							console.error('fallback dunning email failed:', e?.message ?? e);
+							console.error('fallback dunning email failed:', /** @type {any} */ (e)?.message ?? e);
 						}
 					}
 				}
@@ -254,7 +263,7 @@ export const POST = async ({ request }) => {
 									.update({ subscription_past_due_since: null })
 									.eq('stripe_customer_id', customerId);
 							} catch (e) {
-								console.warn('past_due_since clear skipped (migration 013 pending?):', e?.message);
+								console.warn('past_due_since clear skipped (migration 013 pending?):', /** @type {any} */ (e)?.message);
 							}
 							const owner = recovered[0];
 							await notifyStudioPaymentRecovered({
@@ -273,6 +282,7 @@ export const POST = async ({ request }) => {
 				const subscription = event.data.object;
 				const customerId = typeof subscription.customer === 'string' ? subscription.customer : subscription.customer?.id;
 				if (customerId) {
+					/** @type {{ subscription_status: string; plan?: string | null; subscription_past_due_since?: string | null }} */
 					const updates = { subscription_status: subscription.status };
 					const pendingPlan = subscription.metadata?.pending_plan || null;
 					let planKey = null;
@@ -324,7 +334,7 @@ export const POST = async ({ request }) => {
 								}
 							});
 						} catch (metaErr) {
-							console.error('pending-plan marker clear failed:', metaErr?.message ?? metaErr);
+							console.error('pending-plan marker clear failed:', /** @type {any} */ (metaErr)?.message ?? metaErr);
 						}
 					}
 				}
@@ -369,7 +379,7 @@ export const POST = async ({ request }) => {
 			try {
 				await claimStripeEvent(admin, event);
 			} catch (claimErr) {
-				console.error('Stripe webhook: event claim failed:', claimErr?.message ?? claimErr);
+				console.error('Stripe webhook: event claim failed:', /** @type {any} */ (claimErr)?.message ?? claimErr);
 			}
 		}
 

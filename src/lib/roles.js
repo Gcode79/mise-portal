@@ -10,6 +10,9 @@ export const ROLE_CLIENT = 'client';
 /**
  * Look up the caller's role from public.users.
  * Returns 'client' when no row exists yet (brand-new user, pre-grant).
+ * @param {any} supabase
+ * @param {{ id?: string } | null} user
+ * @returns {Promise<string | null>}
  */
 export async function getUserRole(supabase, user) {
 	if (!user?.id) return null;
@@ -21,7 +24,12 @@ export async function getUserRole(supabase, user) {
 	}
 }
 
-/** Throw 403 unless role is in the allowed list. Returns the role for chaining. */
+/** Throw 403 unless role is in the allowed list. Returns the role for chaining.
+ * @param {string} role
+ * @param {string[]} allowed
+ * @param {string} [message]
+ * @returns {string}
+ */
 export function requireRoles(role, allowed, message = 'Unauthorized') {
 	if (!allowed.includes(role)) throw error(403, message);
 	return role;

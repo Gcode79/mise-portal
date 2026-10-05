@@ -14,7 +14,7 @@ import { sniffContent } from '$lib/vault.js';
 // Public storage bucket for studio profile photos (see migration 017).
 const AVATAR_BUCKET = 'avatars';
 
-/** @param {string} priceId @param {Record<string, string>} [env] @returns {string | null} */
+/** @param {string | null | undefined} priceId @param {Record<string, string>} [env] @returns {string | null} */
 const planKeyFromPriceId = (priceId, env) =>
 	Object.keys(PLAN_PRICE_ENV).find(
 		/** @param {string} k @returns {boolean} */
@@ -35,6 +35,7 @@ export const load = async ({ locals }) => {
 	}
 
 	const role = await getUserRole(locals.supabase, user);
+	if (!role) throw error(403, 'Workspace settings are for agency accounts.');
 	requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY], 'Workspace settings are for agency accounts.');
 
 	const { data: userRecord } = await locals.supabase

@@ -6,6 +6,8 @@ import { fail, redirect } from '@sveltejs/kit';
  * (open-redirect guard). Accepts `redirect` as an alias because the invite
  * flow links /login?redirect=... — without this, invited clients signed in
  * and were never returned to accept their invite.
+ * @param {URL} url
+ * @returns {string | null}
  */
 function safeNext(url) {
 	const raw = url.searchParams.get('next') ?? url.searchParams.get('redirect');

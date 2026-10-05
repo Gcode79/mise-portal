@@ -16,6 +16,7 @@
     } = $props();
 
     let menuOpen = $state(false);
+    /** @type {HTMLDivElement | null} */
     let wrapEl = $state(null);
 
     onMount(() => initTheme());
@@ -24,15 +25,18 @@
         (userEmail.trim().charAt(0) || '•').toUpperCase()
     );
 
+    /** @param {MouseEvent} e */
     function toggleMenu(e) {
         e.stopPropagation();
         menuOpen = !menuOpen;
     }
 
+    /** @param {MouseEvent} e */
     function closeOnOutside(e) {
-        if (wrapEl && !wrapEl.contains(e.target)) menuOpen = false;
+        if (wrapEl && !wrapEl.contains(/** @type {Node} */ (e.target))) menuOpen = false;
     }
 
+    /** @param {KeyboardEvent} e */
     function closeOnEscape(e) {
         if (e.key === 'Escape') menuOpen = false;
     }

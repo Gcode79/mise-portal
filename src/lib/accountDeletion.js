@@ -17,7 +17,7 @@
  * (billing is coordinated separately). */
 export const BILLABLE_STATUSES = new Set(['active', 'trialing']);
 
-/** True when the user row is soft-deleted. Pure. */
+/** True when the user row is soft-deleted. Pure. @param {any} userRow @returns {boolean} */
 export function isDeleted(userRow) {
 	return !!userRow?.deleted_at;
 }
@@ -25,6 +25,8 @@ export function isDeleted(userRow) {
 /**
  * Self-service deletion gate. Returns null when deletion may proceed, or
  * the human-readable refusal reason. Pure.
+ * @param {{ subscriptionStatus: string }} params
+ * @returns {string | null}
  */
 export function canSelfDelete({ subscriptionStatus }) {
 	if (BILLABLE_STATUSES.has(subscriptionStatus)) {
@@ -36,6 +38,8 @@ export function canSelfDelete({ subscriptionStatus }) {
 /**
  * Hard-purge gate. Returns null when the purge may proceed, or the refusal
  * naming the money records that block it. Pure.
+ * @param {{ invoiceCount: number, retainerCount: number }} params
+ * @returns {string | null}
  */
 export function purgeRefusal({ invoiceCount, retainerCount }) {
 	const parts = [];
@@ -48,7 +52,11 @@ export function purgeRefusal({ invoiceCount, retainerCount }) {
 	);
 }
 
-/** How many money records reference the user. */
+/** How many money records reference the user.
+ * @param {any} admin
+ * @param {string} userId
+ * @returns {Promise<{invoiceCount: number, retainerCount: number}>}
+ */
 export async function countMoneyReferences(admin, userId) {
 	const [{ count: invoices, error: invError }, { count: retainers, error: retError }] =
 		await Promise.all([
@@ -60,7 +68,11 @@ export async function countMoneyReferences(admin, userId) {
 	return { invoiceCount: invoices ?? 0, retainerCount: retainers ?? 0 };
 }
 
-/** Soft-delete: set deleted_at. The row, and every record pointing at it, stays. */
+/** Soft-delete: set deleted_at. The row, and every record pointing at it, stays.
+ * @param {any} admin
+ * @param {string} userId
+ * @returns {Promise<any>}
+ */
 export async function softDeleteUser(admin, userId) {
 	const { data, error } = await admin
 		.from('users')
@@ -75,7 +87,11 @@ export async function softDeleteUser(admin, userId) {
 	return data;
 }
 
-/** Restore a soft-deleted account. */
+/** Restore a soft-deleted account.
+ * @param {any} admin
+ * @param {string} userId
+ * @returns {Promise<any>}
+ */
 export async function restoreUser(admin, userId) {
 	const { data, error } = await admin
 		.from('users')
@@ -94,6 +110,9 @@ export async function restoreUser(admin, userId) {
  * True hard purge. Refused while any invoices or retainers reference the
  * user — the ON DELETE CASCADE FKs must never be allowed to wipe money
  * history. Only call from an admin-gated action.
+ * @param {any} admin
+ * @param {string} userId
+ * @returns {Promise<any>}
  */
 export async function purgeUser(admin, userId) {
 	const { invoiceCount, retainerCount } = await countMoneyReferences(admin, userId);

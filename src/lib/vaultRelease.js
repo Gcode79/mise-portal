@@ -17,6 +17,10 @@ import { moneyEmailRecipients } from './moneyRecipients.js';
  * Send a money email to every recipient, one send per address (so neither
  * party sees the other's email). Best-effort per address: logged, never
  * thrown — matches the module's convention.
+ * @param {string[]} recipients
+ * @param {string} logLabel
+ * @param {[string, string, (string | undefined)?, (string | null)?]} toArgs
+ * @returns {Promise<void>}
  */
 async function sendMoneyEmail(recipients, logLabel, toArgs) {
 	for (const to of recipients) {
@@ -373,7 +377,7 @@ export async function notifyClientPaymentFailed({ project, invoice, releasableCo
 	// owner-facing (see notifyOwnerPaymentFailed). The client gets plain,
 	// actionable copy.
 	const unlockLine =
-		releasableCount > 0
+		(releasableCount ?? 0) > 0
 			? `The invoice is still open — try again from your portal, where your files unlock automatically on payment:\n`
 			: `The invoice is still open — try again from your portal:\n`;
 	const body =

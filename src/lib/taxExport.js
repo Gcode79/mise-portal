@@ -26,7 +26,12 @@ export const TAX_CSV_HEADERS = [
  * [from, to) — to is the day after the last included date.
  * Throws on invalid input.
  */
+/**
+ * @param {URLSearchParams} searchParams
+ * @returns {{ from: Date, to: Date, label: string }}
+ */
 export function parseExportRange(searchParams) {
+	/** @param {string} k @returns {string} */
 	const get = (k) => (searchParams.get(k) || '').trim();
 	const yearRaw = get('year');
 	const fromRaw = get('from');
@@ -72,9 +77,13 @@ export function parseExportRange(searchParams) {
 /**
  * Shape raw invoice rows (with projects + project_milestones joins) into
  * export rows. Pure — the cents→dollars math is unit-tested.
+ * @param {any[]} invoices
+ * @returns {any[]}
  */
 export function toTaxRows(invoices) {
-	return (invoices || []).map((inv) => ({
+	return (invoices || []).map(
+		/** @param {any} inv @returns {any} */
+		(inv) => ({
 		paidDate: isoDate(inv.paid_at),
 		invoiceId: inv.id,
 		project: inv.projects?.project_name ?? '',
@@ -85,13 +94,14 @@ export function toTaxRows(invoices) {
 	}));
 }
 
+/** @param {any} timestamptz @returns {string} */
 function isoDate(timestamptz) {
 	if (!timestamptz) return '';
 	const d = new Date(timestamptz);
 	return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
 }
 
-/** Append one TOTAL row per currency present. Pure. */
+/** Append one TOTAL row per currency present. Pure. @param {any[]} rows @returns {any[]} */
 export function appendTotals(rows) {
 	const totals = new Map();
 	for (const r of rows) {
@@ -118,6 +128,7 @@ export function appendTotals(rows) {
  * internal quotes doubled. As spreadsheet formula-injection mitigation,
  * text fields starting with = + - @ (or tab/CR) get a leading single
  * quote — Excel/Sheets treat it as a text marker and hide it.
+ * @param {any[]} rows @returns {string}
  */
 export function toCsv(rows) {
 	const lines = [TAX_CSV_HEADERS.map(csvCell).join(',')];
@@ -139,6 +150,7 @@ export function toCsv(rows) {
 	return lines.join('\r\n') + '\r\n';
 }
 
+/** @param {any} value @returns {string} */
 function csvCell(value) {
 	let s = value == null ? '' : String(value);
 	if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
@@ -146,7 +158,7 @@ function csvCell(value) {
 	return s;
 }
 
-/** Safe download filename for the range label. */
+/** Safe download filename for the range label. @param {any} label @returns {string} */
 export function exportFilename(label) {
 	const safe = String(label).replace(/[^0-9a-zA-Z_-]/g, '');
 	return `mise-income-${safe || 'export'}.csv`;

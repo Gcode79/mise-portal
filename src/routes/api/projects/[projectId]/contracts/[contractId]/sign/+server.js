@@ -25,12 +25,12 @@ export const POST = async ({ params, locals, request, getClientAddress }) => {
 		.maybeSingle();
 	if (!project) throw error(404, 'Project not found.');
 
-	const access = await canAccessProject(locals.supabase ?? getSupabase(), user, project);
+	const access = await canAccessProject(locals.supabase ?? /** @type {any} */ (getSupabase)(), user, project);
 	if (!access.allowed) throw error(403, access.reason || 'Not allowed.');
 	if (access.role !== ROLE_CLIENT) throw error(403, 'Only the project client can sign.');
 	if (isClientSuspended(project, access)) throw error(403, 'Client access to this project is suspended.');
 
-	let body = {};
+	let /** @type {any} */ body = {};
 	try {
 		body = await request.json();
 	} catch {
