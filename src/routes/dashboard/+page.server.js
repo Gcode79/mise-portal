@@ -1,0 +1,371 @@
+import { redirect, error, fail } from '@sveltejs/kit';
+import Stripe from 'stripe';
+import { serverEnv } from '$lib/serverEnv.js';
+import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { applyPendingGrants } from '$lib/grants.js';
+
+/** @type {import('./$types').PageServerLoad} */
+export const load = async ({ locals }) => {
+    const user = locals.user;
+    if (!user) throw redirect(303, '/login');
+
+    // Promote brand-new agencies whose grant is waiting (paid before first login).
+    try {
+        await applyPendingGrants(getAdminClient(), user);
+    } catch (e) {
+        console.error('grant apply failed:', e);
+    }
+
+    const role = await getUserRole(locals.supabase, user);
+
+    let userProfile = null;
+    {
+        const withColumn = await locals.supabase
+            .from('users')
+            .select('subscription_status, stripe_customer_id, role, plan, email, created_at, subscription_past_due_since, studio_name, avatar_url')
+            .eq('email', user.email)
+            .single();
+        if (!withColumn.error) {
+            userProfile = withColumn.data;
+        } else {
+            // Migration 013 pending: fall back without the new column.
+            const withoutColumn = await locals.supabase
+                .from('users')
+                .select('subscription_status, stripe_customer_id, role, plan, email, created_at, studio_name, avatar_url')
+                .eq('email', user.email)
+                .single();
+            if (withoutColumn.error && withoutColumn.error.code !== 'PGRST116') {
+                console.error('Dashboard profile load error:', withoutColumn.error);
+            }
+            userProfile = withoutColumn.data;
+        }
+    }
+
+    let query = locals.supabase
+        .from('projects')
+        .select('id, project_name, status, created_at, client_email, client_id')
+        // NULL-safe: rows predating the is_archived backfill (migration 016)
+        // read as not archived. Without this, studios whose projects all carry
+        // NULL see "Create your first project" on a non-empty workspace.
+        .or('is_archived.is.false,is_archived.is.null')
+        .order('created_at', { ascending: false });
+
+    if (role === ROLE_ADMIN) {
+        // Platform admin: sees every workspace.
+    } else if (role === ROLE_AGENCY) {
+        query = query.eq('agency_id', user.id);
+    } else {
+        // Client leg: no write path ever populated projects.client_id, so the
+        // RLS-backed query below always returned zero rows and every client
+        // landed on an empty dashboard. Backfill it from the email match
+        // (case-insensitive; auth emails are lowercase) before querying.
+        // Best-effort: a failed backfill just renders the empty state.
+        // LIKE wildcards in the email are escaped so ilike is an exact match.
+        try {
+            const admin = getAdminClient();
+            const pattern = /** @type {string} */ (user.email).replace(/[\\%_]/g, (c) => `\\${c}`);
+            await admin
+                .from('projects')
+                .update({ client_id: user.id })
+                .is('client_id', null)
+                .ilike('client_email', pattern);
+        } catch (e) {
+            console.error('dashboard client_id backfill failed:', /** @type {any} */ (e)?.message ?? e);
+        }
+        query = query.eq('client_id', user.id);
+    }
+
+    // A silent failure here renders as "Create your first project" on a
+    // non-empty workspace — the exact symptom that misdiagnosed the
+    // is_archived NULL issue. Never swallow this error again.
+    // Migration 016 fallback: if the column doesn't exist yet (42703), retry
+    // WITHOUT the archive filter — every project counts as unarchived. The
+    // archived-projects section below degrades to empty on the same error.
+    let { data: projects, error: projectsError } = await query;
+    if (projectsError?.code === '42703') {
+        console.error('Dashboard: projects.is_archived missing (migration 016 pending) — showing all projects:', projectsError.message);
+        const retry = locals.supabase
+            .from('projects')
+            .select('id, project_name, status, created_at, client_email, client_id')
+            .order('created_at', { ascending: false });
+        const retryQuery =
+            role === ROLE_ADMIN ? retry : role === ROLE_AGENCY ? retry.eq('agency_id', user.id) : retry.eq('client_id', user.id);
+        const retryRes = await retryQuery;
+        projects = retryRes.data;
+        projectsError = retryRes.error;
+    }
+    if (projectsError) {
+        console.error('Dashboard projects query failed:', projectsError);
+    }
+
+    const { data: activities } = await locals.supabase
+        .from('project_activities')
+        .select('id, action_type, description, created_at, project_id')
+        .order('created_at', { ascending: false })
+        .limit(10);
+
+    // Onboarding drive: progress toward the first paid delivery, the moment
+    // that sells the product. Scoped PER PROJECT — the checklist follows the
+    // project the studio has selected on the dashboard, so a step can never
+    // complete because of work done on an unrelated project. Best-effort —
+    // never fails the page. The checklist card renders while hasPayment is
+    // false; once money has moved, the studio has graduated.
+    let onboarding = null;
+    if ((role === ROLE_AGENCY || role === ROLE_ADMIN) && (projects || []).length > 0) {
+        try {
+            const projectIds = (projects || []).map((p) => p.id);
+            // Invoices AND invites are read through the admin client, scoped to
+            // this tenant's own project ids: both tables have RLS enabled
+            // with no user-facing SELECT policies, so user-scoped counts
+            // silently return 0 and the checklist steps can never complete.
+            // projectIds already came from the tenant-scoped projects query,
+            // so no cross-tenant leak. (project_files keeps its working
+            // tenant RLS policies, so it stays on the user client.)
+            const admin = getAdminClient();
+            const [filesRes, invitesRes, invoicesRes] = await Promise.all([
+                // "Upload a file to the vault" means a VAULT file: is_vault
+                // rows can only be created by the studio side (the vault
+                // upload action is manager-gated). Legacy project_files rows
+                // and trashed files don't count.
+                locals.supabase.from('project_files').select('project_id').in('project_id', projectIds).eq('is_vault', true).is('deleted_at', null).limit(5000),
+                admin.from('project_invites').select('project_id, revoked_at, expires_at').in('project_id', projectIds).limit(5000),
+                admin.from('invoices').select('project_id, status').in('project_id', projectIds).limit(5000),
+            ]);
+            const byProject = /** @type {Object.<string, any>} */ ({});
+            for (const p of (projects || [])) {
+                byProject[p.id] = {
+                    hasProject: true,
+                    hasUpload: false,
+                    // "Invite your client" is done when the studio actually
+                    // acted: a usable invite link, or a client already on the
+                    // project. Merely having the client's email on file is not
+                    // an invitation.
+                    hasClient: !!p.client_id,
+                    hasInvoice: false,
+                    hasPayment: false,
+                };
+            }
+            const now = new Date();
+            for (const f of filesRes.data || []) {
+                if (byProject[f.project_id]) byProject[f.project_id].hasUpload = true;
+            }
+            for (const inv of invitesRes.data || []) {
+                // Revoked or expired invites are not invitations — they must
+                // not count the step as complete. (A NULL expires_at means
+                // never expires, same rule as isInviteUsable().)
+                if (
+                    byProject[inv.project_id] &&
+                    !inv.revoked_at &&
+                    (!inv.expires_at || new Date(inv.expires_at) > now)
+                ) {
+                    byProject[inv.project_id].hasClient = true;
+                }
+            }
+            for (const inv of invoicesRes.data || []) {
+                if (!byProject[inv.project_id]) continue;
+                byProject[inv.project_id].hasInvoice = true;
+                if (inv.status === 'paid') byProject[inv.project_id].hasPayment = true;
+            }
+            onboarding = byProject;
+        } catch (e) {
+            console.error('onboarding progress failed:', e);
+        }
+    }
+
+    // Client-money glance: outstanding / overdue / collected across the
+    // studio's projects. Invoices has RLS enabled with no user-facing
+    // SELECT policies, so this reads through the admin client scoped to
+    // the tenant's own project ids (same scoping as the onboarding
+    // counts above — no cross-tenant leak).
+    let money = null;
+    if ((role === ROLE_AGENCY || role === ROLE_ADMIN) && (projects || []).length > 0) {
+        try {
+            const projectIds = (projects || []).map((p) => p.id);
+            const { data: invs, error: invErr } = await getAdminClient()
+                .from('invoices')
+                .select('amount_cents, status, recovered_via_dunning')
+                .in('project_id', projectIds);
+            if (invErr) throw invErr;
+            let pendingCents = 0;
+            let overdueCents = 0;
+            let paidCents = 0;
+            let overdueCount = 0;
+            let recoveredCents = 0;
+            for (const inv of invs || []) {
+                const cents = inv.amount_cents || 0;
+                if (inv.status === 'sent') pendingCents += cents;
+                else if (inv.status === 'overdue') { overdueCents += cents; overdueCount += 1; }
+                else if (inv.status === 'paid') paidCents += cents;
+                // Recovered-by-Mise attribution (dunning ladder, migration 026):
+                // paid AFTER at least one dunning touch. A subset of paidCents,
+                // surfaced separately as the take-rate justification number.
+                if (inv.recovered_via_dunning) recoveredCents += cents;
+            }
+            money = { pendingCents, overdueCents, paidCents, overdueCount, recoveredCents };
+        } catch (e) {
+            console.error('dashboard money glance failed:', e);
+        }
+    }
+
+    // Archived projects, with a self-serve restore path. Archive used to be
+    // one-way in the UI — a misclick needed a database trip to undo.
+    /** @type {any[]} */
+    let archivedProjects = [];
+    if (role === ROLE_AGENCY || role === ROLE_ADMIN) {
+        try {
+            let archivedQuery = locals.supabase
+                .from('projects')
+                .select('id, project_name, client_email, created_at')
+                .eq('is_archived', true)
+                .order('created_at', { ascending: false });
+            if (role === ROLE_AGENCY) archivedQuery = archivedQuery.eq('agency_id', user.id);
+            const { data: archived, error: archErr } = await archivedQuery;
+            if (archErr) throw archErr;
+            archivedProjects = archived || [];
+        } catch (e) {
+            console.error('archived projects load failed:', e);
+        }
+    }
+
+    // Client outstanding balance: unpaid invoices across the client's
+    // projects, surfaced directly on the dashboard so paying doesn't require
+    // drilling into each project. Invoices has RLS enabled with no
+    // user-facing SELECT policies, so this reads through the admin client
+    // scoped to the client's own project ids (same pattern as the money
+    // glance above — no cross-tenant leak).
+    /** @type {any[]} */
+    let outstandingInvoices = [];
+    if (role !== ROLE_ADMIN && role !== ROLE_AGENCY && (projects || []).length > 0) {
+        try {
+            const projectIds = (projects || []).map((p) => p.id);
+            /** @type {Object.<string, string>} */
+            const projectNames = {};
+            for (const p of (projects || [])) projectNames[p.id] = p.project_name;
+            const { data: unpaid, error: unpaidErr } = await getAdminClient()
+                .from('invoices')
+                .select('id, project_id, amount_cents, status, due_date, created_at')
+                .in('project_id', projectIds)
+                .in('status', ['sent', 'overdue'])
+                .order('created_at', { ascending: false });
+            if (unpaidErr) throw unpaidErr;
+            outstandingInvoices = (unpaid || []).map(
+                /** @param {any} inv @returns {any} */
+                (inv) => ({
+                id: inv.id,
+                project_id: inv.project_id,
+                project_name: projectNames[inv.project_id] || 'Project',
+                amount_cents: inv.amount_cents || 0,
+                status: inv.status,
+                due_date: inv.due_date || null,
+            }));
+        } catch (e) {
+            console.error('dashboard outstanding invoices failed:', e);
+        }
+    }
+
+    return {
+        user,
+        role,
+        userProfile: userProfile || null,
+        projects: projects || [],
+        activities: activities || [],
+        onboarding,
+        money,
+        archivedProjects,
+        outstandingInvoices,
+        // Agencies with nothing to show get a guided first-run state instead of
+        // an empty list. `owned` is the agency/admin-owned count, which is what
+        // the first-run copy is about — a client seeing someone else's project in
+        // the list is not a first-run situation.
+        ownedProjectCount: role === ROLE_ADMIN || role === ROLE_AGENCY ? (projects || []).length : 0
+    };
+};
+
+/** @type {import('./$types').Actions} */
+export const actions = {
+    unarchiveProject: async ({ request, locals }) => {
+        const user = locals.user;
+        if (!user) return fail(401, { error: 'Unauthorized' });
+        const formData = await request.formData();
+        const projectId = (formData.get('project_id') || '').toString();
+        if (!projectId) return fail(400, { error: 'Project is required.' });
+
+        const role = await getUserRole(locals.supabase, user);
+        const { data: project } = await locals.supabase
+            .from('projects')
+            .select('agency_id')
+            .eq('id', projectId)
+            .maybeSingle();
+        const owner =
+            role === ROLE_ADMIN || (role === ROLE_AGENCY && project?.agency_id === user.id);
+        if (!owner) return fail(403, { error: 'Unauthorized' });
+
+        const { error } = await locals.supabase
+            .from('projects')
+            .update({ is_archived: false })
+            .eq('id', projectId);
+        if (error) return fail(500, { error: 'Could not restore the project.' });
+        return { success: true, restored: true };
+    },
+
+    customerPortal: async ({ request, locals, url }) => {
+        const { env } = serverEnv();
+        try {
+            const user = locals.user;
+            if (!user) return fail(401, { error: 'Unauthorized' });
+
+            // Constructed inside the action (not at module scope) so a missing
+            // or invalid key fails here with a friendly message instead of
+            // crashing the whole route at import time.
+            if (!env.STRIPE_SECRET_KEY) {
+                console.error('Dashboard: missing STRIPE_SECRET_KEY env var');
+                return fail(500, { error: 'Billing is not configured yet.' });
+            }
+            const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+
+            let customerId = null;
+
+            const { data: userRecord } = await locals.supabase
+                .from('users')
+                .select('stripe_customer_id')
+                .eq('email', user.email)
+                .single();
+
+            if (userRecord?.stripe_customer_id) {
+                customerId = userRecord.stripe_customer_id;
+            }
+
+            if (!customerId) {
+                try {
+                    const customers = await stripe.customers.list({ email: user.email, limit: 1 });
+                    if (customers.data.length > 0) {
+                        customerId = customers.data[0].id;
+                        // Server-only write: stripe_customer_id is not writable by
+                        // the authenticated role (revoked in migration 035) to
+                        // prevent ID substitution attacks on the billing portal.
+                        await getAdminClient()
+                            .from('users')
+                            .upsert({ email: user.email, stripe_customer_id: customerId });
+                    }
+                } catch {
+                    // customer lookup failed
+                }
+            }
+
+            if (!customerId) {
+                return fail(400, { error: 'No Stripe customer found.' });
+            }
+
+            const session = await stripe.billingPortal.sessions.create({
+                customer: customerId,
+                return_url: `${url.origin}/dashboard`
+            });
+
+            throw redirect(303, session.url);
+        } catch (err) {
+            if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
+            return fail(500, { error: 'Failed to launch portal.' });
+        }
+    }
+};

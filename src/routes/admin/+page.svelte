@@ -1,385 +1,960 @@
 <script>
     import { enhance } from '$app/forms';
-    import { inkForBrand } from '$lib/contrast.js';
+    import { onMount, tick } from 'svelte';
+    import { fade, scale } from 'svelte/transition';
+    import { PLANS } from '$lib/pricing.js';
+    import { studioWriteAccess, GRACE_PERIOD_DAYS } from '$lib/subscription.js';
+    import NavBar from '$lib/components/NavBar.svelte';
+    import { slideover } from '$lib/slideover.svelte.js';
 
     let { data, form } = $props();
-    let isSubmitting = $state(false);
+    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices } = $derived(data);
+    // Svelte's JS transitions ignore the CSS reduced-motion kill-switch, so
+    // gate their durations here: reduced motion means instant, not animated.
+    const reduceMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let isAdmin = $derived(role === 'admin');
+    let isAgency = $derived(role === 'admin' || role === 'agency');
+    /** @param {number} cents */
+    const formatMoney = (cents) => `$${((cents || 0) / 100).toFixed(2)}`;
+    // First run: an agency or admin account that owns no projects yet. The
+    // settings cards still render — only the workspace card is replaced.
+    let isFirstRun = $derived(isAgency && (ownedProjectCount ?? 0) === 0);
+    // Project switcher: the overview surfaces every project, not just the
+    // newest. The featured panel (and the onboarding CTAs) follow the
+    // selection; defaults to the most recent project.
+    let selectedId = $state(null);
+    let activeProject = $derived(projects.find((p) => p.id === selectedId) ?? projects[0] ?? null);
+    // Radiogroup keyboard support lives with the segmented-control helpers
+    // below (segKeydown). Selection follows focus, matching click behavior.
+    // Onboarding checklist dismissal: once the studio has outgrown the
+    // getting-started list, it can be hidden for good (localStorage).
+    let onboardDismissed = $state(false);
+    onMount(() => {
+        try { onboardDismissed = localStorage.getItem('mise-onboarding-dismissed') === '1'; } catch { /* storage unavailable */ }
+    });
+    function dismissOnboarding() {
+        onboardDismissed = true;
+        try { localStorage.setItem('mise-onboarding-dismissed', '1'); } catch { /* storage unavailable */ }
+    }
+    // Outstanding invoice checkout: same flow as the project page's
+    // startCheckout — POST to /api/invoices/[id]/checkout, then navigate to
+    // the Stripe URL. Shared so clients can pay from the dashboard without
+    // drilling into each project.
+    let checkingOut = $state(/** @type {string | null} */ (null));
+    let checkoutError = $state('');
+    /** @param {string} invoiceId @param {string} projectId */
+    async function startCheckout(invoiceId, projectId) {
+        checkingOut = invoiceId;
+        checkoutError = '';
+        try {
+            const res = await fetch(`/api/invoices/${invoiceId}/checkout`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ project_id: projectId })
+            });
+            const resData = await res.json();
+            if (!res.ok) throw new Error(resData?.message || 'Checkout failed.');
+            if (!resData?.url) throw new Error('Stripe did not return a checkout link.');
+            // Break out of any iframe (portal slide-over) — Stripe refuses framing.
+            if (window.self !== window.top && window.top) window.top.location.href = resData.url;
+            else window.location.href = resData.url;
+        } catch (err) {
+            checkingOut = null;
+            const raw = err instanceof Error ? err.message : '';
+            checkoutError =
+                (raw ? raw + ' ' : '') +
+                "Checkout couldn't start — try again, or contact your studio if it keeps failing.";
+        }
+    }
+    // Studio tools modal state and behavior live near the activity helpers
+    // (initial focus, focus trap, Escape, focus restore on close).
+    let isActive = $derived(userProfile?.subscription_status === 'active');
+    let planName = $derived(userProfile?.plan && PLANS[/** @type {'solo' | 'studio' | 'whitelabel'} */ (userProfile.plan)] ? PLANS[/** @type {'solo' | 'studio' | 'whitelabel'} */ (userProfile.plan)].name : null);
+    // Subscription enforcement state: drives the grace banner and read-only notice.
+    let access = $derived(
+        studioWriteAccess({
+            role,
+            subscription_status: userProfile?.subscription_status,
+            subscription_past_due_since: /** @type {any} */ (userProfile)?.subscription_past_due_since
+        })
+    );
+    let subtitle = $derived(
+        role === 'admin' ? 'Platform overview across all agencies.'
+        : role === 'agency' ? 'Projects overview across your studio.'
+        : 'Your project overview.'
+    );
 
-    const money = $derived(data.money ?? { rows: [], totals: {} });
-    const reconcile = $derived(data.reconcile ?? { available: false, stuck: [] });
-    const fmt = (cents) =>
-        '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    /** @param {string} dateString */
+    const formatDate = (dateString) => {
+        return new Date(dateString).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    };
+
+    /** @param {string} dateString */
+    const formatTimeAgo = (dateString) => {
+        const now = new Date();
+        const date = new Date(dateString);
+        const seconds = Math.floor(((/** @type {any} */ (now)) - (/** @type {any} */ (date))) / 1000);
+        if (seconds < 60) return 'just now';
+        const minutes = Math.floor(seconds / 60);
+        if (minutes < 60) return `${minutes}m ago`;
+        const hours = Math.floor(minutes / 60);
+        if (hours < 24) return `${hours}h ago`;
+        const days = Math.floor(hours / 24);
+        return `${days}d ago`;
+    };
+
+    // Project segmented control: a sliding indicator follows the selected
+    // segment (Linear/Vercel tab idiom). Selection follows focus.
+    /** @type {HTMLElement | null} */
+    let segWrap = $state(null);
+    /** @type {HTMLElement | null} */
+    let segIndicator = $state(null);
+
+    function positionSeg() {
+        const wrap = segWrap, ind = segIndicator;
+        if (!wrap || !ind) return;
+        /** @type {HTMLElement | null} */
+        const active = wrap.querySelector('[aria-checked="true"]');
+        if (!active) { ind.style.opacity = '0'; return; }
+        ind.style.opacity = '1';
+        ind.style.transform = `translateX(${active.offsetLeft}px)`;
+        ind.style.width = `${active.offsetWidth}px`;
+    }
+
+    /** @param {KeyboardEvent} e @param {number} i */
+    function segKeydown(e, i) {
+        const last = projects.length - 1;
+        let next = null;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = i === last ? 0 : i + 1;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = i === 0 ? last : i - 1;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = last;
+        if (next === null) return;
+        e.preventDefault();
+        selectedId = projects[next].id;
+        /** @type {HTMLElement | undefined} */ (segWrap?.querySelectorAll('.seg-btn')[next])?.focus();
+    }
+
+    $effect(() => {
+        // Reposition the indicator when selection or the project list changes.
+        selectedId; projects;
+        tick().then(positionSeg);
+    });
+
+    $effect(() => {
+        window.addEventListener('resize', positionSeg);
+        return () => window.removeEventListener('resize', positionSeg);
+    });
+
+    // Absolute timestamp for tooltips; activity feed shows relative time with
+    // the full date available on hover (Stripe/Linear activity idiom).
+    /** @param {string} dateString */
+    const formatDateTime = (dateString) =>
+        new Date(dateString).toLocaleString('en-US', {
+            month: 'short', day: 'numeric', year: 'numeric',
+            hour: 'numeric', minute: '2-digit'
+        });
+
+    /** @param {string} dateString */
+    function dayLabel(dateString) {
+        const d = new Date(dateString);
+        const now = new Date();
+        /** @param {Date} a @param {Date} b */
+        const sameDay = (a, b) =>
+            a.getFullYear() === b.getFullYear() &&
+            a.getMonth() === b.getMonth() &&
+            a.getDate() === b.getDate();
+        if (sameDay(d, now)) return 'Today';
+        const yest = new Date(now);
+        yest.setDate(yest.getDate() - 1);
+        if (sameDay(d, yest)) return 'Yesterday';
+        return d.toLocaleDateString('en-US', {
+            month: 'long', day: 'numeric',
+            year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+        });
+    }
+
+    /** @param {Array<{ created_at: string }>} list */
+    function groupActivities(list) {
+        /** @type {Array<{ label: string, items: Array<any> }>} */
+        const groups = [];
+        for (const a of list ?? []) {
+            const label = dayLabel(a.created_at);
+            const last = groups[groups.length - 1];
+            if (last && last.label === label) last.items.push(a);
+            else groups.push({ label, items: [a] });
+        }
+        return groups;
+    }
+    let groupedActivities = $derived(groupActivities(activities));
+
+    // Studio tools modal: full keyboard support — initial focus lands in the
+    // dialog, Tab cycles inside it, Escape closes, focus returns to the
+    // button that opened it.
+    let toolsOpen = $state(false);
+    let toolsTab = $state('billing');
+    /** @type {HTMLElement | null} */
+    let toolsLauncher = $state(null);
+    /** @type {HTMLElement | null} */
+    let modalCard = $state(null);
+
+    /** @param {string} tab @param {Event} e */
+    function openTools(tab, e) {
+        toolsLauncher = /** @type {HTMLElement | null} */ (e?.currentTarget ?? null);
+        toolsTab = tab;
+        toolsOpen = true;
+    }
+
+    function closeTools() {
+        toolsOpen = false;
+        toolsLauncher?.focus();
+    }
+
+    const TOOL_TABS = ['billing', 'tax'];
+
+    /** @param {KeyboardEvent} e */
+    function tabKeydown(e) {
+        const tabs = [...TOOL_TABS, ...((archivedProjects ?? []).length > 0 ? ['archived'] : [])];
+        const i = tabs.indexOf(toolsTab);
+        let next = null;
+        if (e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+        else if (e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+        if (next === null) return;
+        e.preventDefault();
+        toolsTab = next;
+        tick().then(() => /** @type {HTMLElement | null} */ (modalCard?.querySelector(`[data-tab="${next}"]`))?.focus());
+    }
+
+    $effect(() => {
+        if (!toolsOpen) return;
+        document.body.style.overflow = 'hidden';
+        const onKey = /** @param {KeyboardEvent} e */ (e) => {
+            if (e.key === 'Escape') { closeTools(); return; }
+            if (e.key === 'Tab') {
+                const card = modalCard;
+                if (!card) return;
+                const list = /** @type {HTMLElement[]} */ ([...card.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')])
+                    .filter((el) => !(/** @type {HTMLButtonElement} */ (el).disabled) && el.offsetParent !== null);
+                if (list.length === 0) return;
+                const first = list[0], last = list[list.length - 1];
+                if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        tick().then(() => modalCard?.focus());
+        return () => {
+            document.body.style.overflow = '';
+            window.removeEventListener('keydown', onKey);
+        };
+    });
 </script>
 
 <svelte:head>
-    <title>Admin — Mise Portal</title>
+    <title>Overview — Mise Portal</title>
 </svelte:head>
 
-<div class="admin-layout" style="--brand-color: #171717; --brand-ink: {inkForBrand('#171717')};">
-    <div class="admin-inner fade-in-up">
-        <div class="panel-header">
-            <span class="brand-mark">Mise Admin</span>
-            <a href="/dashboard" class="back-link">Return to Dashboard</a>
-        </div>
+<svelte:window onresize={positionSeg} />
+<div class="app-layout">
+    <div class="background-mesh"></div>
+    <NavBar
+        brandName={userProfile?.studio_name || 'Mise Portal'}
+        extraLinks={role !== 'client' ? [{ href: '/dashboard/new', label: 'New project' }] : []}
+        userEmail={user?.email ?? ''}
+        avatarUrl={userProfile?.avatar_url ?? user?.user_metadata?.avatar_url ?? user?.user_metadata?.picture ?? ''}
+        isClient={role === 'client'}
+    />
 
-        <h2>Revenue Overview</h2>
-        <p class="subtitle">Every subscriber, their clients, and where the money stands.</p>
-
-        <div class="stat-grid">
-            <div class="stat-card">
-                <span class="kpi-label">MRR</span>
-                <span class="kpi-value tnum">${money.totals.mrr ?? 0}/mo</span>
-                <span class="stat-sub">{money.totals.activeSubscriberCount ?? 0} active subscribers</span>
+    <main class="main-content fade-in-up">
+        <section class="welcome-header">
+            <div class="welcome-text">
+                <h1>Overview</h1>
+                <p class="welcome-subtitle">{subtitle}</p>
             </div>
-            <div class="stat-card">
-                <span class="kpi-label">Invoice volume paid</span>
-                <span class="kpi-value tnum">{fmt(money.totals.paidCents ?? 0)}</span>
-                <span class="stat-sub">lifetime through the platform</span>
-            </div>
-            <div class="stat-card highlight">
-                <span class="kpi-label">Take earned</span>
-                <span class="kpi-value tnum">{fmt(money.totals.takeCents ?? 0)}</span>
-                <span class="stat-sub">platform share of paid invoices</span>
-            </div>
-            <div class="stat-card warning">
-                <span class="kpi-label">Outstanding</span>
-                <span class="kpi-value tnum">{fmt(money.totals.pendingCents ?? 0)}</span>
-                <span class="stat-sub">{money.totals.pendingCount ?? 0} unpaid invoices</span>
-            </div>
-            <div class="stat-card">
-                <span class="kpi-label">Active clients</span>
-                <span class="kpi-value tnum">{money.totals.clientCount ?? 0}</span>
-                <span class="stat-sub">across {money.totals.subscriberCount ?? 0} studios</span>
-            </div>
-        </div>
-
-        <h3 class="table-title">Tier ladder</h3>
-        <p class="subtitle">Every capability that scales with the plan. The top preview rung is the upsell — White-Label alone reaches 4K.</p>
-        <div class="ladder-grid">
-            {#each money.ladder as tier}
-                <div class="ladder-card {tier.key === 'whitelabel' ? 'ladder-top' : ''}">
-                    <div class="ladder-head">
-                        <span class="ladder-name">{tier.name}</span>
-                        <span class="ladder-price tnum">${tier.price}/mo</span>
+            <div class="header-actions">
+                {#if isAgency}
+                    <div class="tools-cluster" role="group" aria-label="Studio tools">
+                        <button type="button" class="tool-btn" onclick={(e) => openTools('billing', e)}>Manage billing</button>
+                        <button type="button" class="tool-btn" onclick={(e) => openTools('tax', e)}>Export taxes</button>
+                        {#if (archivedProjects ?? []).length > 0}
+                            <button type="button" class="tool-btn" onclick={(e) => openTools('archived', e)}>View archived ({(archivedProjects ?? []).length})</button>
+                        {/if}
                     </div>
-                    <ul class="ladder-list">
-                        <li><span class="ladder-k">Clients</span> {tier.clientLimit ?? 'Unlimited'}</li>
-                        <li><span class="ladder-k">Milestones</span> {tier.milestoneLimit ?? 'Unlimited'} / project</li>
-                        <li><span class="ladder-k">Preview</span> <span class="rung">{tier.previewRung}</span></li>
-                        <li><span class="ladder-k">Storage</span> {tier.storage}</li>
-                    </ul>
+                {/if}
+                <div class="status-badge {isActive ? 'active' : 'inactive'}">
+                    <span class="badge-dot"></span>
+                    {isActive ? `Active${planName ? ` — ${planName}` : ''}` : 'Not subscribed'}
                 </div>
-            {/each}
-        </div>
-
-        <h3 class="table-title">Subscribers</h3>
-        {#if money.rows.length === 0}
-            <p class="empty-note">No subscribing studios yet.</p>
-        {:else}
-            <div class="table-wrap">
-                <table class="money-table">
-                    <thead>
-                        <tr>
-                            <th>Studio</th>
-                            <th>Plan</th>
-                            <th>Preview</th>
-                            <th>Status</th>
-                            <th class="num">Clients</th>
-                            <th class="num">Pending</th>
-                            <th class="num">Paid volume</th>
-                            <th class="num">Take earned</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#each money.rows as r}
-                            <tr>
-                                <td>
-                                    <div class="studio-name">{r.studioName}</div>
-                                    <div class="studio-email">{r.email}</div>
-                                </td>
-                                <td>
-                                    {#if r.planUnrecognized}
-                                        <span class="plan-flag" title="Plan not recognized — clients get the Solo preview rung and this studio contributes $0 to MRR. Fix the plan to restore what they're paying for."><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align: -1px;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> unrecognized</span>
-                                    {:else}
-                                        {r.plan}
-                                    {/if}
-                                </td>
-                                <td>
-                                    <span class="rung {r.planUnrecognized ? 'rung-flag' : ''}">{r.previewRung}</span>
-                                </td>
-                                <td>
-                                    <span class="pill {r.subscriptionStatus === 'active' ? 'pill-success' : 'pill-muted'}">
-                                        {r.subscriptionStatus}
-                                    </span>
-                                </td>
-                                <td class="num">{r.clientCount}</td>
-                                <td class="num">
-                                    {#if r.pendingCount > 0}
-                                        <span class="pending-amt">{fmt(r.pendingCents)}</span>
-                                        <span class="pending-count">{r.pendingCount} open</span>
-                                    {:else}
-                                        <span class="muted">—</span>
-                                    {/if}
-                                </td>
-                                <td class="num">{fmt(r.paidCents)}</td>
-                                <td class="num take">{fmt(r.takeCents)}</td>
-                            </tr>
-                        {/each}
-                    </tbody>
-                </table>
             </div>
-        {/if}
+        </section>
 
-        <h3 class="table-title">Accounts</h3>
-        <p class="subtitle">System-level account deletion. Delete is a soft-delete — the row stays so invoices and retainers remain available. Restore undoes it. Purge permanently removes the account and is refused while any invoices or retainers reference it.</p>
-        <div class="table-wrap">
-            <table class="money-table">
-                <thead>
-                    <tr>
-                        <th>Studio</th>
-                        <th>Status</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each money.rows as r}
-                        <tr>
-                            <td>
-                                <div class="studio-name">{r.studioName}</div>
-                                <div class="studio-email">{r.email}</div>
-                            </td>
-                            <td>
-                                {#if r.deletedAt}
-                                    <span class="pill pill-error">Deleted</span>
-                                {:else}
-                                    <span class="pill pill-success">Active</span>
-                                {/if}
-                            </td>
-                            <td>
-                                <div class="account-actions">
-                                    {#if r.deletedAt}
-                                        <form method="POST" action="?/adminRestore">
-                                            <input type="hidden" name="user_id" value={r.id} />
-                                            <button type="submit" class="btn-mini">Restore</button>
-                                        </form>
-                                        <form method="POST" action="?/adminPurge" onsubmit={(e) => { if (!confirm('Permanently purge this account? This cannot be undone. It will be refused if any invoices or retainers exist.')) e.preventDefault(); }}>
-                                            <input type="hidden" name="user_id" value={r.id} />
-                                            <button type="submit" class="btn-mini btn-mini-danger">Purge</button>
-                                        </form>
-                                    {:else}
-                                        <form method="POST" action="?/adminSoftDelete" onsubmit={(e) => { if (!confirm('Soft-delete this account? They will be locked out immediately; their records stay.')) e.preventDefault(); }}>
-                                            <input type="hidden" name="user_id" value={r.id} />
-                                            <button type="submit" class="btn-mini">Delete</button>
-                                        </form>
-                                    {/if}
-                                </div>
-                            </td>
-                        </tr>
+        {#if !isAgency && (outstandingInvoices ?? []).length > 0}
+            <section class="outstanding-balance" aria-label="Outstanding balance">
+                <div class="outstanding-header">
+                    <div>
+                        <h2>Outstanding Balance</h2>
+                        <p class="outstanding-sub">Paying an invoice releases the locked files it covers automatically.</p>
+                    </div>
+                    <div class="outstanding-total">
+                        {formatMoney((outstandingInvoices ?? []).reduce(/** @param {number} sum @param {{ amount_cents?: number | null }} inv */ (sum, inv) => sum + (inv.amount_cents || 0), 0))}
+                    </div>
+                </div>
+                {#if checkoutError}
+                    <p class="checkout-error" role="alert">{checkoutError}</p>
+                {/if}
+                <ul class="outstanding-list">
+                    {#each (outstandingInvoices ?? []) as inv (inv.id)}
+                        <li class="outstanding-row">
+                            <div class="outstanding-info">
+                                <span class="outstanding-project">{inv.project_name}</span>
+                                <span class="outstanding-meta">
+                                    {formatMoney(inv.amount_cents)}
+                                    · {inv.status === 'overdue' ? 'Overdue' : 'Due on receipt'}
+                                    {#if inv.due_date} · due {formatDate(inv.due_date)}{/if}
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                class="btn-brand pay-btn"
+                                disabled={checkingOut === inv.id}
+                                onclick={() => startCheckout(inv.id, inv.project_id)}
+                            >{checkingOut === inv.id ? 'Starting checkout…' : 'Pay now'}</button>
+                        </li>
                     {/each}
-                </tbody>
-            </table>
-        </div>
-        {#if form?.accountDeleted}
-            <p class="empty-note">Account soft-deleted — locked out, records kept.</p>
-        {/if}
-        {#if form?.accountRestored}
-            <p class="empty-note">Account restored.</p>
-        {/if}
-        {#if form?.accountPurged}
-            <p class="empty-note">Account purged.</p>
-        {/if}
-        {#if form?.error}
-            <p class="form-error">{form.error}</p>
+                </ul>
+            </section>
         {/if}
 
-        <h3 class="table-title">Reconciliation</h3>
-        <p class="subtitle">Paid milestone invoices whose files never released — the safety net behind the webhook. This view is a dry run; nothing is fixed until you run it.</p>
-        {#if !reconcile.available}
-            <p class="empty-note">Reconciliation isn't available yet — migration 014 hasn't been applied to the database.</p>
-        {:else if reconcile.stuck.length === 0}
-            <p class="empty-note">All clear — every paid milestone invoice has released its files.</p>
-        {:else}
-            <div class="table-wrap">
-                <table class="money-table">
-                    <thead>
-                        <tr>
-                            <th>Invoice</th>
-                            <th>Project</th>
-                            <th>Milestone</th>
-                            <th class="num">Stuck files</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {#each reconcile.stuck as s}
-                            <tr>
-                                <td><span class="id-short mono">{s.invoiceId.slice(0, 8)}…</span></td>
-                                <td>{s.projectName}</td>
-                                <td>{s.milestoneTitle}</td>
-                                <td class="num">{s.stuckFiles}</td>
-                            </tr>
-                        {/each}
-                    </tbody>
-                </table>
+        {#if isAgency && !access.allowed}
+            <div class="billing-banner billing-banner-locked">
+                <div>
+                    <strong>Your studio is read-only.</strong>
+                    <span>{access.message}</span>
+                </div>
+                <a href="/settings" class="btn-secondary">Fix billing</a>
             </div>
-            <form method="POST" action="?/reconcile" class="reconcile-form" use:enhance={() => {
-                isSubmitting = true;
-                return async ({ update }) => {
-                    await update();
-                    isSubmitting = false;
-                };
-            }}>
-                {#if form?.error}
-                    <div class="error-banner">{form.error}</div>
-                {/if}
-                {#if form?.reconciled}
-                    <div class="success-note">Reconciled {form.fixed} invoice{form.fixed === 1 ? '' : 's'} — stuck files released.</div>
-                {/if}
-                <button type="submit" class="submit-btn reconcile-btn" disabled={isSubmitting}>
-                    {isSubmitting ? 'Reconciling…' : 'Run reconciliation'}
-                </button>
-            </form>
+        {:else if isAgency && access.status === 'past_due' && access.graceDaysLeft != null}
+            <div class="billing-banner billing-banner-warning">
+                <div>
+                    <strong>Your last payment failed.</strong>
+                    <span>Update your payment method within {access.graceDaysLeft} {access.graceDaysLeft === 1 ? 'day' : 'days'} to avoid interruption.</span>
+                </div>
+                <a href="/settings" class="btn-secondary">Update payment</a>
+            </div>
         {/if}
 
-        <div class="provision-block">
-            <h2>Provision New Project</h2>
-            <p class="subtitle">Deploy a secure client environment.</p>
-
-            <form method="POST" action="?/create" class="provision-form" use:enhance={() => {
-                isSubmitting = true;
-                return async ({ update }) => {
-                    await update();
-                    isSubmitting = false;
-                };
-            }}>
-                {#if form?.error}
-                    <div class="error-banner">{form.error}</div>
+        {#if isAgency && money}
+            <section class="money-strip" aria-label="Client money overview">
+                <div class="stat hero">
+                    <span class="stat-label">Collected</span>
+                    <span class="stat-value stat-collected">{formatMoney(money.paidCents)}</span>
+                </div>
+                <div class="stat">
+                    <span class="stat-label">Outstanding</span>
+                    <span class="stat-value">{formatMoney(money.pendingCents)}</span>
+                </div>
+                <div class="stat" class:overdue={money.overdueCount > 0}>
+                    <span class="stat-label"><span class="od-dot" aria-hidden="true"></span>Overdue{money.overdueCount > 0 ? ` (${money.overdueCount})` : ''}</span>
+                    <span class="stat-value">{formatMoney(money.overdueCents)}</span>
+                </div>
+                {#if money.recoveredCents > 0}
+                    <div class="stat" title="Invoices paid after Mise's automated dunning touches — money recovered by the collection ladder">
+                        <span class="stat-label">Recovered by Mise</span>
+                        <span class="stat-value stat-collected">{formatMoney(money.recoveredCents)}</span>
+                    </div>
                 {/if}
+            </section>
+            {#if money.overdueCount > 0}
+                <p class="strip-note">Overdue invoices get automatic reminders — check a project for details.</p>
+            {/if}
+        {/if}
 
-                <div class="input-group">
-                    <label for="project_name">Project Name</label>
-                    <input type="text" id="project_name" name="project_name" placeholder="e.g., Acme Corp Implementation" required disabled={isSubmitting} />
+        {#if !onboardDismissed && onboarding && activeProject && /** @type {Record<string, any>} */ (onboarding)[activeProject.id] && !(/** @type {Record<string, any>} */ (onboarding)[activeProject.id]).hasPayment && projects.length > 0}
+            {@const ob = /** @type {Record<string, any>} */ (onboarding)[activeProject.id]}
+            {@const steps = [
+                { done: ob.hasProject, label: 'Create a project', cta: null },
+                { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: `/dashboard/${activeProject.id}#files` },
+                { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: `/dashboard/${activeProject.id}#invites` },
+                { done: ob.hasInvoice, label: 'Issue an invoice', hint: 'Milestones need a price before they can be invoiced.', cta: 'Create invoice', href: `/dashboard/${activeProject.id}#roadmap` },
+                { done: ob.hasPayment, label: 'Get paid', cta: 'Open project', href: `/dashboard/${activeProject.id}` },
+            ]}
+            {@const doneCount = steps.filter((s) => s.done).length}
+            {@const nextStep = steps.find((s) => !s.done)}
+            <section class="card onboarding-drive" aria-label="Getting started checklist">
+                <div class="onboarding-head">
+                    <div>
+                        <h2>Your first paid delivery</h2>
+                        <p>{doneCount} of {steps.length} steps complete{projects.length > 1 ? ` — ${activeProject.project_name}` : ''}</p>
+                    </div>
+                    <div class="onboarding-bar" role="progressbar" aria-valuenow={doneCount} aria-valuemax={steps.length} aria-label="Onboarding progress">
+                        <div class="onboarding-fill" style="width: {(doneCount / steps.length) * 100}%"></div>
+                    </div>
+                    <button type="button" class="onboard-dismiss" onclick={dismissOnboarding}>Dismiss</button>
                 </div>
+                <ol class="onboarding-steps">
+                    {#each steps as step}
+                        <li class:done={step.done} class:next={step === nextStep}>
+                            <span class="step-check" aria-hidden="true">
+                                {#if step.done}
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                                {/if}
+                            </span>
+                            <span class="step-label">{step.label}</span>
+                            {#if !step.done && step === nextStep && step.hint}
+                                <span class="step-hint">{step.hint}</span>
+                            {/if}
+                            {#if !step.done && step === nextStep && step.cta}
+                                <a href={step.href} class="step-cta" use:slideover={{ title: activeProject.project_name ?? 'Project', subtitle: step.label }}>{step.cta} &rarr;</a>
+                            {/if}
+                        </li>
+                    {/each}
+                </ol>
+            </section>
+        {/if}
 
-                <div class="input-group">
-                    <label for="client_email">Client Email (Optional)</label>
-                    <input type="email" id="client_email" name="client_email" placeholder="client@company.com" disabled={isSubmitting} />
-                </div>
-
-                <div class="input-group">
-                    <label for="brand_color">Brand Color (Hex)</label>
-                    <input type="color" id="brand_color" name="brand_color" value="#171717" disabled={isSubmitting} />
-                </div>
-
-                <div class="input-group">
-                    <label for="logo_url">Client Logo URL (Optional)</label>
-                    <input type="url" id="logo_url" name="logo_url" placeholder="https://..." disabled={isSubmitting} />
-                </div>
-
-                <button type="submit" class="submit-btn" disabled={isSubmitting}>
-                    {#if isSubmitting}
-                        <span class="spinner"></span> Provisioning...
-                    {:else}
-                        Create Project
+        <div class="dashboard-grid">
+            <section class="card workspace-status">
+                <div class="card-head project-head">
+                    <h2>{projects.length > 1 ? 'Projects' : 'Active Project'}</h2>
+                    {#if projects.length > 1}
+                        <span class="count-badge">{projects.length}</span>
                     {/if}
-                </button>
-            </form>
+                </div>
+                <div class="card-body">
+                    {#if projects.length > 0}
+                        {#if projects.length > 1}
+                            <div class="project-seg" role="radiogroup" aria-label="Select a project" bind:this={segWrap}>
+                                <span class="seg-indicator" aria-hidden="true" bind:this={segIndicator}></span>
+                                {#each projects as p, i}
+                                    <button
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={p.id === activeProject.id}
+                                        tabindex={p.id === activeProject.id ? 0 : -1}
+                                        class="seg-btn"
+                                        class:selected={p.id === activeProject.id}
+                                        title={p.project_name}
+                                        onclick={() => (selectedId = p.id)}
+                                        onkeydown={(e) => segKeydown(e, i)}
+                                    >
+                                        <span class="seg-dot" aria-hidden="true"></span>
+                                        <span class="seg-name">{p.project_name}</span>
+                                    </button>
+                                {/each}
+                            </div>
+                        {/if}
+                        <div class="workspace-featured">
+                        <div class="workspace-info">
+                            <div class="workspace-name">{activeProject.project_name}</div>
+                            <div class="workspace-meta">
+                                <span class="meta-item">
+                                    <span class="meta-dot active"></span>
+                                    {activeProject.status}
+                                </span>
+                                <span class="meta-item">Deployed {formatDate(activeProject.created_at)}</span>
+                            </div>
+                        </div>
+                        <div class="quick-nav">
+                            <a
+                                href={role === 'client' ? `/project/${activeProject.id}` : `/dashboard/${activeProject.id}`}
+                                class="quick-nav-link"
+                                use:slideover={{ title: activeProject.project_name ?? 'Project', subtitle: role === 'client' ? 'Client portal' : 'Project overview' }}
+                            >
+                                Open Project <span class="arrow">&rarr;</span>
+                            </a>
+                        </div>
+                        </div>
+                    {:else if isFirstRun}
+                        <div class="first-run">
+                            <h3>Create your first project</h3>
+                            <p>
+                                A project is a private workspace for one client. Add the client's
+                                email and they'll see only their own work when they sign in.
+                            </p>
+                            <ol class="first-run-steps">
+                                <li>Name the project and add the client's email.</li>
+                                <li>Share the workspace link so they can sign in.</li>
+                                <li>Upload files and collect approvals in one place.</li>
+                            </ol>
+                            <a href="/dashboard/new" class="btn-primary first-run-cta">
+                                Create your first project
+                            </a>
+                        </div>
+                    {:else}
+                        <p class="empty-note">
+                            {#if isAgency}
+                                {#if activities.length > 0}
+                                    No active project right now — create one to get started.
+                                {:else}
+                                    No active project yet.
+                                {/if}
+                            {:else}
+                                No projects have been shared with you yet. Your studio will add you when your project is ready.
+                            {/if}
+                        </p>
+                    {/if}
+                </div>
+            </section>
+
+
+            <section class="card activity-log">
+                <div class="card-head">
+                    <h2>Recent Activity</h2>
+                </div>
+                <div class="card-body">
+                    {#if activities.length > 0}
+                        <div class="timeline">
+                            {#each groupedActivities as group}
+                                <div class="timeline-band">{group.label}</div>
+                                {#each group.items as activity}
+                                    <div class="timeline-item">
+                                        <div class="timeline-marker"></div>
+                                        <div class="timeline-content">
+                                            <p class="timeline-desc">{activity.description}</p>
+                                            <span class="timeline-time" title={formatDateTime(activity.created_at)}>{formatTimeAgo(activity.created_at)}</span>
+                                        </div>
+                                    </div>
+                                {/each}
+                            {/each}
+                        </div>
+                    {:else}
+                        <p class="empty-note">No recent activity.</p>
+                    {/if}
+                </div>
+            </section>
         </div>
-    </div>
+
+        {#if toolsOpen}
+            <div class="modal-backdrop" in:fade={{ duration: reduceMotion ? 0 : 150 }} out:fade={{ duration: reduceMotion ? 0 : 180 }} onclick={closeTools}>
+                <div class="modal-card" role="dialog" aria-modal="true" aria-label="Studio tools" tabindex="-1" bind:this={modalCard} in:scale={{ duration: reduceMotion ? 0 : 220, start: 0.96 }} out:scale={{ duration: reduceMotion ? 0 : 180, start: 0.96 }} onclick={(e) => e.stopPropagation()}>
+                    <div class="modal-head">
+                        <div class="modal-tabs" role="tablist" aria-label="Studio tools" onkeydown={tabKeydown}>
+                            <button type="button" role="tab" id="tools-tab-billing" aria-controls="tools-panel-billing" data-tab="billing" aria-selected={toolsTab === 'billing'} tabindex={toolsTab === 'billing' ? 0 : -1} class="modal-tab" class:active={toolsTab === 'billing'} onclick={() => (toolsTab = 'billing')}>Billing</button>
+                            <button type="button" role="tab" id="tools-tab-tax" aria-controls="tools-panel-tax" data-tab="tax" aria-selected={toolsTab === 'tax'} tabindex={toolsTab === 'tax' ? 0 : -1} class="modal-tab" class:active={toolsTab === 'tax'} onclick={() => (toolsTab = 'tax')}>Tax export</button>
+                            {#if (archivedProjects ?? []).length > 0}
+                                <button type="button" role="tab" id="tools-tab-archived" aria-controls="tools-panel-archived" data-tab="archived" aria-selected={toolsTab === 'archived'} tabindex={toolsTab === 'archived' ? 0 : -1} class="modal-tab" class:active={toolsTab === 'archived'} onclick={() => (toolsTab = 'archived')}>Archived</button>
+                            {/if}
+                        </div>
+                        <button type="button" class="modal-close" onclick={closeTools} aria-label="Close studio tools">✕</button>
+                    </div>
+                    <div class="modal-body">
+                        {#if toolsTab === 'billing'}
+                            <div role="tabpanel" id="tools-panel-billing" aria-labelledby="tools-tab-billing" tabindex="0">
+                            <div class="billing-info">
+                                <div class="billing-row">
+                                    <span class="billing-label">Plan</span>
+                                    <span class="billing-value">{planName ?? '—'}</span>
+                                </div>
+                                <div class="billing-row">
+                                    <span class="billing-label">Status</span>
+                                    <span class="billing-value status-{isActive ? 'active' : 'inactive'}">
+                                        {isActive ? 'Active' : 'Inactive'}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="billing-actions">
+                                {#if role !== 'client'}
+                                    <a href="/settings" class="btn-primary">Manage Settings</a>
+                                    <form action="?/customerPortal" method="POST">
+                                        <button type="submit" class="btn-primary">Manage Billing</button>
+                                    </form>
+                                {/if}
+                                {#if form?.error}
+                                    <p class="form-error">{form.error}</p>
+                                {/if}
+                            </div>
+                            </div>
+                        {:else if toolsTab === 'tax'}
+                            {@const exportYear = new Date().getFullYear()}
+                            {@const exportYears = [exportYear, exportYear - 1, exportYear - 2, exportYear - 3, exportYear - 4]}
+                            <div role="tabpanel" id="tools-panel-tax" aria-labelledby="tools-tab-tax" tabindex="0">
+                            <div class="tax-panel">
+                                <p class="muted-sm">Download every paid invoice as a CSV — one row per payment, plus per-currency totals. Dates are UTC.</p>
+                                <div class="tax-years">
+                                    {#each exportYears as y (y)}
+                                        <a href="/api/tax-export?year={y}" class="btn-primary btn-sm">{y}</a>
+                                    {/each}
+                                </div>
+                                <form method="GET" action="/api/tax-export" class="tax-range">
+                                    <label class="field">
+                                        From
+                                        <input type="date" name="from" required class="input" />
+                                    </label>
+                                    <label class="field">
+                                        To
+                                        <input type="date" name="to" required class="input" />
+                                    </label>
+                                    <button type="submit" class="btn-primary btn-sm">Download range</button>
+                                </form>
+                                <p class="muted-sm fine-print">Paid invoices only — refunds and adjustments aren't included in v1. Ranges over 5,000 invoices are refused rather than truncated; split the range if that happens.</p>
+                            </div>
+                            </div>
+                        {:else if toolsTab === 'archived'}
+                            <div role="tabpanel" id="tools-panel-archived" aria-labelledby="tools-tab-archived" tabindex="0">
+                            {#if (archivedProjects ?? []).length > 0}
+                                <ul class="archived-rows">
+                                    {#each (archivedProjects ?? []) as ap (ap.id)}
+                                        <li class="archived-row">
+                                            <span class="archived-name">{ap.project_name}</span>
+                                            <span class="archived-meta">{ap.client_email ?? 'No client email'}</span>
+                                            <form method="POST" action="?/unarchiveProject" use:enhance={() => {
+                                                return async ({ result, update }) => { await update(); };
+                                            }}>
+                                                <input type="hidden" name="project_id" value={ap.id} />
+                                                <button type="submit" class="btn-secondary btn-sm-restore">Restore</button>
+                                            </form>
+                                        </li>
+                                    {/each}
+                                </ul>
+                            {:else}
+                                <p class="empty-note">No archived projects.</p>
+                            {/if}
+                            </div>
+                        {/if}
+                    </div>
+                </div>
+            </div>
+        {/if}
+    </main>
 </div>
 
 <style>
-    .admin-layout { min-height: 100vh; display: flex; justify-content: center; background: var(--bg); padding: 2rem; }
-    .admin-inner { width: 100%; max-width: 1080px; }
+    .app-layout { min-height: 100vh; position: relative; overflow: hidden; }
+
+    .background-mesh {
+        position: absolute; top: 0; left: 0; width: 100%; height: 500px;
+        background: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.03) 0%, rgba(10,10,10,0) 100%);
+        z-index: -1;
+    }
+
+    .main-content { max-width: 1200px; margin: 0 auto; padding: 3rem 2rem; }
     .fade-in-up { animation: fadeInUp 0.3s var(--ease-out) forwards; }
-    @keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
-
-    .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
-    .brand-mark { font-weight: 700; font-size: 1.125rem; color: var(--ink); letter-spacing: -0.01em; }
-    .back-link { font-size: 0.8125rem; color: var(--ink-3); text-decoration: none; transition: color var(--dur-pop) var(--ease-out); }
-    .back-link:hover { color: var(--ink); }
-    .back-link:focus-visible { box-shadow: var(--focus-ring); outline: none; }
-
-    h2 { font-size: 1.5rem; margin: 0 0 0.25rem 0; color: var(--ink); letter-spacing: -0.02em; }
-    h3.table-title { font-size: 1.125rem; color: var(--ink); margin: 2.5rem 0 1rem 0; letter-spacing: -0.01em; }
-    .subtitle { font-size: 0.875rem; color: var(--ink-3); margin: 0 0 2rem 0; }
-    .empty-note { font-size: 0.875rem; color: var(--ink-3); }
-    .success-note { background: var(--ok-quiet); color: var(--ok); padding: 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; border: 1px solid var(--ok-line); margin-bottom: 0.75rem; }
-    .id-short { font-size: 0.8rem; color: var(--ink-3); }
-    .reconcile-form { margin: 1rem 0 0.5rem; max-width: 320px; }
-    .reconcile-btn { margin-top: 0; }
-    .muted { color: var(--ink-4); }
-
-    .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 0.5rem; }
-    /* Tier ladder + preview rung integrity. Owner lens: the ladder is the
-       product lever, and an unrecognized plan is a billing-integrity flag. */
-    .ladder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
-    .ladder-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1rem 1.1rem; }
-    .ladder-card.ladder-top { border-color: rgba(234,88,12,0.5); }
-    .ladder-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.6rem; }
-    .ladder-name { font-weight: 700; color: var(--ink); }
-    .ladder-price { font-size: 0.85rem; color: var(--ink-3); }
-    .ladder-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; color: var(--ink-2); }
-    .ladder-k { display: inline-block; min-width: 4.5rem; color: var(--ink-3); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
-    .rung { display: inline-block; font-weight: 800; font-size: 0.8rem; color: var(--ink); background: rgba(234,88,12,0.18); border: 1px solid rgba(234,88,12,0.4); border-radius: 0.375rem; padding: 0.1rem 0.5rem; }
-    .rung-flag { background: var(--warn-quiet); border-color: var(--warn-line); }
-    .plan-flag { color: var(--warn); font-weight: 700; font-size: 0.8rem; cursor: help; }
-    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
-    .stat-card.highlight { border-color: var(--ok-line); }
-    .stat-card.warning { border-color: var(--warn-line); }
-    .stat-card.highlight .kpi-value { color: var(--ok); }
-    .stat-card.warning .kpi-value { color: var(--warn); }
-    .stat-sub { font-size: 0.75rem; color: var(--ink-4); }
-
-    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
-    .money-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
-    .money-table th { text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); font-weight: 600; padding: 0.875rem 1rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    .money-table td { padding: 0.875rem 1rem; border-bottom: 1px solid var(--border); color: var(--ink-2); vertical-align: middle; }
-    .money-table tbody tr:last-child td { border-bottom: none; }
-    .money-table tbody tr:hover { background: var(--surface); }
-    .money-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .money-table th.num { text-align: right; }
-    .studio-name { font-weight: 600; color: var(--ink); }
-    .studio-email { font-size: 0.75rem; color: var(--ink-4); }
-    .pending-amt { color: var(--warn); font-weight: 600; display: block; }
-    .pending-count { font-size: 0.75rem; color: var(--ink-4); }
-    .take { color: var(--ok); font-weight: 600; }
-    .pill { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px; }
-    .pill-success { background: var(--ok-quiet); color: var(--ok); }
-    .pill-muted { background: var(--surface-2); color: var(--ink-3); }
-    .pill-error { background: var(--err-quiet); color: var(--err); }
-
-    /* Account management actions. */
-    .account-actions { display: flex; gap: 0.5rem; }
-    .btn-mini {
-        background: var(--surface-2); border: 1px solid var(--border); color: var(--ink);
-        font-size: 0.75rem; font-weight: 600; padding: 0.3rem 0.7rem; border-radius: var(--radius-control); cursor: pointer;
+    @keyframes fadeInUp {
+        from { opacity: 0; transform: translateY(16px); }
+        to { opacity: 1; transform: translateY(0); }
     }
-    .btn-mini:hover { border-color: var(--border-2); }
-    .btn-mini:focus-visible { box-shadow: var(--focus-ring); outline: none; }
-    .btn-mini-danger { color: var(--err); border-color: var(--err-line); }
-    .btn-mini-danger:hover { background: var(--err-quiet); }
 
-    .provision-block { margin-top: 3rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 2.5rem; max-width: 500px; }
-    .provision-form { display: flex; flex-direction: column; gap: 1.5rem; }
-    .input-group { display: flex; flex-direction: column; gap: 0.5rem; }
-    label { font-size: 0.8125rem; font-weight: 500; color: var(--ink); }
-    input { background: var(--bg-raise); border: 1px solid var(--border-2); border-radius: var(--radius-control); padding: 0.6rem 1rem; font-size: 0.875rem; outline: none; transition: border-color var(--dur-pop) var(--ease-out), box-shadow var(--dur-pop) var(--ease-out); color: var(--ink); }
-    input:focus-visible { border-color: var(--border-2); box-shadow: var(--focus-ring); outline: none; }
-    input:disabled { background: var(--surface-2); color: var(--ink-4); cursor: not-allowed; }
-
-    .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: var(--brand-color); color: var(--brand-ink); border: none; padding: 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: filter var(--dur-pop) var(--ease-out), transform var(--dur-press) var(--ease-out); margin-top: 0.5rem; }
-    .submit-btn:hover:not(:disabled) { filter: brightness(1.15); }
-    .submit-btn:active:not(:disabled) { transform: scale(0.97); }
-    .submit-btn:focus-visible { box-shadow: var(--focus-ring); outline: none; }
-    .submit-btn:disabled { background: var(--surface-3); color: var(--ink-4); cursor: not-allowed; }
-
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .spinner { width: 14px; height: 14px; border: 2px solid var(--border-2); border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
-    .error-banner { background: var(--err-quiet); color: var(--err); padding: 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; border: 1px solid var(--err-line); }
-
-    @media (max-width: 768px) {
-        .admin-layout { padding: 1rem; }
-        .provision-block { padding: 1.5rem; }
-        .panel-header { flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+    .welcome-header {
+        display: flex; justify-content: space-between; align-items: center;
+        margin-bottom: 2rem; padding-bottom: 1.5rem;
+        border-bottom: 1px solid var(--border);
     }
+    .welcome-header h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 0.25rem 0; color: var(--ink); }
+    .welcome-subtitle { color: var(--ink-3); margin: 0; font-size: 0.9375rem; }
+
+    .status-badge {
+        display: flex; align-items: center; gap: 0.5rem;
+        padding: 0.5rem 1rem; border-radius: 9999px;
+        font-size: 0.8125rem; font-weight: 500;
+        border: 1px solid var(--border);
+    }
+    .status-badge.active { background: var(--ok-quiet); color: var(--ok); border-color: var(--ok-line); }
+    .status-badge.inactive { background: var(--surface-2); color: var(--ink-3); }
+    .badge-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    .billing-banner {
+        display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+        padding: 1rem 1.25rem; border-radius: 12px; margin-bottom: 1.5rem;
+        font-size: 0.875rem; border: 1px solid;
+    }
+    .billing-banner strong { display: block; margin-bottom: 0.15rem; color: var(--ink); }
+    .billing-banner span { color: var(--ink-2); }
+    .billing-banner-warning { background: var(--warn-quiet); border-color: var(--warn-line); }
+
+    /* Outstanding balance (client): impossible-to-miss payment CTA. */
+    .outstanding-balance {
+        padding: 1.25rem 1.5rem; border-radius: 14px; margin-bottom: 1.5rem;
+        border: 1px solid rgba(99, 102, 241, 0.35);
+        background: linear-gradient(180deg, rgba(99, 102, 241, 0.10), rgba(255,255,255,0.02));
+    }
+    .outstanding-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+    .outstanding-header h2 { margin: 0 0 0.25rem; font-size: 1.125rem; font-weight: 700; color: var(--ink); }
+    .outstanding-sub { margin: 0; font-size: 0.8125rem; color: var(--ink-3); }
+    .outstanding-total { font-size: 1.5rem; font-weight: 800; color: var(--ink); white-space: nowrap; }
+    .outstanding-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+    .outstanding-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+        padding: 0.875rem 1rem; border-radius: 10px;
+        background: var(--surface-2); border: 1px solid var(--line);
+    }
+    .outstanding-info { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+    .outstanding-project { font-weight: 600; color: var(--ink); font-size: 0.9375rem; }
+    .outstanding-meta { font-size: 0.8125rem; color: var(--ink-3); }
+    .checkout-error { color: var(--err); font-size: 0.875rem; margin: 0 0 0.75rem; }
+
+    .onboarding-drive { margin-bottom: 1.5rem; border-color: rgba(99, 102, 241, 0.28); background: linear-gradient(180deg, rgba(99, 102, 241, 0.07), rgba(255,255,255,0.015)); }
+    .onboarding-head { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-bottom: 1rem; }
+    .onboarding-head h2 { margin: 0 0 0.25rem; font-size: 1rem; font-weight: 600; color: var(--ink); }
+    .onboarding-head p { margin: 0; font-size: 0.8125rem; color: var(--ink-3); }
+    .onboarding-bar { flex: 1; max-width: 280px; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+    .onboarding-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #7DD3FC, #6366F1); transition: width 0.4s ease; }
+    .onboarding-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .onboarding-steps li { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0.25rem; border-bottom: 1px solid var(--border); }
+    .onboarding-steps li:last-child { border-bottom: none; }
+    .step-check { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--border-2); display: inline-flex; align-items: center; justify-content: center; flex: none; color: #06121f; }
+    .onboarding-steps li.done .step-check { background: var(--ok); border-color: var(--ok); color: #06121f; }
+    .onboarding-steps li.done .step-label { color: var(--ink-3); text-decoration: line-through; }
+    .step-label { font-size: 0.875rem; color: var(--ink-2); flex: 1; }
+    .onboarding-steps li.next { background: linear-gradient(90deg, rgba(99, 102, 241, 0.08), transparent); }
+    .onboarding-steps li.next .step-check { border-color: #6366F1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }
+    .step-cta { font-size: 0.8125rem; font-weight: 600; color: var(--accent); text-decoration: none; white-space: nowrap; transition: color 0.15s var(--ease-out); }
+    .step-cta:hover { color: var(--ink); }
+    .step-cta:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
+    .step-hint { display: block; font-size: 0.75rem; color: var(--ink-3); margin-top: 0.15rem; }
+    .onboard-dismiss { background: none; border: none; color: var(--ink-3); font-size: 0.75rem; font-weight: 500; cursor: pointer; padding: 0.25rem 0.5rem; flex: none; border-radius: 4px; transition: color 0.15s var(--ease-out); }
+    .onboard-dismiss:hover { color: var(--ink); text-decoration: underline; }
+    .onboard-dismiss:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    /* Client-money strip: KPI stat blocks across the top. Collected is the
+       hero — size equals importance. */
+    .money-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 0.75rem; }
+    .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
+    .stat.hero { grid-column: span 2; }
+    .stat-label { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-3); display: inline-flex; align-items: center; }
+    .stat-value { font-size: 1.75rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .stat.hero .stat-value { font-size: 2.25rem; }
+    .od-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--err); flex: none; margin-right: 0.375rem; }
+    .stat.overdue .stat-label, .stat.overdue .stat-value { color: var(--err); }
+    .stat-collected { color: var(--ok); }
+    .strip-note { font-size: 0.75rem; color: var(--ink-3); margin: 0 0 1.5rem; }
+    @media (max-width: 640px) { .stat.hero { grid-column: span 1; } }
+    /* Archived projects. */
+    .archived-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+    .archived-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+    .archived-name { font-weight: 700; color: var(--ink-2); font-size: 0.875rem; }
+    .archived-meta { font-size: 0.75rem; color: var(--ink-3); }
+    .archived-row form { margin-left: auto; }
+    .btn-sm-restore { font-size: 0.75rem; padding: 0.35rem 0.8rem; min-height: 32px; }
+    .billing-banner-locked { background: var(--err-quiet); border-color: var(--err-line); }
+    .billing-banner .btn-secondary { flex-shrink: 0; }
+
+    .dashboard-grid { display: flex; flex-direction: column; gap: 1.5rem; }
+    /* Header actions: studio-tools launcher cluster + subscription status. */
+    .header-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    .tools-cluster { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .tool-btn {
+        background: linear-gradient(135deg, #7DD3FC, #6366F1);
+        border: none;
+        color: #06121f;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        padding: 0.5rem 0.875rem;
+        border-radius: var(--radius-control);
+        cursor: pointer;
+        transition: filter 0.15s var(--ease-out), transform 0.12s var(--ease-out);
+    }
+    .tool-btn:hover { filter: brightness(1.08); }
+    .tool-btn:active { transform: scale(0.97); }
+    .tool-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    @media (max-width: 768px) { .main-content { padding: 1.5rem; } .welcome-header { flex-direction: column; align-items: flex-start; gap: 1rem; } }
+
+    .card {
+        background: var(--surface); border: 1px solid var(--border);
+        border-radius: var(--radius-card); box-shadow: var(--highlight-inset);
+        padding: 1.5rem; display: flex; flex-direction: column;
+        transition: border-color 0.2s var(--ease-out);
+    }
+    .card:hover { border-color: var(--border-2); }
+
+    .card-head { margin-bottom: 1.25rem; }
+    .card-head h2 { font-size: 1rem; font-weight: 600; margin: 0; color: var(--ink); letter-spacing: -0.01em; }
+    .project-head { display: flex; align-items: center; gap: 0.625rem; }
+    .count-badge {
+        font-size: 0.75rem; font-weight: 600; color: var(--accent);
+        background: var(--accent-quiet); border: 1px solid var(--accent-line);
+        border-radius: 9999px; padding: 0.125rem 0.5625rem; line-height: 1.4;
+    }
+
+    /* Project selector: segmented control with a sliding indicator
+       (Linear/Vercel tab idiom) — not a row of pills. */
+    .project-seg {
+        position: relative; display: inline-flex; gap: 2px; max-width: 100%;
+        overflow-x: auto; padding: 4px; margin-bottom: 1.25rem;
+        background: var(--surface); border: 1px solid var(--border);
+        border-radius: var(--radius-control);
+        scrollbar-width: thin; scrollbar-color: var(--ink-4) transparent;
+    }
+    .seg-indicator {
+        position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; opacity: 0;
+        background: var(--surface-3); border: 1px solid var(--border-2);
+        border-radius: 6px; pointer-events: none;
+        transition: transform 0.2s var(--ease-out), width 0.2s var(--ease-out), opacity 0.15s var(--ease-out);
+    }
+    .seg-btn {
+        position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; gap: 0.5rem;
+        max-width: 220px; padding: 0.5rem 0.875rem; border-radius: 6px;
+        background: none; border: none;
+        color: var(--ink-3); font-size: 0.8125rem; font-weight: 500;
+        cursor: pointer; transition: color 0.15s var(--ease-out);
+    }
+    .seg-btn:hover { color: var(--ink); }
+    .seg-btn.selected { color: var(--ink); }
+    .seg-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    .seg-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
+    .seg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .workspace-info { margin-bottom: 1.5rem; }
+    .workspace-featured { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+    .workspace-featured .workspace-info { margin-bottom: 0; }
+    .workspace-featured .quick-nav { margin-top: 0; flex: none; }
+    @media (max-width: 640px) { .workspace-featured { flex-direction: column; align-items: flex-start; } }
+    .workspace-name { font-size: 1.25rem; font-weight: 600; color: var(--ink); margin-bottom: 0.5rem; letter-spacing: -0.01em; }
+    .workspace-meta { display: flex; flex-direction: column; gap: 0.375rem; }
+    .meta-item { font-size: 0.8125rem; color: var(--ink-3); display: flex; align-items: center; gap: 0.375rem; }
+    .meta-dot { width: 6px; height: 6px; border-radius: 50%; }
+    .meta-dot.active { background: var(--ok); box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
+
+    .quick-nav { margin-top: auto; }
+    .quick-nav-link { font-size: 0.875rem; font-weight: 500; color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 0.25rem; transition: color 0.15s var(--ease-out); border-radius: 4px; }
+    .quick-nav-link:hover { color: var(--ink); }
+    .quick-nav-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    .arrow { transition: transform 0.15s var(--ease-out); }
+    .quick-nav-link:hover .arrow { transform: translateX(4px); }
+
+    .billing-info { margin-bottom: 1.5rem; display: flex; flex-direction: column; gap: 0.75rem; }
+    .billing-row { display: flex; justify-content: space-between; align-items: center; }
+    .billing-label { font-size: 0.8125rem; color: var(--ink-3); }
+    .billing-value { font-size: 0.875rem; font-weight: 500; color: var(--ink); }
+    .billing-value.status-active { color: var(--ok); }
+    .billing-value.status-inactive { color: var(--ink-3); }
+
+    .billing-actions { display: flex; flex-direction: column; gap: 0.75rem; margin-top: auto; }
+    .form-error { color: var(--err); font-size: 0.8125rem; margin: 0; }
+    /* Tax export card. */
+    /* Tax export panel (inside the studio-tools modal). */
+    .tax-panel { display: flex; flex-direction: column; gap: 0.75rem; }
+    .tax-panel .muted-sm { color: var(--ink-3); font-size: 0.8125rem; margin: 0; }
+    .tax-panel .fine-print { font-size: 0.75rem; }
+    /* Studio tools modal: centered card with underline tab bar, like a
+       settings dialog — keeps occasional-use tools off the dashboard page.
+       Motion follows the overlay recipe: backdrop fades fast, the card
+       settles from 0.96 over ~220ms and exits decisively. */
+    .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        z-index: 50;
+    }
+    .modal-card {
+        background: var(--bg-raise);
+        border: 1px solid var(--border-2);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-overlay), var(--highlight-inset);
+        width: 100%;
+        max-width: 640px;
+        max-height: 85vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    .modal-card:focus-visible { outline: none; }
+    .modal-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1.25rem 1.5rem 0;
+        border-bottom: 1px solid var(--border);
+        flex: none;
+    }
+    .modal-tabs {
+        display: flex;
+        gap: 1.25rem;
+    }
+    .modal-tab {
+        background: none;
+        border: none;
+        border-bottom: 2px solid transparent;
+        color: var(--ink-3);
+        font-size: 0.875rem;
+        font-weight: 500;
+        padding: 0.5rem 0.125rem 0.875rem;
+        cursor: pointer;
+        transition: color 0.15s var(--ease-out), border-color 0.15s var(--ease-out);
+    }
+    .modal-tab:hover { color: var(--ink-2); }
+    .modal-tab.active { color: var(--ink); border-bottom-color: var(--accent); }
+    .modal-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
+    .modal-close {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        color: var(--ink-2);
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        cursor: pointer;
+        font-size: 0.875rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        margin-bottom: 0.75rem;
+        transition: color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), transform 0.12s var(--ease-out);
+    }
+    .modal-close:hover { color: var(--ink); border-color: var(--border-2); }
+    .modal-close:active { transform: scale(0.94); }
+    .modal-close:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    .modal-body { padding: 1.5rem; overflow-y: auto; }
+    @media (max-width: 640px) {
+        .modal-backdrop { padding: 1rem; }
+        .modal-card { max-height: 90vh; }
+        .modal-body { padding: 1.25rem; }
+    }
+    .tax-years { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .tax-years .btn-sm { padding: 0.375rem 0.75rem; font-size: 0.8125rem; }
+    .tax-years .btn-primary, .tax-range .btn-primary { width: auto; }
+    .tax-range { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; }
+    .tax-range .field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8125rem; color: var(--ink-2); }
+    .tax-range .input {
+        background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+        color: var(--ink); padding: 0.5rem 0.625rem; font-size: 0.875rem; color-scheme: dark;
+        transition: border-color 0.15s var(--ease-out);
+    }
+    .tax-range .input:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
+    .tax-range .btn-sm { padding: 0.5rem 0.875rem; font-size: 0.8125rem; cursor: pointer; }
+    .btn-secondary {
+        display: inline-flex; justify-content: center; align-items: center;
+        background: var(--surface-3); color: var(--ink); text-decoration: none;
+        padding: 0.625rem 1rem; border-radius: 8px; font-size: 0.875rem; font-weight: 500;
+        border: 1px solid var(--border);
+        transition: border-color 0.15s var(--ease-out), transform 0.12s var(--ease-out);
+    }
+    .btn-secondary:hover { border-color: var(--border-2); }
+    .btn-secondary:active { transform: scale(0.97); }
+    .btn-secondary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    .btn-primary {
+        display: inline-flex; justify-content: center; align-items: center;
+        background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; text-decoration: none; border: none;
+        padding: 0.625rem 1rem; border-radius: 8px; font-size: 0.875rem; font-weight: 600;
+        cursor: pointer; transition: filter 0.15s var(--ease-out), transform 0.12s var(--ease-out); width: 100%;
+        box-sizing: border-box;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-primary:active { transform: scale(0.97); }
+    .btn-primary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+    .timeline { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
+    .timeline-band { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-4); padding: 0.625rem 0 0.375rem; }
+    .timeline-band:first-child { padding-top: 0; }
+    .timeline-item { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.625rem 0; border-bottom: 1px solid var(--border); }
+    .timeline-band + .timeline-item { padding-top: 0.25rem; }
+    .timeline-item:last-child { border-bottom: none; }
+    .timeline-marker { width: 8px; height: 8px; border-radius: 50%; background: #6366F1; margin-top: 0.375rem; flex-shrink: 0; }
+    .timeline-content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
+    .timeline-desc { font-size: 0.8125rem; color: var(--ink); margin: 0; line-height: 1.5; }
+    .timeline-time { font-size: 0.75rem; color: var(--ink-4); font-family: var(--font-mono); cursor: default; }
+
+    .empty-note { font-size: 0.875rem; color: var(--ink-3); margin: 0; }
+
+    .first-run { display: flex; flex-direction: column; align-items: flex-start; gap: 0.875rem; }
+    .first-run h3 { font-size: 1.0625rem; font-weight: 600; color: var(--ink); margin: 0; letter-spacing: -0.01em; }
+    .first-run p { font-size: 0.875rem; color: var(--ink-3); margin: 0; line-height: 1.6; }
+    .first-run-steps { margin: 0; padding-left: 1.125rem; display: flex; flex-direction: column; gap: 0.375rem; }
+    .first-run-steps li { font-size: 0.8125rem; color: var(--ink-3); line-height: 1.5; }
+    .first-run-steps li::marker { color: var(--ink-4); }
+    .first-run-cta { width: auto; margin-top: 0.25rem; }
 </style>

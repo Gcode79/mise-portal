@@ -1,0 +1,101 @@
+<script>
+	import PublicHeader from '$lib/components/PublicHeader.svelte';
+	import { slideover } from '$lib/slideover.svelte.js';
+
+	/** @type {{ data: any, form: any }} */
+	let { data, form } = $props();
+	let { plans, planOrder, selectedPlan } = $derived(data);
+	let plan = $state(form?.plan ?? selectedPlan ?? 'studio');
+</script>
+
+<svelte:head>
+	<title>Create account — Mise Portal</title>
+</svelte:head>
+
+<PublicHeader />
+<div class="signup-page">
+	<div class="signup-card">
+		<h1 class="signup-title">Start your agency portal</h1>
+		<p class="signup-subtitle">Pick a plan, enter your work email, and check out securely with Stripe.</p>
+
+		<form method="POST" action="?/signup" class="signup-form">
+			<div class="plan-grid">
+				{#each planOrder as key}
+					{@const p = plans[/** @type {keyof typeof plans} */ (key)]}
+					{@const comingSoon = key === 'whitelabel'}
+					<label class="plan-card" class:selected={plan === key} class:disabled={comingSoon}>
+						<input type="radio" name="plan" value={key} checked={plan === key} onchange={() => (plan = key)} disabled={comingSoon} />
+						<span class="plan-name">{p.name}</span>
+						<span class="plan-price tnum">${p.price}<span class="per">/mo</span></span>
+						<span class="plan-tagline">{comingSoon ? 'Coming soon' : p.tagline}</span>
+					</label>
+				{/each}
+			</div>
+
+			<input
+				type="email"
+				name="email"
+				placeholder="you@youragency.com"
+				value={form?.email ?? ''}
+				class="signup-input"
+				autocomplete="email"
+			/>
+
+			{#if form?.error}
+				<p class="error-text">{form.error}</p>
+			{/if}
+
+			<button type="submit" class="cta-btn">Continue to secure checkout</button>
+		</form>
+
+		<ul class="assurances">
+			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>14-day free trial</li>
+			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>No charge until it ends</li>
+			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Cancel anytime</li>
+		</ul>
+
+		<p class="fine-print">
+			By continuing, you agree to our <a href="/terms" use:slideover={{ title: 'Terms of Service' }}>Terms of Service</a> and <a href="/privacy" use:slideover={{ title: 'Privacy Policy' }}>Privacy Policy</a>.
+		</p>
+
+		<p class="fine-print">
+			Already have an account?
+			<a href="/login">Sign in</a>
+		</p>
+	</div>
+</div>
+
+<style>
+	.signup-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 5.5rem 2rem 2rem; }
+	.signup-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 2.5rem; width: 100%; max-width: 560px; }
+	.signup-title { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 0.5rem; color: var(--ink); text-align: center; }
+	.signup-subtitle { color: var(--ink-3); margin: 0 0 1.5rem; font-size: 0.9375rem; line-height: 1.5; text-align: center; }
+	.signup-form { display: flex; flex-direction: column; gap: 1rem; }
+	.plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+	.plan-card { position: relative; display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-card); cursor: pointer; transition: border-color var(--dur-press) var(--ease-out), background var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); }
+	.plan-card:hover { border-color: var(--border-2); }
+	.plan-card:has(input:focus-visible) { box-shadow: var(--focus-ring); }
+	.plan-card input { position: absolute; opacity: 0; pointer-events: none; }
+	.plan-card.disabled { opacity: 0.55; cursor: not-allowed; }
+	.plan-card.selected { border-color: var(--accent-line); background: var(--accent-quiet); }
+	.plan-name { color: var(--ink); font-weight: 600; font-size: 0.875rem; }
+	.plan-price { color: var(--ink); font-weight: 700; font-size: 1.25rem; }
+	.plan-price .per { font-weight: 400; font-size: 0.75rem; color: var(--ink-3); }
+	.plan-tagline { color: var(--ink-3); font-size: 0.75rem; line-height: 1.4; }
+	.signup-input { background: var(--bg-raise); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.75rem 1rem; color: var(--ink); font-size: 0.9375rem; outline: none; transition: border-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); width: 100%; box-sizing: border-box; }
+	.signup-input:hover { border-color: var(--border-2); }
+	.signup-input:focus-visible { border-color: var(--accent-line); box-shadow: var(--focus-ring); }
+	.signup-input::placeholder { color: var(--ink-4); }
+	.cta-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.875rem 2rem; border-radius: var(--radius-control); font-weight: 600; font-size: 1rem; border: none; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out); }
+	.cta-btn:hover { filter: brightness(1.08); transform: scale(1.02); }
+	.cta-btn:active { transform: scale(0.97); }
+	.cta-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+	.error-text { color: var(--err); font-size: 0.8125rem; margin: 0; text-align: center; }
+	.assurances { list-style: none; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 1.25rem 0 0; padding: 0; }
+	.assurances li { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--ink-3); font-size: 0.8125rem; font-weight: 500; }
+	.assurances svg { color: var(--ok); flex: none; }
+	.fine-print { color: var(--ink-4); font-size: 0.8125rem; text-align: center; margin: 1.25rem 0 0; }
+	.fine-print a { color: var(--accent); text-decoration: none; }
+	.fine-print a:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-control); }
+	@media (max-width: 520px) { .plan-grid { grid-template-columns: 1fr; } }
+</style>

@@ -1,0 +1,901 @@
+import { fail, redirect } from '@sveltejs/kit';
+import Stripe from 'stripe';
+import { serverEnv } from '$lib/serverEnv.js';
+import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
+import { validatePlanChange, assertSubscriptionChangeable, pendingScheduleId, subscriptionPeriodEnd, formatBillingDate, buildImmediateUpdateParams, buildDowngradeScheduleParams, downgradeMetadata, planChangeMessage, PRORATION_EXPLAINER } from '$lib/planChange.js';
+import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { applyPendingGrants } from '$lib/grants.js';
+import { softDeleteUser, canSelfDelete } from '$lib/accountDeletion.js';
+import { getConnectState } from '$lib/connect.js';
+import { takeRateBpsForAgency } from '$lib/billing.js';
+import { sniffContent } from '$lib/vault.js';
+
+// Public storage bucket for studio profile photos (see migration 017).
+const AVATAR_BUCKET = 'avatars';
+
+/** @param {string} priceId @param {Record<string, string>} [env] @returns {string | null} */
+const planKeyFromPriceId = (priceId, env) =>
+	Object.keys(PLAN_PRICE_ENV).find(
+		/** @param {string} k @returns {boolean} */
+		(k) => env?.[/** @type {keyof typeof PLAN_PRICE_ENV} */ (k)] === priceId
+	) ?? null;
+
+/** @type {import('./$types').PageServerLoad} */
+export const load = async ({ locals }) => {
+	const { env } = serverEnv();
+	const user = locals.user;
+	if (!user) throw redirect(303, '/login');
+
+	// Promote brand-new agencies whose grant is waiting (paid before first login).
+	try {
+		await applyPendingGrants(getAdminClient(), user);
+	} catch (e) {
+		console.error('grant apply failed:', e);
+	}
+
+	const role = await getUserRole(locals.supabase, user);
+	requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY], 'Workspace settings are for agency accounts.');
+
+	const { data: userRecord } = await locals.supabase
+		.from('users')
+		.select('subscription_status, stripe_customer_id, plan, is_founding, founding_take_rate_bps, take_rate_bps')
+		.eq('email', user.email)
+		.single();
+
+	// Studio identity for the branding section. Best-effort: before migration
+	// 011 is applied these columns do not exist, so a failed select leaves
+	// the form empty rather than failing the page.
+	let branding = { studioName: '', hideMiseBranding: false, mediaLightbox: true, brandColor: null, logoUrl: null };
+	let avatarUrl = null;
+	let avatarIsUpload = false;
+	try {
+		const { data: brandRow, error: brandErr } = await getAdminClient()
+			.from('users')
+			.select('studio_name, hide_mise_branding, pref_media_lightbox, avatar_url')
+			.eq('id', user.id)
+			.maybeSingle();
+		if (!brandErr && brandRow) {
+			branding = {
+				studioName: brandRow.studio_name ?? '',
+				hideMiseBranding: brandRow.hide_mise_branding === true,
+				mediaLightbox: brandRow.pref_media_lightbox !== false,
+				brandColor: null,
+				logoUrl: null
+			};
+			// Google OAuth fallback: Supabase stores the provider picture in
+			// user_metadata (avatar_url or picture), so linked accounts show
+			// something before they upload a photo.
+			if (brandRow.avatar_url) {
+				avatarUrl = brandRow.avatar_url;
+				avatarIsUpload = true;
+			} else {
+				avatarUrl =
+					user.user_metadata?.avatar_url ??
+					user.user_metadata?.picture ??
+					null;
+			}
+		}
+	} catch (err) {
+		console.error('branding lookup failed:', err);
+	}
+
+	// Current studio-wide brand color/logo for the form's initial values.
+	// updateBranding applies these to every project at once, so any project
+	// carries the current values. Best-effort: a failed read leaves the
+	// form on its defaults rather than failing the page.
+	try {
+		const { data: projRow } = await getAdminClient()
+			.from('projects')
+			.select('brand_color, logo_url')
+			.eq('agency_id', user.id)
+			.order('created_at', { ascending: false })
+			.limit(1)
+			.maybeSingle();
+		if (projRow) {
+			branding.brandColor = projRow.brand_color ?? null;
+			branding.logoUrl = projRow.logo_url ?? null;
+		}
+	} catch (err) {
+		console.error('branding project lookup failed:', err);
+	}
+
+	/** @type {string | null} */
+	let currentPlan = userRecord?.plan ?? null;
+	let subscription = null;
+
+	// Billing is optional here: if Stripe is not configured, skip the lookup and
+	// leave `subscription` null rather than failing the whole settings page.
+	if (userRecord?.stripe_customer_id && env.STRIPE_SECRET_KEY) {
+		try {
+			const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+			const subs = await stripe.subscriptions.list({
+				customer: userRecord.stripe_customer_id,
+				limit: 1
+			});
+			if (subs.data.length > 0) {
+				subscription = subs.data[0];
+				currentPlan =
+					subscription.metadata?.plan ??
+					planKeyFromPriceId(subscription.items.data[0]?.price?.id) ??
+					currentPlan;
+			}
+		} catch (err) {
+			console.error('Stripe subscription lookup failed:', err);
+		}
+	}
+
+	// Connect state: whether the studio can accept client payments yet.
+	// Best-effort — a lookup failure leaves the card in the unconnected state
+	// rather than failing the whole settings page.
+	let connectState = { onboarded: false, accountId: null };
+	try {
+		const row = await getConnectState(getAdminClient(), user.email);
+		if (row) {
+			connectState = {
+				onboarded: row.stripe_connect_onboarded === true,
+				accountId: row.stripe_connect_account_id
+			};
+		}
+	} catch (err) {
+		console.error('connect state lookup failed:', err);
+	}
+
+	// Usage: active clients (distinct client emails across the agency's
+	// projects) and vault storage used. Best-effort — a failure leaves the
+	// usage section empty rather than failing the whole settings page.
+	let usage = { clients: 0, storageBytes: 0 };
+	try {
+		const admin = getAdminClient();
+		const { data: projects } = await admin
+			.from('projects')
+			.select('id, client_email')
+			.eq('agency_id', user.id);
+		const emails = new Set(
+			(projects ?? [])
+				.map(/** @param {{ client_email: any }} p */ (p) => (p.client_email || '').toLowerCase().trim())
+				.filter(Boolean)
+		);
+		let storageBytes = 0;
+		const projectIds = (projects ?? []).map(/** @param {{ id: any }} p */ (p) => p.id);
+		if (projectIds.length > 0) {
+			// soft-delete: intentional — trashed files still occupy storage bytes
+			// until permanent delete, so they count toward usage.
+			const { data: files } = await admin
+				.from('project_files')
+				.select('file_size')
+				.in('project_id', projectIds);
+			for (const f of files ?? []) storageBytes += f.file_size ?? 0;
+		}
+		usage = { clients: emails.size, storageBytes };
+	} catch (err) {
+		console.error('settings usage lookup failed:', err);
+	}
+
+	const planDef = currentPlan ? PLANS[/** @type {keyof typeof PLANS} */ (currentPlan)] : null;
+	const membership = {
+		planKey: currentPlan,
+		planName: planDef?.name ?? null,
+		planPrice: planDef?.price ?? null,
+		clientLimit: planDef?.clientLimit ?? null,
+		takeRateBps: takeRateBpsForAgency({
+			is_founding: userRecord?.is_founding,
+			founding_take_rate_bps: userRecord?.founding_take_rate_bps,
+			plan: currentPlan
+		}),
+		isFounding: userRecord?.is_founding === true,
+		subscriptionStatus: userRecord?.subscription_status ?? 'none',
+		billingPeriodEnd: (() => {
+			const end = subscriptionPeriodEnd(subscription);
+			return end ? new Date(end * 1000).toISOString() : null;
+		})(),
+		cancelAtPeriodEnd: subscription?.cancel_at_period_end ?? false,
+		// A downgrade scheduled for period end (subscription metadata
+		// pending_plan). Shown on the card so the user sees what's coming.
+		pendingPlan: subscription?.metadata?.pending_plan || null
+	};
+
+	return {
+		user,
+		role,
+		plans: PLANS,
+		planOrder: PLAN_ORDER,
+		// Which plans can actually be selected in the change-plan panel.
+		// White-Label is waitlist-only (product decision 2026-09-30) and
+		// never selectable here, even if its price env var exists.
+		planAvailable: {
+			solo: !!env.STRIPE_PRICE_SOLO,
+			studio: !!env.STRIPE_PRICE_STUDIO,
+			whitelabel: false
+		},
+		prorationExplainer: PRORATION_EXPLAINER,
+		currentPlan,
+		membership,
+		usage,
+		connectState,
+		branding,
+		profile: { avatarUrl, isUpload: avatarIsUpload },
+		subscription: subscription
+			? {
+					id: subscription.id,
+					status: subscription.status,
+					current_period_end: subscriptionPeriodEnd(subscription),
+					cancel_at_period_end: subscription.cancel_at_period_end
+				}
+			: null
+	};
+};
+
+/**
+ * @typedef {object} PlanChangeValidation
+ * @property {true} ok
+ * @property {string} planKey
+ * @property {string} priceId
+ * @property {'upgrade' | 'downgrade'} direction
+ * @property {any} delta
+ */
+/**
+ * @typedef {{ ok: false, error: string } | PlanChangeValidation} PlanValidationResult
+ */
+/**
+ * @typedef {{ ok: false, error: string } | { ok: true, item: any, currentPriceId: string }} ChangeableResult
+ */
+/**
+ * @typedef {object} PlanChangeContextOk
+ * @property {true} ok
+ * @property {Record<string, string | undefined>} env
+ * @property {NonNullable<App.Locals['user']>} user
+ * @property {any} stripe
+ * @property {string} customerId
+ * @property {string | null} currentPlanKey
+ * @property {PlanChangeValidation} validation
+ * @property {any} subscription
+ * @property {any} item
+ * @property {string} currentPriceId
+ */
+/**
+ * @typedef {object} PlanChangeContextErr
+ * @property {false} ok
+ * @property {any} response
+ */
+/**
+ * @param {App.Locals} locals
+ * @param {string} requestedPlan
+ * @returns {Promise<PlanChangeContextOk | PlanChangeContextErr>}
+ */
+async function getPlanChangeContext(locals, requestedPlan) {
+	const { env } = serverEnv();
+	const user = /** @type {NonNullable<App.Locals['user']>} */ (locals.user);
+	const role = await getUserRole(locals.supabase, user);
+	requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+
+	const { data: userRecord } = await locals.supabase
+		.from('users')
+		.select('stripe_customer_id, plan')
+		.eq('email', user.email)
+		.single();
+
+	const customerId = userRecord?.stripe_customer_id;
+	if (!customerId) {
+		return { ok: false, response: fail(400, { error: 'No billing customer found.', planChange: true }) };
+	}
+
+	const validation = /** @type {PlanValidationResult} */ (validatePlanChange({
+		currentPlan: userRecord?.plan ?? null,
+		requestedPlan,
+		env
+	}));
+	if (!validation.ok) {
+		return { ok: false, response: fail(400, { error: validation.error, planChange: true }) };
+	}
+
+	if (!env.STRIPE_SECRET_KEY) {
+		console.error('planChange: missing STRIPE_SECRET_KEY env var');
+		return { ok: false, response: fail(500, { error: 'Billing is not configured yet.', planChange: true }) };
+	}
+	const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+
+	let subscription = null;
+	try {
+		const subs = await stripe.subscriptions.list({ customer: customerId, limit: 1 });
+		subscription = subs.data[0] ?? null;
+	} catch (err) {
+		console.error('planChange: subscription lookup failed:', err);
+		return { ok: false, response: fail(500, { error: 'Could not reach the billing provider. Try again.', planChange: true }) };
+	}
+
+	const changeable = /** @type {ChangeableResult} */ (assertSubscriptionChangeable({ subscription, priceId: validation.priceId }));
+	if (!changeable.ok) {
+		return { ok: false, response: fail(400, { error: changeable.error, planChange: true }) };
+	}
+
+	return {
+		ok: true,
+		env,
+		user,
+		stripe,
+		customerId,
+		currentPlanKey: userRecord?.plan ?? null,
+		validation,
+		subscription,
+		item: changeable.item,
+		currentPriceId: changeable.currentPriceId
+	};
+}
+
+// Step 1 of the plan change: show the exact billing effect BEFORE
+// anything is charged. Upgrades get a real Stripe proration preview
+// ("Due today: $X"); downgrades show the date the new plan starts.
+
+/** @type {import('./$types').Actions} */
+export const actions = {
+	updateBranding: async ({ request, locals }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const role = await getUserRole(locals.supabase, locals.user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+		const formData = await request.formData();
+		const studioName = (formData.get('agency_name') || '').toString().trim() || null;
+		// The color TEXT field is authoritative: a color picker always
+		// submits a value, so only the text field can express "cleared".
+		// Empty text (or empty logo URL) clears the value on every project.
+		const brandColor = (formData.get('brand_color_text') || '').toString().trim() || null;
+		const logoUrl = (formData.get('logo_url') || '').toString().trim() || null;
+		if (studioName && studioName.length > 120) {
+			return fail(400, { error: 'Studio name too long (120 characters max).' });
+		}
+		if (brandColor && !/^#[0-9A-Fa-f]{6}$/.test(brandColor)) {
+			return fail(400, { error: 'Invalid brand color format — use #RRGGBB, or empty to clear.' });
+		}
+		if (logoUrl && logoUrl.length > 500) {
+			return fail(400, { error: 'Logo URL too long.' });
+		}
+		if (logoUrl && !/^https:\/\//i.test(logoUrl)) {
+			return fail(400, { error: 'Logo URL must start with https://' });
+		}
+		const admin = getAdminClient();
+		// Read the current name first so a later failure can roll the
+		// branding save back instead of leaving a half-saved state.
+		const { data: before } = await admin
+			.from('users')
+			.select('studio_name')
+			.eq('id', locals.user.id)
+			.maybeSingle();
+		// Studio name is studio-wide. Color + logo apply to every project so
+		// the whole client base rebrands at once; per-project overrides stay
+		// in each workspace's settings.
+		const { error: nameErr } = await admin
+			.from('users')
+			.update({ studio_name: studioName })
+			.eq('id', locals.user.id);
+		if (nameErr) {
+			if (/studio_name/i.test(nameErr.message)) {
+				return fail(500, { error: 'Studio names need migration 011 applied first.' });
+			}
+			return fail(500, { error: nameErr.message });
+		}
+		// Explicit nulls: clearing a field wipes it on every project. The
+		// fields are always present in this form, so the update always runs.
+		// Archived projects are read-only history — leave their branding
+		// alone. is_archived may not exist pre-migration-016, and a
+		// missing-column filter would 500 the whole save, so resolve the
+		// live project ids tolerantly instead of filtering in the update.
+		let liveIds = null; // null = is_archived unknown (pre-016); fall back to unfiltered
+		const { data: idRows, error: idErr } = await admin
+			.from('projects')
+			.select('id, is_archived')
+			.eq('agency_id', locals.user.id);
+		if (!idErr && idRows) liveIds = idRows.filter(/** @param {{ is_archived: any }} r */ (r) => !r.is_archived).map(/** @param {{ id: any }} r */ (r) => r.id);
+		let projErr = null;
+		if (liveIds && liveIds.length === 0) {
+			// Every project is archived — nothing to rebrand; the name save stands.
+		} else {
+			let q = admin.from('projects').update({ brand_color: brandColor, logo_url: logoUrl });
+			q = liveIds ? q.in('id', liveIds) : q.eq('agency_id', locals.user.id);
+			({ error: projErr } = await q);
+		}
+		if (projErr) {
+			// Best-effort rollback of the name change: report honestly
+			// either way, never claim success on a half-saved brand.
+			// N4 edge: if the pre-read failed (before is undefined) we do
+			// NOT guess — writing null would wipe a name we never saw.
+			if (!before) {
+				console.error('updateBranding: project update failed and the prior name was never read; skipping rollback.');
+				return fail(500, {
+					error: 'Branding partially saved (studio name updated, project colors/logos not). Please retry.'
+				});
+			}
+			const { error: revertErr } = await admin
+				.from('users')
+				.update({ studio_name: before.studio_name ?? null })
+				.eq('id', locals.user.id);
+			if (revertErr) {
+				console.error('updateBranding rollback failed:', revertErr);
+				return fail(500, {
+					error: 'Branding partially saved (studio name updated, project colors/logos not). Please retry.'
+				});
+			}
+			return fail(500, { error: 'Could not save branding — nothing was changed.' });
+		}
+		return { success: true, message: 'Branding updated successfully!' };
+	},
+
+	updateWhiteLabel: async ({ request, locals }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const role = await getUserRole(locals.supabase, locals.user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+		const admin = getAdminClient();
+		const { data: planRow } = await admin
+			.from('users')
+			.select('plan')
+			.eq('id', locals.user.id)
+			.maybeSingle();
+		if (planRow?.plan !== 'whitelabel' && role !== ROLE_ADMIN) {
+			return fail(403, { error: 'Removing Mise branding is a White-Label plan feature.' });
+		}
+		const formData = await request.formData();
+		const hide = formData.get('remove_mise_branding') === 'on';
+		const { error } = await admin
+			.from('users')
+			.update({ hide_mise_branding: hide })
+			.eq('id', locals.user.id);
+		if (error) {
+			if (/hide_mise_branding/i.test(error.message)) {
+				return fail(500, { error: 'White-label settings need migration 011 applied first.' });
+			}
+			return fail(500, { error: error.message });
+		}
+		return { success: true, message: 'White-label settings updated!' };
+	},
+
+	// Profile photo: validated image bytes only (magic-byte sniffed, never
+	// trusting the browser's MIME type or the file extension). Stored at
+	// avatars/<uid>/avatar with upsert so re-uploads replace the old photo.
+	// SVG/HTML are rejected outright — they can carry scripts.
+	uploadAvatar: async ({ request, locals }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const role = await getUserRole(locals.supabase, locals.user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+		const formData = await request.formData();
+		const file = formData.get('avatar');
+		if (!file || typeof file === 'string' || file.size === 0) {
+			return fail(400, { error: 'Choose a photo to upload.' });
+		}
+		const MAX_BYTES = 2 * 1024 * 1024;
+		if (file.size > MAX_BYTES) {
+			return fail(400, { error: 'Photo must be 2 MB or smaller.' });
+		}
+		const bytes = new Uint8Array(await file.arrayBuffer());
+		const { contentType } = sniffContent(bytes.buffer);
+		if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(contentType)) {
+			return fail(400, { error: 'Upload a PNG, JPEG, GIF, or WebP photo.' });
+		}
+		const admin = getAdminClient();
+		const objectPath = `${locals.user.id}/avatar`;
+		const { error: upErr } = await admin.storage
+			.from(AVATAR_BUCKET)
+			.upload(objectPath, bytes, { contentType, upsert: true });
+		if (upErr) {
+			return fail(500, { error: `Photo upload failed: ${upErr.message}` });
+		}
+		// Cache-buster so a replaced photo shows up immediately everywhere.
+		const supabaseUrl = serverEnv().env.PUBLIC_SUPABASE_URL;
+		const publicUrl =
+			`${supabaseUrl}/storage/v1/object/public/${AVATAR_BUCKET}/${objectPath}` +
+			`?t=${Date.now()}`;
+		const { error: dbErr } = await admin
+			.from('users')
+			.update({ avatar_url: publicUrl })
+			.eq('id', locals.user.id);
+		if (dbErr) {
+			if (/avatar_url/i.test(dbErr.message)) {
+				return fail(500, { error: 'Profile photos need migration 017 applied first.' });
+			}
+			return fail(500, { error: dbErr.message });
+		}
+		return { success: true, message: 'Profile photo updated.' };
+	},
+
+	removeAvatar: async ({ locals }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const role = await getUserRole(locals.supabase, locals.user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+		const admin = getAdminClient();
+		const prefix = `${locals.user.id}/`;
+		const { data: listed } = await admin.storage.from(AVATAR_BUCKET).list(prefix);
+		const paths = (listed ?? []).map(/** @param {{ name: string }} o */ (o) => `${prefix}${o.name}`);
+		if (paths.length > 0) {
+			const { error: delErr } = await admin.storage.from(AVATAR_BUCKET).remove(paths);
+			if (delErr) return fail(500, { error: `Could not remove photo: ${delErr.message}` });
+		}
+		const { error: dbErr } = await admin
+			.from('users')
+			.update({ avatar_url: null })
+			.eq('id', locals.user.id);
+		if (dbErr) {
+			if (/avatar_url/i.test(dbErr.message)) {
+				return fail(500, { error: 'Profile photos need migration 017 applied first.' });
+			}
+			return fail(500, { error: dbErr.message });
+		}
+		return { success: true, message: 'Profile photo removed.' };
+	},
+
+	updatePreferences: async ({ request, locals }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const role = await getUserRole(locals.supabase, locals.user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+		const formData = await request.formData();
+		const lightbox = formData.get('enable_media_lightbox') === 'on';
+		const { error } = await getAdminClient()
+			.from('users')
+			.update({ pref_media_lightbox: lightbox })
+			.eq('id', locals.user.id);
+		if (error) {
+			if (/pref_media_lightbox/i.test(error.message)) {
+				return fail(500, { error: 'Preferences need migration 011 applied first.' });
+			}
+			return fail(500, { error: error.message });
+		}
+		return { success: true, message: 'Preferences saved.' };
+	},
+
+	subscribe: async ({ request, locals, url }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const { env } = serverEnv();
+		const user = locals.user;
+		const role = await getUserRole(locals.supabase, user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+
+		const formData = await request.formData();
+		const planKey = (formData.get('plan') || '').toString();
+		if (!PLANS[/** @type {keyof typeof PLANS} */ (planKey)]) return fail(400, { error: 'Choose a valid plan.' });
+
+		const priceId = env[PLAN_PRICE_ENV[/** @type {keyof typeof PLAN_PRICE_ENV} */ (planKey)]];
+		if (!priceId) {
+			console.error(`Missing ${PLAN_PRICE_ENV[/** @type {keyof typeof PLAN_PRICE_ENV} */ (planKey)]} env var`);
+			return fail(500, { error: 'Billing is not configured for this plan yet.' });
+		}
+
+		// Constructed inside the action (not at module scope) so a missing
+		// or invalid key fails here with a friendly message instead of
+		// crashing the whole route at import time.
+		if (!env.STRIPE_SECRET_KEY) {
+			console.error('Subscribe: missing STRIPE_SECRET_KEY env var');
+			return fail(500, { error: 'Billing is not configured yet.' });
+		}
+		const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+
+		try {
+			const { data: userRecord } = await locals.supabase
+				.from('users')
+				.select('stripe_customer_id')
+				.eq('email', user.email)
+				.single();
+
+			let customerId = userRecord?.stripe_customer_id;
+			if (!customerId) {
+				const customer = await stripe.customers.create({ email: user.email });
+				customerId = customer.id;
+				// Server-only write: stripe_customer_id is not writable by
+				// the authenticated role (revoked in migration 035).
+				await getAdminClient()
+					.from('users')
+					.upsert({ email: user.email, stripe_customer_id: customerId }, { onConflict: 'email' });
+			}
+
+			const session = await stripe.checkout.sessions.create({
+				customer: customerId,
+				mode: 'subscription',
+				ui_mode: 'hosted_page',
+				billing_address_collection: 'auto',
+				phone_number_collection: { enabled: false },
+				automatic_tax: { enabled: false },
+				allow_promotion_codes: false,
+				payment_method_collection: 'always',
+				submit_type: 'auto',
+				integration_identifier: 'hosted_web_0001',
+				origin_context: 'web',
+				line_items: [{ price: priceId, quantity: 1 }],
+				success_url: `${url.origin}/settings?success=true`,
+				cancel_url: `${url.origin}/settings?canceled=true`,
+				metadata: { plan: planKey, email: /** @type {string} */ (user.email) },
+				subscription_data: { metadata: { plan: planKey, email: /** @type {string} */ (user.email) } }
+			});
+
+			throw redirect(303, /** @type {string} */ (session.url));
+		} catch (err) {
+			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
+			console.error('Subscribe error:', err);
+			return fail(500, { error: 'Failed to create checkout session.' });
+		}
+	},
+
+	customerPortal: async ({ locals, url }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const { env } = serverEnv();
+		const user = locals.user;
+		const role = await getUserRole(locals.supabase, user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+
+		// Constructed inside the action (not at module scope) so a missing
+		// or invalid key fails here with a friendly message instead of
+		// crashing the whole route at import time.
+		if (!env.STRIPE_SECRET_KEY) {
+			console.error('Portal: missing STRIPE_SECRET_KEY env var');
+			return fail(500, { error: 'Billing is not configured yet.' });
+		}
+		const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+
+		try {
+			const { data: userRecord } = await locals.supabase
+				.from('users')
+				.select('stripe_customer_id')
+				.eq('email', user.email)
+				.single();
+
+			let customerId = userRecord?.stripe_customer_id;
+			if (!customerId) {
+				const customers = await stripe.customers.list({ email: user.email, limit: 1 });
+				if (customers.data.length > 0) {
+					customerId = customers.data[0].id;
+					// Server-only write: stripe_customer_id is not writable by
+					// the authenticated role (revoked in migration 035).
+					await getAdminClient()
+						.from('users')
+						.upsert({ email: user.email, stripe_customer_id: customerId }, { onConflict: 'email' });
+				}
+			}
+
+			if (!customerId) return fail(400, { error: 'No Stripe customer found.' });
+
+			const session = await stripe.billingPortal.sessions.create({
+				customer: customerId,
+				return_url: `${url.origin}/settings`
+			});
+			throw redirect(303, session.url);
+		} catch (err) {
+			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
+			console.error('Portal error:', err);
+			return fail(500, { error: 'Failed to launch billing portal.' });
+		}
+	},
+
+	// Shared loader for the plan-change actions: validates the requested plan
+	// and fetches the live Stripe subscription. Returns { ok: true, ...ctx }
+	// or { ok: false, response } where response is a fail() payload.
+	previewPlanChange: async ({ request, locals }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const formData = await request.formData();
+		const requestedPlan = (formData.get('plan') || '').toString();
+		const ctx = await getPlanChangeContext(locals, requestedPlan);
+		if (!ctx.ok) return ctx.response;
+		const { validation, subscription, stripe, customerId, item } = ctx;
+
+		const currentPlanName = (ctx.currentPlanKey && PLANS[/** @type {keyof typeof PLANS} */ (ctx.currentPlanKey)]?.name) ?? 'Current';
+		const planName = PLANS[/** @type {keyof typeof PLANS} */ (validation.planKey)].name;
+
+		if (validation.direction === 'upgrade' || subscription.status === 'trialing') {
+			let preview;
+			try {
+				preview = await stripe.invoices.createPreview({
+					customer: customerId,
+					subscription: subscription.id,
+					subscription_details: {
+						items: [{ id: item.id, price: validation.priceId }],
+						proration_behavior: subscription.status === 'trialing' ? 'create_prorations' : 'always_invoice',
+						proration_date: Math.floor(Date.now() / 1000)
+					}
+				});
+			} catch (err) {
+				console.error('previewPlanChange: proration preview failed:', err);
+				return fail(500, { error: 'Could not preview the billing effect. Try again.', planChange: true });
+			}
+			return {
+				planPreview: {
+					planKey: validation.planKey,
+					planName,
+					currentPlanName,
+					direction: 'upgrade',
+					trialing: subscription.status === 'trialing',
+					dueTodayCents: preview.amount_due ?? 0
+				}
+			};
+		}
+
+		const downgradePeriodEnd = subscriptionPeriodEnd(subscription);
+		const startsOn = formatBillingDate(downgradePeriodEnd);
+		if (!startsOn) {
+			return fail(400, { error: 'Could not read your billing period — try again.', planChange: true });
+		}
+		return {
+			planPreview: {
+				planKey: validation.planKey,
+				planName,
+				currentPlanName,
+				direction: 'downgrade',
+				startsOn
+			}
+		};
+	},
+
+	// Step 2 of the plan change: execute after the user reviewed the
+	// preview. Upgrades apply immediately and charge today — a declined
+	// card throws (payment_behavior 'error_if_incomplete') and the plan
+	// does NOT change. Downgrades are scheduled at the next billing date
+	// via a subscription schedule; users.plan flips only when the new
+	// phase starts, through the customer.subscription.updated webhook.
+	changePlan: async ({ request, locals }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const formData = await request.formData();
+		const requestedPlan = (formData.get('plan') || '').toString();
+		const ctx = await getPlanChangeContext(locals, requestedPlan);
+		if (!ctx.ok) return ctx.response;
+		const { validation, subscription, stripe, customerId, item, currentPriceId, currentPlanKey } = ctx;
+
+		// A pending scheduled change (e.g. a downgrade waiting for period
+		// end) is released first so the new choice supersedes it cleanly.
+		// The markers are cleared proactively: a release-triggered
+		// subscription.updated must not flip the plan transiently.
+		const pendingId = pendingScheduleId(subscription);
+		if (pendingId) {
+			try {
+				await stripe.subscriptionSchedules.release(pendingId);
+			} catch (err) {
+				console.error('changePlan: pending schedule release failed (proceeding):', /** @type {any} */ (err)?.message ?? err);
+			}
+			try {
+				await stripe.subscriptions.update(subscription.id, {
+					metadata: { ...(subscription.metadata ?? {}), pending_plan: '', pending_schedule: '' }
+				});
+			} catch (err) {
+				console.error('changePlan: pending marker clear failed (proceeding):', /** @type {any} */ (err)?.message ?? err);
+			}
+		}
+
+		const currentPlanName = (currentPlanKey && PLANS[/** @type {keyof typeof PLANS} */ (currentPlanKey)]?.name) ?? 'Current';
+		const immediate = validation.direction === 'upgrade' || subscription.status === 'trialing';
+
+		if (immediate) {
+			const { params, idempotencyKey } = /** @type {{ params: any, idempotencyKey: string }} */ (buildImmediateUpdateParams({
+				subscription,
+				item,
+				priceId: validation.priceId,
+				planKey: validation.planKey,
+				direction: validation.direction
+			}));
+			try {
+				await stripe.subscriptions.update(subscription.id, params, { idempotencyKey });
+			} catch (err) {
+				console.error('changePlan: Stripe update failed:', /** @type {any} */ (err)?.message ?? err);
+				const cardProblem = /** @type {any} */ (err)?.type === 'StripeCardError';
+				return fail(cardProblem ? 402 : 500, {
+					error: cardProblem
+						? 'Your card could not be charged — update your payment method in Manage billing, then try again. Your plan has not changed.'
+						: 'The plan change failed at the billing provider. No charge was made.',
+					planChange: true
+				});
+			}
+
+			// Optimistic plan write: the webhook confirms it moments later
+			// from subscription metadata. plan is not client-writable (see
+			// grants.js), so this must go through the admin client.
+			const { error: dbErr } = await getAdminClient()
+				.from('users')
+				.update({ plan: validation.planKey })
+				.eq('id', ctx.user.id);
+			if (dbErr) {
+				console.error('changePlan: plan write failed, webhook will sync:', dbErr);
+			}
+
+			return {
+				success: true,
+				planChange: true,
+				message: planChangeMessage(validation.planKey, 'upgrade', {
+					trialing: subscription.status === 'trialing'
+				})
+			};
+		}
+
+		// Scheduled downgrade at period end.
+		const built = /** @type {{ ok: boolean, error?: string, scheduleParams?: any }} */ (buildDowngradeScheduleParams({
+			customerId,
+			currentPriceId,
+			priceId: validation.priceId,
+			planKey: validation.planKey,
+			periodEnd: subscriptionPeriodEnd(subscription)
+		}));
+		if (!built.ok) return fail(400, { error: built.error, planChange: true });
+
+		let schedule;
+		try {
+			schedule = await stripe.subscriptionSchedules.create(built.scheduleParams);
+		} catch (err) {
+			console.error('changePlan: schedule creation failed:', /** @type {any} */ (err)?.message ?? err);
+			return fail(500, { error: 'The plan change failed at the billing provider. Nothing was scheduled.', planChange: true });
+		}
+
+		// Mark the subscription so the webhook resolves the plan from the
+		// ACTIVE price while the schedule is pending (metadata.plan stays
+		// on the current plan — entitlements don't change until period end).
+		try {
+			await stripe.subscriptions.update(subscription.id, {
+				metadata: downgradeMetadata({
+					subscription,
+					planKey: validation.planKey,
+					currentPlanKey,
+					scheduleId: schedule.id
+				})
+			});
+		} catch (err) {
+			console.error('changePlan: pending-plan marker failed (schedule still valid):', /** @type {any} */ (err)?.message ?? err);
+		}
+
+		// No users.plan write here: the webhook flips it when the new phase starts.
+		// periodEnd was validated by buildDowngradeScheduleParams above, so the
+		// helper is guaranteed non-null here.
+		const startsOn = formatBillingDate(subscriptionPeriodEnd(subscription));
+		return {
+			success: true,
+			planChange: true,
+			message: planChangeMessage(validation.planKey, 'downgrade', { startsOn, currentName: currentPlanName })
+		};
+	},
+
+	// Self-service account deletion → soft-delete. The row stays (so all
+	// invoices, retainers, and project history remain for the admin) and
+	// the login gate in hooks.server.js locks the account out. Blocked
+	// while a billable subscription is live — deletion must never
+	// silently keep charging someone who can no longer log in to cancel.
+	deleteAccount: async ({ request, locals }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const user = locals.user;
+		if (!user) throw redirect(303, '/login');
+		const formData = await request.formData();
+		const confirmEmail = (formData.get('confirm_email') || '').toString().trim().toLowerCase();
+		if (!confirmEmail || confirmEmail !== (user.email || '').toLowerCase()) {
+			return fail(400, { error: 'Type your account email exactly to confirm deletion.', deleteAccount: true });
+		}
+		const admin = getAdminClient();
+		const { data: record } = await admin
+			.from('users')
+			.select('subscription_status, role')
+			.eq('id', user.id)
+			.maybeSingle();
+		const refusal = canSelfDelete({ subscriptionStatus: record?.subscription_status });
+		if (refusal) {
+			return fail(400, { error: refusal, deleteAccount: true });
+		}
+		// Last-admin guard: deleting the only active admin would orphan the
+		// admin panel with no one left to restore accounts.
+		if (record?.role === 'admin') {
+			const { count: otherAdmins, error: countError } = await admin
+				.from('users')
+				.select('id', { count: 'exact', head: true })
+				.eq('role', 'admin')
+				.is('deleted_at', null)
+				.neq('id', user.id);
+			if (countError) {
+				console.error('last-admin check failed:', countError.message);
+				return fail(500, { error: 'Could not verify admin coverage. Try again.', deleteAccount: true });
+			}
+			if ((otherAdmins ?? 0) === 0) {
+				return fail(400, {
+					error: 'You are the only admin. Promote another admin first — otherwise no one could manage accounts afterward.',
+					deleteAccount: true
+				});
+			}
+		}
+		try {
+			await softDeleteUser(admin, user.id);
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not delete account.';
+			return fail(400, { error: message, deleteAccount: true });
+		}
+		try {
+			await locals.supabase.auth.signOut();
+		} catch (signOutError) {
+			console.error('post-delete sign-out failed:', signOutError);
+		}
+		throw redirect(303, '/login?error=account-deleted');
+	}
+};
