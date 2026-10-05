@@ -225,6 +225,27 @@
 	</div>
 </section>
 
+<section class="objections" id="objections">
+	<div class="wrap">
+		<p class="kicker">FAIR QUESTIONS</p>
+		<h2>What you're <em>actually</em> wondering.</h2>
+		<div class="obj-grid">
+			<div class="obj">
+				<h3>Will my clients use this?</h3>
+				<p>They don't need an account. One link, no login — they see their files, approve, and pay. If they can open an email, they can use Mise.</p>
+			</div>
+			<div class="obj">
+				<h3>Is my work safe here?</h3>
+				<p>Files are encrypted in transit and at rest. Only you and the client you invite can see a project. We never use your work for anything.</p>
+			</div>
+			<div class="obj">
+				<h3>What if a client won't pay?</h3>
+				<p>That's the point. The vault holds their files until payment clears. No more sending finals and hoping.</p>
+			</div>
+		</div>
+	</div>
+</section>
+
 <section class="pricing" id="pricing">
 	<div class="wrap">
 		<div class="head">
@@ -240,7 +261,7 @@
 					<li>Up to 5 clients</li>
 					<li>100 GB file vault</li>
 					<li>3 payment milestones per project</li>
-					<li>1K client previews</li>
+					<li>1,000 client file previews</li>
 					<li>File sharing &amp; approvals</li>
 					<li>3% when clients pay — $0 when they don’t</li>
 				</ul>
@@ -256,7 +277,7 @@
 					<li>Up to 25 clients</li>
 					<li>500 GB file vault</li>
 					<li>10 payment milestones per project</li>
-					<li>2K client previews</li>
+					<li>2,000 client file previews</li>
 					<li>Priority support</li>
 					<li>3% when clients pay — $0 when they don’t</li>
 				</ul>
@@ -272,7 +293,7 @@
 					<li>Unlimited clients</li>
 					<li>2 TB file vault</li>
 					<li>Unlimited payment milestones</li>
-					<li>4K client previews</li>
+					<li>4,000 client file previews</li>
 					<li>Remove Mise branding from your client portal</li>
 					<li>Custom domain — on the roadmap</li>
 					<li>2% when clients pay — $0 when they don’t</li>
@@ -314,6 +335,31 @@
 			</div>
 		</div>
 		<p class="fusion">A portal where everything is in its place — <span class="grad">and it's unmistakably yours.</span></p>
+	</div>
+</section>
+
+<section class="faq" id="faq">
+	<div class="wrap">
+		<p class="kicker">QUESTIONS</p>
+		<h2>Asked <em>often</em>.</h2>
+		<div class="faq-list">
+			<div class="faq-item">
+				<h3>When does Mise launch?</h3>
+				<p>We're in pre-launch now. Founding studios get first access and lock their 3% rate for life.</p>
+			</div>
+			<div class="faq-item">
+				<h3>What does the 3% cover?</h3>
+				<p>Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 when clients don't pay.</p>
+			</div>
+			<div class="faq-item">
+				<h3>Can I cancel anytime?</h3>
+				<p>Yes. Monthly billing, no annual lock-in, no cancellation fees. Your data exports with you.</p>
+			</div>
+			<div class="faq-item">
+				<h3>Do my clients need accounts?</h3>
+				<p>No. They get a single link per project — no signup, no password. They view, approve, and pay from that link.</p>
+			</div>
+		</div>
 	</div>
 </section>
 
