@@ -18,6 +18,7 @@ export async function handle({ event, resolve }) {
 			// deleted_at only exists once migration 030 is applied; fall
 			// back to the role-only select pre-migration (fail-open: no
 			// deleted accounts can exist before the column does).
+			/** @type {{ role: any, deleted_at?: string | null } | null} */
 			let userRecord = null;
 			const withDeleted = await supabase
 				.from('users')

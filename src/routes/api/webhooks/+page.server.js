@@ -23,7 +23,7 @@ export const load = async ({ locals }) => {
         const withDeleted = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, deleted_at').eq('role', 'agency');
         if (withDeleted.error && /deleted_at/i.test(withDeleted.error.message || '')) {
             const { data } = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at').eq('role', 'agency');
-            studios = (data || []).map((s) => ({ ...s, deleted_at: null }));
+            studios = (data || []).map(/** @param {any} s */ (s) => ({ ...s, deleted_at: null }));
         } else if (withDeleted.error) {
             console.error('admin studios load failed:', withDeleted.error);
             studios = [];
@@ -37,25 +37,30 @@ export const load = async ({ locals }) => {
         admin.from('project_milestones').select('id, project_id, title')
     ]);
 
-    const projectAgency = new Map((projects || []).map((p) => [p.id, p.agency_id]));
+    const projectAgency = new Map((projects || []).map(/** @param {{ id: string, agency_id: string }} p */ (p) => [p.id, p.agency_id]));
     const pendingStatuses = new Set(['sent', 'overdue']);
 
-    const rows = (studios || []).map((s) => {
-        const studioProjects = (projects || []).filter((p) => p.agency_id === s.id);
-        const studioProjectIds = new Set(studioProjects.map((p) => p.id));
-        const studioInvoices = (invoices || []).filter((inv) => studioProjectIds.has(inv.project_id));
+    const rows = (studios || []).map(
+        /** @param {{ id: string, email: string, studio_name: string | null, plan: string | null, subscription_status: string | null, deleted_at: string | null }} s */
+        (s) => {
+        const studioProjects = (projects || []).filter(/** @param {{ agency_id: string }} p */ (p) => p.agency_id === s.id);
+        const studioProjectIds = new Set(studioProjects.map(/** @param {{ id: string }} p */ (p) => p.id));
+        const studioInvoices = (invoices || []).filter(/** @param {{ project_id: string }} inv */ (inv) => studioProjectIds.has(inv.project_id));
 
-        const pending = studioInvoices.filter((inv) => pendingStatuses.has(inv.status));
-        const paid = studioInvoices.filter((inv) => inv.status === 'paid');
+        const pending = studioInvoices.filter(/** @param {{ status: string }} inv */ (inv) => pendingStatuses.has(inv.status));
+        const paid = studioInvoices.filter(/** @param {{ status: string }} inv */ (inv) => inv.status === 'paid');
 
-        const pendingCents = pending.reduce((sum, inv) => sum + inv.amount_cents, 0);
-        const paidCents = paid.reduce((sum, inv) => sum + inv.amount_cents, 0);
+        const pendingCents = pending.reduce(/** @param {number} sum @param {{ amount_cents: number }} inv */ (sum, inv) => sum + inv.amount_cents, 0);
+        const paidCents = paid.reduce(/** @param {number} sum @param {{ amount_cents: number }} inv */ (sum, inv) => sum + inv.amount_cents, 0);
         const takeCents = paid.reduce(
-            (sum, inv) => sum + Math.round((inv.amount_cents * (inv.take_rate_bps ?? 300)) / 10000),
+            /** @param {number} sum @param {{ amount_cents: number, take_rate_bps?: number | null }} inv */ (sum, inv) => sum + Math.round((inv.amount_cents * (inv.take_rate_bps ?? 300)) / 10000),
             0
         );
 
-        const planKey = s.plan && PLANS[s.plan] ? s.plan : null;
+        /** @type {'solo' | 'studio' | 'whitelabel' | null} */
+        const planKey = s.plan && PLANS[/** @type {'solo' | 'studio' | 'whitelabel'} */ (s.plan)]
+            ? /** @type {'solo' | 'studio' | 'whitelabel'} */ (s.plan)
+            : null;
         // Owner lens: the plan is a bundle of scaled capabilities. planKey null
         // means the studio is NOT on a recognized plan - their clients silently
         // get the lowest preview rung and they contribute $0 to MRR. That is a
@@ -80,23 +85,23 @@ export const load = async ({ locals }) => {
     });
 
     // Most money first.
-    rows.sort((a, b) => b.paidCents + b.pendingCents - (a.paidCents + a.pendingCents));
+    rows.sort(/** @param {{ paidCents: number, pendingCents: number }} a @param {{ paidCents: number, pendingCents: number }} b */ (a, b) => b.paidCents + b.pendingCents - (a.paidCents + a.pendingCents));
 
-    const activeRows = rows.filter((r) => r.subscriptionStatus === 'active');
+    const activeRows = rows.filter(/** @param {{ subscriptionStatus: string }} r */ (r) => r.subscriptionStatus === 'active');
     const totals = {
-        mrr: activeRows.reduce((sum, r) => sum + r.planPrice, 0),
+        mrr: activeRows.reduce(/** @param {number} sum @param {{ planPrice: number }} r */ (sum, r) => sum + r.planPrice, 0),
         subscriberCount: rows.length,
         activeSubscriberCount: activeRows.length,
-        clientCount: rows.reduce((sum, r) => sum + r.clientCount, 0),
-        pendingCents: rows.reduce((sum, r) => sum + r.pendingCents, 0),
-        pendingCount: rows.reduce((sum, r) => sum + r.pendingCount, 0),
-        paidCents: rows.reduce((sum, r) => sum + r.paidCents, 0),
-        takeCents: rows.reduce((sum, r) => sum + r.takeCents, 0)
+        clientCount: rows.reduce(/** @param {number} sum @param {{ clientCount: number }} r */ (sum, r) => sum + r.clientCount, 0),
+        pendingCents: rows.reduce(/** @param {number} sum @param {{ pendingCents: number }} r */ (sum, r) => sum + r.pendingCents, 0),
+        pendingCount: rows.reduce(/** @param {number} sum @param {{ pendingCount: number }} r */ (sum, r) => sum + r.pendingCount, 0),
+        paidCents: rows.reduce(/** @param {number} sum @param {{ paidCents: number }} r */ (sum, r) => sum + r.paidCents, 0),
+        takeCents: rows.reduce(/** @param {number} sum @param {{ takeCents: number }} r */ (sum, r) => sum + r.takeCents, 0)
     };
 
     // The tier ladder, as the admin sees it: every capability that scales
     // with the plan. This is the product lever - the top rung sells the tier.
-    const ladder = ['solo', 'studio', 'whitelabel'].map((key) => {
+    const ladder = /** @type {Array<'solo' | 'studio' | 'whitelabel'>} */ (['solo', 'studio', 'whitelabel']).map((key) => {
         const rungPx = previewImageCapForPlan(key);
         return {
             key,
@@ -118,15 +123,15 @@ export const load = async ({ locals }) => {
     // (42883), migration 014 hasn't been applied yet; show that honestly
     // instead of a fake "all clear".
     async function dryRunReconcile() {
-        const projectById = new Map((projects || []).map((p) => [p.id, p]));
-        const invoiceById = new Map((invoices || []).map((i) => [i.id, i]));
-        const milestoneById = new Map((milestones || []).map((m) => [m.id, m]));
+        const projectById = new Map((projects || []).map(/** @param {{ id: string }} p */ (p) => [p.id, p]));
+        const invoiceById = new Map((invoices || []).map(/** @param {{ id: string }} i */ (i) => [i.id, i]));
+        const milestoneById = new Map((milestones || []).map(/** @param {{ id: string }} m */ (m) => [m.id, m]));
         try {
             const { data, error } = await admin.rpc('reconcile_paid_unreleased', { p_dry_run: true });
             if (error) throw error;
             return {
                 available: true,
-                stuck: (data || []).map((r) => {
+                stuck: (data || []).map(/** @param {{ invoice_id: string, milestone_id: string, stuck_files: any }} r */ (r) => {
                     const inv = invoiceById.get(r.invoice_id);
                     const proj = inv && projectById.get(inv.project_id);
                     const ms = milestoneById.get(r.milestone_id);
@@ -139,7 +144,9 @@ export const load = async ({ locals }) => {
                 })
             };
         } catch (e) {
-            console.error('reconcile dry-run failed:', e?.message || e);
+            /** @type {any} */
+            const dryRunErr = e;
+            console.error('reconcile dry-run failed:', dryRunErr?.message || dryRunErr);
             return { available: false, stuck: [] };
         }
     }
@@ -172,7 +179,7 @@ export const actions = {
                 logo_url: logoUrl || null,
                 status: 'active',
                 client_id: null,
-                agency_id: locals.user.id
+                agency_id: locals.user?.id
             }).select().single();
 
             if (error) {
@@ -189,10 +196,12 @@ export const actions = {
 
             throw redirect(303, `/dashboard/${newProject.id}`);
         } catch (err) {
-            if (err?.status === 303) throw err;
+            /** @type {any} */
+            const actionErr = err;
+            if (actionErr?.status === 303) throw actionErr;
 
-            console.error('Unhandled Action Error:', err);
-            return fail(500, { error: `Server Crash: ${err.message}` });
+            console.error('Unhandled Action Error:', actionErr);
+            return fail(500, { error: `Server Crash: ${actionErr.message}` });
         }
     },
 
@@ -211,8 +220,10 @@ export const actions = {
             }
             return { reconciled: true, fixed: (data || []).length };
         } catch (err) {
-            console.error('Unhandled reconcile error:', err);
-            return fail(500, { error: `Server Crash: ${err.message}` });
+            /** @type {any} */
+            const reconcileErr = err;
+            console.error('Unhandled reconcile error:', reconcileErr);
+            return fail(500, { error: `Server Crash: ${reconcileErr.message}` });
         }
     },
 
@@ -225,7 +236,7 @@ export const actions = {
         requireRoles(role, [ROLE_ADMIN]);
         const userId = (await request.formData()).get('user_id')?.toString().trim();
         if (!userId) return fail(400, { error: 'Missing user.' });
-        if (userId === locals.user.id) {
+        if (userId === locals.user?.id) {
             return fail(400, { error: 'You cannot delete your own admin account from here — use Settings → Delete my account.' });
         }
         try {
@@ -258,7 +269,7 @@ export const actions = {
         requireRoles(role, [ROLE_ADMIN]);
         const userId = (await request.formData()).get('user_id')?.toString().trim();
         if (!userId) return fail(400, { error: 'Missing user.' });
-        if (userId === locals.user.id) {
+        if (userId === locals.user?.id) {
             return fail(400, { error: 'You cannot purge your own admin account.' });
         }
         try {

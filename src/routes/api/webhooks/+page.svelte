@@ -14,6 +14,7 @@
     const reduceMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let isAdmin = $derived(role === 'admin');
     let isAgency = $derived(role === 'admin' || role === 'agency');
+    /** @param {number} cents */
     const formatMoney = (cents) => `$${((cents || 0) / 100).toFixed(2)}`;
     // First run: an agency or admin account that owns no projects yet. The
     // settings cards still render — only the workspace card is replaced.
@@ -39,8 +40,9 @@
     // startCheckout — POST to /api/invoices/[id]/checkout, then navigate to
     // the Stripe URL. Shared so clients can pay from the dashboard without
     // drilling into each project.
-    let checkingOut = $state(null);
+    let checkingOut = $state(/** @type {string | null} */ (null));
     let checkoutError = $state('');
+    /** @param {string} invoiceId @param {string} projectId */
     async function startCheckout(invoiceId, projectId) {
         checkingOut = invoiceId;
         checkoutError = '';
@@ -54,7 +56,7 @@
             if (!res.ok) throw new Error(resData?.message || 'Checkout failed.');
             if (!resData?.url) throw new Error('Stripe did not return a checkout link.');
             // Break out of any iframe (portal slide-over) — Stripe refuses framing.
-            if (window.self !== window.top) window.top.location.href = resData.url;
+            if (window.self !== window.top && window.top) window.top.location.href = resData.url;
             else window.location.href = resData.url;
         } catch (err) {
             checkingOut = null;
@@ -67,13 +69,13 @@
     // Studio tools modal state and behavior live near the activity helpers
     // (initial focus, focus trap, Escape, focus restore on close).
     let isActive = $derived(userProfile?.subscription_status === 'active');
-    let planName = $derived(userProfile?.plan && PLANS[userProfile.plan] ? PLANS[userProfile.plan].name : null);
+    let planName = $derived(userProfile?.plan && PLANS[/** @type {'solo' | 'studio' | 'whitelabel'} */ (userProfile.plan)] ? PLANS[/** @type {'solo' | 'studio' | 'whitelabel'} */ (userProfile.plan)].name : null);
     // Subscription enforcement state: drives the grace banner and read-only notice.
     let access = $derived(
         studioWriteAccess({
             role,
             subscription_status: userProfile?.subscription_status,
-            subscription_past_due_since: userProfile?.subscription_past_due_since
+            subscription_past_due_since: /** @type {any} */ (userProfile)?.subscription_past_due_since
         })
     );
     let subtitle = $derived(
@@ -82,14 +84,16 @@
         : 'Your project overview.'
     );
 
+    /** @param {string} dateString */
     const formatDate = (dateString) => {
         return new Date(dateString).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     };
 
+    /** @param {string} dateString */
     const formatTimeAgo = (dateString) => {
         const now = new Date();
         const date = new Date(dateString);
-        const seconds = Math.floor((now - date) / 1000);
+        const seconds = Math.floor(((/** @type {any} */ (now)) - (/** @type {any} */ (date))) / 1000);
         if (seconds < 60) return 'just now';
         const minutes = Math.floor(seconds / 60);
         if (minutes < 60) return `${minutes}m ago`;
@@ -101,12 +105,15 @@
 
     // Project segmented control: a sliding indicator follows the selected
     // segment (Linear/Vercel tab idiom). Selection follows focus.
+    /** @type {HTMLElement | null} */
     let segWrap = $state(null);
+    /** @type {HTMLElement | null} */
     let segIndicator = $state(null);
 
     function positionSeg() {
         const wrap = segWrap, ind = segIndicator;
         if (!wrap || !ind) return;
+        /** @type {HTMLElement | null} */
         const active = wrap.querySelector('[aria-checked="true"]');
         if (!active) { ind.style.opacity = '0'; return; }
         ind.style.opacity = '1';
@@ -114,6 +121,7 @@
         ind.style.width = `${active.offsetWidth}px`;
     }
 
+    /** @param {KeyboardEvent} e @param {number} i */
     function segKeydown(e, i) {
         const last = projects.length - 1;
         let next = null;
@@ -124,7 +132,7 @@
         if (next === null) return;
         e.preventDefault();
         selectedId = projects[next].id;
-        segWrap?.querySelectorAll('.seg-btn')[next]?.focus();
+        /** @type {HTMLElement | undefined} */ (segWrap?.querySelectorAll('.seg-btn')[next])?.focus();
     }
 
     $effect(() => {
@@ -140,15 +148,18 @@
 
     // Absolute timestamp for tooltips; activity feed shows relative time with
     // the full date available on hover (Stripe/Linear activity idiom).
+    /** @param {string} dateString */
     const formatDateTime = (dateString) =>
         new Date(dateString).toLocaleString('en-US', {
             month: 'short', day: 'numeric', year: 'numeric',
             hour: 'numeric', minute: '2-digit'
         });
 
+    /** @param {string} dateString */
     function dayLabel(dateString) {
         const d = new Date(dateString);
         const now = new Date();
+        /** @param {Date} a @param {Date} b */
         const sameDay = (a, b) =>
             a.getFullYear() === b.getFullYear() &&
             a.getMonth() === b.getMonth() &&
@@ -163,7 +174,9 @@
         });
     }
 
+    /** @param {Array<{ created_at: string }>} list */
     function groupActivities(list) {
+        /** @type {Array<{ label: string, items: Array<any> }>} */
         const groups = [];
         for (const a of list ?? []) {
             const label = dayLabel(a.created_at);
@@ -180,11 +193,14 @@
     // button that opened it.
     let toolsOpen = $state(false);
     let toolsTab = $state('billing');
+    /** @type {HTMLElement | null} */
     let toolsLauncher = $state(null);
+    /** @type {HTMLElement | null} */
     let modalCard = $state(null);
 
+    /** @param {string} tab @param {Event} e */
     function openTools(tab, e) {
-        toolsLauncher = e?.currentTarget ?? null;
+        toolsLauncher = /** @type {HTMLElement | null} */ (e?.currentTarget ?? null);
         toolsTab = tab;
         toolsOpen = true;
     }
@@ -196,6 +212,7 @@
 
     const TOOL_TABS = ['billing', 'tax'];
 
+    /** @param {KeyboardEvent} e */
     function tabKeydown(e) {
         const tabs = [...TOOL_TABS, ...((archivedProjects ?? []).length > 0 ? ['archived'] : [])];
         const i = tabs.indexOf(toolsTab);
@@ -205,19 +222,19 @@
         if (next === null) return;
         e.preventDefault();
         toolsTab = next;
-        tick().then(() => modalCard?.querySelector(`[data-tab="${next}"]`)?.focus());
+        tick().then(() => /** @type {HTMLElement | null} */ (modalCard?.querySelector(`[data-tab="${next}"]`))?.focus());
     }
 
     $effect(() => {
         if (!toolsOpen) return;
         document.body.style.overflow = 'hidden';
-        const onKey = (e) => {
+        const onKey = /** @param {KeyboardEvent} e */ (e) => {
             if (e.key === 'Escape') { closeTools(); return; }
             if (e.key === 'Tab') {
                 const card = modalCard;
                 if (!card) return;
-                const list = [...card.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
-                    .filter((el) => !el.disabled && el.offsetParent !== null);
+                const list = /** @type {HTMLElement[]} */ ([...card.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')])
+                    .filter((el) => !(/** @type {HTMLButtonElement} */ (el).disabled) && el.offsetParent !== null);
                 if (list.length === 0) return;
                 const first = list[0], last = list[list.length - 1];
                 if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -279,7 +296,7 @@
                         <p class="outstanding-sub">Paying an invoice releases the locked files it covers automatically.</p>
                     </div>
                     <div class="outstanding-total">
-                        {formatMoney((outstandingInvoices ?? []).reduce((sum, inv) => sum + (inv.amount_cents || 0), 0))}
+                        {formatMoney((outstandingInvoices ?? []).reduce(/** @param {number} sum @param {{ amount_cents?: number | null }} inv */ (sum, inv) => sum + (inv.amount_cents || 0), 0))}
                     </div>
                 </div>
                 {#if checkoutError}
@@ -352,8 +369,8 @@
             {/if}
         {/if}
 
-        {#if !onboardDismissed && onboarding && activeProject && onboarding[activeProject.id] && !onboarding[activeProject.id].hasPayment && projects.length > 0}
-            {@const ob = onboarding[activeProject.id]}
+        {#if !onboardDismissed && onboarding && activeProject && /** @type {Record<string, any>} */ (onboarding)[activeProject.id] && !(/** @type {Record<string, any>} */ (onboarding)[activeProject.id]).hasPayment && projects.length > 0}
+            {@const ob = /** @type {Record<string, any>} */ (onboarding)[activeProject.id]}
             {@const steps = [
                 { done: ob.hasProject, label: 'Create a project', cta: null },
                 { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: `/dashboard/${activeProject.id}#files` },

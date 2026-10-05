@@ -5,7 +5,7 @@
 // ./email.js injects the environment-derived base URL; tests pass it
 // explicitly.
 //
-// @param {{ project: any, agency: any, invoice: any, milestoneTitle?: string | null, releasableCount?: number | null, retainerLabel?: string | null, baseUrl: string }} args
+/** @param {{ project: any, agency: any, invoice: any, milestoneTitle?: string | null, releasableCount?: number | null, retainerLabel?: string | null, baseUrl: string }} args */
 export function buildInvoiceEmail({ project, agency, invoice, milestoneTitle = null, releasableCount = null, retainerLabel = null, baseUrl }) {
 	const studioName = agency?.studio_name || 'Your studio';
 	// White-label: the toggle only takes effect on the White-Label plan —

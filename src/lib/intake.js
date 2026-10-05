@@ -23,6 +23,8 @@ export const MIN_OPTIONS = 2;
 /**
  * Parse a comma-separated options string into a clean array.
  * Returns { options } or { error }.
+ * @param {any} raw
+ * @param {string} questionType
  */
 export function parseOptions(raw, questionType) {
 	if (questionType !== QUESTION_SELECT) return { options: [] };
@@ -47,6 +49,8 @@ export function parseOptions(raw, questionType) {
  * Validate a submission: questions[] rows, answers = { questionId: text }.
  * Returns an array of human-readable error strings (empty = valid).
  * Pure — no database, fully unit-tested.
+ * @param {Array<{ id: string, is_required?: boolean, question_text?: string, question_type?: string, options?: string[] }>} questions
+ * @param {Record<string, any>} answers
  */
 export function validateIntakeAnswers(questions, answers) {
 	const errors = [];
@@ -72,12 +76,19 @@ export function validateIntakeAnswers(questions, answers) {
 	return errors;
 }
 
+/**
+ * @param {any} s
+ * @param {number} n
+ */
 function truncate(s, n) {
 	const t = String(s ?? '');
 	return t.length > n ? t.slice(0, n) + '…' : t;
 }
 
-/** Next position for a new question on the project. */
+/** Next position for a new question on the project.
+ * @param {any} admin
+ * @param {string} projectId
+ */
 async function nextPosition(admin, projectId) {
 	const { data } = await admin
 		.from('intake_questions')
@@ -89,7 +100,10 @@ async function nextPosition(admin, projectId) {
 	return (data?.position ?? -1) + 1;
 }
 
-/** Studio: add a question to the project's intake form. */
+/** Studio: add a question to the project's intake form.
+ * @param {any} admin
+ * @param {{ projectId: string, agencyId: string, text: string, type: string, optionsRaw: any, isRequired: boolean }} params
+ */
 export async function addIntakeQuestion(
 	admin,
 	{ projectId, agencyId, text, type, optionsRaw, isRequired }
@@ -135,7 +149,10 @@ export async function addIntakeQuestion(
 	return data;
 }
 
-/** Studio: delete a question (its answers go with it via cascade). */
+/** Studio: delete a question (its answers go with it via cascade).
+ * @param {any} admin
+ * @param {{ questionId: string, projectId: string, actorId: string }} params
+ */
 export async function deleteIntakeQuestion(admin, { questionId, projectId, actorId }) {
 	const { data: project } = await admin
 		.from('projects')
@@ -164,7 +181,10 @@ export async function deleteIntakeQuestion(admin, { questionId, projectId, actor
 	return data;
 }
 
-/** Questions for a project, in form order. */
+/** Questions for a project, in form order.
+ * @param {any} admin
+ * @param {string} projectId
+ */
 export async function listIntakeQuestions(admin, projectId) {
 	const { data, error } = await admin
 		.from('intake_questions')
@@ -179,6 +199,8 @@ export async function listIntakeQuestions(admin, projectId) {
 /**
  * Answers grouped by respondent: [{ respondent_email, submitted_at, answers:
  * [{ question_id, question_text, answer_text }] }]. Studio-only view.
+ * @param {any} admin
+ * @param {string} projectId
  */
 export async function listIntakeResponses(admin, projectId) {
 	const questions = await listIntakeQuestions(admin, projectId);
@@ -197,7 +219,7 @@ export async function listIntakeResponses(admin, projectId) {
 				answers: []
 			});
 		}
-		const q = questions.find((qq) => qq.id === a.question_id);
+		const q = questions.find(/** @param {{ id: string, question_text?: string }} qq */ (qq) => qq.id === a.question_id);
 		byEmail.get(a.respondent_email).answers.push({
 			question_id: a.question_id,
 			question_text: q?.question_text ?? '(removed question)',
@@ -207,7 +229,11 @@ export async function listIntakeResponses(admin, projectId) {
 	return [...byEmail.values()];
 }
 
-/** The respondent's current answers as { questionId: answer_text }. */
+/** The respondent's current answers as { questionId: answer_text }.
+ * @param {any} admin
+ * @param {string} projectId
+ * @param {string} respondentEmail
+ */
 export async function getRespondentAnswers(admin, projectId, respondentEmail) {
 	const { data, error } = await admin
 		.from('intake_answers')
@@ -215,6 +241,7 @@ export async function getRespondentAnswers(admin, projectId, respondentEmail) {
 		.eq('project_id', projectId)
 		.eq('respondent_email', respondentEmail);
 	if (error) throw new Error(`Could not load answers: ${error.message}`);
+	/** @type {Record<string, any>} */
 	const map = {};
 	for (const a of data || []) map[a.question_id] = a.answer_text;
 	return map;
@@ -224,6 +251,8 @@ export async function getRespondentAnswers(admin, projectId, respondentEmail) {
  * Client: submit the whole form atomically via the RPC. Pre-validates in JS
  * for friendly errors; the RPC re-validates as the authority and replaces
  * the respondent's answers in one transaction.
+ * @param {any} admin
+ * @param {{ projectId: string, respondentEmail: string, answers: Record<string, any>, actorId: string }} params
  */
 export async function submitIntakeAnswers(admin, { projectId, respondentEmail, answers, actorId }) {
 	const questions = await listIntakeQuestions(admin, projectId);
@@ -246,12 +275,18 @@ export async function submitIntakeAnswers(admin, { projectId, respondentEmail, a
 	return { questionCount: questions.length };
 }
 
-/** Strip the Postgres "raise exception" wrapping into a readable message. */
+/** Strip the Postgres "raise exception" wrapping into a readable message.
+ * @param {any} message
+ */
 function friendlyRpcError(message) {
 	const m = String(message || '').match(/Project[^.]*\.|Question[^.]*\.|Answers[^.]*\.|Respondent[^.]*\.|Unknown question\./);
 	return m ? m[0] : 'Could not submit answers.';
 }
 
+/**
+ * @param {any} admin
+ * @param {{ projectId: string, action: string, details: any, actorId?: string }} params
+ */
 async function logProjectActivity(admin, { projectId, action, details }) {
 	try {
 		// Build a human-readable description from the action and details,

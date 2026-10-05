@@ -144,6 +144,7 @@ export async function acceptInvite(admin, invite, user) {
 
 	if (!isInviteUsable(invite)) throw new Error('This invite link is no longer valid.');
 
+	/** @param {number} claimedUses */
 	const callRpc = async (claimedUses) => {
 		const { data, error } = await admin.rpc('accept_project_invite', {
 			p_invite_id: invite.id,
@@ -153,7 +154,7 @@ export async function acceptInvite(admin, invite, user) {
 			p_claimed_uses: claimedUses
 		});
 		if (error) {
-			const wrapped = new Error(error.message || 'accept_project_invite failed');
+			const wrapped = /** @type {Error & { code?: string }} */ (new Error(error.message || 'accept_project_invite failed'));
 			wrapped.code = error.code;
 			throw wrapped;
 		}

@@ -71,10 +71,10 @@ export const sendEmail = async (to, subject, text, fromName = 'Mise Portal', rep
  * Build the client-facing invoice email. Shared by issue and resend so the
  * two can never drift apart. Pure content lives in ./emailContent.js (unit
  * tested); this wrapper injects the environment base URL.
- * @param {{ project: any, agency: any, invoice: any, milestoneTitle?: string | null, retainerLabel?: string | null }} args
+ * @param {{ project: any, agency: any, invoice: any, milestoneTitle?: string | null, releasableCount?: number | null, retainerLabel?: string | null }} args
  */
 export function buildInvoiceEmail(args) {
-	return buildInvoiceContent({ ...args, baseUrl: portalBaseUrl() });
+	return buildInvoiceContent(/** @type {any} */ ({ ...args, baseUrl: portalBaseUrl() }));
 }
 
 /** Send the invoice email. Best-effort: logs, never throws.
@@ -160,7 +160,7 @@ export async function sendContractEmail({ email, projectName = null, contractTit
 /**
  * Tell a STUDIO OWNER their client signed a contract.
  * Best-effort: logs, never throws.
- * @param {{ email: string, studioName?: string | null, contractTitle?: string | null, signerName?: string | null, projectName?: string | null }} args
+ * @param {{ email: string, studioName?: string | null, contractTitle?: string | null, signerName?: string | null, projectName?: string | null, respondentEmail?: string | null, questionCount?: number, isNew?: boolean }} args
  */
 export async function notifyStudioIntakeSubmitted({ email, studioName = null, projectName = null, respondentEmail = null, questionCount = 0, isNew = false }) {
 	if (!email) return;
@@ -179,6 +179,7 @@ export async function notifyStudioIntakeSubmitted({ email, studioName = null, pr
 	}
 }
 
+/** @param {{ email: string, studioName?: string | null, contractTitle?: string | null, signerName?: string | null, projectName?: string | null }} args */
 export async function notifyStudioContractSigned({ email, studioName = null, contractTitle = null, signerName = null, projectName = null }) {
 	if (!email) return;
 	const name = studioName || 'there';

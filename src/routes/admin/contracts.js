@@ -25,6 +25,7 @@ export const CONTRACT_VOID = 'void';
 /**
  * The canonical signing string. Every field that the signature attests to,
  * joined unambiguously. Pure — unit tested.
+ * @param {{ id: string, body: string, signerName: string, signerEmail: string, signedAt: string }} params
  */
 export function canonicalSigningString({ id, body, signerName, signerEmail, signedAt }) {
 	return ['mise-contract-v1', id, body, signerName, signerEmail, signedAt].join('\n');
@@ -32,6 +33,7 @@ export function canonicalSigningString({ id, body, signerName, signerEmail, sign
 
 /**
  * sha256 hex of the canonical signing string. Pure — unit tested.
+ * @param {{ id: string, body: string, signerName: string, signerEmail: string, signedAt: string }} parts
  */
 export function computeSignatureHash(parts) {
 	return createHash('sha256').update(canonicalSigningString(parts), 'utf8').digest('hex');
@@ -61,6 +63,8 @@ export function verifyContract(contract) {
  * Load the project for a contract mutation, failing closed on archived or
  * missing projects. Mirrors the retainer pattern: the archived check is a JS
  * property read, never a query filter.
+ * @param {any} admin
+ * @param {string} projectId
  */
 async function loadWritableProject(admin, projectId) {
 	const { data: project, error } = await admin
@@ -71,6 +75,7 @@ async function loadWritableProject(admin, projectId) {
 	if (error) throw new Error(`project lookup failed: ${error.message}`);
 	if (!project) throw new Error('Project not found.');
 	if (isArchivedProject(project)) {
+		/** @type {any} */
 		const err = new Error('This project has been archived and is no longer mutable.');
 		err.code = 'ARCHIVED';
 		throw err;
@@ -78,6 +83,12 @@ async function loadWritableProject(admin, projectId) {
 	return project;
 }
 
+/**
+ * @param {any} admin
+ * @param {string} projectId
+ * @param {string} actionType
+ * @param {string} description
+ */
 async function logActivity(admin, projectId, actionType, description) {
 	await admin.from('project_activities').insert({
 		project_id: projectId,
@@ -88,6 +99,8 @@ async function logActivity(admin, projectId, actionType, description) {
 
 /**
  * Create a draft contract. Studio-only (enforced by the route).
+ * @param {any} admin
+ * @param {{ projectId: string, agencyId: string, title: string, body: string }} params
  */
 export async function createContract(admin, { projectId, agencyId, title, body }) {
 	const cleanTitle = String(title ?? '').trim();
@@ -118,6 +131,9 @@ export async function createContract(admin, { projectId, agencyId, title, body }
 
 /**
  * Send a draft contract to the client. Draft -> sent only.
+ * @param {any} admin
+ * @param {string} contractId
+ * @param {string | null} [projectId]
  */
 export async function sendContract(admin, contractId, projectId = null) {
 	const { data: contract, error: lookupError } = await admin
@@ -153,6 +169,8 @@ export async function sendContract(admin, contractId, projectId = null) {
  * Client signs a sent contract. The typed name must be non-empty and the
  * signer email must match the authenticated client's email — no signing as
  * someone else. Sent -> signed only; the body is frozen from here on.
+ * @param {any} admin
+ * @param {{ contractId: string, projectId?: string | null, signerName: string, signerEmail: string, ip?: string | null, userAgent?: string | null }} params
  */
 export async function signContract(admin, { contractId, projectId = null, signerName, signerEmail, ip = null, userAgent = null }) {
 	const cleanName = String(signerName ?? '').trim();
@@ -222,6 +240,9 @@ export async function signContract(admin, { contractId, projectId = null, signer
 /**
  * Void a contract. Drafts and sent contracts can be voided; signed contracts
  * are immutable (the legal record must not be rewritable).
+ * @param {any} admin
+ * @param {string} contractId
+ * @param {string | null} [projectId]
  */
 export async function voidContract(admin, contractId, projectId = null) {
 	const { data: contract, error: lookupError } = await admin
@@ -259,6 +280,9 @@ export async function voidContract(admin, contractId, projectId = null) {
 /**
  * Update a draft contract's title/body. Rejected for any non-draft status —
  * the body is frozen once sent (and the signature covers it once signed).
+ * @param {any} admin
+ * @param {string} contractId
+ * @param {{ title?: string, body?: string }} params
  */
 export async function updateDraftContract(admin, contractId, { title, body }) {
 	const { data: contract, error: lookupError } = await admin
@@ -302,7 +326,10 @@ export async function updateDraftContract(admin, contractId, { title, body }) {
 
 /** List a project's contracts, newest first. Includes the body so the client
  * can read before signing (access is gated by canAccessProject in the
- * callers, same as invoices). */
+ * callers, same as invoices).
+ * @param {any} admin
+ * @param {string} projectId
+ */
 export async function listContracts(admin, projectId) {
 	const { data, error } = await admin
 		.from('contracts')
@@ -313,7 +340,10 @@ export async function listContracts(admin, projectId) {
 	return data ?? [];
 }
 
-/** Get a single contract with its full signing record. */
+/** Get a single contract with its full signing record.
+ * @param {any} admin
+ * @param {string} contractId
+ */
 export async function getContract(admin, contractId) {
 	const { data, error } = await admin
 		.from('contracts')

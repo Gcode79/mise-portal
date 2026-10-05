@@ -9,6 +9,7 @@
 // override has been revoked and the column grant re-applied, so a normal
 // client cannot write `role` at all. RLS alone would not be enough, since
 // `own user update` only checks row identity.
+/** @param {any} admin @param {{ id?: string, email?: string } | null | undefined} user */
 export async function applyPendingGrants(admin, user) {
 	if (!user?.id || !user?.email) return null;
 	// Grants are parked with a lowercased email (see the Stripe webhook), and

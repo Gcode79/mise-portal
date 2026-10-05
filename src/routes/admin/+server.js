@@ -90,6 +90,11 @@ export const POST = async ({ request }) => {
 		// Money moved against a VOIDED invoice: no release, no receipt — a
 		// paper trail and a human review, never just a log line. Shared by
 		// the session and payment-intent paths.
+		/**
+		 * @param {string | null} projectId
+		 * @param {any} invoice
+		 * @param {string | null | undefined} [payerEmail]
+		 */
 		const alertVoidPayment = async (projectId, invoice, payerEmail = null) => {
 			try {
 				const { data: voidProject } = await admin
@@ -116,6 +121,9 @@ export const POST = async ({ request }) => {
 		// then the post-commit email suite. Used by
 		// checkout.session.completed, checkout.session.async_payment_succeeded,
 		// and the defensive payment_intent.succeeded path.
+		/**
+		 * @param {{ invoiceId: string | null, projectId: string | null, invoice: any, amountCents: number | null, piId: string | null, feeCents: number | null, payerEmail?: string | null }} args
+		 */
 		const applyInvoicePayment = async ({ invoiceId, projectId, invoice, amountCents, piId, feeCents, payerEmail = null }) => {
 			const { data: project } = await admin
 				.from('projects')
