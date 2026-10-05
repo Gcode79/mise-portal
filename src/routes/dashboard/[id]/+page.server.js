@@ -366,20 +366,17 @@ export const actions = {
             }
         }
 
-        const { error: uploadError } = await locals.supabase.storage
-            .from('workspace_files')
-            .upload(filePath, file);
-
-        if (uploadError) {
-            console.error('Storage error:', uploadError);
-            return fail(500, { error: 'Failed to vault file.' });
-        }
-
         // Vault lock applies to studio deliverables only. Client uploads
         // (briefs, assets) stay visible — locking a client's own file until
         // they pay makes no sense.
         const vaultLocked = owner && lockUntilPaid;
 
+        // SECURITY: create the metadata row BEFORE uploading bytes.
+        // The storage RLS policy denies reads for locked vault files, but
+        // only when a project_files row exists. If bytes upload first, there
+        // is a window where the object exists with no metadata row, and the
+        // policy falls back to project-access-only — exposing a locked file.
+        // Inserting the locked row first closes that window.
         const { error: dbError } = await locals.supabase
             .from('project_files')
             .insert({
@@ -393,18 +390,29 @@ export const actions = {
 
         if (dbError) {
             console.error('Metadata error:', dbError);
-            // Best-effort cleanup: the bytes uploaded but the row failed, so
-            // remove the object rather than leaving an orphan in storage.
-            const { error: cleanupError } = await locals.supabase.storage
-                .from('workspace_files')
-                .remove([filePath]);
-            if (cleanupError) console.error('Orphan cleanup failed:', cleanupError);
             // The trg_storage_cap trigger is the atomic backstop behind the
             // pre-check above; a concurrent upload may have filled the cap
             // between the check and this insert.
             if (/STORAGE_CAP_EXCEEDED/.test(dbError.message || '')) {
                 return fail(413, { error: 'Storage full — the studio cap was reached. Upgrade the plan for more space.' });
             }
+            return fail(500, { error: 'Failed to vault file.' });
+        }
+
+        const { error: uploadError } = await locals.supabase.storage
+            .from('workspace_files')
+            .upload(filePath, file);
+
+        if (uploadError) {
+            console.error('Storage error:', uploadError);
+            // Best-effort cleanup: the metadata row was created but bytes
+            // failed, so remove the row rather than leaving an orphan.
+            const { error: cleanupError } = await locals.supabase
+                .from('project_files')
+                .delete()
+                .eq('project_id', id)
+                .eq('file_path', filePath);
+            if (cleanupError) console.error('Orphan row cleanup failed:', cleanupError);
             return fail(500, { error: 'Failed to vault file.' });
         }
 

@@ -102,21 +102,30 @@ as $$
     select 1
     from public.project_files pf
     where pf.file_path = p_object_name
-      -- GAP 1: soft-deleted files are never readable, regardless of
-      -- released_at. A trashed file must not leak through RLS.
-      and pf.deleted_at is null
       and (
-        -- GAP 2: suspended project blocks client-leg callers entirely.
-        -- Studio/admin bypass: they are checked separately below.
-        (
-          public.storage_project_suspended(pf.project_id)
-          and not public.storage_is_studio_or_admin(pf.project_id)
-        )
+        -- DENY 1: soft-deleted → never readable via RLS, for anyone.
+        -- Trash is invisible at the storage layer, matching the app's
+        -- behavior of filtering deleted rows from every listing (018).
+        -- This must be an explicit denial condition, NOT a filter:
+        -- excluding deleted rows from the query would make trashed
+        -- files readable (the row wouldn't match, so NOT EXISTS = true).
+        pf.deleted_at is not null
         or (
-          -- Locked vault file: only studio/admin may read.
-          pf.is_vault = true
-          and pf.released_at is null
-          and not public.storage_is_studio_or_admin(pf.project_id)
+          pf.deleted_at is null
+          and (
+            -- DENY 2: suspended project blocks client-leg callers entirely.
+            -- Studio/admin bypass: they keep full access per 033.
+            (
+              public.storage_project_suspended(pf.project_id)
+              and not public.storage_is_studio_or_admin(pf.project_id)
+            )
+            or (
+              -- DENY 3: locked vault file — only studio/admin may read.
+              pf.is_vault = true
+              and pf.released_at is null
+              and not public.storage_is_studio_or_admin(pf.project_id)
+            )
+          )
         )
       )
   );

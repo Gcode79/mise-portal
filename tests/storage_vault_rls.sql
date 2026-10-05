@@ -30,19 +30,19 @@ begin
   delete from public.project_files where project_id in (v_project_id, v_suspended_project_id);
   delete from public.projects where id in (v_project_id, v_suspended_project_id);
 
-  -- Test users (minimal rows; role column must exist per 032's expectations)
+  -- Test users (roles per codebase: 'admin', 'agency', 'client')
   insert into public.users (id, role) values
-    (v_agency_id, 'user'),
-    (v_client_id, 'user')
+    (v_agency_id, 'agency'),
+    (v_client_id, 'client')
   on conflict (id) do update set role = excluded.role;
 
   -- Normal project: agency owns, client linked
-  insert into public.projects (id, agency_id, client_id, client_suspended)
-  values (v_project_id, v_agency_id, v_client_id, false);
+  insert into public.projects (id, agency_id, client_id, client_suspended, project_name, status)
+  values (v_project_id, v_agency_id, v_client_id, false, 'Test Project', 'active');
 
   -- Suspended project
-  insert into public.projects (id, agency_id, client_id, client_suspended)
-  values (v_suspended_project_id, v_agency_id, v_client_id, true);
+  insert into public.projects (id, agency_id, client_id, client_suspended, project_name, status)
+  values (v_suspended_project_id, v_agency_id, v_client_id, true, 'Suspended Test Project', 'active');
 
   -- Test files (file_path = storage object key)
   insert into public.project_files

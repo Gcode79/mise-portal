@@ -168,31 +168,33 @@ export const POST = async ({ request }) => {
 				const invoice = event.data.object;
 				const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
 				if (customerId) {
-					// Guarded flip: only a user NOT already past_due changes
-					// rows. The row count is the send-once gate for the
-					// dunning email — a redelivered event re-runs harmlessly
-					// and never re-sends.
+					// ATOMIC: set status AND grace timestamp in one update.
+					// The old code did two separate updates: flip status, then
+					// stamp the timestamp. If customer.subscription.updated
+					// arrived first and set past_due, this handler's .neq()
+					// guard skipped the flip AND the timestamp — leaving the
+					// grace period undated and access permitted indefinitely.
+					// One update closes the race regardless of event order.
 					const { data: flipped, error } = await admin
 						.from('users')
-						.update({ subscription_status: 'past_due' })
+						.update({
+							subscription_status: 'past_due',
+							subscription_past_due_since: new Date(event.created * 1000).toISOString()
+						})
 						.eq('stripe_customer_id', customerId)
 						.neq('subscription_status', 'past_due')
 						.select('id, email, studio_name, plan');
-					if (error) console.error('past_due update failed:', error);
+					if (error) {
+						// Fail the webhook so Stripe retries. Returning 200
+						// here would leave the subscription out of sync with
+						// no recovery path.
+						throw new Error(`past_due update failed: ${error.message}`);
+					}
 					if (flipped && flipped.length > 0) {
-						// Date the grace period from the failed payment itself.
-						// Wrapped separately: migration 013 may not be applied yet,
-						// and a missing column must never break the status flip.
-						try {
-							await admin
-								.from('users')
-								.update({ subscription_past_due_since: new Date(event.created * 1000).toISOString() })
-								.eq('stripe_customer_id', customerId);
-						} catch (e) {
-							console.warn('past_due_since stamp skipped (migration 013 pending?):', e?.message);
-						}
 						// The grace clock just started — the owner must hear
 						// about it now, not discover a locked account later.
+						// The row count is the send-once gate: a redelivered
+						// event re-runs harmlessly and never re-sends.
 						const owner = flipped[0];
 						await notifyStudioPaymentFailed({
 							email: owner.email,
@@ -240,7 +242,7 @@ export const POST = async ({ request }) => {
 						.eq('subscription_status', 'past_due')
 						.select('id, email, studio_name');
 					if (error) {
-						console.error('recovery update failed:', error);
+						throw new Error(`recovery update failed: ${error.message}`);
 					} else {
 						// Clear the grace clock separately: migration 013 may
 						// not be applied yet, and a missing column must never
@@ -302,7 +304,9 @@ export const POST = async ({ request }) => {
 					// Leaving past_due clears the grace clock.
 					if (subscription.status !== 'past_due') updates.subscription_past_due_since = null;
 					const { error } = await admin.from('users').update(updates).eq('stripe_customer_id', customerId);
-					if (error) console.error('subscription sync failed:', error);
+					if (error) {
+						throw new Error(`subscription sync failed: ${error.message}`);
+					}
 
 					// The scheduled change has landed (the active price now
 					// matches the pending plan): clear the markers. The
@@ -335,7 +339,12 @@ export const POST = async ({ request }) => {
 						.from('users')
 						.update({ subscription_status: 'canceled', plan: 'none', subscription_past_due_since: null })
 						.eq('stripe_customer_id', customerId);
-					if (error) console.error('canceled update failed:', error);
+					if (error) {
+						// Fail the webhook so Stripe retries. A failed
+						// cancellation that returns 200 leaves paid access
+						// enabled with no delivery retry.
+						throw new Error(`canceled update failed: ${error.message}`);
+					}
 				}
 				break;
 			}
