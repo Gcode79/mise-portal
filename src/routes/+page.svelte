@@ -5,6 +5,7 @@
 
 	let name = $state('');
 	let email = $state('');
+	let challenge = $state('');
 	let submitting = $state(false);
 	let sent = $state(false);
 	let error = $state('');
@@ -30,7 +31,7 @@
 			const res = await fetch('/api/founding-interest', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ name: name.trim(), email: email.trim() })
+				body: JSON.stringify({ name: name.trim(), email: email.trim(), challenge: challenge || null })
 			});
 			if (!res.ok) {
 				error = 'Something went wrong. Please try again.';
@@ -39,6 +40,7 @@
 			sent = true;
 			name = '';
 			email = '';
+			challenge = '';
 		} catch {
 			error = 'Something went wrong. Please try again.';
 		} finally {
@@ -80,7 +82,8 @@
 		<div class="hero-copy">
 			<span class="eyebrow">EVERYTHING IN ITS PLACE</span>
 			<h1>The client portal <em class="grad">creative studios</em> deserve.</h1>
-			<p class="lede">We're building Mise — share work, collect approvals, and lock final deliverables so they release automatically the moment the invoice clears. Vault locking ships at launch. Join as a founding studio and lock your rate for life.</p>
+			<p class="tagline">Your work. Your terms. Your vault.</p>
+			<p class="lede">Your clients review and approve the work. Final deliverables stay locked until payment clears — then release automatically. Vault locking ships at launch.</p>
 			<div class="cta-row">
 				<a class="btn btn-pri" href="#founding-watch">Join waitlist</a>
 				<a class="btn btn-ghost" href="#pricing">See plans</a>
@@ -138,9 +141,34 @@
 	</div>
 </header>
 
-<div class="band">
-	<img src="/images/mise-tunnel-3d-hero-cropped.png" alt="Mise tunnel" />
-	<div class="cap"><span>Step inside.</span></div>
+<div class="vault-strip">
+	<div class="wrap">
+		<div class="vault-states">
+			<div class="vstate">
+				<div class="vicon locked">
+					<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+				</div>
+				<p class="vlabel">Locked</p>
+				<p class="vdesc">Final files secured, awaiting payment</p>
+			</div>
+			<div class="varrow" aria-hidden="true">→</div>
+			<div class="vstate">
+				<div class="vicon paying">
+					<svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+				</div>
+				<p class="vlabel">Payment clears</p>
+				<p class="vdesc">Client pays through the portal</p>
+			</div>
+			<div class="varrow" aria-hidden="true">→</div>
+			<div class="vstate">
+				<div class="vicon open">
+					<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+				</div>
+				<p class="vlabel">Released</p>
+				<p class="vdesc">Files unlock automatically</p>
+			</div>
+		</div>
+	</div>
 </div>
 
 <section class="product" id="product">
@@ -164,14 +192,27 @@
 				<h3>Approvals without the chase</h3>
 				<p>Drop in files and designs; clients approve in the same place. No more digging through email threads for a yes.</p>
 			</div>
-			<div class="step">
+			<div class="step vault-step">
 				<div class="icon">
-					<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+					<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
 				</div>
 				<p class="n">03</p>
 				<h3>Get paid, then release the work</h3>
 				<p>Lock finals in the vault until the client pays. Split big projects into payment milestones — each payment unlocks the next batch automatically. No chasing, no awkward emails.</p>
 			</div>
+		</div>
+	</div>
+</section>
+
+<section class="vault" id="vault">
+	<div class="wrap">
+		<p class="kicker">MEET THE VAULT</p>
+		<h2>Your work shouldn't leave your hands <em>before</em> you're ready.</h2>
+		<div class="vault-copy">
+			<p>You've done the work. The final handoff should happen on your terms — not as an afterthought.</p>
+			<p>Lock final deliverables in the vault. When the client's payment clears, the vault releases them automatically. Split large projects into milestones — each payment unlocks the next batch.</p>
+			<p>No sending files and hoping the check follows. No awkward "just following up" emails. You set the terms. The vault enforces them.</p>
+			<p class="vault-note">Vault locking ships at launch. Founding studios get it from day one.</p>
 		</div>
 	</div>
 </section>
@@ -281,8 +322,20 @@
 		<div class="head">
 			<p class="kicker">FOUNDING STUDIOS</p>
 			<h2>Lock <em>3%</em> for life.</h2>
-			<p class="lede">Mise earns 3% when your clients pay through the vault — 2% on the White-Label plan. If they don't pay, we earn nothing. That stacks with Stripe's 2.9% + 30¢, so roughly 5.9% + 30¢ per payment all-in. That rate goes up as demand grows — founding studios keep 3% forever.</p>
-			<p class="lede fee-roi">Why it's worth it: overdue invoices chase themselves — escalating reminders in your name, an automatic 5% late fee, then a final notice. Monthly retainers bill and chase themselves too. Your dashboard shows every dollar Mise recovered for you. The fee buys the collection department you never had.</p>
+			<div class="fee-blocks">
+				<div class="fee-block">
+					<h4>Your founding rate, locked.</h4>
+					<p>Founding studios keep the 3% Mise fee for life — 2% on the White-Label plan. That rate goes up as demand grows. Yours doesn't.</p>
+				</div>
+				<div class="fee-block">
+					<h4>The full cost, shown honestly.</h4>
+					<p>Mise's fee plus Stripe's 2.9% + 30¢ per transaction — roughly 5.9% + 30¢ all-in. On a $5,000 invoice, that's $150 to Mise, only when you get paid. $0 when you don't.</p>
+				</div>
+				<div class="fee-block">
+					<h4>What the fee buys.</h4>
+					<p>Payment-linked file release. Overdue invoices that chase themselves — escalating reminders in your name, an automatic 5% late fee, then a final notice. Monthly retainers that bill and chase themselves too. The collection department you never had.</p>
+				</div>
+			</div>
 		</div>
 		<div class="found-inner">
 			<ul class="found-list">
@@ -300,6 +353,13 @@
 		<div class="watch" id="founding-watch">
 			<h3>Get notified at cutover</h3>
 			<form onsubmit={submitInterest} novalidate>
+				<fieldset class="challenge-group">
+					<legend>What's your biggest client-project headache?</legend>
+					<label><input type="radio" name="challenge" value="organized" bind:group={challenge} /> Keeping projects organized</label>
+					<label><input type="radio" name="challenge" value="approvals" bind:group={challenge} /> Getting client feedback and approvals</label>
+					<label><input type="radio" name="challenge" value="paid-first" bind:group={challenge} /> Getting paid before final delivery</label>
+					<label><input type="radio" name="challenge" value="tools" bind:group={challenge} /> Juggling too many tools</label>
+				</fieldset>
 				<div class="watch-row">
 					<label class="sr-only" for="founding-name">Name</label>
 					<input id="founding-name" name="name" type="text" placeholder="Your name" autocomplete="name" bind:value={name} />
@@ -444,6 +504,7 @@
 	.hero::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 60% 45% at 50% 28%, rgba(99, 102, 241, 0.14), transparent 70%); pointer-events: none; }
 	.eyebrow { display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: var(--cyan); border: 1px solid rgba(125, 211, 252, 0.3); border-radius: 999px; padding: 0.45rem 1.1rem; margin-bottom: 1.75rem; }
 	h1 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(2.6rem, 6vw, 4.4rem); letter-spacing: -0.02em; line-height: 1.08; margin-bottom: 1.4rem; }
+	.tagline { font-family: 'Fraunces', serif; font-style: italic; font-size: clamp(1.15rem, 2.4vw, 1.45rem); color: var(--ink); margin-bottom: 1.1rem; letter-spacing: -0.01em; }
 	.lede { font-size: 1.15rem; color: var(--muted); max-width: 640px; margin: 0 auto 2.4rem; }
 	.cta-row { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin-bottom: 3.5rem; }
 
@@ -480,20 +541,31 @@
 	.viewed { margin-top: 1rem; font-size: 0.75rem; color: var(--muted); display: flex; align-items: center; gap: 0.5rem; }
 	.viewed i { width: 7px; height: 7px; border-radius: 50%; background: #34D399; box-shadow: 0 0 8px #34D399; }
 
-	/* Brand band */
-	.band { position: relative; margin: 2rem 0 0; overflow: hidden; background: var(--band-bg); }
-	.band img { display: block; width: 100%; height: clamp(300px, 62vh, 620px); object-fit: cover; object-position: center;
-		-webkit-mask-image: linear-gradient(to bottom, transparent, black 15%, black 85%, transparent);
-		mask-image: linear-gradient(to bottom, transparent, black 15%, black 85%, transparent); }
-	.band .cap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-	.band .cap span { font-family: 'Fraunces', serif; font-style: italic; font-size: clamp(1.6rem, 4vw, 2.6rem); color: #F2F6FB; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.8); letter-spacing: -0.01em; }
+	/* Vault states strip */
+	.vault-strip { padding: 3rem 0; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
+	.vault-states { display: flex; align-items: center; justify-content: center; gap: 1.5rem; max-width: 860px; margin: 0 auto; }
+	.vstate { text-align: center; flex: 1; max-width: 220px; }
+	.vicon { width: 56px; height: 56px; border-radius: 16px; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; border: 1px solid rgba(125, 211, 252, 0.2); background: rgba(99, 102, 241, 0.1); }
+	.vicon svg { width: 26px; height: 26px; stroke: var(--cyan); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+	.vicon.locked { border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.08); }
+	.vicon.locked svg { stroke: #FBBF24; }
+	.vicon.paying { border-color: rgba(125, 211, 252, 0.4); background: rgba(125, 211, 252, 0.08); }
+	.vicon.open { border-color: rgba(52, 211, 153, 0.4); background: rgba(52, 211, 153, 0.08); }
+	.vicon.open svg { stroke: #34D399; }
+	.vlabel { font-weight: 700; font-size: 1rem; margin-bottom: 0.3rem; }
+	.vdesc { color: var(--muted); font-size: 0.88rem; }
+	.varrow { font-size: 1.5rem; color: var(--cyan); flex: none; }
+	@media (max-width: 640px) {
+		.vault-states { flex-direction: column; gap: 1.25rem; }
+		.varrow { transform: rotate(90deg); }
+	}
 
 	/* Story */
-	.story { padding: 3rem 0 1.5rem; }
+	.story { padding: 2rem 0 1rem; }
 	.kicker { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: var(--cyan); margin-bottom: 1rem; }
 	h2 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(1.9rem, 4vw, 2.8rem); letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 1rem; }
-	.story-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 2.5rem 0; }
-	.story-card { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 2rem; }
+	.story-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 1.75rem 0; }
+	.story-card { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 1.5rem; }
 	.story-card .lang { font-family: 'Fraunces', serif; font-style: italic; font-size: 1.5rem; margin-bottom: 0.35rem; }
 	.story-card .pron { font-size: 0.82rem; color: var(--cyan); margin-bottom: 0.9rem; letter-spacing: 0.04em; }
 	.story-card p { color: var(--muted); font-size: 0.95rem; }
@@ -506,6 +578,10 @@
 	.step .n { font-family: 'Fraunces', serif; font-style: italic; font-size: 1rem; color: var(--cyan); margin-bottom: 1rem; }
 	.step h3 { font-size: 1.08rem; font-weight: 600; margin-bottom: 0.6rem; }
 	.step p { color: var(--muted); font-size: 0.93rem; }
+	.step.vault-step { border: 1px solid rgba(125, 211, 252, 0.45); box-shadow: 0 0 40px rgba(99, 102, 241, 0.15); position: relative; }
+	.step.vault-step .icon { background: rgba(251, 191, 36, 0.1); border-color: rgba(251, 191, 36, 0.35); }
+	.step.vault-step .icon svg { stroke: #FBBF24; }
+	.step.vault-step .n { color: #FBBF24; }
 	.icon { width: 44px; height: 44px; border-radius: 12px; background: rgba(99, 102, 241, 0.14); border: 1px solid rgba(125, 211, 252, 0.2); display: flex; align-items: center; justify-content: center; margin-bottom: 1.25rem; }
 	.icon svg { width: 22px; height: 22px; stroke: var(--cyan); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -536,15 +612,29 @@
 	.switch { padding: 3rem 0; text-align: center; }
 	.switch .lede { max-width: 640px; }
 
+	/* Meet the vault */
+	.vault { padding: 3.5rem 0; text-align: center; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
+	.vault h2 { max-width: 700px; margin-left: auto; margin-right: auto; }
+	.vault-copy { max-width: 640px; margin: 1.5rem auto 0; text-align: left; }
+	.vault-copy p { color: var(--muted); font-size: 1.02rem; margin-bottom: 1rem; line-height: 1.7; }
+	.vault-copy p:first-child { color: var(--ink); font-size: 1.12rem; }
+	.vault-note { font-style: italic; font-size: 0.92rem !important; color: var(--cyan) !important; }
+
 	/* Who it's not for */
 	.notfor { padding: 3rem 0; text-align: center; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
 	.notfor .lede { max-width: 660px; }
 
 	/* Founding studios */
 	.founding { padding: 3rem 0 2.5rem; }
-	.fee-roi { margin-top: 1rem; color: var(--cyan); font-weight: 500; }
 	.founding .head { text-align: center; margin-bottom: 2.75rem; }
 	.founding .lede { max-width: 620px; }
+	.fee-blocks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; max-width: 960px; margin: 2rem auto 0; text-align: left; }
+	.fee-block { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 1.6rem; }
+	.fee-block h4 { font-size: 1rem; font-weight: 700; margin-bottom: 0.6rem; color: var(--ink); }
+	.fee-block p { color: var(--muted); font-size: 0.92rem; line-height: 1.6; }
+	@media (max-width: 860px) {
+		.fee-blocks { grid-template-columns: 1fr; }
+	}
 	.found-inner { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.25rem; align-items: stretch; }
 	.found-list { list-style: none; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 2.2rem 2rem; display: flex; flex-direction: column; justify-content: center; gap: 0.85rem; }
 	.found-list li { color: var(--muted); font-size: 0.95rem; display: flex; gap: 0.7rem; align-items: flex-start; }
@@ -555,6 +645,11 @@
 
 	.watch { margin-top: 1.25rem; background: var(--panel); border: 1px solid rgba(125, 211, 252, 0.1); border-radius: 12px; padding: 1.75rem 2rem; }
 	.watch h3 { font-size: 1.05rem; font-weight: 600; margin-bottom: 1rem; }
+	.challenge-group { border: none; margin-bottom: 1.25rem; padding: 0; }
+	.challenge-group legend { font-size: 0.92rem; font-weight: 600; color: var(--ink); margin-bottom: 0.75rem; padding: 0; }
+	.challenge-group label { display: flex; align-items: center; gap: 0.6rem; font-size: 0.9rem; color: var(--muted); padding: 0.4rem 0; cursor: pointer; }
+	.challenge-group label:hover { color: var(--ink); }
+	.challenge-group input[type="radio"] { accent-color: var(--cyan); width: 1rem; height: 1rem; flex: none; }
 	.watch-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 	.watch-row input { flex: 1; min-width: 180px; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.18); border-radius: 12px; color: var(--ink); font-family: inherit; font-size: 0.95rem; padding: 0.8rem 1rem; transition: border-color 0.15s var(--ease-out); }
 	.watch-row input::placeholder { color: var(--placeholder); }
@@ -600,7 +695,6 @@
 		.hero { padding: 3.5rem 0 2rem; }
 		.hero-grid { grid-template-columns: 1fr; gap: 2rem; text-align: center; }
 		.hero-copy .cta-row { justify-content: center; }
-		.band img { height: 52vh; }
 		.bbody { grid-template-columns: 1fr; }
 		.side { display: none; }
 		.wrap { padding: 0 1rem; }

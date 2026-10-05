@@ -9,6 +9,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MAX_NAME = 120;
 const MAX_EMAIL = 254;
+const CHALLENGES = new Set(['organized', 'approvals', 'paid-first', 'tools']);
 
 const bad = (error) => json({ error }, { status: 400 });
 
@@ -26,6 +27,9 @@ export const POST = async ({ request }) => {
 
 	const name = typeof payload.name === 'string' ? payload.name.trim() : '';
 	const email = typeof payload.email === 'string' ? payload.email.trim() : '';
+	const challenge = typeof payload.challenge === 'string' && CHALLENGES.has(payload.challenge)
+		? payload.challenge
+		: null;
 
 	if (!name || name.length > MAX_NAME) {
 		return bad('Please enter your name.');
@@ -36,7 +40,7 @@ export const POST = async ({ request }) => {
 
 	try {
 		const admin = getAdminClient();
-		const { error } = await admin.from('founding_interest').insert({ name, email });
+		const { error } = await admin.from('founding_interest').insert({ name, email, challenge });
 		if (error) {
 			// Not logged with values — this table holds names and email addresses.
 			console.error('founding-interest insert failed:', error.message);
