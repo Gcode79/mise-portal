@@ -171,6 +171,14 @@
 	</div>
 </div>
 
+<section class="notfor" id="notfor">
+	<div class="wrap">
+		<p class="kicker">WHO IT'S NOT FOR</p>
+		<h2>If you <em>like</em> the chaos, keep it.</h2>
+		<p class="lede">Mise isn't a chat app, an inbox, or another bloated project manager. It's the opposite of a Slack channel where finals go to die, an email thread nobody can search, and a Monday board your clients will never open. If your clients already pay on time and never lose a file — you genuinely don't need us.</p>
+	</div>
+</section>
+
 <section class="product" id="product">
 	<div class="wrap">
 		<p class="kicker">HOW IT WORKS</p>
@@ -214,14 +222,6 @@
 			<p>No sending files and hoping the check follows. No awkward "just following up" emails. You set the terms. The vault enforces them.</p>
 			<p class="vault-note">Vault locking ships at launch. Founding studios get it from day one.</p>
 		</div>
-	</div>
-</section>
-
-<section class="notfor" id="notfor">
-	<div class="wrap">
-		<p class="kicker">WHO IT'S NOT FOR</p>
-		<h2>If you <em>like</em> the chaos, keep it.</h2>
-		<p class="lede">Mise isn't a chat app, an inbox, or another bloated project manager. It's the opposite of a Slack channel where finals go to die, an email thread nobody can search, and a Monday board your clients will never open. If your clients already pay on time and never lose a file — you genuinely don't need us.</p>
 	</div>
 </section>
 
