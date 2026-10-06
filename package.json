@@ -10,7 +10,8 @@
     "prepare": "svelte-kit sync || echo ''",
     "check": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json --watch",
-    "test": "node --test --import ./tests/helpers/register-alias.mjs \"tests/**/*.mjs\""
+    "test": "node --test --import ./tests/helpers/register-alias.mjs \"tests/**/*.mjs\"",
+    "test:live": "node --env-file=.env.local --test tests/storage-vault-delete-api.live.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
