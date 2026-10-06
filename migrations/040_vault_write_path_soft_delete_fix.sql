@@ -67,19 +67,9 @@ create policy workspace_files_delete on storage.objects
 -- No UPDATE policy: objects are never updated in place (unchanged from 032).
 
 -- Grants: policies are the enforcement; no function changes here.
--- Verify the policies were replaced.
+-- Verify the policies were replaced AND the deleted_at filter is gone.
 do $$
-declare
-  v_insert_def text;
-  v_delete_def text;
 begin
-  select pg_get_expr(c.relallvisible, 0) into v_insert_def
-  from pg_policy p
-  join pg_class c on c.oid = p.polrelid
-  where p.polname = 'workspace_files_insert';
-
-  -- The fix is the ABSENCE of the deleted_at filter. We verify by checking
-  -- the policy exists and was recreated (drop + create is idempotent).
   if not exists (
     select 1 from pg_policy where polname = 'workspace_files_insert'
   ) then
@@ -90,6 +80,18 @@ begin
     select 1 from pg_policy where polname = 'workspace_files_delete'
   ) then
     raise exception 'Migration 040 verification failed: workspace_files_delete policy not found';
+  end if;
+
+  -- The whole point of 040 is the ABSENCE of the deleted_at filter.
+  -- This assertion fails if the filter survived in either policy.
+  if exists (
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname in ('workspace_files_insert', 'workspace_files_delete')
+      and (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ilike '%deleted_at%'
+  ) then
+    raise exception 'Migration 040 verification failed: deleted_at filter still present in vault write policies';
   end if;
 
   raise notice 'Migration 040 applied: vault write-path soft-delete hole closed';
