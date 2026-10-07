@@ -12,6 +12,32 @@
 
 	onMount(() => initTheme());
 
+	let shareState = $state('');
+
+	async function shareSite() {
+		const data = {
+			title: 'Mise — The client portal for creative studios',
+			text: 'Share work, collect approvals, and give every client a sealed workspace that\u2019s unmistakably yours.',
+			url: 'https://miseportal.com/'
+		};
+		try {
+			if (navigator.share) {
+				await navigator.share(data);
+				return;
+			}
+			throw new Error('no-share');
+		} catch (err) {
+			if (err && err.name === 'AbortError') return;
+			try {
+				await navigator.clipboard.writeText(data.url);
+				shareState = 'Link copied';
+			} catch {
+				shareState = 'Copy this link: miseportal.com';
+			}
+			setTimeout(() => (shareState = ''), 2500);
+		}
+	}
+
 	/** @param {SubmitEvent} e */
 	async function submitInterest(e) {
 		e.preventDefault();
@@ -53,6 +79,16 @@
 <svelte:head>
 	<title>Mise — The client portal for creative studios</title>
 	<meta name="description" content="Share work, collect approvals, and give every client a sealed workspace that's unmistakably yours." />
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="Mise" />
+	<meta property="og:title" content="Mise — The client portal for creative studios" />
+	<meta property="og:description" content="Share work, collect approvals, and give every client a sealed workspace that's unmistakably yours." />
+	<meta property="og:url" content="https://miseportal.com/" />
+	<meta property="og:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:title" content="Mise — The client portal for creative studios" />
+	<meta name="twitter:description" content="Share work, collect approvals, and give every client a sealed workspace that's unmistakably yours." />
+	<meta name="twitter:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
 </svelte:head>
 
 <nav>
@@ -67,6 +103,9 @@
 			<a href="#pricing">Pricing</a>
 			<a href="/login" class="signin-link">Sign in</a>
 			<a class="btn btn-pri btn-sm" href="#founding-watch">Join waitlist</a>
+			<button type="button" class="theme-toggle" onclick={shareSite} aria-label="Share Mise" title={shareState || 'Share this site'}>
+				<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+			</button>
 			<button type="button" class="theme-toggle" onclick={toggleTheme} aria-label={$theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} title="Toggle color theme">
 				{#if $theme === 'light'}
 					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -88,6 +127,10 @@
 			<div class="cta-row">
 				<a class="btn btn-pri" href="#founding-watch">Join waitlist</a>
 				<a class="btn btn-ghost" href="#pricing">See plans</a>
+				<button type="button" class="btn btn-ghost" onclick={shareSite} aria-label="Share Mise">
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+					{shareState || 'Share'}
+				</button>
 			</div>
 		</div>
 
@@ -472,6 +515,7 @@
 		</div>
 		<div class="foot-base">
 			<span>&copy; 2026 Mise Portal. All rights reserved.</span>
+			<span class="foot-entity">Sofrito Studio LLC d/b/a Mise Portal</span>
 		</div>
 	</div>
 </footer>
@@ -724,7 +768,8 @@
 	.social-links { display: flex; gap: 0.9rem; align-items: center; }
 	.social-links a { color: var(--muted); display: inline-flex; transition: color 0.2s; }
 	.social-links a:hover { color: var(--cyan); }
-	.foot-base { border-top: 1px solid var(--foot-border); padding-top: 1.25rem; color: var(--foot-lo); font-size: 0.78rem; }
+	.foot-base { border-top: 1px solid var(--foot-border); padding-top: 1.25rem; color: var(--foot-lo); font-size: 0.78rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; }
+	.foot-entity { color: var(--foot-lo); }
 
 	/* Mobile */
 	@media (max-width: 860px) {
