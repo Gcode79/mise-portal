@@ -80,6 +80,9 @@ create table if not exists public.processed_stripe_events (
 comment on table public.processed_stripe_events is
 	'Claimed Stripe event ids for idempotent webhook handling. Insert-before-act: a replayed event finds its id already here and is skipped.';
 
+revoke all on table public.invoices from PUBLIC, anon, authenticated;
+revoke all on table public.processed_stripe_events from PUBLIC, anon, authenticated;
+
 alter table public.invoices enable row level security;
 alter table public.processed_stripe_events enable row level security;
 

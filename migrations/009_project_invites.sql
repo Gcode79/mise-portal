@@ -48,6 +48,9 @@ create index if not exists project_members_user_id_idx
 alter table public.project_invites enable row level security;
 alter table public.project_members enable row level security;
 
+revoke all on table public.project_invites from PUBLIC, anon, authenticated;
+revoke all on table public.project_members from PUBLIC, anon, authenticated;
+
 comment on table public.project_invites is
 	'Magic invite links per project. Only token hashes are stored; the raw token exists only in the issued URL.';
 comment on table public.project_members is
