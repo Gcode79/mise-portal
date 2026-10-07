@@ -7,8 +7,8 @@
 /** Monthly prices by plan (in cents). Must match Stripe price IDs. */
 export const PLAN_MRR_CENTS = {
 	solo: 2900, // $29/mo
-	studio: 7900, // $79/mo
-	whitelabel: 19900 // $199/mo
+	studio: 4900, // $49/mo
+	whitelabel: 9900 // $99/mo
 };
 
 /**

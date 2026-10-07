@@ -17,7 +17,7 @@ export async function load({ locals }) {
 	const { data: users, error: usersError } = await admin
 		.from('users')
 		.select('id, plan, subscription_status, created_at')
-		.neq('deleted_at', null);
+		.is('deleted_at', null);
 
 	if (usersError) throw error(500, 'Could not load user metrics.');
 
