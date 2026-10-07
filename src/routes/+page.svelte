@@ -3,6 +3,8 @@
 	import { theme, initTheme, toggleTheme } from '$lib/theme.js';
 	import { slideover } from '$lib/slideover.svelte.js';
 
+	let { data } = $props();
+
 	let name = $state('');
 	let email = $state('');
 	let challenge = $state('');
@@ -328,8 +330,12 @@
 				<a class="btn btn-pri" href="/signup?plan=studio">Choose Studio</a>
 			</div>
 			<div class="plan">
-				<span class="tag">COMING SOON</span>
-				<h3>White-Label</h3>
+				{#if data.whitelabelLive}
+					<h3>White-Label</h3>
+				{:else}
+					<span class="tag">COMING SOON</span>
+					<h3>White-Label</h3>
+				{/if}
 				<p class="for">For agencies that want it to look like theirs.</p>
 				<p class="price">$99<small>/month</small></p>
 				<ul>
@@ -339,10 +345,18 @@
 					<li>Unlimited payment milestones</li>
 					<li>4,000 client file previews</li>
 					<li>Remove Mise branding from your client portal</li>
-					<li>Custom domain — on the roadmap</li>
+					{#if data.whitelabelLive}
+						<li>Custom domain for your client portal</li>
+					{:else}
+						<li>Custom domain — on the roadmap</li>
+					{/if}
 					<li>2% when clients pay — $0 when they don’t</li>
 				</ul>
-				<a class="btn btn-ghost" href="#founding-watch">Join the waitlist</a>
+				{#if data.whitelabelLive}
+					<a class="btn btn-pri" href="/signup?plan=whitelabel">Choose White-Label</a>
+				{:else}
+					<a class="btn btn-ghost" href="#founding-watch">Join the waitlist</a>
+				{/if}
 			</div>
 		</div>
 		<p class="matrix-note">Mise is in pre-launch. Vault locking and plan limits ship before billing begins — founding studios get early access.</p>

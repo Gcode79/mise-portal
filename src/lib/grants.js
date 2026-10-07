@@ -43,7 +43,11 @@ export async function applyPendingGrants(admin, user) {
 				role: 'agency',
 				plan: grant.plan,
 				subscription_status: 'active',
-				stripe_customer_id: grant.stripe_customer_id
+				stripe_customer_id: grant.stripe_customer_id,
+				// Mise Partners: carry the referral code from the parked grant
+				// onto the user row so first-payment attribution can find it.
+				// The grant is the single source for brand-new users.
+				...(grant.ref_code ? { ref_code: grant.ref_code } : {})
 			})
 			.eq('id', user.id);
 		if (promoteErr) {

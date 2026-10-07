@@ -15,13 +15,13 @@
 </script>
 
 <svelte:head>
-	<title>Sign in — Mise Portal</title>
+	<title>{data?.brandName ? `Sign in — ${data.brandName}` : 'Sign in — Mise Portal'}</title>
 </svelte:head>
 
 <PublicHeader />
 <div class="login-page">
 	<div class="login-card">
-		<h1 class="login-title">Sign in to Mise</h1>
+		<h1 class="login-title">{data?.brandName ? `Sign in to ${data.brandName}` : 'Sign in to Mise'}</h1>
 
 		<p class="login-subtitle">Use your email to sign in or create an account.</p>
 

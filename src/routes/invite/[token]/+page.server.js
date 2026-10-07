@@ -24,17 +24,35 @@ export const load = async ({ params, locals }) => {
 
 	const { data: project } = await admin
 		.from('projects')
-		.select('id, project_name')
+		.select('id, project_name, agency_id')
 		.eq('id', invite.project_id)
 		.maybeSingle();
 
 	if (!project) return { valid: false, projectName: null, signedIn: !!locals.user };
+
+	// White-label: the invite landing is client-facing — resolve the studio's
+	// brand so no Mise copy leaks when the toggle is on.
+	let whiteLabel = false;
+	let studioName = null;
+	try {
+		const { data: agency } = await admin
+			.from('users')
+			.select('studio_name, hide_mise_branding, plan')
+			.eq('id', project.agency_id)
+			.maybeSingle();
+		whiteLabel = agency?.hide_mise_branding === true && agency?.plan === 'whitelabel';
+		studioName = agency?.studio_name || null;
+	} catch (e) {
+		console.error('invite brand lookup failed:', /** @type {any} */ (e)?.message);
+	}
 
 	return {
 		valid: true,
 		projectName: project.project_name,
 		projectId: project.id,
 		signedIn: !!locals.user,
+		whiteLabel,
+		studioName,
 		loginHref: `/login?redirect=${encodeURIComponent(`/invite/${params.token}`)}`
 	};
 };

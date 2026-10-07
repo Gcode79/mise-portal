@@ -4,11 +4,12 @@
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
-	let { plans, planOrder, selectedPlan } = $derived(data);
+	let { plans, planOrder, selectedPlan, refCode, partnersOn, whitelabelLive } = $derived(data);
 	// svelte-ignore state_referenced_locally -- intentional snapshot: user picks
 	// a plan via radio buttons; must not reset if props update.
 	let plan = $state(form?.plan ?? selectedPlan ?? 'studio');
 	let agreed = $state(false);
+	let referralCode = $state(form?.ref_code ?? refCode ?? '');
 </script>
 
 <svelte:head>
@@ -25,7 +26,7 @@
 			<div class="plan-grid">
 				{#each planOrder as key}
 					{@const p = plans[/** @type {keyof typeof plans} */ (key)]}
-					{@const comingSoon = key === 'whitelabel'}
+					{@const comingSoon = key === 'whitelabel' && !whitelabelLive}
 					<label class="plan-card" class:selected={plan === key} class:disabled={comingSoon}>
 						<input type="radio" name="plan" value={key} checked={plan === key} onchange={() => (plan = key)} disabled={comingSoon} />
 						<span class="plan-name">{p.name}</span>
@@ -46,6 +47,18 @@
 
 			{#if form?.error}
 				<p class="error-text">{form.error}</p>
+			{/if}
+
+			{#if partnersOn}
+				<input
+					type="text"
+					name="ref_code"
+					placeholder="Referral code (optional)"
+					bind:value={referralCode}
+					class="signup-input"
+					autocomplete="off"
+					maxlength="24"
+				/>
 			{/if}
 
 			<label class="clickwrap">

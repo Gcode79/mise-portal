@@ -37,6 +37,12 @@ export async function resolve(specifier, context, nextResolve) {
 			shortCircuit: true
 		};
 	}
+	if (specifier === '$app/server') {
+		return {
+			url: pathToFileURL(path.join(here, 'fake-app-server.mjs')).href,
+			shortCircuit: true
+		};
+	}
 	if (specifier === '$lib' || specifier.startsWith('$lib/')) {
 		const rel = specifier === '$lib' ? '' : specifier.slice('$lib/'.length);
 		return {

@@ -1,9 +1,11 @@
 <script>
     let { data, form } = $props();
+    // White-label: client-facing title carries the studio name, never Mise.
+    const brandSuffix = data.whiteLabel && data.studioName ? data.studioName : 'Mise Portal';
 </script>
 
 <svelte:head>
-    <title>{data.valid ? `${data.projectName} — Mise Portal` : `This link isn't valid — Mise Portal`}</title>
+    <title>{data.valid ? `${data.projectName} — ${brandSuffix}` : `This link isn't valid — ${brandSuffix}`}</title>
 </svelte:head>
 
 <section class="invite-page">

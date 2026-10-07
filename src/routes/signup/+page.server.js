@@ -5,16 +5,26 @@ import { fail, redirect } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
+import { isFeatureEnabled, FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH } from '$lib/features.js';
+import { normalizeRefCode, findAffiliateByCode } from '$lib/affiliates.js';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
 
 /** @type {import('./$types').PageServerLoad} */
-export const load = async ({ url }) => {
+export const load = async ({ url, cookies }) => {
 	const raw = url.searchParams.get('plan') ?? '';
 	const requested = raw.toLowerCase().replace(/-/g, '');
 	const validPlan = Object.hasOwn(PLANS, requested) ? requested : 'studio';
+	// Mise Partners: prefill the typed referral-code backup from the cookie.
+	const partnersOn = await isFeatureEnabled(FLAG_MISE_PARTNERS);
+	const refCode = partnersOn ? cookies.get(REF_COOKIE_NAME) || '' : '';
+	const whitelabelLive = await isFeatureEnabled(FLAG_WHITELABEL_LAUNCH);
 	return {
 		plans: PLANS,
 		planOrder: PLAN_ORDER,
-		selectedPlan: validPlan
+		selectedPlan: validPlan,
+		refCode,
+		partnersOn,
+		whitelabelLive
 	};
 };
 
@@ -35,8 +45,25 @@ export const actions = {
 		if (!PLANS[/** @type {keyof typeof PLANS} */ (planKey)]) {
 			return fail(400, { email, error: 'Choose a plan to continue.' });
 		}
-		if (planKey === 'whitelabel') {
+		// White-Label purchase path: closed until the whitelabel_launch flag
+		// flips (parked posture). The flag alone isn't enough — the Stripe
+		// price ID must also exist (Joshua's Dashboard step).
+		if (planKey === 'whitelabel' && !(await isFeatureEnabled(FLAG_WHITELABEL_LAUNCH))) {
 			return fail(400, { email, plan: planKey, error: 'White-Label is coming soon — pick Solo or Studio to start today.' });
+		}
+		// Mise Partners: typed referral-code backup. Invalid codes are
+		// ignored (not errors) — attribution is a bonus, never a blocker.
+		let refCode = '';
+		if (await isFeatureEnabled(FLAG_MISE_PARTNERS)) {
+			const rawRef = normalizeRefCode(formData.get('ref_code'));
+			if (rawRef) {
+				try {
+					const affiliate = await findAffiliateByCode(getAdminClient(), rawRef);
+					if (affiliate) refCode = affiliate.code;
+				} catch {
+					// Lookup failure must never block signup.
+				}
+			}
 		}
 		if (formData.get('terms_agreed') !== 'on') {
 			return fail(400, { email, plan: planKey, error: 'Please agree to the Terms of Service and Privacy Policy to continue.' });
@@ -58,6 +85,15 @@ export const actions = {
 			// crashing the whole route at import time.
 			const stripe = new Stripe(env.STRIPE_SECRET_KEY);
 			const customer = await stripe.customers.create({ email });
+			// Mise Partners referee incentive: 20% off the first year for
+			// referred signups. The coupon is created once in the Stripe
+			// Dashboard (Joshua owns it); STRIPE_REFERRAL_COUPON_ID names it.
+			// Unset → no discount applied, signup proceeds normally.
+			/** @type {Array<{ coupon: string }>} */
+			const discounts = [];
+			if (refCode && env.STRIPE_REFERRAL_COUPON_ID) {
+				discounts.push({ coupon: env.STRIPE_REFERRAL_COUPON_ID });
+			}
 			// Clickwrap audit trail: capture consent metadata at form time and
 			// pass through Stripe metadata so the webhook can log it when the
 			// user row is created. TOS_VERSION must match the "Last updated"
@@ -75,6 +111,7 @@ export const actions = {
 				integration_identifier: 'hosted_web_0001',
 				origin_context: 'web',
 				line_items: [{ price: priceId, quantity: 1 }],
+				...(discounts.length > 0 ? { discounts } : {}),
 				// Land on /dashboard, not /login. The dashboard load runs
 				// applyPendingGrants(), which is what promotes a brand-new buyer
 				// to role='agency'. Landing on /login stranded them there: that
@@ -87,6 +124,7 @@ export const actions = {
 				metadata: {
 					plan: planKey,
 					email,
+					...(refCode ? { ref_code: refCode } : {}),
 					tos_version: '2026-10-05',
 					privacy_version: '2026-09-30',
 					consent_ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('cf-connecting-ip') || 'unknown',
@@ -95,7 +133,7 @@ export const actions = {
 				},
 				subscription_data: {
 					trial_period_days: 14,
-					metadata: { plan: planKey, email }
+					metadata: { plan: planKey, email, ...(refCode ? { ref_code: refCode } : {}) }
 				}
 			});
 			throw redirect(303, /** @type {string} */ (session.url));

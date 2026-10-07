@@ -1,11 +1,13 @@
 import { json } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
-import { PLAN_PRICE_ENV } from '$lib/pricing.js';
+import { PLAN_PRICE_ENV, PLAN_ANNUAL_PRICE_ENV } from '$lib/pricing.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { claimStripeEvent } from '$lib/stripeWebhook.js';
 import { notifyStudioPaymentFailed, notifyStudioPaymentRecovered } from '$lib/email.js';
 import { ROLE_ADMIN } from '$lib/roles.js';
+import { isFeatureEnabled, FLAG_MISE_PARTNERS } from '$lib/features.js';
+import { normalizeRefCode, recordAttributionForFirstPayment, clawbackAttribution } from '$lib/affiliates.js';
 
 /** @param {string} priceId @param {Record<string, string | undefined>} env @returns {string | null} */
 const planKeyFromPriceId = (priceId, env) =>
@@ -13,6 +15,27 @@ const planKeyFromPriceId = (priceId, env) =>
 		/** @param {string} k @returns {boolean} */
 		(k) => env[/** @type {keyof typeof PLAN_PRICE_ENV} */ (k)] === priceId
 	) ?? null;
+
+/**
+ * Resolve plan key + billing interval from a Stripe price ID, checking the
+ * monthly map first, then the annual map. Annual price IDs are created in
+ * the Stripe Dashboard (Joshua owns it); until set, no annual price resolves
+ * and annual attribution stays dormant — never misattributed.
+ * @param {string | null | undefined} priceId
+ * @param {Record<string, string | undefined>} env
+ * @returns {{ plan: string | null, interval: 'month' | 'year' }}
+ */
+const planAndIntervalFromPriceId = (priceId, env) => {
+	if (!priceId) return { plan: null, interval: 'month' };
+	for (const k of Object.keys(PLAN_PRICE_ENV)) {
+		if (env[/** @type {keyof typeof PLAN_PRICE_ENV} */ (k)] === priceId) return { plan: k, interval: 'month' };
+	}
+	for (const k of Object.keys(PLAN_ANNUAL_PRICE_ENV)) {
+		if (env[/** @type {keyof typeof PLAN_ANNUAL_PRICE_ENV} */ (k)] === priceId)
+			return { plan: k, interval: 'year' };
+	}
+	return { plan: null, interval: 'month' };
+};
 
 export const POST = async ({ request }) => {
 	// Resolved per-request: `$env/dynamic/private` compiles to an empty object
@@ -128,7 +151,7 @@ export const POST = async ({ request }) => {
 				}
 
 				if (email && customerId) {
-					const { data: existing } = await admin.from('users').select('role').eq('email', email).maybeSingle();
+					const { data: existing } = await admin.from('users').select('role, ref_code').eq('email', email).maybeSingle();
 					if (existing) {
 						// Returning user: activate + promote to agency (never demote an admin).
 						// Derive subscription_status from the live Stripe subscription
@@ -144,10 +167,15 @@ export const POST = async ({ request }) => {
 								console.error('subscription status lookup failed, defaulting to active:', err);
 							}
 						}
-						/** @type {{ subscription_status: string; stripe_customer_id: string; plan?: string; role?: string }} */
+						/** @type {{ subscription_status: string; stripe_customer_id: string; plan?: string; role?: string; ref_code?: string }} */
 						const updates = { subscription_status: subscriptionStatus, stripe_customer_id: customerId };
 						if (planKey) updates.plan = planKey;
 						if (existing.role !== ROLE_ADMIN) updates.role = 'agency';
+						// Mise Partners: persist the referral code from checkout
+						// metadata so first-payment attribution can find it.
+						// Never overwrite a code already on the row.
+						const checkoutRef = normalizeRefCode(session.metadata?.ref_code);
+						if (checkoutRef && !existing.ref_code) updates.ref_code = checkoutRef;
 						const { error: updateError } = await admin.from('users').update(updates).eq('email', email);
 						if (updateError) {
 							// Fail the webhook so Stripe retries. Returning 200 here would
@@ -182,6 +210,7 @@ export const POST = async ({ request }) => {
 								email,
 								plan: planKey,
 								stripe_customer_id: customerId,
+								ref_code: normalizeRefCode(session.metadata?.ref_code) || null,
 								tos_version: session.metadata?.tos_version || null,
 								privacy_version: session.metadata?.privacy_version || null,
 								consent_ip: session.metadata?.consent_ip || null,
@@ -298,6 +327,54 @@ export const POST = async ({ request }) => {
 								studioName: owner.studio_name
 							});
 						}
+					}
+				}
+				// Mise Partners: first paid invoice → one-time attribution.
+				// Flag-gated; idempotent per customer via UNIQUE(user_id), so
+				// renewals and redeliveries are no-ops. A throw here fails the
+				// webhook so Stripe retries — attribution is a money path and
+				// must not silently drop.
+				if (await isFeatureEnabled(FLAG_MISE_PARTNERS)) {
+					const amountPaid = invoice.amount_paid ?? 0;
+					if (amountPaid > 0 && invoice.subscription) {
+						const subId = typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription.id;
+						let priceId = null;
+						try {
+							const sub = await stripe.subscriptions.retrieve(subId);
+							priceId = sub.items?.data?.[0]?.price?.id ?? null;
+						} catch (err) {
+							console.error('attribution subscription lookup failed:', err);
+						}
+						const { plan, interval } = planAndIntervalFromPriceId(priceId, env);
+						if (plan && plan !== 'whitelabel') {
+							const { data: user } = await admin.from('users').select('id').eq('stripe_customer_id', customerId).maybeSingle();
+							if (user) {
+								const attributed = await recordAttributionForFirstPayment(admin, {
+									userId: user.id,
+									plan,
+									interval,
+									amountCents: amountPaid
+								});
+								if (attributed) {
+									console.log('affiliate attribution created', attributed.id, 'commission_cents', attributed.commission_cents);
+								}
+							}
+						}
+					}
+				}
+				break;
+			}
+
+			case 'charge.refunded':
+			case 'charge.dispute.created': {
+				// Mise Partners clawback: a refund/chargeback within 30 days
+				// of attribution voids the pending bounty.
+				if (await isFeatureEnabled(FLAG_MISE_PARTNERS)) {
+					const charge = event.data.object;
+					const customerId = typeof charge.customer === 'string' ? charge.customer : charge.customer?.id;
+					if (customerId) {
+						const clawed = await clawbackAttribution(admin, customerId);
+						if (clawed) console.log('affiliate attribution clawed back for customer', customerId);
 					}
 				}
 				break;

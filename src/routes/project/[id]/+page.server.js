@@ -1000,7 +1000,9 @@ export const actions = {
 					projectName: gate.project.project_name,
 					contractTitle: contract.title,
 					studioName: gate.agency.studio_name,
-					studioEmail: gate.agency.email
+					studioEmail: gate.agency.email,
+					agencyId: gate.project.agency_id,
+					whiteLabel: gate.agency.hide_mise_branding === true && gate.agency.plan === 'whitelabel'
 				});
 			}
 			return { success: true, contractSent: true };

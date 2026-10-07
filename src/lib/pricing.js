@@ -5,6 +5,7 @@ export const PLANS = {
 		key: 'solo',
 		name: 'Solo',
 		price: 29,
+		yearly: 290,
 		clientLimit: 5,
 		// Milestones per project. Payment-gating works at every tier; volume scales.
 		milestoneLimit: 3,
@@ -15,6 +16,7 @@ export const PLANS = {
 		key: 'studio',
 		name: 'Studio',
 		price: 49,
+		yearly: 490,
 		clientLimit: 25,
 		milestoneLimit: 10,
 		tagline: 'For growing agencies',
@@ -24,6 +26,7 @@ export const PLANS = {
 		key: 'whitelabel',
 		name: 'White-Label',
 		price: 99,
+		yearly: 990,
 		clientLimit: null,
 		milestoneLimit: null,
 		tagline: 'Your brand, front and center',
@@ -38,4 +41,13 @@ export const PLAN_PRICE_ENV = {
 	solo: 'STRIPE_PRICE_SOLO',
 	studio: 'STRIPE_PRICE_STUDIO',
 	whitelabel: 'STRIPE_PRICE_WHITELABEL'
+};
+
+// Maps plan key -> env var name holding the Stripe ANNUAL price ID.
+// Annual price IDs are created in the Stripe Dashboard (Joshua owns it);
+// until set, annual checkout and annual affiliate math stay dormant.
+export const PLAN_ANNUAL_PRICE_ENV = {
+	solo: 'STRIPE_PRICE_SOLO_ANNUAL',
+	studio: 'STRIPE_PRICE_STUDIO_ANNUAL',
+	whitelabel: 'STRIPE_PRICE_WHITELABEL_ANNUAL'
 };

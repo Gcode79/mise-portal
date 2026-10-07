@@ -1,11 +1,26 @@
 // src/hooks.server.js
 import { redirect, isRedirect } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { resolveTenantByHost } from '$lib/studioDomains.js';
 
 /** @type {import('@sveltejs/kit').Handle} */
 export async function handle({ event, resolve }) {
 	let supabase;
 	let sessionUser = null;
+
+	// White-label tenant resolution: a verified custom domain maps the
+	// request to its studio. Canonical hosts skip the lookup entirely, so
+	// the hot path pays nothing. Best-effort — a failed lookup never blocks
+	// the request.
+	event.locals.tenant = null;
+	try {
+		const host = event.request.headers.get('host') || event.url.host;
+		const admin = getAdminClient();
+		event.locals.tenant = await resolveTenantByHost(admin, host);
+	} catch (e) {
+		console.error('tenant resolution failed:', /** @type {any} */ (e)?.message);
+	}
 
 	try {
 		supabase = getSupabase(event.cookies);

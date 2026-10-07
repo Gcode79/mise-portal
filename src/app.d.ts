@@ -9,6 +9,8 @@ declare global {
 		interface Locals {
 			user: User | null;
 			supabase: SupabaseClient;
+			/** White-label tenant resolved from the Host header (null on canonical hosts). */
+			tenant: { agency_id: string; domain: string; studio_name: string | null } | null;
 		}
 		// interface PageData {}
 		// interface PageState {}

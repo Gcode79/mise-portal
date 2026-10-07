@@ -15,8 +15,8 @@ export function portalBaseUrl() {
 	return configured || 'https://miseportal.com';
 }
 
-/** @param {string} to @param {string} subject @param {string} text @param {string} [fromName] @param {string | null} [replyTo] */
-export const sendEmail = async (to, subject, text, fromName = 'Mise Portal', replyTo = null) => {
+/** @param {string} to @param {string} subject @param {string} text @param {string} [fromName] @param {string | null} [replyTo] @param {string | null} [agencyId] */
+export const sendEmail = async (to, subject, text, fromName = 'Mise Portal', replyTo = null, agencyId = null) => {
 	// Resolved per-request: `$env/dynamic/private` compiles to an empty object.
 	const { env } = serverEnv();
 	const apiKey = env.RESEND_API_KEY;
@@ -26,6 +26,22 @@ export const sendEmail = async (to, subject, text, fromName = 'Mise Portal', rep
 		// skip their bookkeeping instead of recording a phantom send. Every
 		// sendEmail caller already guards with try/catch.
 		throw new Error('Resend not configured: missing RESEND_API_KEY or recipient');
+	}
+
+	// White-label sending domain: when the studio has a verified custom
+	// domain with email DNS verified, mail sends from it instead of the
+	// shared auth@miseportal.com mailbox. Unverified/missing → shared
+	// mailbox, never a half-configured domain.
+	let from = `${fromName} <auth@miseportal.com>`;
+	if (agencyId) {
+		try {
+			const { getAdminClient } = await import('./supabaseAdmin.js');
+			const { getVerifiedSendingDomain } = await import('./studioDomains.js');
+			const domain = await getVerifiedSendingDomain(getAdminClient(), agencyId);
+			if (domain) from = `${fromName} <hello@${domain}>`;
+		} catch (e) {
+			console.error('sending-domain lookup failed, using shared mailbox:', /** @type {any} */ (e)?.message);
+		}
 	}
 
 	// A Resend 4xx/5xx is NOT delivered — throw so callers never mistake a
@@ -40,10 +56,11 @@ export const sendEmail = async (to, subject, text, fromName = 'Mise Portal', rep
 			},
 			body: JSON.stringify({
 				// White-label: the studio's name is the sender; the sending
-				// domain stays auth@miseportal.com until custom domains exist.
+				// domain is the studio's verified custom domain when set,
+				// else the shared mailbox until custom domains exist.
 				// reply_to routes client replies to the studio, not the
 				// unmonitored sending mailbox.
-				from: `${fromName} <auth@miseportal.com>`,
+				from,
 				to: to,
 				subject: subject,
 				text: text,
@@ -84,7 +101,7 @@ export async function sendInvoiceEmail({ project, agency, invoice, milestoneTitl
 	if (!project?.client_email) return;
 	try {
 		const { subject, body, fromName } = buildInvoiceEmail({ project, agency, invoice, milestoneTitle, releasableCount, retainerLabel });
-		await sendEmail(project.client_email, subject, body, fromName, agency?.email ?? null);
+		await sendEmail(project.client_email, subject, body, fromName, agency?.email ?? null, agency?.id ?? null);
 	} catch (err) {
 		console.error('invoice email failed:', err);
 	}
@@ -138,9 +155,9 @@ export async function notifyStudioPaymentRecovered({ email, studioName = null })
 /**
  * Tell a CLIENT a contract is ready for their signature, with the portal link.
  * Best-effort: logs, never throws.
- * @param {{ email: string, projectName?: string | null, contractTitle?: string | null, studioName?: string | null, studioEmail?: string | null }} args
+ * @param {{ email: string, projectName?: string | null, contractTitle?: string | null, studioName?: string | null, studioEmail?: string | null, agencyId?: string | null, whiteLabel?: boolean }} args
  */
-export async function sendContractEmail({ email, projectName = null, contractTitle = null, studioName = null, studioEmail = null }) {
+export async function sendContractEmail({ email, projectName = null, contractTitle = null, studioName = null, studioEmail = null, agencyId = null, whiteLabel = false }) {
 	if (!email) return;
 	const studio = studioName || 'Your studio';
 	const link = `${portalBaseUrl()}/project`;
@@ -149,9 +166,9 @@ export async function sendContractEmail({ email, projectName = null, contractTit
 		`Hello,\n\n${studio} has sent you a contract${contractTitle ? ` — "${contractTitle}"` : ''}${projectName ? ` for ${projectName}` : ''} — ready for your signature.\n\n` +
 		`Please review it and sign in your client portal:\n${link}\n\n` +
 		`If you have questions about the terms, reply to this email and it will reach the studio directly.\n\n` +
-		`— The Mise team`;
+		`— ${whiteLabel ? studio : 'The Mise team'}`;
 	try {
-		await sendEmail(email, subject, body, studio, studioEmail ?? null);
+		await sendEmail(email, subject, body, studio, studioEmail ?? null, agencyId);
 	} catch (err) {
 		console.error('contract email failed:', err);
 	}

@@ -38,7 +38,7 @@ export const POST = async ({ params, locals }) => {
 			.maybeSingle();
 		const { data: agency } = await admin
 			.from('users')
-			.select('studio_name, email')
+			.select('studio_name, email, hide_mise_branding, plan')
 			.eq('id', contract.agency_id)
 			.maybeSingle();
 		if (project?.client_email) {
@@ -47,7 +47,9 @@ export const POST = async ({ params, locals }) => {
 				projectName: project.project_name,
 				contractTitle: contract.title,
 				studioName: agency?.studio_name,
-				studioEmail: agency?.email
+				studioEmail: agency?.email,
+				agencyId: contract.agency_id,
+				whiteLabel: agency?.hide_mise_branding === true && agency?.plan === 'whitelabel'
 			});
 		}
 		return json({ contract });

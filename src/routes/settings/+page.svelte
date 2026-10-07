@@ -2,6 +2,7 @@
     import { enhance } from '$app/forms';
     import { invalidateAll } from '$app/navigation';
     import { formatBillingDate } from '$lib/planChange.js';
+    import CustomDomainPanel from '$lib/components/CustomDomainPanel.svelte';
 
     let { data, form } = $props();
 
@@ -612,6 +613,19 @@
                 {/if}
             </form>
         </section>
+
+        <!-- Custom domain (White-Label plan only) -->
+        {#if data.currentPlan === 'whitelabel'}
+            <section class="panel" aria-label="Custom domain">
+                <p class="eyebrow">Brand</p>
+                <h2>Custom domain</h2>
+                <p class="panel-lede">
+                    Serve your client portal from your own domain — and send client
+                    emails from it too. Add the DNS records shown, then verify.
+                </p>
+                <CustomDomainPanel />
+            </section>
+        {/if}
 
         <!-- Preferences -->
         <section class="panel" aria-label="Preferences">

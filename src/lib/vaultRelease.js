@@ -20,12 +20,13 @@ import { moneyEmailRecipients } from './moneyRecipients.js';
  * @param {string[]} recipients
  * @param {string} logLabel
  * @param {[string, string, (string | undefined)?, (string | null)?]} toArgs
+ * @param {string | null} [agencyId] - white-label sending-domain resolution
  * @returns {Promise<void>}
  */
-async function sendMoneyEmail(recipients, logLabel, toArgs) {
+async function sendMoneyEmail(recipients, logLabel, toArgs, agencyId = null) {
 	for (const to of recipients) {
 		try {
-			await sendEmail(to, ...toArgs);
+			await sendEmail(to, ...toArgs, agencyId);
 		} catch (err) {
 			console.error(`${logLabel} failed for ${to}:`, err);
 		}
@@ -161,7 +162,7 @@ export async function notifyClient(project, fileNames, payerEmail = null) {
 		body,
 		whiteLabel ? studioName : 'Mise Portal',
 		ownerEmail
-	]);
+	], project.agency_id);
 }
 
 /**
@@ -217,7 +218,7 @@ export async function sendPaymentReceipt({ project, invoice, milestoneTitle = nu
 		body,
 		whiteLabel ? studioName : 'Mise Portal',
 		ownerEmail
-	]);
+	], project.agency_id);
 }
 
 /**
@@ -324,7 +325,7 @@ export async function notifyClientVoidPayment({ project, invoice, payerEmail = n
 		body,
 		whiteLabel ? studioName : 'Mise Portal',
 		ownerEmail
-	]);
+	], project.agency_id);
 }
 
 /**
@@ -355,7 +356,7 @@ export async function notifyClientDuplicatePayment({ project, invoice, payerEmai
 		body,
 		whiteLabel ? studioName : 'Mise Portal',
 		ownerEmail
-	]);
+	], project.agency_id);
 }
 
 /**
@@ -391,7 +392,7 @@ export async function notifyClientPaymentFailed({ project, invoice, releasableCo
 		body,
 		whiteLabel ? studioName : 'Mise Portal',
 		ownerEmail
-	]);
+	], project.agency_id);
 }
 
 /**
@@ -474,7 +475,7 @@ export async function notifyClientInvoiceRefunded({ project, invoice, payerEmail
 		body,
 		whiteLabel ? studioName : 'Mise Portal',
 		ownerEmail
-	]);
+	], project.agency_id);
 }
 
 /**
@@ -555,7 +556,7 @@ export async function notifyClientDisputeCreated({ project, invoice, payerEmail 
 		body,
 		whiteLabel ? studioName : 'Mise Portal',
 		ownerEmail
-	]);
+	], project.agency_id);
 }
 
 /**

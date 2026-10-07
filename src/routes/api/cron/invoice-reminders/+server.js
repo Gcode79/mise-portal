@@ -251,7 +251,7 @@ export const POST = async ({ request }) => {
 			lateFeeBps: LATE_FEE_BPS
 		});
 		try {
-			await sendEmail(project.client_email, dunning.subject, dunning.body, dunning.fromName, replyTo);
+			await sendEmail(project.client_email, dunning.subject, dunning.body, dunning.fromName, replyTo, project.agency_id ?? null);
 		} catch (err) {
 			console.error('invoice-reminders: email failed:', err);
 			continue;
