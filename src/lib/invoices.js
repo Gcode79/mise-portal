@@ -263,7 +263,10 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
 					`Thank you,\n${studioName}` +
 					(whiteLabel ? '' : '\nPowered by Mise'),
 				whiteLabel ? studioName : 'Mise Portal',
-				agency?.email ?? null
+				agency?.email ?? null,
+				// Without the agency id this client-facing email skipped Gmail
+				// routing entirely and always went out from the system mailbox.
+				agency?.id ?? project.agency_id ?? null
 			);
 		} catch (err) {
 			console.error('invoice void email failed:', err);
