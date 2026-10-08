@@ -185,6 +185,10 @@
 				</div>
 			</div>
 		</div>
+		
+		<div class="hero-image-container">
+			<img src="/images/mise-hero-retire-followup.webp" alt="Client portal rising above discarded follow-up emails" class="hero-image" />
+		</div>
 	</div>
 </header>
 
@@ -298,7 +302,6 @@
 		<div class="head">
 			<p class="kicker">PRICING</p>
 			<h2>Simple plans, <em>serious</em> value.</h2>
-			<img src="/images/mise-pricing-everything-in-place.webp" alt="Everything in its place — organized client work" class="pricing-image" />
 		</div>
 		<div class="plans">
 			<div class="plan">
@@ -394,6 +397,7 @@
 				<p>The word for self, for identity, for ownership. Your studio's space should never look like someone else's software — it should feel like yours.</p>
 			</div>
 		</div>
+		<img src="/images/mise-pricing-everything-in-place.webp" alt="Everything in its place — organized client work" class="story-image" />
 		<p class="fusion">A portal where everything is in its place — <span class="grad">and it's unmistakably yours.</span></p>
 	</div>
 </section>
@@ -804,6 +808,27 @@
 		min-width: 0;
 	}
 
+	.hero-image {
+		width: 100%;
+		max-width: 520px;
+		height: auto;
+		border-radius: 16px;
+		box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2);
+		object-fit: cover;
+		margin-top: 1rem;
+	}
+
+	.story-image {
+		width: 100%;
+		max-width: 360px;
+		height: auto;
+		border-radius: 12px;
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
+		object-fit: cover;
+		margin-top: 1rem;
+		margin-bottom: 1rem;
+	}
+
 	.pricing-image {
 		width: 100%;
 		max-width: 420px;
@@ -824,6 +849,17 @@
 		.pricing-image {
 			max-width: 100%;
 			margin-top: 1.5rem;
+		}
+
+		.hero-image {
+			max-width: 100%;
+			margin-top: 1rem;
+		}
+
+		.story-image {
+			max-width: 100%;
+			margin-top: 1rem;
+			margin-bottom: 1rem;
 		}
 	}
 
