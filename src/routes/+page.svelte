@@ -229,7 +229,7 @@
 <section class="product" id="product">
 	<div class="wrap">
 		<p class="kicker">HOW IT WORKS</p>
-		<h2>Three steps. <em>Zero</em> chaos.</h2>
+		<h2>Convenient for creator and client.</h2>
 		<div class="steps">
 			<div class="step">
 				<div class="icon">
