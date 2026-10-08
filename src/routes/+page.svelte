@@ -13,13 +13,13 @@
 	let sent = $state(false);
 	let error = $state('');
 
+	let partnersEnabled = $state(data.partnersEnabled ?? false);
+
 	onMount(() => {
 		initTheme();
+		// Refresh client-side in case the flag flips between SSR and hydration.
 		isFeatureEnabled(FLAG_MISE_PARTNERS).then((v) => (partnersEnabled = v));
 	});
-
-	let shareState = $state('');
-	let partnersEnabled = $state(false);
 
 	async function shareSite() {
 		const data = {

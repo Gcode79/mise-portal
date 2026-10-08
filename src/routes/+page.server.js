@@ -5,14 +5,13 @@ import { findAffiliateByCode, REF_COOKIE_NAME, REF_COOKIE_DAYS } from '$lib/affi
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ url, cookies }) => {
-	// White-Label launch: the plan card shows COMING SOON + waitlist while the
-	// flag is off; full purchase CTA once Joshua flips it.
 	const whitelabelLive = await isFeatureEnabled(FLAG_WHITELABEL_LAUNCH);
+	const partnersEnabled = await isFeatureEnabled(FLAG_MISE_PARTNERS);
 	// Mise Partners: ?ref=CODE drops a 90-day last-click cookie and logs the
 	// click (stats only). Gated on the flag — while parked, ref params are
 	// ignored entirely so no dead tracking exists.
 	const ref = url.searchParams.get('ref');
-	if (ref && (await isFeatureEnabled(FLAG_MISE_PARTNERS))) {
+	if (ref && partnersEnabled) {
 		try {
 			const admin = getAdminClient();
 			const affiliate = await findAffiliateByCode(admin, ref);
@@ -34,7 +33,7 @@ export const load = async ({ url, cookies }) => {
 			console.error('ref cookie handling failed:', /** @type {any} */ (e)?.message);
 		}
 	}
-	return { whitelabelLive };
+	return { whitelabelLive, partnersEnabled };
 };
 
 /** @type {import('./$types').Actions} */
