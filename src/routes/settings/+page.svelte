@@ -271,6 +271,17 @@
             {#if canceledMsg}
                 <div class="banner banner-error">Checkout was canceled. No charges were made.</div>
             {/if}
+
+            <!-- Section jump-nav. Settings is one long page; without this the
+                 integrations and admin panels are only findable by scrolling.
+                 Items are flag-gated the same way their panels are. -->
+            <nav class="row-gap section-jump" aria-label="Settings sections">
+                <a href="#billing">Billing</a>
+                {#if data.gmail?.enabled}<a href="#gmail">Gmail</a>{/if}
+                {#if data.drive?.enabled}<a href="#drive">Google Drive</a>{/if}
+                {#if data.quickbooks?.enabled}<a href="#quickbooks">QuickBooks</a>{/if}
+                {#if data.role === 'admin'}<a href="#admin">Admin</a>{/if}
+            </nav>
         </header>
 
         <!-- Membership hero -->
@@ -734,6 +745,24 @@
                     emails from it too. Add the DNS records shown, then verify.
                 </p>
                 <CustomDomainPanel />
+            </section>
+        {/if}
+
+        <!-- Admin (admins only). These routes were reachable by typed URL only —
+             nothing linked to /admin or its sub-pages. -->
+        {#if data.role === 'admin'}
+            <section class="panel" id="admin" aria-label="Admin">
+                <p class="eyebrow">Admin</p>
+                <h2>Admin tools</h2>
+                <p class="panel-lede">
+                    Internal tooling. Everything here is gated to admin accounts.
+                </p>
+                <div class="row-gap">
+                    <a class="btn-ghost" href="/admin">Admin home</a>
+                    <a class="btn-ghost" href="/admin/flags">Feature flags</a>
+                    <a class="btn-ghost" href="/admin/metrics">Metrics</a>
+                    <a class="btn-ghost" href="/admin/partners">Partner ledger</a>
+                </div>
             </section>
         {/if}
 
@@ -1819,5 +1848,26 @@
     .back-link:focus-visible {
         box-shadow: var(--focus-ring);
         outline: none;
+    }
+    /* Side-by-side action buttons inside a panel (admin links, integrations). */
+    .row-gap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        align-items: center;
+    }
+    .section-jump { margin-top: 1rem; }
+    .section-jump a {
+        font-size: 0.8125rem;
+        color: var(--ink-2, var(--muted));
+        text-decoration: none;
+        border: 1px solid var(--border-2, var(--border));
+        border-radius: 999px;
+        padding: 0.25rem 0.75rem;
+    }
+    .section-jump a:hover,
+    .section-jump a:focus-visible {
+        color: var(--ink);
+        border-color: var(--accent);
     }
 </style>
