@@ -2,7 +2,6 @@
 	import { onMount } from 'svelte';
 	import { theme, initTheme, toggleTheme } from '$lib/theme.js';
 	import { slideover } from '$lib/slideover.svelte.js';
-	import { isFeatureEnabled, FLAG_MISE_PARTNERS } from '$lib/features.js';
 
 	let { data } = $props();
 
@@ -13,12 +12,15 @@
 	let sent = $state(false);
 	let error = $state('');
 
+	// Flag state comes from the server load (+page.server.js). No client-side
+	// isFeatureEnabled() call here on purpose: importing features.js from this
+	// component pulled supabaseAdmin.js — service-role code — into the browser
+	// bundle. SSR is the single source of truth, so the extra round-trip bought
+	// nothing and the flag is now correct in the first paint.
 	let partnersEnabled = $state(data.partnersEnabled ?? false);
 
 	onMount(() => {
 		initTheme();
-		// Refresh client-side in case the flag flips between SSR and hydration.
-		isFeatureEnabled(FLAG_MISE_PARTNERS).then((v) => (partnersEnabled = v));
 	});
 
 	let shareState = $state('');
@@ -652,6 +654,10 @@
 	.vault { padding: 3.5rem 0; text-align: center; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
 	.vault h2 { max-width: 700px; margin-left: auto; margin-right: auto; }
 	.vault-flex { display: flex; gap: 2rem; align-items: center; }
+	/* Image-left / text-right on desktop — the mirror of the hero. Applied with
+	   `order`, not by swapping the DOM, so the document outline (heading then
+	   copy) stays correct for screen readers. */
+	.vault-flex .vault-image { order: -1; }
 	.vault-copy { flex: 1; text-align: left; }
 	.vault-copy p { color: var(--muted); font-size: 1.02rem; margin-bottom: 1rem; line-height: 1.7; }
 	.vault-copy p:first-child { color: var(--ink); font-size: 1.12rem; }
@@ -770,6 +776,8 @@
 		.hero-grid { grid-template-columns: 1fr; gap: 2rem; text-align: center; }
 		.hero-copy .cta-row { justify-content: center; }
 		.vault-flex { flex-direction: column; align-items: stretch; }
+		/* Stacked on phone: copy first, image below it — undo the desktop order. */
+		.vault-flex .vault-image { order: 0; }
 		.vault-copy { text-align: center; }
 		.vault-image { max-width: 100%; margin: 1.5rem auto 0.5rem; }
 		.wrap { padding: 0 1rem; }

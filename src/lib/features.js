@@ -9,7 +9,10 @@
 // when set — useful for local dev; unset in production so the DB is the
 // single source of truth.
 import { serverEnv } from './serverEnv.js';
-import { getAdminClient } from './supabaseAdmin.js';
+// NOTE: getAdminClient is imported LAZILY inside isFeatureEnabled, not at the
+// top. features.js is imported by client components (+page.svelte), and a
+// static import here dragged supabaseAdmin.js — and its service-role code
+// path — into the browser bundle. Matches the lazy pattern in vault.js.
 
 export const FLAG_MISE_PARTNERS = 'mise_partners';
 export const FLAG_WHITELABEL_LAUNCH = 'whitelabel_launch';
@@ -33,6 +36,7 @@ export async function isFeatureEnabled(key) {
 		// serverEnv unavailable (unit tests) — fall through to DB.
 	}
 	try {
+		const { getAdminClient } = await import('./supabaseAdmin.js');
 		const admin = getAdminClient();
 		const { data, error } = await admin.from('feature_flags').select('enabled').eq('key', key).maybeSingle();
 		if (error) {
