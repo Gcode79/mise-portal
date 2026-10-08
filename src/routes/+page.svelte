@@ -224,6 +224,7 @@
 			<p>No sending files and hoping the check follows. No awkward "just following up" emails. You set the terms. The vault enforces them.</p>
 			<p class="vault-note">Vault locking ships at launch. Founding studios get it from day one.</p>
 		</div>
+		<img src="/images/mise-vault-paid-first.webp" alt="Vault door opening — paid first, released after" class="vault-image" />
 	</div>
 </section>
 
@@ -348,7 +349,6 @@
 				<p>The word for self, for identity, for ownership. Your studio's space should never look like someone else's software — it should feel like yours.</p>
 			</div>
 		</div>
-		<img src="/images/mise-pricing-everything-in-place.webp" alt="Everything in its place — organized client work" class="story-image" />
 		<p class="fusion">A portal where everything is in its place — <span class="grad">and it's unmistakably yours.</span></p>
 	</div>
 </section>
@@ -736,27 +736,6 @@
 		margin-top: 1rem;
 	}
 
-	.story-image {
-		width: 100%;
-		max-width: 360px;
-		height: auto;
-		border-radius: 12px;
-		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
-		object-fit: cover;
-		margin-top: 1rem;
-		margin-bottom: 1rem;
-	}
-
-	.pricing-image {
-		width: 100%;
-		max-width: 420px;
-		height: auto;
-		border-radius: 12px;
-		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
-		object-fit: cover;
-		margin-top: 0.25rem;
-	}
-
 	@media (max-width: 860px) {
 		.pricing .head {
 			flex-direction: column;
@@ -764,21 +743,27 @@
 			text-align: center;
 		}
 
-		.pricing-image {
-			max-width: 100%;
-			margin-top: 1.5rem;
-		}
-
 		.hero-image {
 			max-width: 100%;
 			margin-top: 1rem;
 		}
 
-		.story-image {
+		.vault-image {
 			max-width: 100%;
-			margin-top: 1rem;
-			margin-bottom: 1rem;
+			margin: 1.5rem auto 0.5rem;
 		}
+	}
+
+	/* Vault image styling */
+	.vault-image {
+		width: 100%;
+		max-width: 480px;
+		height: auto;
+		border-radius: 16px;
+		box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2);
+		object-fit: cover;
+		margin: 2rem auto 1rem;
+		display: block;
 	}
 
 	/* Mobile */
