@@ -5,6 +5,8 @@ import { findAffiliateByCode, REF_COOKIE_NAME, REF_COOKIE_DAYS } from '$lib/affi
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ url, cookies }) => {
+	// White-Label launch: the plan card shows COMING SOON + waitlist while the
+	// flag is off; full purchase CTA once Joshua flips it.
 	const whitelabelLive = await isFeatureEnabled(FLAG_WHITELABEL_LAUNCH);
 	const partnersEnabled = await isFeatureEnabled(FLAG_MISE_PARTNERS);
 	// Mise Partners: ?ref=CODE drops a 90-day last-click cookie and logs the
