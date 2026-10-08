@@ -729,7 +729,7 @@ export const actions = {
 				}
 			}
 
-			if (!customerId) return fail(400, { error: 'No Stripe customer found.' });
+			if (!customerId) return fail(400, { error: 'No Stripe customer found for this account.', planChange: true });
 
 			const session = await stripe.billingPortal.sessions.create({
 				customer: customerId,
@@ -739,7 +739,7 @@ export const actions = {
 		} catch (err) {
 			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
 			console.error('Portal error:', err);
-			return fail(500, { error: 'Failed to launch billing portal.' });
+			return fail(500, { error: 'Failed to launch billing portal. Check that the customer portal is enabled in your Stripe Dashboard.', planChange: true });
 		}
 	},
 
