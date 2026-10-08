@@ -12,6 +12,116 @@
 	// gives no retry path. Rendered next to the upload control below.
 	let uploadError = $state('');
 
+	// --- Google Drive import (behind the drive_import flag) ---
+	let driveOpen = $state(false);
+	let driveFolder = $state('root');
+	let /** @type {any[]} */ driveItems = $state([]);
+	let drivePicking = $state(false);
+	let driveImporting = $state(false);
+	/** @type {string[]} */
+	let driveQueue = $state([]);
+	/** @type {{id: string, name: string}[]} */
+	let driveTrail = $state([]);
+	/** @type {string | null} */
+	let driveNextPage = $state(null);
+	let driveDone = $state(0);
+	let driveError = $state('');
+	let /** @type {any[]} */ driveSkipped = $state([]);
+
+	/** @param {any[]} items @param {number} index */
+	function buildTrail(items, index) {
+		return items.slice(0, index + 1).map((i) => ({ id: i.id, name: i.name }));
+	}
+
+	/** @param {string} folderId @param {string|null} pageToken */
+	async function openFolder(folderId = 'root', pageToken = null, trail = null) {
+		drivePicking = true;
+		driveError = '';
+		try {
+			const res = await fetch('/api/drive/list', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ folderId, pageToken })
+			});
+			if (res.status === 409) {
+				driveError = 'Connect Google Drive in settings first.';
+				driveItems = [];
+				return;
+			}
+			if (!res.ok) throw new Error(`list failed (${res.status})`);
+			const body = await res.json();
+			driveFolder = folderId;
+			if (trail) driveTrail = trail;
+			// Append when paging deeper so the current view is not replaced.
+			driveItems = pageToken ? [...driveItems, ...body.items] : body.items;
+			driveNextPage = body.nextPageToken;
+		} catch {
+			driveError = 'Could not read your Drive. Try again.';
+		} finally {
+			drivePicking = false;
+		}
+	}
+
+	/** @param {any} item @param {boolean} on */
+	function toggleSelect(item, on) {
+		const id = item.id;
+		driveQueue = on
+			? driveQueue.includes(id)
+				? driveQueue
+				: [...driveQueue, id]
+			: driveQueue.filter((x) => x !== id);
+	}
+
+	/** @param {any} item */
+	function onItemClick(item) {
+		if (item.isFolder) {
+			openFolder(item.id, null, [...buildTrail(driveItems, driveItems.indexOf(item)), item]);
+			return;
+		}
+		toggleSelect(item, !driveQueue.includes(item.id));
+	}
+
+	async function importSelected() {
+		if (driveQueue.length === 0) return;
+		driveImporting = true;
+		driveError = '';
+		driveDone = 0;
+		/** @type {any[]} */
+		const skipped = [];
+		try {
+			for (const fileId of driveQueue) {
+				const item = driveItems.find((i) => i.id === fileId);
+				const res = await fetch('/api/drive/import', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						projectId: data.project.id,
+						fileId,
+						isFolder: item?.isFolder === true
+					})
+				});
+				if (!res.ok) {
+					const body = await res.json().catch(() => ({}));
+					skipped.push({ name: item?.name ?? 'File', reason: body?.message ?? 'Import failed.' });
+				} else {
+					const body = await res.json();
+					skipped.push(...(body.skipped ?? []));
+				}
+				driveDone += 1;
+			}
+			driveSkipped = skipped;
+			driveQueue = [];
+			await invalidateAll();
+			if (skipped.length === 0) {
+				driveOpen = false;
+			}
+		} catch {
+			driveError = 'Import stopped. Try again.';
+		} finally {
+			driveImporting = false;
+		}
+	}
+
 	// fetch() cannot report upload progress, so the upload uses XHR.
 	/** @param {File} file @returns {Promise<void>} */
 	function uploadWithProgress(file) {
@@ -116,6 +226,95 @@
 		</section>
 	{/if}
 
+	{#if data.drive?.enabled}
+		<div class="drive-entry">
+				{#if data.drive.connected}
+					<button type="button" class="btn ghost" onclick={() => {
+						driveOpen = !driveOpen;
+						if (driveOpen && driveItems.length === 0) openFolder('root');
+					}}>
+						{driveOpen ? 'Close Drive picker' : 'Import from Google Drive'}
+					</button>
+				{:else}
+					<a class="btn ghost" href="/settings#drive">Connect Google Drive in settings</a>
+				{/if}
+
+				{#if driveOpen}
+					<div class="drive-panel">
+						{#if drivePicking && driveItems.length === 0}
+							<p class="hint">Loading your Drive…</p>
+						{/if}
+
+						{#if driveTrail.length > 0}
+							<nav class="drive-crumbs" aria-label="Drive folder path">
+								<button type="button" onclick={() => { driveTrail = []; openFolder('root'); }}>My Drive</button>
+								{#each driveTrail as crumb, i (crumb.id)}
+									<span class="sep">/</span>
+									<button type="button" onclick={() => openFolder(crumb.id, null, driveTrail.slice(0, i))}>{crumb.name}</button>
+								{/each}
+							</nav>
+						{/if}
+
+						<ul class="drive-list">
+							{#each driveItems as item (item.id)}
+								<li>
+									{#if item.isFolder}
+										<button type="button" class="drive-row" onclick={() => openFolder(item.id, null, [...buildTrail(driveItems, driveItems.indexOf(item)), item])}>
+											<span class="icon">DIR</span>
+											<span class="name">{item.name}</span>
+										</button>
+									{:else}
+										<label class="drive-row" class:disabled={!item.importable}>
+											<input
+												type="checkbox"
+												checked={driveQueue.includes(item.id)}
+												disabled={!item.importable || driveImporting}
+												onchange={(e) => toggleSelect(item, e.currentTarget.checked)}
+											/>
+											<span class="icon">{iconFor('manifest', item.mimeType)}</span>
+											<span class="name">{item.name}</span>
+											<span class="sub">{fmt(item.size)}</span>
+										</label>
+										{#if item.blockedReason}<p class="hint block">{item.blockedReason}</p>{/if}
+									{/if}
+								</li>
+							{/each}
+						</ul>
+
+						{#if driveNextPage}
+							<button type="button" class="btn ghost" onclick={() => openFolder(driveFolder, driveNextPage)}>Load more</button>
+						{/if}
+
+						{#if driveError}<p class="error" role="alert">{driveError}</p>{/if}
+
+						{#if driveImporting || driveDone > 0}
+							<div class="bar">
+								<div class="fill" style="width:{driveQueue.length ? Math.round((driveDone / (driveDone + driveQueue.length)) * 100) : 100}%"></div>
+							</div>
+							<p class="hint">Imported {driveDone} of {driveDone + driveQueue.length}…</p>
+						{/if}
+
+						{#if driveSkipped.length > 0}
+							<ul class="drive-skipped">
+								{#each driveSkipped as s, i (i)}
+									<li><strong>{s.name}</strong> — {s.reason}</li>
+								{/each}
+							</ul>
+						{/if}
+
+						<button
+							type="button"
+							class="btn pri"
+							onclick={importSelected}
+							disabled={driveQueue.length === 0 || driveImporting}
+						>
+							{driveImporting ? 'Importing…' : `Import ${driveQueue.length || ''} selected`}
+						</button>
+					</div>
+				{/if}
+			</div>
+		{/if}
+
 	{#if form?.error}<p class="error">{form.error}</p>{/if}
 	{#if form?.success}<p class="ok">Done.</p>{/if}
 
@@ -187,4 +386,19 @@
 	.btn.pri { background: var(--accent); color: var(--bg); border: none; }
 	.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--border-2); }
 	.btn.tiny { padding: 0.25rem 0.625rem; font-size: 0.75rem; }
+
+	/* Google Drive picker */
+	.drive-entry { margin-top: 1rem; }
+	.drive-panel { margin-top: 0.75rem; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2); }
+	.drive-list { list-style: none; margin: 0.5rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; max-height: 22rem; overflow-y: auto; }
+	.drive-row { display: flex; align-items: center; gap: 0.625rem; width: 100%; padding: 0.5rem 0.625rem; border-radius: 6px; background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+	.drive-row:hover { background: var(--surface-3); }
+	.drive-row.disabled { opacity: 0.5; cursor: not-allowed; }
+	.drive-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.drive-row .sub { color: var(--ink-3); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+	.drive-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; margin-bottom: 0.5rem; }
+	.drive-crumbs button { background: none; border: none; color: var(--accent); cursor: pointer; font: inherit; padding: 0; }
+	.drive-crumbs .sep { color: var(--ink-3); }
+	.drive-skipped { list-style: none; margin: 0.75rem 0 0; padding: 0.75rem; border-radius: 6px; background: var(--surface-3); font-size: 0.8125rem; display: flex; flex-direction: column; gap: 0.25rem; }
+	.hint.block { margin: 0 0 0.5rem 1.75rem; }
 </style>

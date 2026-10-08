@@ -11,6 +11,37 @@
     let isAvatar = $state(false);
     let showPlanChange = $state(false);
 
+    // Google Drive connect/disconnect. Disconnect is a POST endpoint, not a
+    // link, so a prefetch can't silently unpair someone's Drive.
+    let driveBusy = $state(false);
+    let driveError = $state('');
+
+    /** Surface ?connected= / ?error= from the OAuth callback redirect. */
+    $effect(() => {
+        const hash = /** @type {string} */ (location.hash).replace('#', '');
+        const [section, query] = hash.split('?');
+        if (section !== 'drive' || !query) return;
+        const params = new URLSearchParams(query);
+        if (params.get('connected')) driveError = '';
+        if (params.get('error')) driveError = params.get('error');
+        if (params.get('already')) driveError = 'Google Drive is already connected.';
+        invalidateAll();
+    });
+
+    async function disconnectDrive() {
+        driveBusy = true;
+        driveError = '';
+        try {
+            const res = await fetch('/api/drive/disconnect', { method: 'POST' });
+            if (!res.ok) throw new Error(`disconnect failed (${res.status})`);
+            await invalidateAll();
+        } catch {
+            driveError = 'Could not disconnect Google Drive. Please try again.';
+        } finally {
+            driveBusy = false;
+        }
+    }
+
     // Two-step plan change: preview the exact billing effect, then confirm.
     let /** @type {any} */ preview = $state(null);
     let previewing = $state(false);
@@ -624,6 +655,40 @@
                     emails from it too. Add the DNS records shown, then verify.
                 </p>
                 <CustomDomainPanel />
+            </section>
+        {/if}
+
+        <!-- Google Drive (behind drive_import flag) -->
+        {#if data.drive?.enabled}
+            <section class="panel" id="drive" aria-label="Google Drive">
+                <p class="eyebrow">Files</p>
+                <h2>Google Drive</h2>
+                {#if !data.drive.configured}
+                    <p class="panel-lede">Google Drive is not configured on this deployment.</p>
+                {:else if data.drive.connected}
+                    <p class="panel-lede">
+                        Connected{#if data.drive.name}&nbsp;as <strong>{data.drive.name}</strong>{/if}{#if data.drive.email}&nbsp;&lt;{data.drive.email}&gt;{/if}.
+                        Import straight from Drive into any client vault — no download and re-upload.
+                    </p>
+                    <button
+                        type="button"
+                        class="btn-ghost"
+                        onclick={disconnectDrive}
+                        disabled={driveBusy}
+                    >
+                        {driveBusy ? 'Disconnecting…' : 'Disconnect Drive'}
+                    </button>
+                {:else}
+                    <p class="panel-lede">
+                        Connect once, then import files and folders straight from Drive into
+                        a client vault. We request read-only access — we can never change or
+                        delete anything in your Drive.
+                    </p>
+                    <a class="btn-primary" href="/api/drive/connect" data-sveltekit-reload>
+                        {driveBusy ? 'Connecting…' : 'Connect Google Drive'}
+                    </a>
+                {/if}
+                {#if driveError}<p class="error" role="alert">{driveError}</p>{/if}
             </section>
         {/if}
 

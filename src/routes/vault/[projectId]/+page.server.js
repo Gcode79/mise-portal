@@ -21,6 +21,7 @@ import {
 	loadSubscriptionProfile
 } from '$lib/subscription.js';
 import { getUserRole } from '$lib/roles.js';
+import { isFeatureEnabled, FLAG_DRIVE_IMPORT } from '$lib/features.js';
 
 const BUCKET = 'workspace_files';
 const SNIFF_BYTES = 512;
@@ -77,10 +78,28 @@ export const load = async ({ params, locals }) => {
 		.is('deleted_at', null)
 		.order('created_at', { ascending: false });
 
+	const canManage = canManageVault(access);
+
+	// Drive picker availability. A studio with no Drive connection is still
+	// shown the entry point so they can go connect — the picker itself handles
+	// the "not connected" case with a link to settings.
+	let drive = { enabled: false, connected: false };
+	if (canManage && (await isFeatureEnabled(FLAG_DRIVE_IMPORT))) {
+		let conn = null;
+		try {
+			const { getConnection } = await import('$lib/googleDrive.js');
+			conn = await getConnection(admin, locals.user.id);
+		} catch (e) {
+			console.error('drive connection check failed:', /** @type {any} */ (e)?.message);
+		}
+		drive = { enabled: true, connected: !!conn };
+	}
+
 	return {
 		project: { id: project.id, project_name: project.project_name, client_email: project.client_email },
 		files: files || [],
-		canManage: canManageVault(access),
+		canManage,
+		drive,
 		usage: { used, cap, plan, usedLabel: formatBytes(used), capLabel: formatBytes(cap) }
 	};
 };

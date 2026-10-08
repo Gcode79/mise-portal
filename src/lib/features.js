@@ -3,8 +3,9 @@
 //
 //   mise_partners     — Mise Partners affiliate program (/partners, tracking, attribution)
 //   whitelabel_launch — White-Label tier purchasable + public claims live
+//   drive_import      — Google Drive connect + import straight into a vault
 //
-// Both ship OFF (migration 042 seeds them false). Env vars override the DB
+// All ship OFF. Env vars override the DB
 // when set — useful for local dev; unset in production so the DB is the
 // single source of truth.
 import { serverEnv } from './serverEnv.js';
@@ -12,10 +13,12 @@ import { getAdminClient } from './supabaseAdmin.js';
 
 export const FLAG_MISE_PARTNERS = 'mise_partners';
 export const FLAG_WHITELABEL_LAUNCH = 'whitelabel_launch';
+export const FLAG_DRIVE_IMPORT = 'drive_import';
 
 const ENV_OVERRIDE = {
 	[FLAG_MISE_PARTNERS]: 'FEATURE_MISE_PARTNERS',
-	[FLAG_WHITELABEL_LAUNCH]: 'FEATURE_WHITELABEL_LAUNCH'
+	[FLAG_WHITELABEL_LAUNCH]: 'FEATURE_WHITELABEL_LAUNCH',
+	[FLAG_DRIVE_IMPORT]: 'FEATURE_DRIVE_IMPORT'
 };
 
 /** @param {string} key @returns {Promise<boolean>} */

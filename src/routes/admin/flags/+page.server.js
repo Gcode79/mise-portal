@@ -3,11 +3,12 @@
 import { fail } from '@sveltejs/kit';
 import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH } from '$lib/features.js';
+import { FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH, FLAG_DRIVE_IMPORT } from '$lib/features.js';
 
 const FLAGS = [
 	{ key: FLAG_MISE_PARTNERS, name: 'Mise Partners', desc: 'Affiliate program: /partners page, click tracking, attribution, payout ledger.' },
-	{ key: FLAG_WHITELABEL_LAUNCH, name: 'White-Label launch', desc: 'White-Label tier purchasable; coming-soon posture lifts; custom domains live.' }
+	{ key: FLAG_WHITELABEL_LAUNCH, name: 'White-Label launch', desc: 'White-Label tier purchasable; coming-soon posture lifts; custom domains live.' },
+	{ key: FLAG_DRIVE_IMPORT, name: 'Google Drive import', desc: 'Connect Google Drive in settings and import files straight into a vault.' }
 ];
 
 /** @type {import('./$types').PageServerLoad} */
