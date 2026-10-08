@@ -35,6 +35,10 @@ const REQUIRED_PRIVATE = [
 
 const REQUIRED_PUBLIC = ['PUBLIC_SUPABASE_URL', 'PUBLIC_SUPABASE_ANON_KEY'];
 
+// Optional: Stripe publishable key for client-side card setup. Public by
+// design — it identifies the account but cannot charge anything.
+const OPTIONAL_PUBLIC = ['STRIPE_PUBLISHABLE_KEY'];
+
 /**
  * Returns the live `platform.env` for the current request, or null when there
  * is no request context (module init, background work, or a test harness).

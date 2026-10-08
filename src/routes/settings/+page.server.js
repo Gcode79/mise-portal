@@ -3,7 +3,7 @@ import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { validatePlanChange, assertSubscriptionChangeable, pendingScheduleId, subscriptionPeriodEnd, formatBillingDate, buildImmediateUpdateParams, buildDowngradeScheduleParams, downgradeMetadata, planChangeMessage, PRORATION_EXPLAINER } from '$lib/planChange.js';
-import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
 import { softDeleteUser, canSelfDelete } from '$lib/accountDeletion.js';
@@ -38,6 +38,12 @@ export const load = async ({ locals }) => {
 	}
 
 	const role = await getUserRole(locals.supabase, user);
+	// Role-specific settings: clients get their own experience at
+	// /settings/client (profile, notifications, payment methods). Studio
+	// settings stay agency/admin only.
+	if (role === ROLE_CLIENT) {
+		throw redirect(303, '/settings/client');
+	}
 	requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY], 'Workspace settings are for agency accounts.');
 
 	const { data: userRecord } = await locals.supabase

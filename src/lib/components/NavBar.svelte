@@ -106,6 +106,9 @@
                             <a href="/settings" role="menuitem" class="menu-item">Settings</a>
                             <a href="/settings#billing" role="menuitem" class="menu-item">Billing</a>
                             <div class="menu-divider" aria-hidden="true"></div>
+                        {:else}
+                            <a href="/settings/client" role="menuitem" class="menu-item">Settings</a>
+                            <div class="menu-divider" aria-hidden="true"></div>
                         {/if}
                         <form method="POST" action="/?/logout" style="margin: 0;">
                             <button type="submit" role="menuitem" class="menu-item menu-logout">Log out</button>

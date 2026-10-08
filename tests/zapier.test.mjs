@@ -95,3 +95,13 @@ test('scopes are the two Zapier-understood values and codes are short-lived', ()
 	// Single-use codes must expire quickly; Zapier exchanges immediately.
 	assert.ok(AUTH_CODE_TTL_SECONDS > 0 && AUTH_CODE_TTL_SECONDS <= 600);
 });
+test('isRedirectUriAllowed requires exact match against registered list', async () => {
+	const { isRedirectUriAllowed } = await import('../src/lib/zapier.js');
+	const registered = ['https://zapier.com/dashboard/auth/oauth/return/'];
+	assert.equal(isRedirectUriAllowed(registered, 'https://zapier.com/dashboard/auth/oauth/return/'), true);
+	assert.equal(isRedirectUriAllowed(registered, 'https://evil.com/'), false);
+	assert.equal(isRedirectUriAllowed(registered, 'https://zapier.com/dashboard/auth/oauth/return/?extra=1'), false);
+	assert.equal(isRedirectUriAllowed(registered, ''), false);
+	assert.equal(isRedirectUriAllowed([], 'https://zapier.com/'), false);
+	assert.equal(isRedirectUriAllowed(null, 'https://zapier.com/'), false);
+});
