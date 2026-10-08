@@ -41,27 +41,30 @@ export const POST = async ({ request }) => {
 
 	const admin = getAdminClient();
 
-	// Single-use: read, verify, and mark used in one go so a replayed code
-	// cannot mint a second token.
+	// Single-use: atomically mark used and return the row in one statement, so
+	// concurrent redemptions cannot both succeed. code_hash is the primary key.
+	const codeHash = await hashValue(code);
 	const { data: row, error } = await admin
 		.from('zapier_oauth_codes')
-		.select('id, agency_id, client_id, scopes, expires_at, used_at')
-		.eq('code_hash', await hashValue(code))
+		.update({ used_at: new Date().toISOString() })
+		.eq('code_hash', codeHash)
+		.is('used_at', null)
+		.select('agency_id, client_id, redirect_uri, scopes, expires_at')
 		.maybeSingle();
 
 	if (error) return oauthError('server_error', 500);
 	if (!row) return oauthError('invalid_grant', 400);
-	if (row.used_at) return oauthError('invalid_grant', 400);
+	// Row was atomically marked used above: if used_at was already set, the
+	// .is('used_at', null) filter excludes it and we land here.
 	if (row.client_id !== clientId) return oauthError('invalid_grant', 400);
+	// Bind redemption to the redirect URI authorized at consent time.
+	const presentedRedirect = String(params.redirect_uri || '');
+	if (presentedRedirect && presentedRedirect !== row.redirect_uri) {
+		return oauthError('invalid_grant', 400);
+	}
 	if (new Date(row.expires_at).getTime() < Date.now()) {
 		return oauthError('invalid_grant', 400);
 	}
-
-	const { error: useErr } = await admin
-		.from('zapier_oauth_codes')
-		.update({ used_at: new Date().toISOString() })
-		.eq('id', row.id);
-	if (useErr) return oauthError('server_error', 500);
 
 	// Rotate the bearer token on every exchange, so a leaked old token stops
 	// working the moment the studio reconnects.

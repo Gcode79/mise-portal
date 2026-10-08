@@ -17,6 +17,18 @@ export const ZAPIER_SCOPES = ['read', 'write'];
 /** Authorization codes are single-use and short-lived. */
 export const AUTH_CODE_TTL_SECONDS = 300;
 
+/**
+ * Validate a redirect URI against the client's registered list.
+ * Exact string match — no prefix/subdomain tricks.
+ * @param {string[]} registered
+ * @param {string} presented
+ * @returns {boolean}
+ */
+export function isRedirectUriAllowed(registered, presented) {
+	if (!presented || !Array.isArray(registered)) return false;
+	return registered.includes(presented);
+}
+
 /** Bearer tokens are long-lived but revocable; Zapier does not refresh them. */
 export const TOKEN_TTL_DAYS = 90;
 
@@ -33,7 +45,7 @@ export async function hashValue(value) {
 		.join('');
 }
 
-/** @returns {Promise<string>} a fresh 256-bit opaque token */
+/** @returns {string} a fresh 256-bit opaque token */
 export function randomToken() {
 	const bytes = crypto.getRandomValues(new Uint8Array(32));
 	return Array.from(bytes)
@@ -134,10 +146,9 @@ export function zapierResult(rows, shape, last) {
 
 /**
  * Mint a token + code, hash them, and persist only hashes.
- * @param {any} admin
- * @param {{agencyId: string, clientId: string, redirectUri: string, scopes: string, studioEmail?: string|null}} args
+ * @param {{admin: any, agencyId: string, clientId: string, redirectUri: string, scopes: string, studioEmail?: string|null}} args
  */
-export async function issueConnection({ agencyId, clientId, redirectUri, scopes, studioEmail }) {
+export async function issueConnection({ admin, agencyId, clientId, redirectUri, scopes, studioEmail }) {
 	const code = randomToken();
 	const token = randomToken();
 

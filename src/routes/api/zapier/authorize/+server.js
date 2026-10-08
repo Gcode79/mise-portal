@@ -10,7 +10,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { isFeatureEnabled, FLAG_ZAPIER_API } from '$lib/features.js';
-import { ZAPIER_SCOPES } from '$lib/zapier.js';
+import { ZAPIER_SCOPES, isRedirectUriAllowed } from '$lib/zapier.js';
 
 /** @type {import('./$types').RequestHandler} */
 export const GET = async ({ locals, url }) => {
@@ -31,11 +31,14 @@ export const GET = async ({ locals, url }) => {
 	// client_id is refused outright rather than offered a grant.
 	const { data: client } = await getAdminClient()
 		.from('zapier_clients')
-		.select('client_id, display_name')
+		.select('client_id, display_name, redirect_uris')
 		.eq('client_id', clientId)
 		.eq('active', true)
 		.maybeSingle();
 	if (!client) throw error(400, 'Unknown Zapier client_id.');
+	if (!isRedirectUriAllowed(client.redirect_uris, redirectUri)) {
+		throw error(400, 'Unregistered redirect_uri.');
+	}
 
 	const requested = (url.searchParams.get('scope') ?? '').split(/\s+/).filter(Boolean);
 	const scopes = ZAPIER_SCOPES.filter((s) => requested.includes(s));

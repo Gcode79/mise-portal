@@ -9,7 +9,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { isFeatureEnabled, FLAG_ZAPIER_API } from '$lib/features.js';
-import { issueConnection, ZAPIER_SCOPES } from '$lib/zapier.js';
+import { issueConnection, ZAPIER_SCOPES, isRedirectUriAllowed } from '$lib/zapier.js';
 
 const SCOPE_COPY = {
 	read: 'See your projects, invoices, and vault activity.',
@@ -73,11 +73,14 @@ export const actions = {
 
 		const { data: client } = await getAdminClient()
 			.from('zapier_clients')
-			.select('client_id')
+			.select('client_id, redirect_uris')
 			.eq('client_id', clientId)
 			.eq('active', true)
 			.maybeSingle();
 		if (!client) return fail(400, { error: 'Unknown Zapier client_id.' });
+		if (!isRedirectUriAllowed(client.redirect_uris, redirectUri)) {
+			return fail(400, { error: 'Unregistered redirect_uri.' });
+		}
 
 		const requested = String(form.get('scopes') || '')
 			.split(/\s+/)
@@ -87,6 +90,7 @@ export const actions = {
 		let code;
 		try {
 			({ code } = await issueConnection({
+				admin: getAdminClient(),
 				agencyId: locals.user.id,
 				clientId,
 				redirectUri,

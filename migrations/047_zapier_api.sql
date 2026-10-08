@@ -18,6 +18,7 @@ create table if not exists public.zapier_clients (
 	app_slug      text,
 	display_name  text,
 	active        boolean not null default true,
+	redirect_uris text[] not null default '{}',
 	created_at    timestamptz not null default now()
 );
 
