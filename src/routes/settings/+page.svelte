@@ -26,6 +26,28 @@
     let qboError = $state('');
     let qboNote = $state('');
 
+    // Zapier disconnect. Connect always starts on zapier.com — the OAuth
+    // redirect_uri is Zapier's return URL, which we cannot know from here.
+    let zapierBusy = $state(false);
+    let zapierError = $state('');
+    let zapierNote = $state('');
+
+    async function disconnectZapier() {
+        zapierBusy = true;
+        zapierError = '';
+        zapierNote = '';
+        try {
+            const res = await fetch('/api/zapier/disconnect', { method: 'POST' });
+            if (!res.ok) throw new Error(`disconnect failed (${res.status})`);
+            zapierNote = 'Zapier disconnected. Every Zap using this connection has stopped.';
+            await invalidateAll();
+        } catch {
+            zapierError = 'Could not disconnect Zapier. Please try again.';
+        } finally {
+            zapierBusy = false;
+        }
+    }
+
     /** Surface ?connected= / ?error= from the QuickBooks callback redirect. */
     $effect(() => {
         const hash = /** @type {string} */ (location.hash).replace('#', '');
@@ -763,6 +785,45 @@
                     <a class="btn-ghost" href="/admin/metrics">Metrics</a>
                     <a class="btn-ghost" href="/admin/partners">Partner ledger</a>
                 </div>
+            </section>
+        {/if}
+
+        <!-- Zapier (behind zapier_api flag) -->
+        {#if data.zapier?.enabled}
+            <section class="panel" id="zapier" aria-label="Zapier">
+                <p class="eyebrow">Automation</p>
+                <h2>Zapier</h2>
+                {#if data.zapier.connected}
+                    <p class="panel-lede">
+                        Connected with <strong>{data.zapier.scopes}</strong> access{#if data.zapier.connectedAt},
+                        since {new Date(data.zapier.connectedAt).toLocaleDateString()}{/if}.
+                        Zaps can read your projects and invoices, and create new ones.
+                    </p>
+                    <button type="button" class="btn-ghost" onclick={disconnectZapier} disabled={zapierBusy}>
+                        {zapierBusy ? 'Working…' : 'Disconnect Zapier'}
+                    </button>
+                {:else if data.zapier.revoked}
+                    <p class="panel-lede">
+                        Zapier was disconnected. Existing Zaps will stop running until it is
+                        connected again.
+                    </p>
+                {:else}
+                    <p class="panel-lede">
+                        Automate Mise across 9,000+ apps — when an invoice is paid, when a
+                        vault is released, or when a project is created. Connecting always
+                        starts on Zapier, which sends you back here to approve access.
+                    </p>
+                    <a
+                        class="btn-primary"
+                        href="https://zapier.com/apps"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        Connect on Zapier
+                    </a>
+                {/if}
+                {#if zapierNote}<p class="ok" role="status">{zapierNote}</p>{/if}
+                {#if zapierError}<p class="error" role="alert">{zapierError}</p>{/if}
             </section>
         {/if}
 

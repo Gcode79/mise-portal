@@ -10,7 +10,7 @@ import { softDeleteUser, canSelfDelete } from '$lib/accountDeletion.js';
 import { getConnectState } from '$lib/connect.js';
 import { takeRateBpsForAgency } from '$lib/billing.js';
 import { sniffContent } from '$lib/vault.js';
-import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND, FLAG_QUICKBOOKS_SYNC } from '$lib/features.js';
+import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND, FLAG_QUICKBOOKS_SYNC, FLAG_ZAPIER_API } from '$lib/features.js';
 import { getConnection, GMAIL_TABLE } from '$lib/googleDrive.js';
 import { getQboConnection } from '$lib/quickbooks.js';
 
@@ -247,6 +247,34 @@ export const load = async ({ locals }) => {
 				connected: !!conn,
 				companyName: conn?.company_name ?? null,
 				environment: conn?.environment ?? null
+			};
+		})(),
+		// Zapier connection status. Only the studio email and scopes are safe to
+		// render; the bearer token is hashed at rest and never leaves the server.
+		zapier: await (async () => {
+			if (!(await isFeatureEnabled(FLAG_ZAPIER_API))) return { enabled: false, connected: false };
+			const admin = getAdminClient();
+			const { data: conn } = await admin
+				.from('zapier_connections')
+				.select('scopes, studio_email, created_at, revoked_at')
+				.eq('agency_id', locals.user.id)
+				.maybeSingle();
+			// Zapier supplies client_id on connect; settings needs one to offer a
+			// direct "Connect" link before the app is published.
+			const { data: client } = await admin
+				.from('zapier_clients')
+				.select('client_id, display_name')
+				.eq('active', true)
+				.limit(1)
+				.maybeSingle();
+			return {
+				enabled: true,
+				connected: !!conn && !conn.revoked_at,
+				revoked: !!conn?.revoked_at,
+				scopes: conn?.scopes ?? null,
+				connectedAt: conn?.created_at ?? null,
+				clientId: client?.client_id ?? null,
+				clientName: client?.display_name ?? null
 			};
 		})(),
 		// Which plans can actually be selected in the change-plan panel.

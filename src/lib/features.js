@@ -6,6 +6,7 @@
 //   drive_import      — Google Drive connect + import straight into a vault
 //   gmail_send        — send client email from the studio's own Gmail
 //   quickbooks_sync   — push Mise invoices to QuickBooks Online
+//   zapier_api        — Zapier triggers/actions + OAuth connect
 //
 // All ship OFF. Env vars override the DB
 // when set — useful for local dev; unset in production so the DB is the
@@ -21,13 +22,15 @@ export const FLAG_WHITELABEL_LAUNCH = 'whitelabel_launch';
 export const FLAG_DRIVE_IMPORT = 'drive_import';
 export const FLAG_GMAIL_SEND = 'gmail_send';
 export const FLAG_QUICKBOOKS_SYNC = 'quickbooks_sync';
+export const FLAG_ZAPIER_API = 'zapier_api';
 
 const ENV_OVERRIDE = {
 	[FLAG_MISE_PARTNERS]: 'FEATURE_MISE_PARTNERS',
 	[FLAG_WHITELABEL_LAUNCH]: 'FEATURE_WHITELABEL_LAUNCH',
 	[FLAG_DRIVE_IMPORT]: 'FEATURE_DRIVE_IMPORT',
 	[FLAG_GMAIL_SEND]: 'FEATURE_GMAIL_SEND',
-	[FLAG_QUICKBOOKS_SYNC]: 'FEATURE_QUICKBOOKS_SYNC'
+[FLAG_QUICKBOOKS_SYNC]: 'FEATURE_QUICKBOOKS_SYNC',
+	[FLAG_ZAPIER_API]: 'FEATURE_ZAPIER_API'
 };
 
 /** @param {string} key @returns {Promise<boolean>} */
