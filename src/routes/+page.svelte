@@ -218,13 +218,15 @@
 	<div class="wrap">
 		<p class="kicker">MEET THE VAULT</p>
 		<h2>Your work shouldn't leave your hands <em>before</em> you're ready.</h2>
-		<div class="vault-copy">
-			<p>You've done the work. The final handoff should happen on your terms — not as an afterthought.</p>
-			<p>Lock final deliverables in the vault. When the client's payment clears, the vault releases them automatically. Split large projects into milestones — each payment unlocks the next batch.</p>
-			<p>No sending files and hoping the check follows. No awkward "just following up" emails. You set the terms. The vault enforces them.</p>
-			<p class="vault-note">Vault locking ships at launch. Founding studios get it from day one.</p>
+		<div class="vault-flex">
+			<div class="vault-copy">
+				<p>You've done the work. The final handoff should happen on your terms — not as an afterthought.</p>
+				<p>Lock final deliverables in the vault. When the client's payment clears, the vault releases them automatically. Split large projects into milestones — each payment unlocks the next batch.</p>
+				<p>No sending files and hoping the check follows. No awkward "just following up" emails. You set the terms. The vault enforces them.</p>
+				<p class="vault-note">Vault locking ships at launch. Founding studios get it from day one.</p>
+			</div>
+			<img src="/images/mise-vault-paid-first.webp" alt="Vault door opening — paid first, released after" class="vault-image" />
 		</div>
-		<img src="/images/mise-vault-paid-first.webp" alt="Vault door opening — paid first, released after" class="vault-image" />
 	</div>
 </section>
 
@@ -647,10 +649,12 @@
 	/* Meet the vault */
 	.vault { padding: 3.5rem 0; text-align: center; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
 	.vault h2 { max-width: 700px; margin-left: auto; margin-right: auto; }
-	.vault-copy { max-width: 640px; margin: 1.5rem auto 0; text-align: left; }
+	.vault-flex { display: flex; gap: 2rem; align-items: center; }
+	.vault-copy { flex: 1; text-align: left; }
 	.vault-copy p { color: var(--muted); font-size: 1.02rem; margin-bottom: 1rem; line-height: 1.7; }
 	.vault-copy p:first-child { color: var(--ink); font-size: 1.12rem; }
 	.vault-note { font-style: italic; font-size: 0.92rem !important; color: var(--cyan) !important; }
+	.vault-image { width: 100%; max-width: 480px; height: auto; border-radius: 16px; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2); object-fit: cover; }
 
 	/* Who it's not for */
 	.notfor { padding: 3rem 0; text-align: center; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
@@ -747,23 +751,6 @@
 			max-width: 100%;
 			margin-top: 1rem;
 		}
-
-		.vault-image {
-			max-width: 100%;
-			margin: 1.5rem auto 0.5rem;
-		}
-	}
-
-	/* Vault image styling */
-	.vault-image {
-		width: 100%;
-		max-width: 480px;
-		height: auto;
-		border-radius: 16px;
-		box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2);
-		object-fit: cover;
-		margin: 2rem auto 1rem;
-		display: block;
 	}
 
 	/* Mobile */
@@ -780,6 +767,9 @@
 		.hero { padding: 3.5rem 0 2rem; }
 		.hero-grid { grid-template-columns: 1fr; gap: 2rem; text-align: center; }
 		.hero-copy .cta-row { justify-content: center; }
+		.vault-flex { flex-direction: column; align-items: stretch; }
+		.vault-copy { text-align: center; }
+		.vault-image { max-width: 100%; margin: 1.5rem auto 0.5rem; }
 		.wrap { padding: 0 1rem; }
 		footer { flex-direction: column; text-align: center; }
 	}
