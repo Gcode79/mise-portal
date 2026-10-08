@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { theme, initTheme, toggleTheme } from '$lib/theme.js';
 	import { slideover } from '$lib/slideover.svelte.js';
+	import { isFeatureEnabled, FLAG_MISE_PARTNERS } from '$lib/features.js';
 
 	let { data } = $props();
 
@@ -12,9 +13,13 @@
 	let sent = $state(false);
 	let error = $state('');
 
-	onMount(() => initTheme());
+	onMount(() => {
+		initTheme();
+		isFeatureEnabled(FLAG_MISE_PARTNERS).then((v) => (partnersEnabled = v));
+	});
 
 	let shareState = $state('');
+	let partnersEnabled = $state(false);
 
 	async function shareSite() {
 		const data = {
@@ -129,10 +134,6 @@
 			<div class="cta-row">
 				<a class="btn btn-pri" href="#founding-watch">Join waitlist</a>
 				<a class="btn btn-ghost" href="#pricing">See plans</a>
-				<button type="button" class="btn btn-ghost" onclick={shareSite} aria-label="Share Mise">
-					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-					{shareState || 'Share'}
-				</button>
 			</div>
 		</div>
 
@@ -297,6 +298,7 @@
 		<div class="head">
 			<p class="kicker">PRICING</p>
 			<h2>Simple plans, <em>serious</em> value.</h2>
+			<img src="/images/mise-pricing-everything-in-place.webp" alt="Everything in its place — organized client work" class="pricing-image" />
 		</div>
 		<div class="plans">
 			<div class="plan">
@@ -515,6 +517,9 @@
 			<nav class="foot-col" aria-label="Company">
 				<span class="foot-head">Company</span>
 				<a href="#story">Story</a>
+				{#if partnersEnabled}
+					<a href="/partners">Partners — earn bounties per referral</a>
+				{/if}
 			</nav>
 			<nav class="foot-col" aria-label="Legal">
 				<span class="foot-head">Legal</span>
@@ -784,6 +789,43 @@
 	.social-links a:hover { color: var(--cyan); }
 	.foot-base { border-top: 1px solid var(--foot-border); padding-top: 1.25rem; color: var(--foot-lo); font-size: 0.78rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; }
 	.foot-entity { color: var(--foot-lo); }
+
+	/* Pricing image styling */
+	.pricing .head {
+		display: flex;
+		align-items: flex-start;
+		gap: 2.5rem;
+		margin-bottom: 2.5rem;
+		flex-wrap: wrap;
+	}
+
+	.pricing .head h2 {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.pricing-image {
+		width: 100%;
+		max-width: 420px;
+		height: auto;
+		border-radius: 12px;
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
+		object-fit: cover;
+		margin-top: 0.25rem;
+	}
+
+	@media (max-width: 860px) {
+		.pricing .head {
+			flex-direction: column;
+			align-items: center;
+			text-align: center;
+		}
+
+		.pricing-image {
+			max-width: 100%;
+			margin-top: 1.5rem;
+		}
+	}
 
 	/* Mobile */
 	@media (max-width: 860px) {
