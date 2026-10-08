@@ -10,8 +10,8 @@ import { softDeleteUser, canSelfDelete } from '$lib/accountDeletion.js';
 import { getConnectState } from '$lib/connect.js';
 import { takeRateBpsForAgency } from '$lib/billing.js';
 import { sniffContent } from '$lib/vault.js';
-import { isFeatureEnabled, FLAG_DRIVE_IMPORT } from '$lib/features.js';
-import { getConnection } from '$lib/googleDrive.js';
+import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND } from '$lib/features.js';
+import { getConnection, GMAIL_TABLE } from '$lib/googleDrive.js';
 
 // Public storage bucket for studio profile photos (see migration 017).
 const AVATAR_BUCKET = 'avatars';
@@ -202,14 +202,28 @@ export const load = async ({ locals }) => {
 		role,
 		plans: PLANS,
 		planOrder: PLAN_ORDER,
-		// Google Drive connection status. The account email is safe to render;
-		// the tokens behind it never leave the server.
 		drive: await (async () => {
 			if (!(await isFeatureEnabled(FLAG_DRIVE_IMPORT))) return { enabled: false, connected: false };
 			const { env } = serverEnv();
 			const configured = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 			if (!configured) return { enabled: true, connected: false, configured: false };
 			const conn = await getConnection(getAdminClient(), locals.user.id);
+			return {
+				enabled: true,
+				configured: true,
+				connected: !!conn,
+				email: conn?.google_account_email ?? null,
+				name: conn?.google_account_name ?? null
+			};
+		})(),
+		// Gmail sending status. Same posture as Drive: only the account email is
+		// ever rendered; the tokens behind it never leave the server.
+		gmail: await (async () => {
+			if (!(await isFeatureEnabled(FLAG_GMAIL_SEND))) return { enabled: false, connected: false };
+			const { env } = serverEnv();
+			const configured = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+			if (!configured) return { enabled: true, connected: false, configured: false };
+			const conn = await getConnection(getAdminClient(), locals.user.id, GMAIL_TABLE);
 			return {
 				enabled: true,
 				configured: true,

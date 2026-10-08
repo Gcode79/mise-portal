@@ -16,6 +16,52 @@
     let driveBusy = $state(false);
     let driveError = $state('');
 
+    // Gmail connect/disconnect + one-shot test send.
+    let gmailBusy = $state(false);
+    let gmailError = $state('');
+    let gmailNote = $state('');
+
+    /** Surface ?connected= / ?error= from the Gmail callback redirect. */
+    $effect(() => {
+        const hash = /** @type {string} */ (location.hash).replace('#', '');
+        const [section, query] = hash.split('?');
+        if (section !== 'gmail' || !query) return;
+        const params = new URLSearchParams(query);
+        if (params.get('connected')) gmailNote = 'Gmail connected. Client email will send from this address.';
+        if (params.get('error')) gmailError = params.get('error');
+        if (params.get('already')) gmailError = 'Gmail is already connected.';
+        invalidateAll();
+    });
+
+    async function gmailAction(path) {
+        gmailBusy = true;
+        gmailError = '';
+        gmailNote = '';
+        try {
+            const res = await fetch(path, { method: 'POST' });
+            if (!res.ok) throw new Error(`request failed (${res.status})`);
+            return await res.json();
+        } catch (e) {
+            gmailError = /** @type {any} */ (e)?.message ?? 'Something went wrong. Please try again.';
+            return null;
+        } finally {
+            gmailBusy = false;
+        }
+    }
+
+    async function disconnectGmail() {
+        const body = await gmailAction('/api/gmail/disconnect');
+        if (body?.ok) {
+            gmailNote = 'Gmail disconnected. Email now goes out from the Mise system address.';
+            await invalidateAll();
+        }
+    }
+
+    async function sendGmailTest() {
+        const body = await gmailAction('/api/gmail/test');
+        if (body?.ok) gmailNote = `Test email sent to ${body.sentTo}. Check that mailbox.`;
+    }
+
     /** Surface ?connected= / ?error= from the OAuth callback redirect. */
     $effect(() => {
         const hash = /** @type {string} */ (location.hash).replace('#', '');
@@ -655,6 +701,51 @@
                     emails from it too. Add the DNS records shown, then verify.
                 </p>
                 <CustomDomainPanel />
+            </section>
+        {/if}
+
+        <!-- Gmail sending (behind gmail_send flag) -->
+        {#if data.gmail?.enabled}
+            <section class="panel" id="gmail" aria-label="Gmail sending">
+                <p class="eyebrow">Email</p>
+                <h2>Send from your Gmail</h2>
+                {#if !data.gmail.configured}
+                    <p class="panel-lede">Google is not configured on this deployment.</p>
+                {:else if data.gmail.connected}
+                    <p class="panel-lede">
+                        Invoices, payment notices, and vault releases go out from
+                        <strong>{data.gmail.email}</strong> instead of a Mise system address.
+                        We requested send-only access — Mise can never read or delete mail in your mailbox.
+                    </p>
+                    <div class="row-gap">
+                        <button
+                            type="button"
+                            class="btn-ghost"
+                            onclick={sendGmailTest}
+                            disabled={gmailBusy}
+                        >
+                            {gmailBusy ? 'Sending…' : 'Send a test email'}
+                        </button>
+                        <button
+                            type="button"
+                            class="btn-ghost"
+                            onclick={disconnectGmail}
+                            disabled={gmailBusy}
+                        >
+                            {gmailBusy ? 'Working…' : 'Disconnect'}
+                        </button>
+                    </div>
+                {:else}
+                    <p class="panel-lede">
+                        Connect Gmail once and your client emails go out from your own
+                        address — clients see your name, not a Mise system mailbox.
+                    </p>
+                    <a class="btn-primary" href="/api/gmail/connect" data-sveltekit-reload>
+                        Connect Gmail
+                    </a>
+                {/if}
+                {#if gmailNote}<p class="ok" role="status">{gmailNote}</p>{/if}
+                {#if gmailError}<p class="error" role="alert">{gmailError}</p>{/if}
             </section>
         {/if}
 

@@ -3,12 +3,13 @@
 import { fail } from '@sveltejs/kit';
 import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH, FLAG_DRIVE_IMPORT } from '$lib/features.js';
+import { FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND } from '$lib/features.js';
 
 const FLAGS = [
 	{ key: FLAG_MISE_PARTNERS, name: 'Mise Partners', desc: 'Affiliate program: /partners page, click tracking, attribution, payout ledger.' },
 	{ key: FLAG_WHITELABEL_LAUNCH, name: 'White-Label launch', desc: 'White-Label tier purchasable; coming-soon posture lifts; custom domains live.' },
-	{ key: FLAG_DRIVE_IMPORT, name: 'Google Drive import', desc: 'Connect Google Drive in settings and import files straight into a vault.' }
+	{ key: FLAG_DRIVE_IMPORT, name: 'Google Drive import', desc: 'Connect Google Drive in settings and import files straight into a vault.' },
+	{ key: FLAG_GMAIL_SEND, name: 'Gmail sending', desc: "Send client email from the studio's own Gmail instead of the system mailbox." }
 ];
 
 /** @type {import('./$types').PageServerLoad} */

@@ -5,6 +5,57 @@ import { serverEnv, tryServerEnv } from './serverEnv.js';
 import { buildInvoiceEmail as buildInvoiceContent } from './emailContent.js';
 
 /**
+ * Gmail routing helpers. Imported statically here (email.js is server-only)
+ * and the Google modules are pulled in lazily so this file keeps working in
+ * unit tests where $app/server does not resolve.
+ */
+
+/** @returns {Promise<boolean>} */
+async function isGmailSendEnabled() {
+	const { isFeatureEnabled, FLAG_GMAIL_SEND } = await import('./features.js');
+	return isFeatureEnabled(FLAG_GMAIL_SEND);
+}
+
+/**
+ * Send through the studio's Gmail when one is connected.
+ * @returns {Promise<boolean>} true when Gmail handled it, false when the caller
+ *   should fall back to Resend.
+ */
+async function sendViaStudioGmail({ to, subject, text, fromName, replyTo, agencyId }) {
+	const { getAdminClient } = await import('./supabaseAdmin.js');
+	const { gmailAvailableFor, sendViaGmail } = await import('./gmail.js');
+	const { ensureAccessToken, GMAIL_TABLE } = await import('./googleDrive.js');
+	const { serverEnv: se } = await import('./serverEnv.js');
+
+	const { env } = se();
+	if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return false;
+
+	const admin = getAdminClient();
+	const conn = await gmailAvailableFor(admin, agencyId);
+	if (!conn) return false;
+
+	const accessToken = await ensureAccessToken(
+		admin,
+		conn.userId,
+		{ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET },
+		GMAIL_TABLE
+	);
+
+	await sendViaGmail(accessToken, {
+		to,
+		subject,
+		body: text,
+		// Gmail sends as the authenticated mailbox. The From header is the
+		// studio's own connected address, never caller-supplied.
+		from: conn.email,
+		fromName: fromName || conn.email,
+		replyTo: replyTo || conn.email
+	});
+	console.log('Gmail accepted the email for studio', agencyId);
+	return true;
+}
+
+/**
  * Canonical public base URL for links in emails. Overridable per
  * environment via the PUBLIC_SITE_URL var; falls back to production so a
  * missing var can never produce a broken link.
@@ -17,6 +68,19 @@ export function portalBaseUrl() {
 
 /** @param {string} to @param {string} subject @param {string} text @param {string} [fromName] @param {string | null} [replyTo] @param {string | null} [agencyId] */
 export const sendEmail = async (to, subject, text, fromName = 'Mise Portal', replyTo = null, agencyId = null) => {
+	// Gmail first: when the studio connected their mailbox and the flag is on,
+	// their client-facing mail goes out from their own address. Any failure
+	// falls through to Resend — a broken Gmail must never silently swallow an
+	// invoice or a vault release notice.
+	if (agencyId && (await isGmailSendEnabled())) {
+		try {
+			const sent = await sendViaStudioGmail({ to, subject, text, fromName, replyTo, agencyId });
+			if (sent) return;
+		} catch (e) {
+			console.error('Gmail send failed, falling back to system email:', /** @type {any} */ (e)?.message);
+		}
+	}
+
 	// Resolved per-request: `$env/dynamic/private` compiles to an empty object.
 	const { env } = serverEnv();
 	const apiKey = env.RESEND_API_KEY;

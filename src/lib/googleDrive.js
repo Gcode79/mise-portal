@@ -1,22 +1,37 @@
 // src/lib/googleDrive.js
-// Google Drive helpers — SERVER ONLY. Every token read/write and every Drive
-// API call lives here or in a +server.js route. Nothing in this module may be
+// Google helpers — SERVER ONLY. Every token read/write and every Google API
+// call lives here or in a +server.js route. Nothing in this module may be
 // imported by client-side code: it exchanges and stores bearer tokens that are
 // equivalent to the studio's entire Drive.
 //
-// Storage: public.drive_connections (migration 043). That table has RLS enabled
-// with zero policies, so anon/authenticated are denied at the table level;
-// only service_role (the admin client below) can read or write tokens.
+// NOTE ON THE FILENAME: this file is really "Google OAuth primitives" — it
+// is now shared by the Drive AND Gmail integrations (the Gmail MIME/send half
+// lives in gmail.js). Renaming it to googleOAuth.js touches the deployed Drive
+// path, so it is deferred rather than bundled into a new feature.
 
 const AUTH_BASE = 'https://oauth2.googleapis.com/token';
 const AUTH_REVOKE = 'https://oauth2.googleapis.com/revoke';
 const USERINFO = 'https://www.googleapis.com/oauth2/v2/userinfo';
 const DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files';
 
-// Least privilege: we only ever read and download. drive.readonly cannot write,
-// delete, or share anything in the studio's Drive.
+/** Table holding this user's Drive tokens. */
+export const DRIVE_TABLE = 'drive_connections';
+/** Table holding this user's Gmail tokens. */
+export const GMAIL_TABLE = 'gmail_connections';
+
+// Least privilege for Drive: we only ever read and download. drive.readonly
+// cannot write, delete, or share anything in the studio's Drive.
 export const DRIVE_SCOPES = [
 	'https://www.googleapis.com/auth/drive.readonly',
+	'https://www.googleapis.com/auth/userinfo.email'
+];
+
+// Least privilege for Gmail: SEND ONLY. This cannot read, search, modify, or
+// delete anything in the studio's mailbox — it can only send as them.
+// userinfo.email just returns the profile address so /settings can display it;
+// it grants no mailbox access.
+export const GMAIL_SCOPES = [
+	'https://www.googleapis.com/auth/gmail.send',
 	'https://www.googleapis.com/auth/userinfo.email'
 ];
 
@@ -51,14 +66,15 @@ const EXPIRY_SKEW_MS = 60_000;
  * @param {string} clientId
  * @param {string} redirectUri must match Google Cloud console character-for-character
  * @param {string} state anti-CSRF nonce, echoed back on the callback
+ * @param {string[]} [scopes] defaults to the Drive read-only set
  * @returns {string}
  */
-export function buildConsentUrl(clientId, redirectUri, state) {
+export function buildConsentUrl(clientId, redirectUri, state, scopes = DRIVE_SCOPES) {
 	const params = new URLSearchParams({
 		client_id: clientId,
 		redirect_uri: redirectUri,
 		response_type: 'code',
-		scope: DRIVE_SCOPES.join(' '),
+		scope: scopes.join(' '),
 		access_type: 'offline',
 		include_granted_scopes: 'true',
 		// Force the consent screen so Google always returns a refresh token.
@@ -108,16 +124,16 @@ export async function fetchAccountEmail(accessToken) {
 }
 
 /**
- * Read the studio's Drive connection row.
- * @param {any} admin @param {string} userId
+ * Read the studio's Google connection row.
+ * @param {any} admin @param {string} userId @param {string} [table]
  */
-export async function getConnection(admin, userId) {
+export async function getConnection(admin, userId, table = DRIVE_TABLE) {
 	const { data, error } = await admin
-		.from('drive_connections')
+		.from(table)
 		.select('id, user_id, google_account_email, google_account_name, token_expires_at, scope, connected_at')
 		.eq('user_id', userId)
 		.maybeSingle();
-	if (error) throw new Error(`drive connection lookup failed: ${error.message}`);
+	if (error) throw new Error(`google connection lookup failed: ${error.message}`);
 	return data ?? null;
 }
 
@@ -128,14 +144,15 @@ export async function getConnection(admin, userId) {
  *
  * @param {any} admin @param {string} userId @param {any} tokens
  * @param {{email: string|null, name: string|null}} identity
+ * @param {string} [table]
  */
-export async function saveTokens(admin, userId, tokens, identity) {
+export async function saveTokens(admin, userId, tokens, identity, table = DRIVE_TABLE) {
 	const expiresAt = tokens.expires_in
 		? new Date(Date.now() + Number(tokens.expires_in) * 1000).toISOString()
 		: null;
 
 	const { data: existing } = await admin
-		.from('drive_connections')
+		.from(table)
 		.select('refresh_token')
 		.eq('user_id', userId)
 		.maybeSingle();
@@ -155,9 +172,9 @@ export async function saveTokens(admin, userId, tokens, identity) {
 	};
 
 	const { error } = await admin
-		.from('drive_connections')
+		.from(table)
 		.upsert(row, { onConflict: 'user_id' });
-	if (error) throw new Error(`could not store Drive tokens: ${error.message}`);
+	if (error) throw new Error(`could not store Google tokens: ${error.message}`);
 }
 
 /**
@@ -165,15 +182,16 @@ export async function saveTokens(admin, userId, tokens, identity) {
  * be. Mutates the stored token when it refreshes.
  *
  * @param {any} admin @param {string} userId @param {{clientId: string, clientSecret: string}} cfg
+ * @param {string} [table]
  * @returns {Promise<string>}
  */
-export async function ensureAccessToken(admin, userId, cfg) {
+export async function ensureAccessToken(admin, userId, cfg, table = DRIVE_TABLE) {
 	const { data, error } = await admin
-		.from('drive_connections')
+		.from(table)
 		.select('access_token, refresh_token, token_expires_at')
 		.eq('user_id', userId)
 		.maybeSingle();
-	if (error) throw new Error(`drive connection lookup failed: ${error.message}`);
+	if (error) throw new Error(`google connection lookup failed: ${error.message}`);
 	if (!data) throw new Error('NOT_CONNECTED');
 
 	const expiry = data.token_expires_at ? Date.parse(data.token_expires_at) : 0;
@@ -195,13 +213,13 @@ export async function ensureAccessToken(admin, userId, cfg) {
 		// A dead refresh token means consent was revoked at Google. Clearing the
 		// row is the only honest state — leaving it would show "Connected"
 		// forever while every import 401s.
-		await admin.from('drive_connections').delete().eq('user_id', userId);
-		throw new Error('Drive access expired. Reconnect Google Drive in settings.');
+		await admin.from(table).delete().eq('user_id', userId);
+		throw new Error('Google access expired. Reconnect in settings.');
 	}
 
 	const tokens = await res.json();
 	await admin
-		.from('drive_connections')
+		.from(table)
 		.update({
 			access_token: tokens.access_token,
 			token_expires_at: tokens.expires_in
@@ -274,11 +292,11 @@ export async function downloadFile(accessToken, fileId) {
  * Revoke at Google and delete local tokens. Revoke is best-effort: if Google is
  * unreachable we still clear the row, because leaving a token we can no longer
  * use is worse than a token the user already revoked.
- * @param {any} admin @param {string} userId
+ * @param {any} admin @param {string} userId @param {string} [table]
  */
-export async function revokeAndDelete(admin, userId) {
+export async function revokeAndDelete(admin, userId, table = DRIVE_TABLE) {
 	const { data } = await admin
-		.from('drive_connections')
+		.from(table)
 		.select('access_token, refresh_token')
 		.eq('user_id', userId)
 		.maybeSingle();
@@ -295,8 +313,8 @@ export async function revokeAndDelete(admin, userId) {
 		}
 	}
 
-	const { error } = await admin.from('drive_connections').delete().eq('user_id', userId);
-	if (error) throw new Error(`could not clear Drive tokens: ${error.message}`);
+	const { error } = await admin.from(table).delete().eq('user_id', userId);
+	if (error) throw new Error(`could not clear Google tokens: ${error.message}`);
 	return { hadConnection: !!data };
 }
 
