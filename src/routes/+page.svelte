@@ -21,6 +21,8 @@
 		isFeatureEnabled(FLAG_MISE_PARTNERS).then((v) => (partnersEnabled = v));
 	});
 
+	let shareState = $state('');
+
 	async function shareSite() {
 		const data = {
 			title: 'Mise — The client portal for creative studios',
