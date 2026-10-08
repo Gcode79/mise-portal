@@ -21,6 +21,39 @@
     let gmailError = $state('');
     let gmailNote = $state('');
 
+    // QuickBooks connect/disconnect.
+    let qboBusy = $state(false);
+    let qboError = $state('');
+    let qboNote = $state('');
+
+    /** Surface ?connected= / ?error= from the QuickBooks callback redirect. */
+    $effect(() => {
+        const hash = /** @type {string} */ (location.hash).replace('#', '');
+        const [section, query] = hash.split('?');
+        if (section !== 'quickbooks' || !query) return;
+        const params = new URLSearchParams(query);
+        if (params.get('connected')) qboNote = 'QuickBooks connected. New invoices will sync automatically.';
+        if (params.get('error')) qboError = params.get('error');
+        if (params.get('already')) qboError = 'QuickBooks is already connected.';
+        invalidateAll();
+    });
+
+    async function disconnectQuickbooks() {
+        qboBusy = true;
+        qboError = '';
+        qboNote = '';
+        try {
+            const res = await fetch('/api/quickbooks/disconnect', { method: 'POST' });
+            if (!res.ok) throw new Error(`disconnect failed (${res.status})`);
+            qboNote = 'QuickBooks disconnected.';
+            await invalidateAll();
+        } catch {
+            qboError = 'Could not disconnect QuickBooks. Please try again.';
+        } finally {
+            qboBusy = false;
+        }
+    }
+
     /** Surface ?connected= / ?error= from the Gmail callback redirect. */
     $effect(() => {
         const hash = /** @type {string} */ (location.hash).replace('#', '');
@@ -701,6 +734,44 @@
                     emails from it too. Add the DNS records shown, then verify.
                 </p>
                 <CustomDomainPanel />
+            </section>
+        {/if}
+
+        <!-- QuickBooks (behind quickbooks_sync flag) -->
+        {#if data.quickbooks?.enabled}
+            <section class="panel" id="quickbooks" aria-label="QuickBooks">
+                <p class="eyebrow">Accounting</p>
+                <h2>QuickBooks</h2>
+                {#if !data.quickbooks.configured}
+                    <p class="panel-lede">QuickBooks is not configured on this deployment.</p>
+                {:else if data.quickbooks.connected}
+                    <p class="panel-lede">
+                        {#if data.quickbooks.companyName}
+                            Connected to <strong>{data.quickbooks.companyName}</strong>{#if data.quickbooks.environment}&nbsp;({data.quickbooks.environment}){/if}.
+                        {:else}
+                            Connected{#if data.quickbooks.environment}&nbsp;to your {data.quickbooks.environment} company{/if}.
+                        {/if}
+                        Invoices you issue and void are mirrored there automatically.
+                    </p>
+                    <button
+                        type="button"
+                        class="btn-ghost"
+                        onclick={disconnectQuickbooks}
+                        disabled={qboBusy}
+                    >
+                        {qboBusy ? 'Working…' : 'Disconnect QuickBooks'}
+                    </button>
+                {:else}
+                    <p class="panel-lede">
+                        Connect QuickBooks Online once and Mise pushes each invoice as it is
+                        issued, paid, or voided — no double entry.
+                    </p>
+                    <a class="btn-primary" href="/api/quickbooks/connect" data-sveltekit-reload>
+                        Connect QuickBooks
+                    </a>
+                {/if}
+                {#if qboNote}<p class="ok" role="status">{qboNote}</p>{/if}
+                {#if qboError}<p class="error" role="alert">{qboError}</p>{/if}
             </section>
         {/if}
 

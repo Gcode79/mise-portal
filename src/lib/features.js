@@ -5,6 +5,7 @@
 //   whitelabel_launch — White-Label tier purchasable + public claims live
 //   drive_import      — Google Drive connect + import straight into a vault
 //   gmail_send        — send client email from the studio's own Gmail
+//   quickbooks_sync   — push Mise invoices to QuickBooks Online
 //
 // All ship OFF. Env vars override the DB
 // when set — useful for local dev; unset in production so the DB is the
@@ -19,12 +20,14 @@ export const FLAG_MISE_PARTNERS = 'mise_partners';
 export const FLAG_WHITELABEL_LAUNCH = 'whitelabel_launch';
 export const FLAG_DRIVE_IMPORT = 'drive_import';
 export const FLAG_GMAIL_SEND = 'gmail_send';
+export const FLAG_QUICKBOOKS_SYNC = 'quickbooks_sync';
 
 const ENV_OVERRIDE = {
 	[FLAG_MISE_PARTNERS]: 'FEATURE_MISE_PARTNERS',
 	[FLAG_WHITELABEL_LAUNCH]: 'FEATURE_WHITELABEL_LAUNCH',
 	[FLAG_DRIVE_IMPORT]: 'FEATURE_DRIVE_IMPORT',
-	[FLAG_GMAIL_SEND]: 'FEATURE_GMAIL_SEND'
+	[FLAG_GMAIL_SEND]: 'FEATURE_GMAIL_SEND',
+	[FLAG_QUICKBOOKS_SYNC]: 'FEATURE_QUICKBOOKS_SYNC'
 };
 
 /** @param {string} key @returns {Promise<boolean>} */

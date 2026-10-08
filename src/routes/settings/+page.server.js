@@ -10,8 +10,9 @@ import { softDeleteUser, canSelfDelete } from '$lib/accountDeletion.js';
 import { getConnectState } from '$lib/connect.js';
 import { takeRateBpsForAgency } from '$lib/billing.js';
 import { sniffContent } from '$lib/vault.js';
-import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND } from '$lib/features.js';
+import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND, FLAG_QUICKBOOKS_SYNC } from '$lib/features.js';
 import { getConnection, GMAIL_TABLE } from '$lib/googleDrive.js';
+import { getQboConnection } from '$lib/quickbooks.js';
 
 // Public storage bucket for studio profile photos (see migration 017).
 const AVATAR_BUCKET = 'avatars';
@@ -230,6 +231,22 @@ export const load = async ({ locals }) => {
 				connected: !!conn,
 				email: conn?.google_account_email ?? null,
 				name: conn?.google_account_name ?? null
+			};
+		})(),
+		// QuickBooks connection status. Realm id and tokens stay server-side;
+		// only the company name and environment are safe to render.
+		quickbooks: await (async () => {
+			if (!(await isFeatureEnabled(FLAG_QUICKBOOKS_SYNC))) return { enabled: false, connected: false };
+			const { env } = serverEnv();
+			const configured = !!(env.INTUIT_CLIENT_ID && env.INTUIT_CLIENT_SECRET);
+			if (!configured) return { enabled: true, connected: false, configured: false };
+			const conn = await getQboConnection(getAdminClient(), locals.user.id);
+			return {
+				enabled: true,
+				configured: true,
+				connected: !!conn,
+				companyName: conn?.company_name ?? null,
+				environment: conn?.environment ?? null
 			};
 		})(),
 		// Which plans can actually be selected in the change-plan panel.

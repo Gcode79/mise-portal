@@ -16,6 +16,7 @@
 import { platformStripe } from '$lib/connect.js';
 import { takeRateBpsForAgency, applicationFeeFor, canTransitionInvoice } from '$lib/billing.js';
 import { sendEmail, portalBaseUrl, buildInvoiceEmail, sendInvoiceEmail } from '$lib/email.js';
+import { syncInvoiceToQbo } from './qboSync.js';
 
 /**
  * Match live invoice ids against failure activity descriptions. The webhook
@@ -145,6 +146,16 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 	const releasableCount = await countReleasableFiles(admin, project.id, milestoneId);
 	await sendInvoiceEmail({ project, agency, invoice, milestoneTitle, releasableCount, retainerLabel });
 
+	// QuickBooks mirror (behind quickbooks_sync). Fire-and-forget and
+	// non-throwing: a QBO outage must never fail the invoice issue.
+	syncInvoiceToQbo({
+		agencyId: project.agency_id,
+		invoice,
+		project,
+		event: 'created',
+		clientName: agency?.studio_name ?? null
+	});
+
 	return invoice;
 }
 
@@ -247,8 +258,10 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
 		.select('id, project_name, client_email, agency_id')
 		.eq('id', projectId)
 		.maybeSingle();
+	// Hoisted out of the if below: the QuickBooks mirror needs the same project
+	// and agency, and one lookup beats two.
+	const agency = project?.agency_id ? await getInvoiceAgency(admin, project.agency_id) : null;
 	if (project?.client_email) {
-		const agency = await getInvoiceAgency(admin, project.agency_id);
 		const studioName = agency?.studio_name || 'Your studio';
 		const whiteLabel = agency?.hide_mise_branding === true && agency?.plan === 'whitelabel';
 		const amount = (invoice.amount_cents / 100).toFixed(2);
@@ -271,6 +284,18 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
 		} catch (err) {
 			console.error('invoice void email failed:', err);
 		}
+	}
+
+	// QuickBooks mirror (behind quickbooks_sync). Voids the document we pushed
+	// at issue time; non-throwing for the same reason as issueInvoice.
+	if (project?.agency_id) {
+		syncInvoiceToQbo({
+			agencyId: project.agency_id,
+			invoice,
+			project,
+			event: 'voided',
+			clientName: agency?.studio_name ?? null
+		});
 	}
 
 	return { ...invoice, status: 'void' };
