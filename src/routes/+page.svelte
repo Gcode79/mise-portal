@@ -137,55 +137,6 @@
 			</div>
 		</div>
 
-		<div class="browser">
-			<div class="bbar">
-				<div class="dots"><i></i><i></i><i></i></div>
-				<div class="url">app.miseportal.com/acme-foods</div>
-				<div style="width:44px"></div>
-			</div>
-			<div class="bbody">
-				<aside class="side">
-					<div class="sbrand">
-						<img src="/images/mise-tunnel-mark.png" alt="" width="26" height="26" />
-						<span>Mise</span>
-					</div>
-					<div class="snav">
-						<button type="button" class="on">Projects</button>
-						<button type="button">Approvals <span class="badge">2</span></button>
-						<button type="button">Clients</button>
-					</div>
-				</aside>
-				<div class="smain">
-					<div class="phead">
-						<div><h4>Acme Foods</h4><p>Website redesign · 6 files</p></div>
-						<span class="pill amber">2 AWAITING APPROVAL</span>
-					</div>
-					<div class="frow">
-						<div class="fic">
-							<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-						</div>
-						<div class="fn"><b>Homepage mockup v3.png</b><span>Sent yesterday · viewed 2h ago</span></div>
-						<button class="approve">Approve</button>
-					</div>
-					<div class="frow">
-						<div class="fic">
-							<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-						</div>
-						<div class="fn"><b>Menu photography.zip</b><span>Sent 3 days ago</span></div>
-						<span class="pill green">APPROVED</span>
-					</div>
-					<div class="frow">
-						<div class="fic">
-							<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
-						</div>
-						<div class="fn"><b>Brand board v2.pdf</b><span>Sent last week</span></div>
-						<span class="pill green">APPROVED</span>
-					</div>
-					<div class="viewed"><i></i>Client is viewing this project now</div>
-				</div>
-			</div>
-		</div>
-		
 		<div class="hero-image-container">
 			<img src="/images/mise-hero-retire-followup.webp" alt="Client portal rising above discarded follow-up emails" class="hero-image" />
 		</div>
@@ -622,39 +573,6 @@
 	.lede { font-size: 1.15rem; color: var(--muted); max-width: 640px; margin: 0 auto 2.4rem; }
 	.cta-row { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin-bottom: 3.5rem; }
 
-	/* Browser mockup */
-	.browser { max-width: 880px; margin: 0 auto; border-radius: 12px; overflow: hidden; border: 1px solid rgba(125, 211, 252, 0.18); box-shadow: 0 40px 120px rgba(0, 0, 0, 0.6), 0 0 80px rgba(99, 102, 241, 0.1); background: var(--abyss2); text-align: left; width: 100%; }
-	.bbar { display: flex; align-items: center; gap: 0.8rem; padding: 0.7rem 1rem; background: #0D1526; border-bottom: 1px solid rgba(125, 211, 252, 0.1); }
-	.dots { display: flex; gap: 0.4rem; }
-	.dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--faint); display: block; }
-	.url { flex: 1; min-width: 0; background: var(--pill-bg); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 8px; font-size: 0.75rem; color: var(--muted); padding: 0.35rem 0.9rem; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.bbody { display: grid; grid-template-columns: 200px 1fr; min-height: 380px; }
-	.bbody > * { min-width: 0; } /* grid blowout guard: long nowrap pills/filenames must shrink, not clip */
-	.side { background: #0A101D; border-right: 1px solid rgba(125, 211, 252, 0.1); padding: 1.2rem 0.9rem; }
-	.sbrand { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 1.6rem; padding: 0 0.3rem; }
-	.sbrand img { width: 26px; height: 26px; display: block; }
-	.sbrand span { font-family: 'Fraunces', serif; font-weight: 600; font-size: 1.05rem; }
-	.snav { display: flex; flex-direction: column; gap: 0.25rem; }
-	.snav button { display: flex; align-items: center; justify-content: space-between; text-decoration: none; color: var(--muted); font-size: 0.83rem; font-weight: 500; padding: 0.55rem 0.7rem; border-radius: 9px; background: none; border: none; width: 100%; text-align: left; cursor: pointer; font-family: inherit; }
-	.snav button.on { background: rgba(99, 102, 241, 0.16); color: var(--ink); }
-	.badge { font-size: 0.68rem; font-weight: 700; background: linear-gradient(135deg, var(--cyan), var(--indigo)); color: #06121f; border-radius: 999px; padding: 0.1rem 0.5rem; }
-	.smain { padding: 1.4rem 1.5rem; }
-	.phead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.2rem; flex-wrap: wrap; gap: 0.6rem; }
-	.phead h4 { font-family: 'Fraunces', serif; font-size: 1.25rem; font-weight: 600; }
-	.phead p { font-size: 0.78rem; color: var(--muted); }
-	.pill { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; border-radius: 999px; padding: 0.3rem 0.8rem; white-space: nowrap; }
-	.pill.amber { background: rgba(251, 191, 36, 0.14); color: #FBBF24; border: 1px solid rgba(251, 191, 36, 0.3); }
-	.pill.green { background: rgba(52, 211, 153, 0.12); color: #34D399; border: 1px solid rgba(52, 211, 153, 0.3); }
-	.frow { display: flex; align-items: center; gap: 1rem; background: var(--panel); border: 1px solid rgba(125, 211, 252, 0.1); border-radius: 12px; padding: 0.85rem 1rem; margin-bottom: 0.7rem; min-width: 0; }
-	.fic { width: 36px; height: 36px; border-radius: 9px; background: rgba(99, 102, 241, 0.14); border: 1px solid rgba(125, 211, 252, 0.2); display: flex; align-items: center; justify-content: center; flex: none; }
-	.fic svg { width: 17px; height: 17px; stroke: var(--cyan); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-	.frow .fn { flex: 1; min-width: 0; }
-	.frow .fn b { display: block; font-size: 0.85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.frow .fn span { display: block; font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.approve { font-size: 0.75rem; font-weight: 700; color: #06121f; background: linear-gradient(135deg, var(--cyan), var(--indigo)); border: none; border-radius: 8px; padding: 0.45rem 1rem; cursor: pointer; white-space: nowrap; }
-	.viewed { margin-top: 1rem; font-size: 0.75rem; color: var(--muted); display: flex; align-items: center; gap: 0.5rem; }
-	.viewed i { width: 7px; height: 7px; border-radius: 50%; background: #34D399; box-shadow: 0 0 8px #34D399; }
-
 	/* Vault states strip */
 	.vault-strip { padding: 3rem 0; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
 	.vault-states { display: flex; align-items: center; justify-content: center; gap: 1.5rem; max-width: 860px; margin: 0 auto; }
@@ -873,13 +791,10 @@
 		.links .btn { white-space: nowrap; flex-shrink: 0; padding: 0.45rem 0.85rem; font-size: 0.8rem; }
 		.brand { min-width: 0; }
 		.brand span { font-size: 1.15rem; }
-		.smain { padding: 1.1rem 1rem; }
 		.foot-grid { grid-template-columns: 1fr 1fr; }
 		.hero { padding: 3.5rem 0 2rem; }
 		.hero-grid { grid-template-columns: 1fr; gap: 2rem; text-align: center; }
 		.hero-copy .cta-row { justify-content: center; }
-		.bbody { grid-template-columns: 1fr; }
-		.side { display: none; }
 		.wrap { padding: 0 1rem; }
 		footer { flex-direction: column; text-align: center; }
 	}
