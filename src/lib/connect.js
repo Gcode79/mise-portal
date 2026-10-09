@@ -41,29 +41,76 @@ export async function getConnectState(admin, email) {
 }
 
 /**
+ * True when a Stripe error means "this account id is gone" (deleted from the
+ * Dashboard, or never existed). Anything else (auth, network, rate limit)
+ * must propagate — recreating on a transient failure would orphan a live
+ * account and mint duplicates.
+ * @param {any} err
+ */
+function isAccountGoneError(err) {
+	const status = err?.statusCode ?? err?.raw?.statusCode;
+	if (status === 404) return true;
+	const msg = `${err?.message ?? ''} ${err?.raw?.message ?? ''}`.toLowerCase();
+	return msg.includes('no such account') || msg.includes('does not exist');
+}
+
+/**
+ * Decide whether a stored Connect account id can still be trusted.
+ * @param {{ retrieve: (id: string) => Promise<unknown> }} stripeAccounts e.g. stripe.accounts
+ * @param {string} storedId
+ * @returns {Promise<string | null>} the id when Stripe confirms it exists, else null (recreate)
+ */
+export async function resolveStoredConnectAccount(stripeAccounts, storedId) {
+	try {
+		await stripeAccounts.retrieve(storedId);
+		return storedId;
+	} catch (err) {
+		if (!isAccountGoneError(err)) throw err;
+		return null;
+	}
+}
+
+/**
  * Ensure the agency has a Connect Express account; create one when missing.
  * The account id is stored on the user row. Safe to call repeatedly.
+ *
+ * A stored id is verified against Stripe before use: if the account was
+ * deleted from the Dashboard after it was saved, we recreate instead of
+ * letting every onboarding attempt 500 on a dead id.
  *
  * @param {{ admin: any, agency: any }} args
  * @returns {Promise<string>} the Connect account id
  */
 export async function ensureConnectAccount({ admin, agency }) {
-	if (agency.stripe_connect_account_id) return agency.stripe_connect_account_id;
-
 	const stripe = platformStripe();
-	const account = await stripe.accounts.create({
-		type: 'express',
-		email: agency.email,
-		metadata: { mise_user_id: agency.id }
-	});
 
-	const { error } = await admin
-		.from('users')
-		.update({ stripe_connect_account_id: account.id })
-		.eq('id', agency.id);
-	if (error) throw new Error(`could not save Connect account: ${error.message}`);
+	let accountId = null;
+	if (agency.stripe_connect_account_id) {
+		accountId = await resolveStoredConnectAccount(stripe.accounts, agency.stripe_connect_account_id);
+		if (!accountId) {
+			console.warn(
+				'stored Connect account no longer exists, recreating:',
+				agency.stripe_connect_account_id
+			);
+		}
+	}
 
-	return account.id;
+	if (!accountId) {
+		const account = await stripe.accounts.create({
+			type: 'express',
+			email: agency.email,
+			metadata: { mise_user_id: agency.id }
+		});
+
+		const { error } = await admin
+			.from('users')
+			.update({ stripe_connect_account_id: account.id })
+			.eq('id', agency.id);
+		if (error) throw new Error(`could not save Connect account: ${error.message}`);
+		accountId = account.id;
+	}
+
+	return accountId;
 }
 
 /**

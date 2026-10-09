@@ -1,41 +1,13 @@
 import { json } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
-import { PLAN_PRICE_ENV, PLAN_ANNUAL_PRICE_ENV } from '$lib/pricing.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { claimStripeEvent } from '$lib/stripeWebhook.js';
+import { planKeyFromPriceId, planAndIntervalFromPriceId, resolveSubscriptionPlan } from '$lib/stripePlans.js';
 import { notifyStudioPaymentFailed, notifyStudioPaymentRecovered } from '$lib/email.js';
 import { ROLE_ADMIN } from '$lib/roles.js';
 import { isFeatureEnabled, FLAG_MISE_PARTNERS } from '$lib/features.js';
 import { normalizeRefCode, recordAttributionForFirstPayment, clawbackAttribution } from '$lib/affiliates.js';
-
-/** @param {string} priceId @param {Record<string, string | undefined>} env @returns {string | null} */
-const planKeyFromPriceId = (priceId, env) =>
-	Object.keys(PLAN_PRICE_ENV).find(
-		/** @param {string} k @returns {boolean} */
-		(k) => env[/** @type {keyof typeof PLAN_PRICE_ENV} */ (k)] === priceId
-	) ?? null;
-
-/**
- * Resolve plan key + billing interval from a Stripe price ID, checking the
- * monthly map first, then the annual map. Annual price IDs are created in
- * the Stripe Dashboard (Joshua owns it); until set, no annual price resolves
- * and annual attribution stays dormant — never misattributed.
- * @param {string | null | undefined} priceId
- * @param {Record<string, string | undefined>} env
- * @returns {{ plan: string | null, interval: 'month' | 'year' }}
- */
-const planAndIntervalFromPriceId = (priceId, env) => {
-	if (!priceId) return { plan: null, interval: 'month' };
-	for (const k of Object.keys(PLAN_PRICE_ENV)) {
-		if (env[/** @type {keyof typeof PLAN_PRICE_ENV} */ (k)] === priceId) return { plan: k, interval: 'month' };
-	}
-	for (const k of Object.keys(PLAN_ANNUAL_PRICE_ENV)) {
-		if (env[/** @type {keyof typeof PLAN_ANNUAL_PRICE_ENV} */ (k)] === priceId)
-			return { plan: k, interval: 'year' };
-	}
-	return { plan: null, interval: 'month' };
-};
 
 export const POST = async ({ request }) => {
 	// Resolved per-request: `$env/dynamic/private` compiles to an empty object
@@ -389,31 +361,10 @@ export const POST = async ({ request }) => {
 					/** @type {{ subscription_status: string; plan?: string | null; subscription_past_due_since?: string | null }} */
 					const updates = { subscription_status: subscription.status };
 					const pendingPlan = subscription.metadata?.pending_plan || null;
-					let planKey = null;
-					if (pendingPlan) {
-						// A scheduled plan change (e.g. a downgrade waiting
-						// for period end) is in flight: the ACTIVE price is
-						// the source of truth, not the stale metadata.plan.
-						for (const item of subscription.items?.data ?? []) {
-							const fromPrice = planKeyFromPriceId(item?.price?.id, env);
-							if (fromPrice) {
-								planKey = fromPrice;
-								break;
-							}
-						}
-						if (!planKey) planKey = subscription.metadata?.plan ?? null;
-					} else {
-						planKey = subscription.metadata?.plan ?? null;
-						if (!planKey) {
-							for (const item of subscription.items?.data ?? []) {
-								const fromPrice = planKeyFromPriceId(item?.price?.id, env);
-								if (fromPrice) {
-									planKey = fromPrice;
-									break;
-								}
-							}
-						}
-					}
+					// The active price is the source of truth. metadata.plan goes
+					// stale on out-of-band changes (Dashboard edits, coupons), so
+					// it is only a fallback when the price doesn't resolve.
+					const planKey = resolveSubscriptionPlan(subscription, env);
 					if (planKey) updates.plan = planKey;
 					// Leaving past_due clears the grace clock.
 					if (subscription.status !== 'past_due') updates.subscription_past_due_since = null;
