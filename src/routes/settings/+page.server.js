@@ -739,7 +739,13 @@ export const actions = {
 		} catch (err) {
 			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
 			console.error('Portal error:', err);
-			return fail(500, { error: 'Failed to launch billing portal. Check that the customer portal is enabled in your Stripe Dashboard.', planChange: true });
+			const stripeMsg = /** @type {any} */ (err)?.message;
+			return fail(500, {
+				error: stripeMsg
+					? `Billing portal error: ${stripeMsg}`
+					: 'Failed to launch billing portal. Check that the customer portal is enabled in your Stripe Dashboard.',
+				planChange: true
+			});
 		}
 	},
 
