@@ -717,15 +717,29 @@ export const actions = {
 				.single();
 
 			let customerId = userRecord?.stripe_customer_id;
+
+			// The stored ID may be stale (deleted customer, or test/live mode
+			// mismatch). Verify it exists before trusting it; fall back to an
+			// email lookup and heal the stored value.
+			const healCustomerId = async (/** @type {string} */ id) => {
+				await getAdminClient()
+					.from('users')
+					.upsert({ email: user.email, stripe_customer_id: id }, { onConflict: 'email' });
+			};
+			if (customerId) {
+				try {
+					await stripe.customers.retrieve(customerId);
+				} catch {
+					customerId = null; // Stale — fall through to email lookup.
+				}
+			}
 			if (!customerId) {
 				const customers = await stripe.customers.list({ email: user.email, limit: 1 });
 				if (customers.data.length > 0) {
 					customerId = customers.data[0].id;
 					// Server-only write: stripe_customer_id is not writable by
 					// the authenticated role (revoked in migration 035).
-					await getAdminClient()
-						.from('users')
-						.upsert({ email: user.email, stripe_customer_id: customerId }, { onConflict: 'email' });
+					await healCustomerId(customerId);
 				}
 			}
 
