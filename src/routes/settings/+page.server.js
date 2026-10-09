@@ -673,7 +673,7 @@ export const actions = {
 				billing_address_collection: 'auto',
 				phone_number_collection: { enabled: false },
 				automatic_tax: { enabled: false },
-				allow_promotion_codes: false,
+				allow_promotion_codes: true,
 				payment_method_collection: 'always',
 				submit_type: 'auto',
 				integration_identifier: 'hosted_web_0001',
