@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import { theme, initTheme, toggleTheme } from '$lib/theme.js';
 	import { slideover } from '$lib/slideover.svelte.js';
+	import { reveal } from '$lib/actions/reveal.js';
+	import { countup } from '$lib/actions/countup.js';
 
 	let { data } = $props();
 
@@ -24,6 +26,31 @@
 	});
 
 	let shareState = $state('');
+
+	// Vault strip living demo (motion treatment 2026-10-09): cycles beats
+	// 1 → 2 → 3 (Locked → Payment clears → Released), 2.8s each. Pauses on
+	// hover and when scrolled out of view; static under reduced motion.
+	let vaultBeat = $state(1);
+	let vaultHover = $state(false);
+	let vaultVisible = $state(true);
+	let vaultStripEl = $state(null);
+	const reduceMotion =
+		typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+	$effect(() => {
+		if (vaultHover || !vaultVisible || reduceMotion) return;
+		const id = setInterval(() => {
+			vaultBeat = vaultBeat >= 3 ? 1 : vaultBeat + 1;
+		}, 2800);
+		return () => clearInterval(id);
+	});
+	onMount(() => {
+		if (!vaultStripEl || typeof IntersectionObserver === 'undefined') return;
+		const io = new IntersectionObserver(([e]) => (vaultVisible = e.isIntersecting), {
+			threshold: 0.2
+		});
+		io.observe(vaultStripEl);
+		return () => io.disconnect();
+	});
 
 	async function shareSite() {
 		const data = {
@@ -114,7 +141,7 @@
 			<a href="#pricing">Pricing</a>
 			<a href="/login" class="signin-link">Sign in</a>
 			<a class="btn btn-pri btn-sm" href="#founding-watch">Join waitlist</a>
-			<button type="button" class="theme-toggle" onclick={shareSite} aria-label="Share Mise" title={shareState || 'Share this site'}>
+			<button type="button" class="theme-toggle share-toggle" onclick={shareSite} aria-label="Share Mise" title={shareState || 'Share this site'}>
 				<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
 			</button>
 			<button type="button" class="theme-toggle" onclick={toggleTheme} aria-label={$theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'} title="Toggle color theme">
@@ -131,54 +158,58 @@
 <header class="hero">
 	<div class="wrap hero-grid">
 		<div class="hero-copy">
-			<span class="eyebrow">EVERYTHING IN ITS PLACE</span>
-			<h1>The client portal <em class="grad">creative studios</em> deserve.</h1>
-			<p class="tagline">Your work. Your terms. Your vault.</p>
-			<p class="lede">Your clients review and approve the work. Final deliverables stay locked until payment clears — then release automatically. Vault locking ships at launch.</p>
-			<div class="cta-row">
+			<span class="eyebrow" use:reveal>EVERYTHING IN ITS PLACE</span>
+			<h1 use:reveal={{ delay: 140 }}>The client portal <em class="grad">creative studios</em> deserve.</h1>
+			<p class="tagline" use:reveal={{ delay: 280 }}>Your work. Your terms. Your vault.</p>
+			<p class="lede" use:reveal={{ delay: 420 }}>Your clients review and approve the work. Final deliverables stay locked until payment clears — then release automatically. Vault locking ships at launch.</p>
+			<div class="cta-row" use:reveal={{ delay: 560 }}>
 				<a class="btn btn-pri" href="#founding-watch">Join waitlist</a>
 				<a class="btn btn-ghost" href="#pricing">See plans</a>
 			</div>
 		</div>
 
-		<div class="hero-image-container">
+		<div class="hero-image-container" use:reveal={{ delay: 700 }}>
 			<img src="/images/mise-hero-retire-followup.webp" alt="Client portal rising above discarded follow-up emails" class="hero-image" />
 		</div>
 	</div>
 </header>
 
-<div class="vault-strip">
+<div class="vault-strip" bind:this={vaultStripEl} data-beat={vaultBeat} onmouseenter={() => (vaultHover = true)} onmouseleave={() => (vaultHover = false)}>
 	<div class="wrap">
 		<div class="vault-states">
-			<div class="vstate">
+			<div class="vstate is-locked">
 				<div class="vicon locked">
 					<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
 				</div>
 				<p class="vlabel">Locked</p>
 				<p class="vdesc">Final files secured, awaiting payment</p>
+				<span class="vprog" aria-hidden="true"><span></span></span>
 			</div>
-			<div class="varrow" aria-hidden="true">→</div>
-			<div class="vstate">
+			<div class="varrow a1" aria-hidden="true">→</div>
+			<div class="vstate is-paying">
 				<div class="vicon paying">
 					<svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
 				</div>
 				<p class="vlabel">Payment clears</p>
 				<p class="vdesc">Client pays through the portal</p>
+				<span class="vprog" aria-hidden="true"><span></span></span>
 			</div>
-			<div class="varrow" aria-hidden="true">→</div>
-			<div class="vstate">
+			<div class="varrow a2" aria-hidden="true">→</div>
+			<div class="vstate is-open">
 				<div class="vicon open">
 					<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+					<span class="vrelease" aria-hidden="true"><i></i><i></i><i></i></span>
 				</div>
 				<p class="vlabel">Released</p>
 				<p class="vdesc">Files unlock automatically</p>
+				<span class="vprog" aria-hidden="true"><span></span></span>
 			</div>
 		</div>
 	</div>
 </div>
 
 <section class="notfor" id="notfor">
-	<div class="wrap">
+	<div class="wrap" use:reveal>
 		<p class="kicker">WHO IT'S NOT FOR</p>
 		<h2>If you <em>like</em> the chaos, keep it.</h2>
 		<p class="lede">Mise isn't a chat app, an inbox, or another bloated project manager. It's the opposite of a Slack channel where finals go to die, an email thread nobody can search, and a Monday board your clients will never open. If your clients already pay on time and never lose a file — you genuinely don't need us.</p>
@@ -187,10 +218,10 @@
 
 <section class="product" id="product">
 	<div class="wrap">
-		<p class="kicker">HOW IT WORKS</p>
-		<h2>Convenient for creator and client.</h2>
+		<p class="kicker" use:reveal>HOW IT WORKS</p>
+		<h2 use:reveal={{ delay: 100 }}>Convenient for creator and client.</h2>
 		<div class="steps">
-			<div class="step">
+			<div class="step" use:reveal>
 				<div class="icon">
 					<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
 				</div>
@@ -198,7 +229,7 @@
 				<h3>Every client, sealed off</h3>
 				<p>One link per client, each in their own workspace. They see only their work — never your other clients, never your internals.</p>
 			</div>
-			<div class="step">
+			<div class="step" use:reveal={{ delay: 120 }}>
 				<div class="icon">
 					<svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
 				</div>
@@ -206,7 +237,7 @@
 				<h3>Approvals without the chase</h3>
 				<p>Drop in files and designs; clients approve in the same place. No more digging through email threads for a yes.</p>
 			</div>
-			<div class="step vault-step">
+			<div class="step vault-step" use:reveal={{ delay: 240 }}>
 				<div class="icon">
 					<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
 				</div>
@@ -219,7 +250,7 @@
 </section>
 
 <section class="vault" id="vault">
-	<div class="wrap">
+	<div class="wrap" use:reveal>
 		<p class="kicker">MEET THE VAULT</p>
 		<h2>Your work shouldn't leave your hands <em>before</em> you're ready.</h2>
 		<div class="vault-flex">
@@ -236,18 +267,18 @@
 
 <section class="objections" id="objections">
 	<div class="wrap">
-		<p class="kicker">FAIR QUESTIONS</p>
-		<h2>What you're <em>actually</em> wondering.</h2>
+		<p class="kicker" use:reveal>FAIR QUESTIONS</p>
+		<h2 use:reveal={{ delay: 100 }}>What you're <em>actually</em> wondering.</h2>
 		<div class="obj-grid">
-			<div class="obj">
+			<div class="obj" use:reveal>
 				<h3>Will my clients use this?</h3>
 				<p>They don't need an account. One link, no login — they see their files, approve, and pay. If they can open an email, they can use Mise.</p>
 			</div>
-			<div class="obj">
+			<div class="obj" use:reveal={{ delay: 120 }}>
 				<h3>Is my work safe here?</h3>
 				<p>Files are encrypted in transit and at rest. Only you and the client you invite can see a project. We never use your work for anything.</p>
 			</div>
-			<div class="obj">
+			<div class="obj" use:reveal={{ delay: 240 }}>
 				<h3>What if a client won't pay?</h3>
 				<p>That's the point. The vault holds their files until payment clears. No more sending finals and hoping.</p>
 			</div>
@@ -257,15 +288,15 @@
 
 <section class="pricing" id="pricing">
 	<div class="wrap">
-		<div class="head">
+		<div class="head" use:reveal>
 			<p class="kicker">PRICING</p>
 			<h2>Simple plans, <em>serious</em> value.</h2>
 		</div>
-		<div class="plans">
+		<div class="plans" use:reveal={{ delay: 120 }}>
 			<div class="plan">
 				<h3>Solo</h3>
 				<p class="for">For independent studios getting organized.</p>
-				<p class="price">$29<small>/month</small></p>
+				<p class="price"><span use:countup={{ value: 29, format: (n) => `$${n}` }}>$29</span><small>/month</small></p>
 				<ul>
 					<li>Up to 5 clients</li>
 					<li>100 GB file vault</li>
@@ -280,7 +311,7 @@
 				<span class="tag">MOST POPULAR</span>
 				<h3>Studio</h3>
 				<p class="for">For growing studios with more clients.</p>
-				<p class="price">$49<small>/month</small></p>
+				<p class="price"><span use:countup={{ value: 49, format: (n) => `$${n}` }}>$49</span><small>/month</small></p>
 				<ul>
 					<li>Everything in Solo</li>
 					<li>Up to 25 clients</li>
@@ -300,7 +331,7 @@
 					<h3>White-Label</h3>
 				{/if}
 				<p class="for">For agencies that want it to look like theirs.</p>
-				<p class="price">$99<small>/month</small></p>
+				<p class="price"><span use:countup={{ value: 99, format: (n) => `$${n}` }}>$99</span><small>/month</small></p>
 				<ul>
 					<li>Everything in Studio</li>
 					<li>Unlimited clients</li>
@@ -332,7 +363,7 @@
 </section>
 
 <section class="switch" id="switch">
-	<div class="wrap">
+	<div class="wrap" use:reveal>
 		<p class="kicker">SWITCHING</p>
 		<h2>Bring your mess. <em>Leave</em> with a system.</h2>
 		<p class="lede">No migration project, no export rituals. Download your files from Drive or Dropbox, drag them into your vault, and send each client a magic link — you can be running the same afternoon. Your clients install nothing; they open a link.</p>
@@ -340,7 +371,7 @@
 </section>
 
 <section class="story" id="story">
-	<div class="wrap">
+	<div class="wrap" use:reveal>
 		<p class="kicker">WHY "MISE"</p>
 		<h2>Called <em>Mise</em> twice over.</h2>
 		<div class="story-grid">
@@ -360,7 +391,7 @@
 </section>
 
 <section class="faq" id="faq">
-	<div class="wrap">
+	<div class="wrap" use:reveal>
 		<p class="kicker">QUESTIONS</p>
 		<h2>Asked <em>often</em>.</h2>
 		<div class="faq-list">
@@ -386,9 +417,9 @@
 
 <section class="founding" id="founding">
 	<div class="wrap">
-		<div class="head">
+		<div class="head" use:reveal>
 			<p class="kicker">FOUNDING STUDIOS</p>
-			<h2>Lock <em>3%</em> for life.</h2>
+			<h2>Lock <em><span use:countup={{ value: 3, format: (n) => `${n}%` }}>3%</span></em> for life.</h2>
 			<div class="fee-blocks">
 				<div class="fee-block">
 					<h4>Your founding rate, locked.</h4>
@@ -404,7 +435,7 @@
 				</div>
 			</div>
 		</div>
-		<div class="found-inner">
+		<div class="found-inner" use:reveal>
 			<ul class="found-list">
 				<li>Portal live in a day — we set it up with you.</li>
 				<li>Finals locked until invoices clear, from the first client.</li>
@@ -417,7 +448,7 @@
 			</div>
 		</div>
 
-		<div class="watch" id="founding-watch">
+		<div class="watch" id="founding-watch" use:reveal>
 			<h3>Get notified at cutover</h3>
 			<form onsubmit={submitInterest} novalidate>
 				<fieldset class="challenge-group">
@@ -447,7 +478,7 @@
 </section>
 
 <section class="final">
-	<div class="wrap">
+	<div class="wrap" use:reveal>
 		<img src="/images/mise-tunnel-mark.png" alt="Mise" width="72" height="72" />
 		<h2>Ready when <em>you</em> are.</h2>
 		<p class="lede" style="margin-bottom:2rem">Join the waitlist. We'll notify you at launch.</p>
@@ -517,6 +548,8 @@
 		--foot-lo: rgba(240, 245, 250, 0.35);
 		--foot-border: rgba(255, 255, 255, 0.06);
 		--band-bg: #070C14;
+		--ease-cinema: cubic-bezier(0.22, 1, 0.36, 1);
+		--ease-snap: cubic-bezier(0.3, 0, 0.2, 1);
 	}
 	:root[data-theme='light'] {
 		--abyss: #F6F8FC;
@@ -538,7 +571,7 @@
 
 	* { margin: 0; padding: 0; box-sizing: border-box; }
 	:global(body) { background: var(--abyss); color: var(--ink); font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; line-height: 1.6; }
-	.wrap { max-width: 1120px; margin: 0 auto; padding: 0 1.5rem; }
+	.wrap { max-width: 1280px; margin: 0 auto; padding: 0 1.5rem; }
 	.grad { background: linear-gradient(135deg, var(--cyan), var(--indigo)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 	em { font-family: 'Fraunces', serif; font-style: italic; }
 
@@ -566,7 +599,7 @@
 	.btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 	/* Hero */
-	.hero { padding: 5.5rem 0 4rem; text-align: center; position: relative; overflow: hidden; }
+	.hero { padding: 5.5rem 0 4rem; position: relative; overflow: hidden; }
 	.hero .wrap { max-width: 1400px; }
 	.hero-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 4rem; align-items: center; text-align: left; width: 100%; }
 	.hero-copy .eyebrow { margin-bottom: 1.25rem; }
@@ -576,10 +609,88 @@
 	.eyebrow { display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: var(--cyan); border: 1px solid rgba(125, 211, 252, 0.3); border-radius: 999px; padding: 0.45rem 1.1rem; margin-bottom: 1.75rem; }
 	h1 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(2.6rem, 6vw, 4.4rem); letter-spacing: -0.02em; line-height: 1.08; margin-bottom: 1.4rem; }
 	.tagline { font-family: 'Fraunces', serif; font-style: italic; font-size: clamp(1.15rem, 2.4vw, 1.45rem); color: var(--ink); margin-bottom: 1.1rem; letter-spacing: -0.01em; }
-	.lede { font-size: 1.15rem; color: var(--muted); max-width: 640px; margin: 0 auto 2.4rem; }
+	.lede { font-size: 1.15rem; color: var(--muted); max-width: 640px; margin: 0 0 2.4rem; }
+	/* The final closer keeps its centered lede — everywhere else reads left. */
+	.final .lede { margin-left: auto; margin-right: auto; }
 	.cta-row { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin-bottom: 3.5rem; }
 
 	/* Vault states strip */
+	/* ---- Motion treatment (2026-10-09) ---- */
+	/* The landing page's one reveal primitive: fade only, slow, soft landing. */
+	.rv { opacity: 0; }
+	.rv-in { opacity: 1; transition: opacity 0.9s var(--ease-cinema); transition-delay: var(--rv-delay, 0ms); }
+
+	/* Hero atmosphere: ambient gradient drift + slow Ken Burns on the image. */
+	.hero::before { animation: hero-drift 30s ease-in-out infinite alternate; }
+	@keyframes hero-drift {
+		from { transform: translate3d(-40px, -18px, 0); }
+		to { transform: translate3d(40px, 18px, 0); }
+	}
+	.hero-image { animation: ken-burns 24s ease-in-out infinite alternate; will-change: transform; }
+	@keyframes ken-burns {
+		from { transform: scale(1); }
+		to { transform: scale(1.06); }
+	}
+
+	/* Vault strip living demo: beats 1→2→3, 2.8s each. The active card glows,
+	   the others dim; progress bars keep time; dots rise on release. */
+	.vault-strip .vstate { transition: opacity 0.5s var(--ease-cinema); }
+	.vault-strip[data-beat='1'] .vstate:not(.is-locked),
+	.vault-strip[data-beat='2'] .vstate:not(.is-paying),
+	.vault-strip[data-beat='3'] .vstate:not(.is-open) { opacity: 0.45; }
+	.vault-strip[data-beat='1'] .vicon.locked { --glow: rgba(251, 191, 36, 0.4); animation: beat-glow 2.8s var(--ease-cinema); }
+	.vault-strip[data-beat='2'] .vicon.paying { --glow: rgba(125, 211, 252, 0.4); animation: beat-glow 2.8s var(--ease-cinema); }
+	.vault-strip[data-beat='3'] .vicon.open { --glow: rgba(52, 211, 153, 0.4); animation: beat-glow 2.8s var(--ease-cinema); }
+	@keyframes beat-glow {
+		0% { box-shadow: 0 0 0 transparent; }
+		30% { box-shadow: 0 0 36px var(--glow); }
+		100% { box-shadow: 0 0 10px transparent; }
+	}
+	.vault-strip[data-beat='2'] .varrow.a1 { animation: arrow-nudge 2.8s var(--ease-cinema); }
+	@keyframes arrow-nudge {
+		0%, 100% { transform: scale(1); opacity: 0.7; }
+		30% { transform: scale(1.35); opacity: 1; }
+	}
+	.vprog { display: block; height: 2px; background: rgba(125, 211, 252, 0.15); border-radius: 2px; margin-top: 0.75rem; overflow: hidden; }
+	.vprog > span { display: block; height: 100%; width: 0; background: var(--cyan); border-radius: 2px; }
+	.vault-strip[data-beat='1'] .is-locked .vprog > span,
+	.vault-strip[data-beat='2'] .is-paying .vprog > span,
+	.vault-strip[data-beat='3'] .is-open .vprog > span { animation: vfill 2.8s linear; }
+	@keyframes vfill { from { width: 0; } to { width: 100%; } }
+	.vicon { position: relative; }
+	.vrelease { position: absolute; left: 50%; bottom: 72%; width: 0; height: 0; pointer-events: none; }
+	.vrelease i { position: absolute; left: -3px; bottom: 0; width: 6px; height: 6px; border-radius: 50%; background: #34d399; opacity: 0; }
+	.vault-strip[data-beat='3'] .vrelease i { animation: vrelease-rise 2.8s var(--ease-cinema) infinite; }
+	.vault-strip[data-beat='3'] .vrelease i:nth-child(2) { animation-delay: 0.25s; }
+	.vault-strip[data-beat='3'] .vrelease i:nth-child(3) { animation-delay: 0.5s; }
+	@keyframes vrelease-rise {
+		0% { transform: translateY(0); opacity: 0; }
+		20% { opacity: 0.9; }
+		70% { transform: translateY(-34px); opacity: 0; }
+		100% { transform: translateY(-34px); opacity: 0; }
+	}
+	@media (max-width: 640px) {
+		.vault-strip[data-beat='2'] .varrow.a1 { animation: arrow-glow-m 2.8s var(--ease-cinema); }
+	}
+	@keyframes arrow-glow-m {
+		0%, 100% { opacity: 0.6; }
+		30% { opacity: 1; }
+	}
+
+	/* Snappy contrast layer: buttons stay fast against the slow page. */
+	.btn:hover { transform: translateY(-1px); filter: brightness(1.07); }
+
+	@media (prefers-reduced-motion: reduce) {
+		.rv, .rv-in { opacity: 1 !important; transition: none !important; }
+		.hero::before, .hero-image { animation: none !important; }
+		.vault-strip .vstate { opacity: 1 !important; }
+		.vault-strip .vicon { animation: none !important; }
+		.vault-strip .varrow.a1 { animation: none !important; }
+		.vault-strip .vprog > span { animation: none !important; width: 100%; }
+		.vrelease { display: none !important; }
+		.btn:hover { transform: none; }
+	}
+
 	.vault-strip { padding: 3rem 0; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
 	.vault-states { display: flex; align-items: center; justify-content: center; gap: 1.5rem; max-width: 860px; margin: 0 auto; }
 	.vstate { text-align: center; flex: 1; max-width: 220px; }
@@ -625,7 +736,7 @@
 
 	/* Pricing */
 	.pricing { padding: 3rem 0 3.5rem; }
-	.pricing .head { text-align: center; margin-bottom: 3rem; }
+	.pricing .head { margin-bottom: 3rem; }
 	.plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; align-items: stretch; }
 	.plan { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 2.4rem 2rem; display: flex; flex-direction: column; }
 	.plan.hot { border: 1px solid rgba(125, 211, 252, 0.45); box-shadow: 0 0 50px rgba(99, 102, 241, 0.18); position: relative; }
@@ -647,11 +758,11 @@
 	.fee-math p:last-child { margin-bottom: 0; }
 
 	/* Switching */
-	.switch { padding: 3rem 0; text-align: center; }
+	.switch { padding: 3rem 0; }
 	.switch .lede { max-width: 640px; }
 
 	/* Meet the vault */
-	.vault { padding: 3.5rem 0; text-align: center; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
+	.vault { padding: 3.5rem 0; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
 	.vault h2 { max-width: 700px; margin-left: auto; margin-right: auto; }
 	.vault-flex { display: flex; gap: 2rem; align-items: center; }
 	/* Image-left / text-right on desktop — the mirror of the hero. Applied with
@@ -665,12 +776,12 @@
 	.vault-image { width: 100%; max-width: 480px; height: auto; border-radius: 16px; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2); object-fit: cover; }
 
 	/* Who it's not for */
-	.notfor { padding: 3rem 0; text-align: center; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
+	.notfor { padding: 3rem 0; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
 	.notfor .lede { max-width: 660px; }
 
 	/* Founding studios */
 	.founding { padding: 3rem 0 2.5rem; }
-	.founding .head { text-align: center; margin-bottom: 2.75rem; }
+	.founding .head { margin-bottom: 2.75rem; }
 	.fee-blocks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; max-width: 960px; margin: 2rem auto 0; text-align: left; }
 	.fee-block { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 1.6rem; }
 	.fee-block h4 { font-size: 1rem; font-weight: 700; margin-bottom: 0.6rem; color: var(--ink); }
@@ -769,16 +880,22 @@
 		.links { gap: 0.7rem; }
 		.links a:not(.btn):not(.signin-link) { display: none; }
 		.links .btn { white-space: nowrap; flex-shrink: 0; padding: 0.45rem 0.85rem; font-size: 0.8rem; }
+		/* Narrow phones: the share toggle steps aside so the row fits 360px.
+		   Priority is brand → waitlist CTA → sign in → theme; phones have a
+		   native share sheet anyway. */
+		@media (max-width: 560px) {
+			.links .share-toggle { display: none; }
+			.links { gap: 0.55rem; }
+		}
 		.brand { min-width: 0; }
 		.brand span { font-size: 1.15rem; }
 		.foot-grid { grid-template-columns: 1fr 1fr; }
 		.hero { padding: 3.5rem 0 2rem; }
-		.hero-grid { grid-template-columns: 1fr; gap: 2rem; text-align: center; }
-		.hero-copy .cta-row { justify-content: center; }
+		.hero-grid { grid-template-columns: 1fr; gap: 2rem; }
+		.hero-copy .cta-row { justify-content: flex-start; }
 		.vault-flex { flex-direction: column; align-items: stretch; }
 		/* Stacked on phone: copy first, image below it — undo the desktop order. */
 		.vault-flex .vault-image { order: 0; }
-		.vault-copy { text-align: center; }
 		.vault-image { max-width: 100%; margin: 1.5rem auto 0.5rem; }
 		.wrap { padding: 0 1rem; }
 		footer { flex-direction: column; text-align: center; }
