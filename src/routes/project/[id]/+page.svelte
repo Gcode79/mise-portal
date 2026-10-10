@@ -15,12 +15,8 @@
 	let brandInk = $derived(inkForBrand(brand.brandColor));
 	let activeTab = $state('vault');
 	let previewOpen = $state(false);
-	let showRevisionForm = $state(false);
-	let confirmingApprove = $state(false);
-	let confirmingUnapprove = $state(false);
 	// Double-submit guard: the server also dedups identical revision requests
 	// inside 60 seconds, but disabling the button is the immediate feedback.
-	let sendingRevision = $state(false);
 	// Checkout state: which invoice is starting checkout, and any inline
 	// failure message. Inline, not alert() — a native dialog on mobile
 	// feels broken and gives no retry path.
@@ -80,9 +76,9 @@
 				await invalidateAll();
 				checkoutError = 'This invoice is already paid — no further action needed.';
 			} else {
-				checkoutError =
-					(raw ? raw + ' ' : '') +
-					"Checkout couldn't start — try again, or contact your studio if it keeps failing.";
+				// Server messages are sanitized (raw Stripe errors never reach
+				// the client) — display as-is, with a generic fallback.
+				checkoutError = raw || "Checkout couldn't start — try again, or contact your studio if it keeps failing.";
 			}
 		}
 	}
@@ -95,13 +91,11 @@
 	/** @param {any} f */
 	function openVaultPreview(f) {
 		vaultPreview = { src: `/vault/${data.project.id}/preview/${f.id}`, name: f.file_name, locked: !f.released_at };
-		showRevisionForm = false;
 		previewOpen = true;
 	}
 	function closePreview() {
 		previewOpen = false;
 		vaultPreview = null;
-		showRevisionForm = false;
 	}
 
 	// After the studio issues an invoice, the form POST reloads the page and
@@ -520,73 +514,7 @@
 				</div>
 			</div>
 			<div class="preview-foot">
-				{#if !vaultPreview && data.deliverable && data.deliverable.status === 'pending_approval' && !form?.deliverableId}
-					<!-- Approve / revise is the CLIENT's leg: the owner sees the
-					     deliverable but cannot approve their own work. The server
-					     actions enforce the same role check. -->
-					{#if isClientViewer}
-					{#if form?.revisionSent}
-						<p class="form-success">Your revision notes are on their way — your studio will respond shortly.</p>
-					{:else if showRevisionForm}
-						<form method="POST" action="?/requestRevision" class="revision-form" onsubmit={() => (sendingRevision = true)}>
-							<input type="hidden" name="deliverable_id" value={data.deliverable.id} />
-							<label class="revision-label" for="revision-notes">
-								Describe the changes you'd like:
-							</label>
-							<textarea
-								id="revision-notes"
-								name="notes"
-								rows="4"
-								required
-								placeholder="e.g. The headline feels too small — could we try a bolder weight?"
-								class="revision-notes"
-							></textarea>
-							<div class="revision-actions">
-								<button
-									type="button"
-									class="btn-ghost"
-									onclick={() => (showRevisionForm = false)}
-								>
-									Cancel
-								</button>
-								<button type="submit" class="btn-brand" disabled={sendingRevision}>
-									{sendingRevision ? 'Sending…' : 'Send to Studio'}
-								</button>
-							</div>
-						</form>
-						{#if form?.error}
-							<p class="form-error">{form.error}</p>
-						{/if}
-					{:else}
-						<p class="preview-hint">
-							If this meets your requirements, approve it below.
-						</p>
-						<form method="POST" action="?/approve" class="approval-form">
-							<input type="hidden" name="deliverable_id" value={data.deliverable.id} />
-							<button
-								type="button"
-								class="btn-ghost"
-								onclick={() => (showRevisionForm = true)}
-							>
-								Request Revision
-							</button>
-							{#if !confirmingApprove}
-								<button type="button" class="btn-brand" onclick={() => (confirmingApprove = true)}>
-									Approve Asset
-								</button>
-							{:else}
-								<button type="submit" class="btn-brand">Confirm approval</button>
-								<button type="button" class="btn-ghost" onclick={() => (confirmingApprove = false)}>
-									Cancel
-								</button>
-							{/if}
-						</form>
-						{#if form?.error}
-							<p class="form-error">{form.error}</p>
-						{/if}
-					{/if}
-					{/if}
-				{:else if vaultPreview}
+				{#if vaultPreview}
 					<p class="preview-hint">
 						Locked preview — the full file unlocks when its invoice is paid.
 		{#if (data.invoices ?? []).length === 0}
@@ -601,21 +529,6 @@
 				{:else}
 					<div class="approved-banner">
 						<p class="approved-text">This asset has been approved.</p>
-						{#if isClientViewer}
-							{#if !confirmingUnapprove}
-								<button type="button" class="btn-ghost btn-sm" onclick={() => (confirmingUnapprove = true)}>
-									Undo approval
-								</button>
-							{:else}
-								<form method="POST" action="?/unapprove" class="approval-form">
-									<input type="hidden" name="deliverable_id" value={data.deliverable.id} />
-									<button type="submit" class="btn-ghost btn-sm">Confirm undo</button>
-									<button type="button" class="btn-ghost btn-sm" onclick={() => (confirmingUnapprove = false)}>
-										Keep approval
-									</button>
-								</form>
-							{/if}
-						{/if}
 					</div>
 				{/if}
 			</div>
@@ -838,17 +751,6 @@
 										<button type="submit" class="btn-ghost danger">Void</button>
 									</form>
 								{/if}
-								{#if isClientViewer && c.status === 'sent'}
-									<form method="POST" action="?/signContract" class="invoice-form sign-form">
-										<input type="hidden" name="contract_id" value={c.id} />
-										<label class="field">
-											Type your full name to sign
-											<input type="text" name="signer_name" required maxlength="120"
-												placeholder="Your full legal name" class="input" />
-										</label>
-										<button type="submit" class="btn-brand">Sign contract</button>
-									</form>
-								{/if}
 							</div>
 						</li>
 					{/each}
@@ -875,7 +777,7 @@
 		every answer saves or none does. v1: no conditional logic, no file
 		uploads, no multi-page flow.
 		-->
-		{#if data.canIssueInvoice || isClientViewer}
+		{#if data.canIssueInvoice}
 		<section class="retainer-section">
 			<h3 class="section-title">Client intake</h3>
 			{#if data.canIssueInvoice}
@@ -919,33 +821,6 @@
 						The studio hasn't added intake questions yet.
 					{/if}
 				</p>
-			{:else if isClientViewer}
-				<form method="POST" action="?/submitIntake" class="invoice-form intake-answer-form">
-					{#each data.intakeQuestions as q (q.id)}
-						<label class="field">
-							{q.question_text}
-							{#if q.is_required}<span class="required-mark" title="Required">*</span>{/if}
-							{#if q.question_type === 'select'}
-								<select name="answer_{q.id}" class="input" required={q.is_required}>
-									<option value="">Choose…</option>
-									{#each q.options as opt (opt)}
-										<option value={opt} selected={(data.intakeAnswers ?? {})[q.id] === opt}>{opt}</option>
-									{/each}
-								</select>
-							{:else if q.question_type === 'textarea'}
-								<textarea name="answer_{q.id}" rows="4" maxlength="5000" class="input"
-									required={q.is_required}>{(data.intakeAnswers ?? {})[q.id] ?? ''}</textarea>
-							{:else}
-								<input type="text" name="answer_{q.id}" maxlength="5000" class="input"
-									required={q.is_required} value={(data.intakeAnswers ?? {})[q.id] ?? ''} />
-							{/if}
-						</label>
-					{/each}
-					<button type="submit" class="btn-brand">Submit answers</button>
-				</form>
-				{#if form?.intakeSubmitted}
-					<p class="form-success">Answers submitted — visible to the studio in the project dashboard.</p>
-				{/if}
 			{/if}
 
 			{#if data.canIssueInvoice && (data.intakeQuestions ?? []).length > 0}
@@ -1163,39 +1038,6 @@
 		display: flex;
 		gap: 1rem;
 		margin: 0;
-	}
-	.revision-form {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-		margin: 0;
-	}
-	.revision-label {
-		font-size: 0.875rem;
-		font-weight: 600;
-		color: var(--ink);
-	}
-	.revision-notes {
-		width: 100%;
-		box-sizing: border-box;
-		padding: 0.75rem;
-		border: 1px solid var(--border);
-		border-radius: var(--radius-control);
-		font-size: 0.9rem;
-		font-family: inherit;
-		resize: vertical;
-		background: var(--surface-2);
-		color: var(--ink);
-	}
-	.revision-notes:focus {
-		outline: none;
-		border-color: var(--brand, #6c4cf1);
-		box-shadow: 0 0 0 3px rgba(108, 76, 241, 0.12);
-	}
-	.revision-actions {
-		display: flex;
-		gap: 0.75rem;
-		justify-content: flex-end;
 	}
 	.vault-section { margin-top: 2rem; }
 	.deliverable-section { margin-bottom: 0; }
@@ -1731,11 +1573,6 @@
 		font-family: var(--font-mono);
 		font-size: 0.8em;
 	}
-	.sign-form {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
 	/* Intake questionnaire. */
 	.checkbox-field {
 		flex-direction: row;
@@ -1745,11 +1582,6 @@
 	.required-mark {
 		color: var(--err);
 		font-weight: 700;
-	}
-	.intake-answer-form {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
 	}
 	.subsection-title {
 		font-size: 0.95rem;

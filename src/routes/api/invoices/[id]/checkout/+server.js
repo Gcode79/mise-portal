@@ -61,6 +61,18 @@ export const POST = async ({ params, request, locals, url }) => {
 		return json({ url: checkoutUrl });
 	} catch (err) {
 		console.error('invoice checkout failed:', err);
-		throw error(400, err instanceof Error ? err.message : 'Could not start checkout.');
+		// Defense-in-depth: only hand-written, client-safe messages pass
+		// through. Anything unexpected (bugs, network errors, SDK changes)
+		// gets the generic message — raw internals never reach the client.
+		const msg = err instanceof Error ? err.message : '';
+		const safe =
+			/^Invoice is .*; only sent or overdue invoices can be paid\.$/.test(msg) ||
+			/^Invoice has no connected account\.$/.test(msg) ||
+			/^Invoice not found on this project\.$/.test(msg) ||
+			/^Could not verify the existing checkout session/.test(msg) ||
+			/^A payment for this invoice is already processing/.test(msg) ||
+			/^Could not record the checkout session:/.test(msg) ||
+			/^Could not start checkout — please try again/.test(msg);
+		throw error(400, safe ? msg : 'Could not start checkout — please try again, or contact your studio if it keeps failing.');
 	}
 };
