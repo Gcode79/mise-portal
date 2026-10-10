@@ -347,7 +347,7 @@ describe('createCheckoutSession', () => {
 
 		assert.match(url, /^https:\/\/checkout\.stripe\.com\/pay\//);
 		assert.equal(stripe.calls.create.length, 1);
-		assert.equal(stripe.calls.create[0].idempotencyKey, 'mise-checkout-inv_1-none');
+		assert.match(stripe.calls.create[0].idempotencyKey, /^mise-checkout-inv_1-none-[0-9a-f]{12}$/);
 		// Stripe rejects custom_text.terms_of_service_acceptance unless
 		// consent_collection.terms_of_service is 'required' (broke every
 		// Pay now click 2026-10-10). Guard the pairing.

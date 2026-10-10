@@ -14,6 +14,7 @@
 // Never import from client code: this module reaches the service_role client
 // and the platform Stripe secret.
 import { platformStripe } from '$lib/connect.js';
+import { createHash } from 'node:crypto';
 import { takeRateBpsForAgency, applicationFeeFor, canTransitionInvoice } from '$lib/billing.js';
 import { sendEmail, portalBaseUrl, buildInvoiceEmail, sendInvoiceEmail } from '$lib/email.js';
 import { syncInvoiceToQbo } from './qboSync.js';
@@ -379,17 +380,15 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 	// the studio's connected account receives the funds via transfer_data.
 	// Direct charges (stripeAccount) are blocked by Stripe for new platforms.
 	//
-	// Stripe idempotency key: stable while no session is stored, so two
-	// concurrent POSTs (double-click, retry after a lost response) that both
-	// read a null session id get the SAME session back from Stripe instead of
-	// two live sessions (a double charge). It rotates once a session id is
-	// recorded, so a legitimately fresh session after expiry/completion gets
-	// its own key.
-	const idempotencyKey = `mise-checkout-${invoice.id}-${invoice.stripe_checkout_session_id ?? 'none'}`;
-	let session;
-	try {
-		session = await stripe.checkout.sessions.create(
-			{
+	// Stripe idempotency key: stable for identical retries (double-click,
+	// retry after a lost response) so they get the SAME session back instead
+	// of two live sessions (a double charge). It incorporates a fingerprint
+	// of the session params — if the params change (code fix, different
+	// invoice state), the key changes too, so a key poisoned by a failed
+	// attempt with old params can never block the corrected retry.
+	// It rotates once a session id is recorded, so a legitimately fresh
+	// session after expiry/completion gets its own key.
+	const sessionParams = {
 				mode: 'payment',
 				ui_mode: 'hosted_page',
 				billing_address_collection: 'auto',
@@ -439,9 +438,15 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 				// invoice specifically, not just "any recent payment on the project".
 				success_url: `${origin}/project/${project.id}?invoice=paid&invoice_id=${invoice.id}`,
 				cancel_url: `${origin}/project/${project.id}?invoice=cancelled`
-			},
-			{ idempotencyKey }
-		);
+			};
+	const paramsFingerprint = createHash('sha256')
+		.update(JSON.stringify(sessionParams), 'utf8')
+		.digest('hex')
+		.slice(0, 12);
+	const idempotencyKey = `mise-checkout-${invoice.id}-${invoice.stripe_checkout_session_id ?? 'none'}-${paramsFingerprint}`;
+	let session;
+	try {
+		session = await stripe.checkout.sessions.create(sessionParams, { idempotencyKey });
 	} catch (err) {
 		// Same key, different params: a concurrent request minted a session
 		// first with a now-stale view of the invoice (e.g. it was voided
