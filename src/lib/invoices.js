@@ -436,8 +436,11 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 				},
 				// The invoice id rides along so the post-return poll can verify THIS
 				// invoice specifically, not just "any recent payment on the project".
-				success_url: `${origin}/project/${project.id}?invoice=paid&invoice_id=${invoice.id}`,
-				cancel_url: `${origin}/project/${project.id}?invoice=cancelled`
+				// P2-remaining (CodeRabbit, PR #9 r3): use the canonical portal
+				// origin, not the request origin — Stripe rejects a key reuse
+				// with different return URLs (apex vs www).
+				success_url: `${portalBaseUrl()}/project/${project.id}?invoice=paid&invoice_id=${invoice.id}`,
+				cancel_url: `${portalBaseUrl()}/project/${project.id}?invoice=cancelled`
 			};
 	// P1 (CodeRabbit, PR #9 r2): success_url/cancel_url embed the request
 	// origin (miseportal.com vs www.miseportal.com) — concurrent payers on

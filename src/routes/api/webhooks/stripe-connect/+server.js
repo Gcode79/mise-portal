@@ -109,7 +109,7 @@ export const POST = async ({ request }) => {
 						description: `Payment of $${(invoice.amount_cents / 100).toFixed(2)} completed against a VOIDED invoice — no files released. Review for a refund.`
 					});
 					await notifyOwnerVoidPayment({ project: voidProject, invoice });
-					await notifyClientVoidPayment({ project: voidProject, invoice, payerEmail: payerEmail ?? invoice.paid_by_email ?? null });
+					await notifyClientVoidPayment({ project: voidProject, invoice, payerEmail: invoice.paid_by_email ?? payerEmail ?? null });
 				}
 			} catch (alertErr) {
 				console.error('connect webhook: void-payment alert failed:', alertErr);
@@ -218,7 +218,7 @@ export const POST = async ({ request }) => {
 							description: `Duplicate payment detected on invoice ${invoiceId} (payment_intent ${piId}) — already marked paid. Review for a refund.`
 						});
 						await notifyOwnerDuplicatePayment({ project, invoice });
-						await notifyClientDuplicatePayment({ project, invoice, payerEmail: payerEmail ?? invoice.paid_by_email ?? null });
+						await notifyClientDuplicatePayment({ project, invoice, payerEmail: invoice.paid_by_email ?? payerEmail ?? null });
 					} catch (flagErr) {
 						console.error('connect webhook: duplicate-payment flag failed:', flagErr);
 					}
@@ -252,14 +252,14 @@ export const POST = async ({ request }) => {
 					invoice: { ...invoice, paid_at: new Date().toISOString() },
 					milestoneTitle,
 					releasedCount: row.released_count ?? 0,
-					payerEmail: payerEmail ?? invoice.paid_by_email ?? null
+					payerEmail: invoice.paid_by_email ?? payerEmail ?? null
 				});
 			} catch (err) {
 				console.error('connect webhook: receipt email failed:', err);
 			}
 			if (row.released_count > 0 && row.file_names?.length > 0) {
 				try {
-					await notifyClient(project, row.file_names, payerEmail ?? invoice.paid_by_email ?? null);
+					await notifyClient(project, row.file_names, invoice.paid_by_email ?? payerEmail ?? null);
 				} catch (err) {
 					console.error('connect webhook: release email failed:', err);
 				}
@@ -353,7 +353,7 @@ export const POST = async ({ request }) => {
 									description: `Duplicate payment detected on invoice ${invoiceId} (payment_intent ${evtPi}) — already marked paid. Review for a refund.`
 								});
 								await notifyOwnerDuplicatePayment({ project: dupProject, invoice });
-								await notifyClientDuplicatePayment({ project: dupProject, invoice, payerEmail: eventPayerEmail(event) ?? invoice.paid_by_email ?? null });
+								await notifyClientDuplicatePayment({ project: dupProject, invoice, payerEmail: invoice.paid_by_email ?? eventPayerEmail(event) ?? null });
 							}
 						} catch (flagErr) {
 							console.error('connect webhook: duplicate-payment flag failed:', flagErr);
@@ -447,7 +447,7 @@ export const POST = async ({ request }) => {
 								project: failedProject,
 								invoice: failedInvoice,
 								releasableCount,
-								payerEmail: eventPayerEmail(event) ?? failedInvoice.paid_by_email ?? null
+								payerEmail: failedInvoice.paid_by_email ?? eventPayerEmail(event) ?? null
 							});
 						}
 					} catch (err) {
@@ -605,7 +605,7 @@ export const POST = async ({ request }) => {
 								invoice,
 								relockedCount: row.relocked_count ?? 0
 							});
-							await notifyClientInvoiceRefunded({ project, invoice, payerEmail: eventPayerEmail(event) ?? invoice.paid_by_email ?? null });
+							await notifyClientInvoiceRefunded({ project, invoice, payerEmail: invoice.paid_by_email ?? eventPayerEmail(event) ?? null });
 						} catch (err) {
 							console.error('connect webhook: refund email failed:', err);
 						}
@@ -844,7 +844,7 @@ export const POST = async ({ request }) => {
 							project: failedProject,
 							invoice: failedInvoice,
 							releasableCount,
-							payerEmail: eventPayerEmail(event) ?? failedInvoice.paid_by_email ?? null
+							payerEmail: failedInvoice.paid_by_email ?? eventPayerEmail(event) ?? null
 						});
 					}
 				} catch (err) {
