@@ -461,22 +461,258 @@ async function requireStudioManage({ params, cookies, locals }, noun) {
 }
 
 export const actions = {
-	approve: async () => {
-		// Client-scope law (2026-10-10): clients view and pay only. Disabled.
-		return fail(403, { error: 'This action is no longer available.' });
+	approve: async ({ request, params, platform, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const formData = await request.formData();
+		const deliverableId = formData.get('deliverable_id');
+
+		if (!deliverableId || typeof deliverableId !== 'string') {
+			return fail(400, { error: 'Missing deliverable ID' });
+		}
+
+		// The route lives under /project/[id], so the project in scope comes from
+		// the URL rather than from form data. Check entitlement on it before
+		// touching any deliverable.
+		// Member fallback: magic-invite members have no leg in the
+		// user-scoped projects RLS policy (see loadProjectForUser).
+		const { project, viaMemberFallback } = await loadProjectForUser(supabase, locals.user, params.id);
+
+		if (!project) {
+			return fail(404, { error: 'Project not found or access denied.' });
+		}
+		const access = await canAccessProject(supabase, locals.user, project);
+		if (!access.allowed) {
+			return fail(403, { error: 'You do not have access to this project.' });
+		}
+		// Archived projects are read-only history — same invariant load
+		// enforces (failIfArchived). Form actions do not re-run load.
+		const archived = failIfArchived(project);
+		if (archived) return archived;
+		const clientOnly = requireClientLeg(access, 'approve deliverables');
+		if (clientOnly) return clientOnly;
+		const suspendedFail = failIfClientSuspended(project, access);
+		if (suspendedFail) return suspendedFail;
+
+		// 1. Update the deliverable status, scoped to BOTH the deliverable id and
+		//    the entitled project. A deliverable id from another tenant matches
+		//    no row here and is rejected below, so the update cannot reach
+		//    outside this project.
+		const { data: deliverable, error } = await (viaMemberFallback ? getAdminClient() : supabase)
+			.from('deliverables')
+			.update({ status: 'approved' })
+			.eq('id', deliverableId)
+			.eq('project_id', project.id)
+			.select('*')
+			.single();
+
+		if (error || !deliverable) {
+			console.error('DB Update Error:', error);
+			return fail(500, { error: 'Failed to approve deliverable.' });
+		}
+
+		// Correspondence log: an approval is the strongest client-engagement
+		// signal, and the milestone standing rule reads it from here. Best
+		// effort — logging must never fail the approval itself.
+		try {
+			const { error: activityError } = await supabase.from('project_activities').insert({
+				project_id: project.id,
+				action_type: 'deliverable_approved',
+				description: `Deliverable approved: "${deliverable.title || 'deliverable'}"`
+			});
+			if (activityError) console.error('Approval activity log failed:', activityError);
+		} catch (activityError) {
+			console.error('Approval activity log failed:', activityError);
+		}
+
+		// 2. Construct the "Fat Payload" for OpenCode & Zapier
+		const eventPayload = {
+			event_id: `evt_${crypto.randomUUID()}`,
+			type: 'deliverable.approved',
+			// Use the current environment time to log when it happened
+			occurred_at: new Date().toISOString(),
+			data: deliverable,
+			previous_attributes: {
+				status: 'pending_approval'
+			}
+		};
+
+		// 3. Drop the payload into the Cloudflare Queue asynchronously
+		if (platform?.env?.PORTAL_EVENTS_QUEUE) {
+			try {
+				await platform.env.PORTAL_EVENTS_QUEUE.send(eventPayload);
+			} catch (queueError) {
+				console.error('Queue delivery failed:', queueError);
+				// We log the error but don't fail the client's approval action
+			}
+		} else {
+			console.warn('CRITICAL: PORTAL_EVENTS_QUEUE binding is missing. Webhooks will not fire.');
+		}
+
+		return { success: true, deliverableId };
 	},
 
 	// Undo an accidental approval: flip an approved deliverable back to
 	// pending_approval. Guarded to approved-only so it cannot resurrect
 	// anything else, and scoped to the entitled project like approve.
-	unapprove: async () => {
-		// Client-scope law (2026-10-10): clients view and pay only. Disabled.
-		return fail(403, { error: 'This action is no longer available.' });
+	unapprove: async ({ request, params, platform, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const formData = await request.formData();
+		const deliverableId = formData.get('deliverable_id');
+
+		if (!deliverableId || typeof deliverableId !== 'string') {
+			return fail(400, { error: 'Missing deliverable ID' });
+		}
+
+		// Member fallback: magic-invite members have no leg in the
+		// user-scoped projects RLS policy (see loadProjectForUser).
+		const { project, viaMemberFallback } = await loadProjectForUser(supabase, locals.user, params.id);
+
+		if (!project) {
+			return fail(404, { error: 'Project not found or access denied.' });
+		}
+		const access = await canAccessProject(supabase, locals.user, project);
+		if (!access.allowed) {
+			return fail(403, { error: 'You do not have access to this project.' });
+		}
+		// Archived projects are read-only history — same invariant load
+		// enforces (failIfArchived). Form actions do not re-run load.
+		const archived = failIfArchived(project);
+		if (archived) return archived;
+		const clientOnly = requireClientLeg(access, 'withdraw approvals');
+		if (clientOnly) return clientOnly;
+		const suspendedFail = failIfClientSuspended(project, access);
+		if (suspendedFail) return suspendedFail;
+
+		const { data: deliverable, error } = await (viaMemberFallback ? getAdminClient() : supabase)
+			.from('deliverables')
+			.update({ status: 'pending_approval' })
+			.eq('id', deliverableId)
+			.eq('project_id', project.id)
+			.eq('status', 'approved')
+			.select('*')
+			.single();
+
+		if (error || !deliverable) {
+			return fail(400, { error: 'Nothing to undo — the asset is not approved.' });
+		}
+
+		await supabase.from('project_activities').insert({
+			project_id: project.id,
+			action_type: 'approval_withdrawn',
+			description: `Approval withdrawn on "${deliverable.title || 'deliverable'}" — back to review.`
+		});
+
+		if (platform?.env?.PORTAL_EVENTS_QUEUE) {
+			try {
+				await platform.env.PORTAL_EVENTS_QUEUE.send({
+					event_id: `evt_${crypto.randomUUID()}`,
+					type: 'deliverable.unapproved',
+					occurred_at: new Date().toISOString(),
+					data: deliverable,
+					previous_attributes: { status: 'approved' }
+				});
+			} catch (queueError) {
+				console.error('Queue delivery failed:', queueError);
+			}
+		}
+
+		return { success: true, unapproved: true, deliverableId };
 	},
 
-	requestRevision: async () => {
-		// Client-scope law (2026-10-10): clients view and pay only. Disabled.
-		return fail(403, { error: 'This action is no longer available.' });
+	requestRevision: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const formData = await request.formData();
+		const deliverableId = formData.get('deliverable_id');
+		const notes = (formData.get('notes') || '').toString().trim();
+
+		if (!deliverableId || typeof deliverableId !== 'string') {
+			return fail(400, { error: 'Missing deliverable ID' });
+		}
+		if (!notes) {
+			return fail(400, { error: 'Please describe the changes you would like.' });
+		}
+
+		// Member fallback: magic-invite members have no leg in the
+		// user-scoped projects RLS policy (see loadProjectForUser).
+		const { project, viaMemberFallback } = await loadProjectForUser(supabase, locals.user, params.id);
+
+		if (!project) {
+			return fail(404, { error: 'Project not found or access denied.' });
+		}
+		const access = await canAccessProject(supabase, locals.user, project);
+		if (!access.allowed) {
+			return fail(403, { error: 'You do not have access to this project.' });
+		}
+		// Archived projects are read-only history — same invariant load
+		// enforces (failIfArchived). Form actions do not re-run load.
+		const archived = failIfArchived(project);
+		if (archived) return archived;
+		const clientOnly = requireClientLeg(access, 'request revisions');
+		if (clientOnly) return clientOnly;
+		const suspendedFail = failIfClientSuspended(project, access);
+		if (suspendedFail) return suspendedFail;
+
+		// Confirm the deliverable belongs to this project before touching it.
+		const { data: deliverable } = await (viaMemberFallback ? getAdminClient() : supabase)
+			.from('deliverables')
+			.select('id, title')
+			.eq('id', deliverableId)
+			.eq('project_id', project.id)
+			.maybeSingle();
+		if (!deliverable) {
+			return fail(404, { error: 'Deliverable not found.' });
+		}
+
+		const admin = getAdminClient();
+
+		// Double-submit dedup: an identical revision request (same deliverable
+		// + same notes) recorded in the last 60 seconds is a re-click, not a
+		// new request — acknowledge it without inserting a duplicate or
+		// re-notifying the studio.
+		{
+			const cutoff = new Date(Date.now() - 60_000).toISOString();
+			const signature = `"${deliverable.title || 'deliverable'}": ${notes}`;
+			const { data: recent } = await admin
+				.from('project_activities')
+				.select('description')
+				.eq('project_id', project.id)
+				.eq('action_type', 'revision_requested')
+				.gt('created_at', cutoff)
+				.order('created_at', { ascending: false })
+				.limit(5);
+			if ((recent || []).some(/** @param {any} r */ (r) => (r.description || '').includes(signature))) {
+				return { success: true, revisionSent: true };
+			}
+		}
+
+		await admin.from('project_activities').insert({
+			project_id: project.id,
+			action_type: 'revision_requested',
+			description: `Revision requested on "${deliverable.title || 'deliverable'}": ${notes}`
+		});
+
+		// Notify the studio — best-effort, never fails the client's request.
+		try {
+			const { data: agency } = await admin
+				.from('users')
+				.select('email, studio_name')
+				.eq('id', project.agency_id)
+				.maybeSingle();
+			if (agency?.email) {
+				const studioName = agency.studio_name || 'Studio';
+				await sendEmail(
+					agency.email,
+					`Revision requested — ${project.project_name}`,
+					`Hello ${studioName},\n\nYour client has requested revisions on "${deliverable.title || 'a deliverable'}" for ${project.project_name}.\n\n` +
+						`Their notes:\n"${notes}"\n\n` +
+						`Review the project:\n${portalBaseUrl()}/dashboard/${project.id}\n`
+				);
+			}
+		} catch (err) {
+			console.error('revision notification failed:', err);
+		}
+
+		return { success: true, revisionSent: true };
 	},
 
 	issueInvoice: async ({ request, params, cookies, locals }) => {
@@ -795,9 +1031,57 @@ export const actions = {
 
 	// Client leg: only the project's client can sign, and the signature is
 	// bound to their authenticated email server-side.
-	signContract: async () => {
-		// Client-scope law (2026-10-10): clients view and pay only. Disabled.
-		return fail(403, { error: 'This action is no longer available.' });
+	signContract: async ({ request, params, cookies, locals, getClientAddress }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project) {
+			return fail(404, { error: 'Project not found or access denied.' });
+		}
+		const access = await canAccessProject(supabase, locals.user, project);
+		const legFail = requireClientLeg(access, 'sign contracts');
+		if (legFail) return legFail;
+		const suspendedFail = failIfClientSuspended(project, access);
+		if (suspendedFail) return suspendedFail;
+		const archived = failIfArchived(project);
+		if (archived) return archived;
+
+		const formData = await request.formData();
+		const contractId = (formData.get('contract_id') || '').toString().trim();
+		const signerName = (formData.get('signer_name') || '').toString().trim();
+		if (!contractId) return fail(400, { error: 'Missing contract.', contractForm: true });
+		if (!signerName) return fail(400, { error: 'Type your full name to sign.', contractForm: true });
+
+		const admin = getAdminClient();
+		try {
+			const contract = await signContract(admin, {
+				contractId,
+				projectId: project.id,
+				signerName: /** @type {string} */ (signerName),
+				signerEmail: /** @type {any} */ (locals.user).email,
+				ip: getClientAddress(),
+				userAgent: request.headers.get('user-agent')
+			});
+			// Best-effort studio notification — never fails the signing.
+			try {
+				const agency = await getInvoiceAgency(admin, project.agency_id);
+				if (agency?.email) {
+					await notifyStudioContractSigned({
+						email: agency.email,
+						studioName: agency.studio_name,
+						contractTitle: contract.title,
+						signerName: contract.signer_name,
+						projectName: project.project_name
+					});
+				}
+			} catch (notifyErr) {
+				console.error('contract-signed studio notify failed:', notifyErr);
+			}
+			return { success: true, contractSigned: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not sign contract.';
+			console.error('sign contract failed:', message);
+			return fail(400, { error: message, contractForm: true });
+		}
 	},
 
 	// Intake questionnaire. Studio builds the questions; the client answers.
@@ -844,8 +1128,62 @@ export const actions = {
 
 	// Client leg: submit the whole intake form. The RPC validates and
 	// replaces the respondent's answers atomically.
-	submitIntake: async () => {
-		// Client-scope law (2026-10-10): clients view and pay only. Disabled.
-		return fail(403, { error: 'This action is no longer available.' });
+	submitIntake: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project) {
+			return fail(404, { error: 'Project not found or access denied.' });
+		}
+		const access = await canAccessProject(supabase, locals.user, project);
+		const legFail = requireClientLeg(access, 'answer intake questions');
+		if (legFail) return legFail;
+		const suspendedFail = failIfClientSuspended(project, access);
+		if (suspendedFail) return suspendedFail;
+		const archived = failIfArchived(project);
+		if (archived) return archived;
+		if (!locals.user?.email) {
+			return fail(401, { error: 'Not signed in.', intakeForm: true });
+		}
+
+		const formData = await request.formData();
+		/** @type {Record<string, string>} */
+		const answers = {};
+		for (const [key, value] of formData.entries()) {
+			if (key.startsWith('answer_') && typeof value === 'string') {
+				answers[key.slice('answer_'.length)] = value;
+			}
+		}
+
+		const admin = getAdminClient();
+		try {
+			const hadAnswers = Object.keys(await getRespondentAnswers(admin, project.id, locals.user.email)).length > 0;
+			const { questionCount } = await submitIntakeAnswers(admin, {
+				projectId: project.id,
+				respondentEmail: locals.user.email,
+				answers,
+				actorId: locals.user.id
+			});
+			// Best-effort studio notification — never fails the submission.
+			try {
+				const agency = await getInvoiceAgency(admin, project.agency_id);
+				if (agency?.email) {
+					await notifyStudioIntakeSubmitted({
+						email: agency.email,
+						studioName: agency.studio_name,
+						projectName: project.project_name,
+						respondentEmail: locals.user.email,
+						questionCount,
+						isNew: !hadAnswers
+					});
+				}
+			} catch (notifyErr) {
+				console.error('intake-submitted studio notify failed:', notifyErr);
+			}
+			return { success: true, intakeSubmitted: true };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not submit answers.';
+			console.error('submit intake failed:', message);
+			return fail(400, { error: message, intakeForm: true });
+		}
 	}
 };
