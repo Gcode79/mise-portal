@@ -7,6 +7,7 @@
 <svelte:head>
     <title>Terms of Service — Mise Portal</title>
     <meta name="description" content="The terms governing your use of Mise Portal." />
+    <link rel="canonical" href="https://miseportal.com/terms" />
 </svelte:head>
 
 <PublicHeader />

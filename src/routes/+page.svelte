@@ -21,6 +21,29 @@
 	// nothing and the flag is now correct in the first paint.
 	let partnersEnabled = $derived(data.partnersEnabled ?? false);
 
+	// Structured data: the White-Label offer is advertised only when the
+	// whitelabelLive flag is on. Advertising a price for a COMING SOON plan
+	// is misleading structured data and risks a Google penalty.
+	let softwareAppLd = $derived(
+		JSON.stringify({
+			'@context': 'https://schema.org',
+			'@type': 'SoftwareApplication',
+			name: 'Mise',
+			applicationCategory: 'BusinessApplication',
+			operatingSystem: 'Web',
+			url: 'https://miseportal.com/',
+			description:
+				'The client portal for creative studios: share work, collect approvals, and lock final files in a vault that releases when clients pay. No client logins.',
+			offers: [
+				{ '@type': 'Offer', name: 'Solo', price: '29', priceCurrency: 'USD' },
+				{ '@type': 'Offer', name: 'Studio', price: '49', priceCurrency: 'USD' },
+				...(data.whitelabelLive
+					? [{ '@type': 'Offer', name: 'White-Label', price: '99', priceCurrency: 'USD' }]
+					: [])
+			]
+		})
+	);
+
 	onMount(() => {
 		initTheme();
 	});
@@ -144,17 +167,57 @@
 
 <svelte:head>
 	<title>Mise — The client portal for creative studios</title>
-	<meta name="description" content="Share work, collect approvals, and give every client a sealed workspace that's unmistakably yours." />
+	<meta name="description" content="The client portal for creative studios: share work, collect approvals, and lock final files in a vault that releases when clients pay. No client logins." />
+	<link rel="canonical" href="https://miseportal.com/" />
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="Mise" />
 	<meta property="og:title" content="Mise — The client portal for creative studios" />
-	<meta property="og:description" content="Share work, collect approvals, and give every client a sealed workspace that's unmistakably yours." />
+	<meta property="og:description" content="Share work, collect approvals, and lock final files in a vault that releases when clients pay. No client logins — just a magic link." />
 	<meta property="og:url" content="https://miseportal.com/" />
 	<meta property="og:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:title" content="Mise — The client portal for creative studios" />
-	<meta name="twitter:description" content="Share work, collect approvals, and give every client a sealed workspace that's unmistakably yours." />
+	<meta name="twitter:description" content="Share work, collect approvals, and lock final files in a vault that releases when clients pay. No client logins — just a magic link." />
 	<meta name="twitter:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
+	<script type="application/ld+json">
+		{
+			"@context": "https://schema.org",
+			"@type": "Organization",
+			"name": "Mise",
+			"url": "https://miseportal.com/",
+			"logo": "https://miseportal.com/images/mise-logo-512.png",
+			"sameAs": ["https://www.instagram.com/miseportal/"]
+		}
+	</script>
+	{@html `<script type="application/ld+json">${softwareAppLd}</script>`}
+	<script type="application/ld+json">
+		{
+			"@context": "https://schema.org",
+			"@type": "FAQPage",
+			"mainEntity": [
+				{
+					"@type": "Question",
+					"name": "When does Mise launch?",
+					"acceptedAnswer": { "@type": "Answer", "text": "We're in pre-launch now. Founding studios get first access and lock their 3% rate for life." }
+				},
+				{
+					"@type": "Question",
+					"name": "What does the 3% cover?",
+					"acceptedAnswer": { "@type": "Answer", "text": "Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 when clients don't pay." }
+				},
+				{
+					"@type": "Question",
+					"name": "Can I cancel anytime?",
+					"acceptedAnswer": { "@type": "Answer", "text": "Yes. Monthly billing, no annual lock-in, no cancellation fees. Your data exports with you." }
+				},
+				{
+					"@type": "Question",
+					"name": "Do my clients need accounts?",
+					"acceptedAnswer": { "@type": "Answer", "text": "No. They get a single link per project — no signup, no password. They view, approve, and pay from that link." }
+				}
+			]
+		}
+	</script>
 </svelte:head>
 
 <nav>

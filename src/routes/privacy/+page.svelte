@@ -6,6 +6,7 @@
 <svelte:head>
     <title>Privacy Policy — Mise Portal</title>
     <meta name="description" content="How Mise Portal collects, uses, and protects your data." />
+    <link rel="canonical" href="https://miseportal.com/privacy" />
 </svelte:head>
 
 <PublicHeader />
