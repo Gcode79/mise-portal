@@ -556,7 +556,7 @@
 					<input id="founding-name" name="name" type="text" placeholder="Your name" autocomplete="name" bind:value={name} />
 					<label class="sr-only" for="founding-email">Email</label>
 					<input id="founding-email" name="email" type="email" placeholder="you@studio.com" autocomplete="email" bind:value={email} />
-					<button class="btn btn-ghost" type="submit" disabled={submitting}>
+					<button class="btn btn-pri" type="submit" disabled={submitting}>
 						{submitting ? 'Sending…' : 'Send it'}
 					</button>
 				</div>
