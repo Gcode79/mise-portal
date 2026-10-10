@@ -197,7 +197,7 @@
 		</div>
 
 		<div class="hero-image-container" use:reveal={{ delay: 700 }}>
-			<img src="/images/mise-hero-retire-followup.webp" alt="Client portal rising above discarded follow-up emails" class="hero-image" width="1296" height="1616" fetchpriority="high" decoding="async" />
+			<img src="/images/mise-hero-retire-followup.webp" alt="Client portal rising above discarded follow-up emails" class="hero-image" width="800" height="500" fetchpriority="high" decoding="async" />
 		</div>
 	</div>
 </header>
@@ -884,10 +884,12 @@
 	.hero-image {
 		width: 100%;
 		max-width: 800px;
+		aspect-ratio: 16 / 10;
 		height: auto;
+		object-fit: cover;
+		object-position: center 30%;
 		border-radius: 16px;
 		box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2);
-		object-fit: cover;
 		margin-top: 1rem;
 	}
 
