@@ -5,8 +5,8 @@
 // element scrolls into view. The final text is written into the element, so
 // format the target with a formatter: use:countup={{ value: 29, format: (n) => `$${n}` }}.
 
-/** @param {HTMLElement} node @param {{ value: number, format?: (n: number) => string, duration?: number }} opts */
-export function countup(node, { value, format = (n) => String(n), duration = 800 }) {
+/** @param {HTMLElement} node @param {{ value?: number, format?: (n: number) => string, duration?: number }} [opts] */
+export function countup(node, { value = 0, format = (n) => String(n), duration = 800 } = {}) {
 	let raf = 0;
 	let done = false;
 
