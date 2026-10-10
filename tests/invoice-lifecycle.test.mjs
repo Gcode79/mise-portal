@@ -12,7 +12,7 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { voidInvoice, createCheckoutSession } from '../src/lib/invoices.js';
+import { voidInvoice, createCheckoutSession, resendInvoice } from '../src/lib/invoices.js';
 
 // ---------------------------------------------------------------------------
 // Fakes
@@ -33,6 +33,7 @@ function makeAdmin(behavior = {}) {
 				return c;
 			},
 			eq: () => c,
+			is: () => c,
 			in: (col, vals) => {
 				state.inClause = { col, vals };
 				return c;
@@ -228,6 +229,50 @@ describe('voidInvoice', () => {
 
 		await voidInvoice({ admin, invoiceId: 'inv_1', projectId: 'proj_1' });
 		assert.equal(stripe.calls.expire.length, 0);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// resendInvoice — the re-send must leave evidence: the row's sent_at is
+// stamped so the UI's "Sent {date}" reflects the latest send, and the
+// activity log records it. A paid invoice must not be re-sent.
+// ---------------------------------------------------------------------------
+
+describe('resendInvoice', () => {
+	it('stamps sent_at and logs the activity on a successful re-send', async () => {
+		const admin = makeAdmin({
+			invoices: { maybeSingle: { data: invoice({ status: 'overdue' }), error: null } },
+			projects: { maybeSingle: { data: project, error: null } },
+			users: { maybeSingle: { data: agency, error: null } }
+		});
+
+		const before = Date.now();
+		const result = await resendInvoice({ admin, invoiceId: 'inv_1', projectId: 'proj_1' });
+
+		assert.equal(result.id, 'inv_1');
+		// The notice genuinely went out again — the row says so.
+		const stamp = admin.calls.updates.find(
+			(u) => u.table === 'invoices' && u.values && 'sent_at' in u.values
+		);
+		assert.ok(stamp, 'expected an invoices sent_at update');
+		const stampedAt = new Date(stamp.values.sent_at).getTime();
+		assert.ok(stampedAt >= before - 1000 && stampedAt <= Date.now() + 1000, 'sent_at should be ~now');
+		// Audit trail written.
+		assert.ok(admin.calls.inserts.some((i) => i.row.action_type === 'invoice_resent'));
+	});
+
+	it('refuses a paid invoice: no stamp, no activity, no email', async () => {
+		const admin = makeAdmin({
+			invoices: { maybeSingle: { data: invoice({ status: 'paid' }), error: null } }
+		});
+
+		await assert.rejects(
+			() => resendInvoice({ admin, invoiceId: 'inv_1', projectId: 'proj_1' }),
+			/only sent or overdue/i
+		);
+		assert.equal(admin.calls.updates.length, 0);
+		assert.equal(admin.calls.inserts.length, 0);
+		assert.equal(globalThis.__sentEmails.length, 0);
 	});
 });
 

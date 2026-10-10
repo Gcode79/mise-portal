@@ -191,6 +191,10 @@ export async function resendInvoice({ admin, invoiceId, projectId }) {
 	const releasableCount = await countReleasableFiles(admin, projectId, invoice.milestone_id);
 	await sendInvoiceEmail({ project, agency, invoice, milestoneTitle, releasableCount });
 
+	// The notice genuinely went out again — stamp it so the row's "Sent {date}"
+	// reflects the latest send instead of the original one.
+	await admin.from('invoices').update({ sent_at: new Date().toISOString() }).eq('id', invoiceId);
+
 	await admin.from('project_activities').insert({
 		project_id: projectId,
 		action_type: 'invoice_resent',

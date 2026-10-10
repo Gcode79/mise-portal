@@ -51,6 +51,9 @@
     let newInviteUrl = $state('');
     let inviteBusy = $state(false);
     let inviteError = $state('');
+    // Per-invoice re-send UI state: 'sending' while the request is in flight,
+    // 'sent' briefly after success so the button itself acknowledges the send.
+    let resendState = $state({});
 
     async function createInviteLink() {
         inviteBusy = true;
@@ -226,7 +229,7 @@
                     </div>
 
                     {#if canManage}
-                        <div class="admin-controls" style="display: flex; gap: 1rem; align-items: center;">
+                        <div class="admin-controls" style="display: flex; gap: 0.75rem 1rem; align-items: center; flex-wrap: wrap;">
                             <button type="button" onclick={openPortalPanel} class="admin-link" title="Preview the client portal in a slide-over panel (owner view — clients see the payment-focused version)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Open client portal</button>
       <a href="/vault/{project.id}" class="admin-link"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg> Open vault</a>
                             <a href="/dashboard/{project.id}/settings" class="admin-link"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Edit Project</a>
@@ -468,12 +471,27 @@
                                     {#if canManage && (inv.status === 'sent' || inv.status === 'overdue')}
                                         <span class="invoice-actions">
                                             <form method="POST" action="?/resendInvoice" use:enhance={() => {
-                                                return async ({ result }) => {
-                                                    showToast(result.type === 'success' ? 'Invoice email re-sent.' : (/** @type {any} */ (result).data?.error ?? 'Could not re-send.'), result.type === 'success' ? 'success' : 'error');
+                                                resendState[inv.id] = 'sending';
+                                                return async ({ result, update }) => {
+                                                    if (result.type === 'success') {
+                                                        resendState[inv.id] = 'sent';
+                                                        await update();
+                                                        showToast('Invoice email re-sent.', 'success');
+                                                        setTimeout(() => { delete resendState[inv.id]; }, 4000);
+                                                    } else {
+                                                        delete resendState[inv.id];
+                                                        showToast(/** @type {any} */ (result).data?.error ?? 'Could not re-send.', 'error');
+                                                    }
                                                 };
                                             }}>
                                                 <input type="hidden" name="invoice_id" value={inv.id} />
-                                                <button type="submit" class="mini-btn" title="Re-send the invoice email to the client">Re-send</button>
+                                                {#if resendState[inv.id] === 'sending'}
+                                                    <button type="button" class="mini-btn" disabled>Sending…</button>
+                                                {:else if resendState[inv.id] === 'sent'}
+                                                    <button type="button" class="mini-btn mini-btn-sent" disabled title="Notice sent just now">Sent ✓</button>
+                                                {:else}
+                                                    <button type="submit" class="mini-btn" title="Re-send the invoice email to the client">Re-send</button>
+                                                {/if}
                                             </form>
                                             <form method="POST" action="?/voidInvoice" use:enhance onsubmit={(e) => { if (!confirm(`Void the $${(inv.amount_cents / 100).toFixed(2)} invoice? It can no longer be paid. The client will be notified.`)) e.preventDefault(); }}>
                                                 <input type="hidden" name="invoice_id" value={inv.id} />
@@ -880,6 +898,8 @@
     .mini-btn:hover { filter: brightness(1.08); }
     .mini-btn-danger { background: transparent; border: 1px solid rgba(248, 113, 113, 0.35); color: #F87171; }
     .mini-btn-danger:hover { background: rgba(248, 113, 113, 0.1); border-color: #F87171; color: #F87171; filter: none; }
+    .mini-btn-sent { background: rgba(74, 222, 128, 0.12); border: 1px solid rgba(74, 222, 128, 0.45); color: #4ADE80; cursor: default; }
+    .mini-btn:disabled { cursor: default; }
     .pill { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; padding: 0.2rem 0.6rem; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
     .pill-success { color: #4ADE80; background: rgba(74, 222, 128, 0.12); border-color: rgba(74, 222, 128, 0.3); }
     .pill-error { color: #F87171; background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.3); }
