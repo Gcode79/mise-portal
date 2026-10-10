@@ -170,7 +170,7 @@
 		</div>
 
 		<div class="hero-image-container" use:reveal={{ delay: 700 }}>
-			<img src="/images/mise-hero-retire-followup.webp" alt="Client portal rising above discarded follow-up emails" class="hero-image" />
+			<img src="/images/mise-hero-retire-followup.webp" alt="Client portal rising above discarded follow-up emails" class="hero-image" width="1296" height="1616" fetchpriority="high" decoding="async" />
 		</div>
 	</div>
 </header>
@@ -602,7 +602,7 @@
 	/* Hero */
 	.hero { padding: 5.5rem 0 4rem; position: relative; overflow: hidden; }
 	.hero .wrap { max-width: 1400px; }
-	.hero-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 4rem; align-items: center; text-align: left; width: 100%; }
+	.hero-grid { display: grid; grid-template-columns: 1fr 1.35fr; gap: 4rem; align-items: center; text-align: left; width: 100%; }
 	.hero-copy .eyebrow { margin-bottom: 1.25rem; }
 	.hero-copy h1 { font-size: clamp(2rem, 3.5vw, 2.9rem); }
 	.hero-copy .cta-row { justify-content: flex-start; }
@@ -854,7 +854,7 @@
 
 	.hero-image {
 		width: 100%;
-		max-width: 520px;
+		max-width: 640px;
 		height: auto;
 		border-radius: 16px;
 		box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2);
