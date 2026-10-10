@@ -517,12 +517,16 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 	// different person or empty). Best-effort and tolerant of a pre-023
 	// schema: a missing paid_by_email column must never break checkout —
 	// the webhook simply falls back to client_email-only behavior.
+	// P2 race (CodeRabbit, PR #9 r4): two concurrent payers share one
+	// session — first claim wins for paid_by_email, so a later clicker
+	// can't overwrite the initiator's identity before payment completes.
 	if (payerEmail) {
 		try {
 			const { error: payerError } = await admin
 				.from('invoices')
 				.update({ paid_by_email: payerEmail })
-				.eq('id', invoice.id);
+				.eq('id', invoice.id)
+				.is('paid_by_email', null);
 			if (payerError) console.error('paid_by_email persist failed (non-fatal):', (/** @type {any} */ (payerError)).message);
 		} catch (err) {
 			console.error('paid_by_email persist failed (non-fatal):', (/** @type {any} */ (err))?.message ?? err);

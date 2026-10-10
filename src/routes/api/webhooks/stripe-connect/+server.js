@@ -749,7 +749,7 @@ export const POST = async ({ request }) => {
 									? new Date(dispute.evidence_details.due_by * 1000).toLocaleDateString()
 									: null
 							});
-							await notifyClientDisputeCreated({ project, invoice, payerEmail: disputePayerEmail ?? invoice.paid_by_email ?? null });
+							await notifyClientDisputeCreated({ project, invoice, payerEmail: invoice.paid_by_email ?? disputePayerEmail ?? null });
 						} else if (outcome === 'won') {
 							await notifyOwnerDisputeWon({ project, invoice });
 						} else {
@@ -758,7 +758,7 @@ export const POST = async ({ request }) => {
 								invoice,
 								relockedCount: row.relocked_count ?? 0
 							});
-							await notifyClientInvoiceRefunded({ project, invoice, payerEmail: disputePayerEmail ?? invoice.paid_by_email ?? null });
+							await notifyClientInvoiceRefunded({ project, invoice, payerEmail: invoice.paid_by_email ?? disputePayerEmail ?? null });
 						}
 					} catch (err) {
 						console.error('connect webhook: dispute email failed:', err);
