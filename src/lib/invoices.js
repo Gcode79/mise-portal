@@ -414,10 +414,10 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 					metadata: { ...md }
 				},
 				metadata: { ...md },
-				// Stripe's own receipt goes to the actual payer — the
-				// signed-in user at checkout — not just client_email, which
-				// may be a different person (magic-invite members can pay).
-				customer_email: payerEmail || project.client_email || undefined,
+				// P2 (CodeRabbit, PR #9 r2): this must be stable across retries —
+				// Stripe rejects a key reuse with different full params. The
+				// payer still gets our system's receipt via paid_by_email.
+				customer_email: project.client_email || undefined,
 				// Premium checkout customization: invoice-specific messaging on
 				// the Stripe-hosted page. Brand logo/colors come from the Stripe
 				// Dashboard (Settings → Branding); this is the per-invoice copy.
@@ -439,12 +439,18 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 				success_url: `${origin}/project/${project.id}?invoice=paid&invoice_id=${invoice.id}`,
 				cancel_url: `${origin}/project/${project.id}?invoice=cancelled`
 			};
-	// P1 (CodeRabbit, PR #9): customer_email is payer-specific — two
-	// concurrent payers (client vs magic-invite member) must NOT get
-	// different keys for the same invoice, or Stripe mints two live
-	// sessions (double charge). Fingerprint the charge-defining params
-	// only; the receipt routing stays in the Stripe call.
-	const { customer_email: _receiptRouting, ...chargeParams } = sessionParams;
+	// P1 (CodeRabbit, PR #9 r2): success_url/cancel_url embed the request
+	// origin (miseportal.com vs www.miseportal.com) — concurrent payers on
+	// different hosts must NOT fork the key. Fingerprint the charge-defining
+	// params only: amount, currency, destination, fee, mode, metadata.
+	// customer_email, success_url, cancel_url are routing/presentation.
+	// P2 (CodeRabbit, PR #9 r2): Stripe compares the FULL params on a key
+	// retry, including customer_email. A payer-specific email here means a
+	// second payer's retry (after a failed DB save) hits a param-mismatch
+	// error instead of reusing the session. customer_email is therefore the
+	// stable project.client_email, not the payer — the payer still gets our
+	// system's receipt via paid_by_email.
+	const { customer_email: _receiptRouting, success_url: _okUrl, cancel_url: _cancelUrl, ...chargeParams } = sessionParams;
 	const paramsFingerprint = createHash('sha256')
 		.update(JSON.stringify(chargeParams), 'utf8')
 		.digest('hex')
