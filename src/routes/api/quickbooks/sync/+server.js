@@ -46,24 +46,16 @@ export const POST = async ({ locals, request }) => {
 		throw error(403, 'You do not have access to this project.');
 	}
 
-	const agency = await getInvoiceAgencySafe(admin, invoice.agency_id);
+	// clientName is the BUYER's QBO DisplayName. No buyer-name field exists
+	// yet, so pass null: the payload falls back to the client email. Never
+	// use the selling studio's studio_name here.
 	const result = await syncInvoiceToQbo({
 		agencyId: invoice.agency_id,
 		invoice,
 		project,
 		event,
-		clientName: agency?.studio_name ?? null
+		clientName: null
 	});
 
 	return json({ ok: result.synced, ...result });
 };
-
-/** Local copy of the agency projection. @param {any} admin @param {string} agencyId */
-async function getInvoiceAgencySafe(admin, agencyId) {
-	const { data } = await admin
-		.from('users')
-		.select('id, studio_name, hide_mise_branding, plan')
-		.eq('id', agencyId)
-		.maybeSingle();
-	return data;
-}

@@ -149,12 +149,14 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 
 	// QuickBooks mirror (behind quickbooks_sync). Fire-and-forget and
 	// non-throwing: a QBO outage must never fail the invoice issue.
+	// clientName is the BUYER's QBO DisplayName; no buyer-name field exists
+	// yet, so null falls back to the client email. Never the studio's name.
 	syncInvoiceToQbo({
 		agencyId: project.agency_id,
 		invoice,
 		project,
 		event: 'created',
-		clientName: agency?.studio_name ?? null
+		clientName: null
 	});
 
 	return invoice;
@@ -293,13 +295,14 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
 
 	// QuickBooks mirror (behind quickbooks_sync). Voids the document we pushed
 	// at issue time; non-throwing for the same reason as issueInvoice.
+	// clientName: buyer's QBO DisplayName; null falls back to client email.
 	if (project?.agency_id) {
 		syncInvoiceToQbo({
 			agencyId: project.agency_id,
 			invoice,
 			project,
 			event: 'voided',
-			clientName: agency?.studio_name ?? null
+			clientName: null
 		});
 	}
 
