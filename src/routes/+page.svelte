@@ -21,6 +21,29 @@
 	// nothing and the flag is now correct in the first paint.
 	let partnersEnabled = $derived(data.partnersEnabled ?? false);
 
+	// Structured data: the White-Label offer is advertised only when the
+	// whitelabelLive flag is on. Advertising a price for a COMING SOON plan
+	// is misleading structured data and risks a Google penalty.
+	let softwareAppLd = $derived(
+		JSON.stringify({
+			'@context': 'https://schema.org',
+			'@type': 'SoftwareApplication',
+			name: 'Mise',
+			applicationCategory: 'BusinessApplication',
+			operatingSystem: 'Web',
+			url: 'https://miseportal.com/',
+			description:
+				'The client portal for creative studios: share work, collect approvals, and lock final files in a vault that releases when clients pay. No client logins.',
+			offers: [
+				{ '@type': 'Offer', name: 'Solo', price: '29', priceCurrency: 'USD' },
+				{ '@type': 'Offer', name: 'Studio', price: '49', priceCurrency: 'USD' },
+				...(data.whitelabelLive
+					? [{ '@type': 'Offer', name: 'White-Label', price: '99', priceCurrency: 'USD' }]
+					: [])
+			]
+		})
+	);
+
 	onMount(() => {
 		initTheme();
 	});
@@ -166,22 +189,7 @@
 			"sameAs": ["https://www.instagram.com/miseportal/"]
 		}
 	</script>
-	<script type="application/ld+json">
-		{
-			"@context": "https://schema.org",
-			"@type": "SoftwareApplication",
-			"name": "Mise",
-			"applicationCategory": "BusinessApplication",
-			"operatingSystem": "Web",
-			"url": "https://miseportal.com/",
-			"description": "The client portal for creative studios: share work, collect approvals, and lock final files in a vault that releases when clients pay. No client logins.",
-			"offers": [
-				{ "@type": "Offer", "name": "Solo", "price": "29", "priceCurrency": "USD" },
-				{ "@type": "Offer", "name": "Studio", "price": "49", "priceCurrency": "USD" },
-				{ "@type": "Offer", "name": "White-Label", "price": "99", "priceCurrency": "USD" }
-			]
-		}
-	</script>
+	{@html `<script type="application/ld+json">${softwareAppLd}</script>`}
 	<script type="application/ld+json">
 		{
 			"@context": "https://schema.org",
