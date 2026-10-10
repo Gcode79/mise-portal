@@ -84,6 +84,7 @@ export async function countReleasableFiles(admin, projectId, milestoneId) {
  * @param {{ admin: any, project: any, agency: any, amountCents: number, dueAt?: string | null, milestoneId?: string | null, retainerId?: string | null, retainerLabel?: string | null }} args
  */
 export async function issueInvoice({ admin, project, agency, amountCents, dueAt = null, milestoneId = null, retainerId = null, retainerLabel = null }) {
+	if (project.is_archived) throw new Error('Archived projects cannot receive new invoices.');
 	if (!agency?.stripe_connect_onboarded || !agency?.stripe_connect_account_id) {
 		throw new Error('Connect Stripe before issuing invoices.');
 	}

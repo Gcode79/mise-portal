@@ -90,8 +90,14 @@ export async function authenticateZapier(request) {
 	if (!data) return { error: 'Invalid token.' };
 	if (data.revoked_at) return { error: 'This connection has been revoked.' };
 
-	// Best-effort last-seen stamp; never blocks the API call.
-	admin
+	const { data: owner, error: ownerError } = await admin.from('users')
+		.select('role, deleted_at').eq('id', data.agency_id).maybeSingle();
+	if (ownerError || !owner || owner.deleted_at || !['agency', 'admin'].includes(owner.role)) {
+		return { error: 'This studio account is unavailable.' };
+	}
+
+	// Best-effort last-seen stamp; failures do not reject an authenticated call.
+	await admin
 		.from('zapier_connections')
 		.update({ last_used_at: new Date().toISOString() })
 		.eq('agency_id', data.agency_id)

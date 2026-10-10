@@ -21,7 +21,7 @@ export const load = async ({ locals }) => {
 	const admin = getAdminClient();
 	const { data, error } = await admin.from('feature_flags').select('key, enabled, updated_at');
 	if (error) console.error('flags load failed:', error.message);
-	const state = new Map((data || []).map((r) => [r.key, r]));
+	const state = new Map((data || []).map(/** @param {{key: string, enabled: boolean, updated_at: string|null}} r */ (r) => [r.key, r]));
 	return { flags: FLAGS.map((f) => ({ ...f, ...(state.get(f.key) || { enabled: false, updated_at: null }) })) };
 };
 

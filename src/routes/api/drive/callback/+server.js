@@ -15,7 +15,7 @@ const STATE_COOKIE = 'drive_oauth_state';
 
 /** @type {import('./$types').RequestHandler} */
 export const GET = async ({ locals, cookies, url }) => {
-	const failTo = (msg) => redirect(302, `/settings#drive?error=${encodeURIComponent(msg)}`);
+	const failTo = (/** @type {string} */ msg) => redirect(302, `/settings#drive?error=${encodeURIComponent(msg)}`);
 
 	// Consume the nonce first, whatever happens next — a one-shot cookie.
 	const expected = cookies.get(STATE_COOKIE);

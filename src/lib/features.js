@@ -24,6 +24,7 @@ export const FLAG_GMAIL_SEND = 'gmail_send';
 export const FLAG_QUICKBOOKS_SYNC = 'quickbooks_sync';
 export const FLAG_ZAPIER_API = 'zapier_api';
 
+/** @type {Record<string, string>} */
 const ENV_OVERRIDE = {
 	[FLAG_MISE_PARTNERS]: 'FEATURE_MISE_PARTNERS',
 	[FLAG_WHITELABEL_LAUNCH]: 'FEATURE_WHITELABEL_LAUNCH',

@@ -9,7 +9,7 @@
 	let code = $state('');
 	let link = $state('');
 
-	async function submit(e) {
+	async function submit(/** @type {SubmitEvent} */ e) {
 		e.preventDefault();
 		status = 'sending';
 		message = '';

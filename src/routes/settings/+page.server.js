@@ -9,7 +9,7 @@ import { applyPendingGrants } from '$lib/grants.js';
 import { softDeleteUser, canSelfDelete } from '$lib/accountDeletion.js';
 import { getConnectState } from '$lib/connect.js';
 import { takeRateBpsForAgency } from '$lib/billing.js';
-import { sniffContent } from '$lib/vault.js';
+import { readAvatar } from '$lib/avatar.js';
 import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND, FLAG_QUICKBOOKS_SYNC, FLAG_ZAPIER_API } from '$lib/features.js';
 import { getConnection, GMAIL_TABLE } from '$lib/googleDrive.js';
 import { getQboConnection } from '$lib/quickbooks.js';
@@ -214,7 +214,7 @@ export const load = async ({ locals }) => {
 			const { env } = serverEnv();
 			const configured = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 			if (!configured) return { enabled: true, connected: false, configured: false };
-			const conn = await getConnection(getAdminClient(), locals.user.id);
+			const conn = await getConnection(getAdminClient(), user.id);
 			return {
 				enabled: true,
 				configured: true,
@@ -230,7 +230,7 @@ export const load = async ({ locals }) => {
 			const { env } = serverEnv();
 			const configured = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 			if (!configured) return { enabled: true, connected: false, configured: false };
-			const conn = await getConnection(getAdminClient(), locals.user.id, GMAIL_TABLE);
+			const conn = await getConnection(getAdminClient(), user.id, GMAIL_TABLE);
 			return {
 				enabled: true,
 				configured: true,
@@ -246,7 +246,7 @@ export const load = async ({ locals }) => {
 			const { env } = serverEnv();
 			const configured = !!(env.INTUIT_CLIENT_ID && env.INTUIT_CLIENT_SECRET);
 			if (!configured) return { enabled: true, connected: false, configured: false };
-			const conn = await getQboConnection(getAdminClient(), locals.user.id);
+			const conn = await getQboConnection(getAdminClient(), user.id);
 			return {
 				enabled: true,
 				configured: true,
@@ -263,7 +263,7 @@ export const load = async ({ locals }) => {
 			const { data: conn } = await admin
 				.from('zapier_connections')
 				.select('scopes, studio_email, created_at, revoked_at')
-				.eq('agency_id', locals.user.id)
+				.eq('agency_id', user.id)
 				.maybeSingle();
 			// Zapier supplies client_id on connect; settings needs one to offer a
 			// direct "Connect" link before the app is published.
@@ -543,15 +543,10 @@ export const actions = {
 		if (!file || typeof file === 'string' || file.size === 0) {
 			return fail(400, { error: 'Choose a photo to upload.' });
 		}
-		const MAX_BYTES = 2 * 1024 * 1024;
-		if (file.size > MAX_BYTES) {
-			return fail(400, { error: 'Photo must be 2 MB or smaller.' });
-		}
-		const bytes = new Uint8Array(await file.arrayBuffer());
-		const { contentType } = sniffContent(bytes.buffer);
-		if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(contentType)) {
-			return fail(400, { error: 'Upload a PNG, JPEG, GIF, or WebP photo.' });
-		}
+		let avatar;
+		try { avatar = await readAvatar(file); }
+		catch (err) { return fail(400, { error: err instanceof Error ? err.message : 'Could not read photo.' }); }
+		const { bytes, contentType } = avatar;
 		const admin = getAdminClient();
 		const objectPath = `${locals.user.id}/avatar`;
 		const { error: upErr } = await admin.storage

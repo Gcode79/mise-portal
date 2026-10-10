@@ -13,10 +13,7 @@ import { PLAN_PRICE_ENV, PLAN_ANNUAL_PRICE_ENV } from './pricing.js';
 
 /** @param {string} priceId @param {Record<string, string | undefined>} env @returns {string | null} */
 export const planKeyFromPriceId = (priceId, env) =>
-	Object.keys(PLAN_PRICE_ENV).find(
-		/** @param {keyof typeof PLAN_PRICE_ENV} k @returns {boolean} */
-		(k) => env[PLAN_PRICE_ENV[k]] === priceId
-	) ?? null;
+	planAndIntervalFromPriceId(priceId, env).plan;
 
 /**
  * Resolve plan key + billing interval from a Stripe price ID, checking the
@@ -49,7 +46,7 @@ export const planAndIntervalFromPriceId = (priceId, env) => {
  */
 export function resolveSubscriptionPlan(subscription, env) {
 	for (const item of subscription.items?.data ?? []) {
-		const fromPrice = planKeyFromPriceId(item?.price?.id, env);
+		const fromPrice = planAndIntervalFromPriceId(item?.price?.id, env).plan;
 		if (fromPrice) return fromPrice;
 	}
 	return subscription.metadata?.plan ?? null;

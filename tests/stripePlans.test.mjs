@@ -69,3 +69,9 @@ test('first resolving item wins on multi-item subscriptions', () => {
 	};
 	assert.equal(resolveSubscriptionPlan(sub, LIVE_ENV), 'solo');
 });
+
+test('annual active price overrides stale metadata, just like monthly pricing', () => {
+ const env = { ...LIVE_ENV, STRIPE_PRICE_STUDIO_ANNUAL: 'price_studio_annual' };
+ assert.equal(resolveSubscriptionPlan(subWith({priceId:'price_studio_annual',metadataPlan:'solo'}), env), 'studio');
+ assert.equal(resolveSubscriptionPlan(subWith({priceId:'price_studio_annual'}), env), 'studio');
+});

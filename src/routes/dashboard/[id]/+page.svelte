@@ -53,6 +53,7 @@
     let inviteError = $state('');
     // Per-invoice re-send UI state: 'sending' while the request is in flight,
     // 'sent' briefly after success so the button itself acknowledges the send.
+    /** @type {Record<string, 'sending'|'sent'>} */
     let resendState = $state({});
 
     async function createInviteLink() {

@@ -12,9 +12,16 @@ import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { sniffContent } from '$lib/vault.js';
+import { readAvatar } from '$lib/avatar.js';
+import { loadClientPayments } from '$lib/clientPayments.js';
 
 const AVATAR_BUCKET = 'avatars';
+
+function clientStripe() {
+ const key = serverEnv().env.STRIPE_SECRET_KEY;
+ if (!key) throw error(503, 'Payments are not configured.');
+ return new Stripe(key);
+}
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ locals }) => {
@@ -27,19 +34,22 @@ export const load = async ({ locals }) => {
 	}
 
 	const admin = getAdminClient();
-	const { data: profile } = await admin
+	const { data: profile, error: profileError } = await admin
 		.from('users')
 		.select('studio_name, avatar_url, pref_notify_invoice, pref_notify_vault, pref_notify_project, stripe_client_customer_id')
 		.eq('id', user.id)
 		.maybeSingle();
 
+	if (profileError) throw error(503, 'Could not load settings. Please try again.');
+
 	// Saved payment methods (read-only list; mutations go through actions).
+	/** @type {{id: string, brand: string, last4: string, expMonth?: number, expYear?: number}[]} */
 	let paymentMethods = [];
+	let paymentMethodsError = false;
 	let stripeCustomerId = profile?.stripe_client_customer_id ?? null;
 	if (stripeCustomerId) {
 		try {
-			const { env } = serverEnv();
-			const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+			const stripe = clientStripe();
 			const pms = await stripe.paymentMethods.list({
 				customer: stripeCustomerId,
 				type: 'card',
@@ -53,28 +63,18 @@ export const load = async ({ locals }) => {
 				expYear: pm.card?.exp_year
 			}));
 		} catch (e) {
+			paymentMethodsError = true;
 			console.error('client payment methods list failed:', /** @type {any} */ (e)?.message);
 		}
 	}
 
-	// Payment history: invoices this client has paid.
+	/** @type {Awaited<ReturnType<typeof loadClientPayments>>} */
 	let paidInvoices = [];
-	try {
-		const { data: invoices } = await admin
-			.from('invoices')
-			.select('id, amount_cents, paid_at, project_id, projects(name)')
-			.eq('client_id', user.id)
-			.eq('status', 'paid')
-			.order('paid_at', { ascending: false })
-			.limit(20);
-		paidInvoices = (invoices ?? []).map((inv) => ({
-			id: inv.id,
-			amount: inv.amount_cents,
-			paidAt: inv.paid_at,
-			projectName: /** @type {any} */ (inv.projects)?.name ?? 'Project'
-		}));
-	} catch (e) {
-		console.error('client invoice history failed:', /** @type {any} */ (e)?.message);
+	let paymentHistoryError = false;
+	try { paidInvoices = await loadClientPayments(admin, user); }
+	catch (e) {
+		paymentHistoryError = true;
+		console.error('client invoice history failed:', e);
 	}
 
 	return {
@@ -88,6 +88,8 @@ export const load = async ({ locals }) => {
 		},
 		paymentMethods,
 		paidInvoices,
+		paymentHistoryError,
+		paymentMethodsError,
 		hasStripeCustomer: !!stripeCustomerId
 	};
 };
@@ -140,20 +142,19 @@ export const actions = {
 		const file = form.get('avatar');
 		if (!file || typeof file === 'string') return fail(400, { error: 'No file uploaded.' });
 
-		const sniffed = await sniffContent(file);
-		if (!sniffed.ok) return fail(400, { error: 'That file is not a supported image.' });
-		if (file.size > 2 * 1024 * 1024) return fail(400, { error: 'Image must be under 2 MB.' });
-
+		let avatar;
+		try { avatar = await readAvatar(file); }
+		catch (err) { return fail(400, { error: err instanceof Error ? err.message : 'Could not read photo.' }); }
 		const admin = getAdminClient();
-		const path = `${user.id}/avatar-${Date.now()}.${sniffed.ext}`;
-		const { error: upErr } = await admin.storage.from(AVATAR_BUCKET).upload(path, file, {
-			contentType: sniffed.mime,
-			upsert: true
+		const path = `${user.id}/avatar`;
+		const { error: upErr } = await admin.storage.from(AVATAR_BUCKET).upload(path, avatar.bytes, {
+			contentType: avatar.contentType, upsert: true
 		});
 		if (upErr) return fail(500, { error: 'Could not upload photo.' });
 
 		const { data: urlData } = admin.storage.from(AVATAR_BUCKET).getPublicUrl(path);
-		await admin.from('users').update({ avatar_url: urlData.publicUrl }).eq('id', user.id);
+		const { error: saveError } = await admin.from('users').update({ avatar_url: `${urlData.publicUrl}?t=${Date.now()}` }).eq('id', user.id);
+		if (saveError) return fail(500, { error: 'Photo uploaded, but the profile could not be saved. Please retry.' });
 		return { success: true };
 	},
 
@@ -176,24 +177,25 @@ export const actions = {
 		const role = await getUserRole(locals.supabase, user);
 		if (role !== ROLE_CLIENT) throw error(403, 'Client settings only.');
 
-		const { env } = serverEnv();
-		const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+		const stripe = clientStripe();
 		const admin = getAdminClient();
 
-		let { data: row } = await admin
+		const { data: row, error: lookupError } = await admin
 			.from('users')
 			.select('stripe_client_customer_id')
 			.eq('id', user.id)
 			.maybeSingle();
 
+		if (lookupError) return fail(503, { error: 'Could not load payment settings.' });
 		let customerId = row?.stripe_client_customer_id;
 		if (!customerId) {
 			const customer = await stripe.customers.create({
 				email: user.email ?? undefined,
 				metadata: { mise_user_id: user.id, mise_role: 'client' }
-			});
+			}, { idempotencyKey: `client-customer-${user.id}` });
 			customerId = customer.id;
-			await admin.from('users').update({ stripe_client_customer_id: customerId }).eq('id', user.id);
+			const { data: saved, error: saveError } = await admin.from('users').update({ stripe_client_customer_id: customerId }).eq('id', user.id).select('id').single();
+			if (saveError || !saved) return fail(500, { error: 'Could not save payment settings. Please retry.' });
 		}
 
 		const si = await stripe.setupIntents.create({
@@ -224,8 +226,7 @@ export const actions = {
 			.maybeSingle();
 		if (!row?.stripe_client_customer_id) return fail(400, { error: 'No payment methods on file.' });
 
-		const { env } = serverEnv();
-		const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+		const stripe = clientStripe();
 		try {
 			const pm = await stripe.paymentMethods.retrieve(pmId);
 			if (pm.customer !== row.stripe_client_customer_id) {

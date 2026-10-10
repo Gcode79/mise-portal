@@ -18,6 +18,7 @@ async function isGmailSendEnabled() {
 
 /**
  * Send through the studio's Gmail when one is connected.
+ * @param {{to: string, subject: string, text: string, fromName: string, replyTo: string | null, agencyId: string}} args
  * @returns {Promise<boolean>} true when Gmail handled it, false when the caller
  *   should fall back to Resend.
  */

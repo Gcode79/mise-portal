@@ -6,7 +6,7 @@ import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { isFeatureEnabled, FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH } from '$lib/features.js';
-import { normalizeRefCode, findAffiliateByCode } from '$lib/affiliates.js';
+import { normalizeRefCode, findAffiliateByCode, REF_COOKIE_NAME } from '$lib/affiliates.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 
 /** @type {import('./$types').PageServerLoad} */

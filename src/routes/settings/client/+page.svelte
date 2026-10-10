@@ -1,5 +1,6 @@
 <script>
-	import { enhance } from '$app/forms';
+	import { tick, onDestroy } from 'svelte';
+	import { enhance, deserialize } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 
 	let { data, form } = $props();
@@ -19,6 +20,7 @@
 
 	// Stripe.js for the "add card" flow. Loaded lazily — no Stripe code runs
 	// until the client clicks "Add a card".
+	/** @type {Promise<any> | null} */
 	let stripePromise = null;
 	async function loadStripe() {
 		if (stripePromise) return stripePromise;
@@ -26,6 +28,7 @@
 			// Publishable key is public by design.
 			const res = await fetch('/api/stripe/publishable-key');
 			const { key } = await res.json();
+			if (!res.ok || !key) throw new Error('Payments are not available. Please try again.');
 			const script = document.createElement('script');
 			script.src = 'https://js.stripe.com/v3/';
 			await new Promise((resolve, reject) => {
@@ -34,38 +37,37 @@
 				document.head.appendChild(script);
 			});
 			return /** @type {any} */ (window).Stripe(key);
-		})();
+		})().catch((err) => { stripePromise = null; throw err; });
 		return stripePromise;
 	}
 
 	let showCardForm = $state(false);
+	/** @type {{stripe: any, card: any, clientSecret: string} | null} */
 	let cardElement = $state(null);
+	onDestroy(() => cardElement?.card.destroy());
 	let cardMounted = $state(false);
 
 	async function startAddCard() {
+		if (setupBusy) return;
 		setupBusy = true;
 		setupError = '';
 		try {
 			const stripe = await loadStripe();
-			const res = await fetch('?/createSetupIntent', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-				body: 'x-sveltekit-invalid=1'
-			});
-			// Fallback: use a real form POST via fetch with the action URL.
-			const fd = new FormData();
 			const actionRes = await fetch(window.location.pathname + '?/createSetupIntent', {
-				method: 'POST',
-				body: fd
+				method: 'POST', headers: { Accept: 'application/json', 'x-sveltekit-action': 'true' }, body: new FormData()
 			});
-			const body = await actionRes.json();
-			// SvelteKit actions return { type, data }; extract the client secret.
-			const clientSecret = body?.data?.clientSecret;
-			if (!clientSecret) throw new Error('Could not start card setup.');
+			const result = deserialize(await actionRes.text());
+			if (result.type !== 'success') {
+				throw new Error(result.type === 'failure' && typeof result.data?.error === 'string'
+					? result.data.error : 'Could not start card setup. Please try again.');
+			}
+			const clientSecret = result.data?.clientSecret;
+			if (typeof clientSecret !== 'string' || !clientSecret) throw new Error('Could not start card setup.');
+			cardElement?.card.destroy();
 
 			showCardForm = true;
 			// Wait a tick for the DOM, then mount.
-			await new Promise((r) => setTimeout(r, 50));
+			await tick();
 			const elements = stripe.elements();
 			const card = elements.create('card');
 			card.mount('#card-element');
@@ -89,6 +91,8 @@
 			});
 			if (error) throw new Error(error.message);
 			if (setupIntent?.status === 'succeeded') {
+				card.destroy();
+				cardElement = null;
 				showCardForm = false;
 				cardMounted = false;
 				await invalidateAll();
@@ -272,7 +276,9 @@
 				sends each invoice — nothing is ever charged without one.
 			</p>
 
-			{#if data.paymentMethods.length}
+			{#if data.paymentMethodsError}
+				<p class="banner banner-error">Could not load saved cards. Please reload to try again.</p>
+			{:else if data.paymentMethods.length}
 				<ul class="card-list">
 					{#each data.paymentMethods as pm}
 						<li class="card-item">
@@ -305,7 +311,10 @@
 						<button
 							type="button"
 							class="btn"
+							disabled={setupBusy}
 							onclick={() => {
+								cardElement?.card.destroy();
+								cardElement = null;
 								showCardForm = false;
 								cardMounted = false;
 							}}
@@ -317,7 +326,9 @@
 			{/if}
 			{#if setupError && !showCardForm}<p class="error" role="alert">{setupError}</p>{/if}
 
-			{#if data.paidInvoices.length}
+			{#if data.paymentHistoryError}
+				<p class="banner banner-error">Could not load payment history. Please reload to try again.</p>
+			{:else if data.paidInvoices.length}
 				<h3 class="subhead">Payment history</h3>
 				<ul class="history-list">
 					{#each data.paidInvoices as inv}

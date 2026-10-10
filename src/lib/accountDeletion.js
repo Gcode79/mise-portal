@@ -83,6 +83,9 @@ export async function softDeleteUser(admin, userId) {
 		.maybeSingle();
 	if (error) throw new Error(`Could not delete account: ${error.message}`);
 	if (!data) throw new Error('Account not found or already deleted.');
+	const { error: revokeError } = await admin.from('zapier_connections')
+		.update({ revoked_at: new Date().toISOString() }).eq('agency_id', userId);
+	if (revokeError) console.error('Deleted-account token revocation failed:', revokeError.message);
 	console.log(`account soft-deleted: user ${userId} (${data.email})`);
 	return data;
 }

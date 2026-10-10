@@ -1,4 +1,5 @@
 <script>
+	import { untrack } from 'svelte';
 	import PublicHeader from '$lib/components/PublicHeader.svelte';
 	import { slideover } from '$lib/slideover.svelte.js';
 
@@ -9,7 +10,7 @@
 	// a plan via radio buttons; must not reset if props update.
 	let plan = $state(form?.plan ?? selectedPlan ?? 'studio');
 	let agreed = $state(false);
-	let referralCode = $state(form?.ref_code ?? refCode ?? '');
+	let referralCode = $state(untrack(() => form?.ref_code ?? refCode ?? ''));
 </script>
 
 <svelte:head>

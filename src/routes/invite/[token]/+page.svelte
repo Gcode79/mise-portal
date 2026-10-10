@@ -1,7 +1,7 @@
 <script>
     let { data, form } = $props();
     // White-label: client-facing title carries the studio name, never Mise.
-    const brandSuffix = data.whiteLabel && data.studioName ? data.studioName : 'Mise Portal';
+    const brandSuffix = $derived(data.whiteLabel && data.studioName ? data.studioName : 'Mise Portal');
 </script>
 
 <svelte:head>

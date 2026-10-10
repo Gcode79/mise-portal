@@ -6,10 +6,11 @@
 // format the target with a formatter: use:countup={{ value: 29, format: (n) => `$${n}` }}.
 
 /** @param {HTMLElement} node @param {{ value: number, format?: (n: number) => string, duration?: number }} opts */
-export function countup(node, { value, format = (n) => String(n), duration = 800 } = {}) {
+export function countup(node, { value, format = (n) => String(n), duration = 800 }) {
 	let raf = 0;
 	let done = false;
 
+	/** @param {number} n */
 	const render = (n) => {
 		node.textContent = format(Math.round(n));
 	};
@@ -21,6 +22,7 @@ export function countup(node, { value, format = (n) => String(n), duration = 800
 		if (done) return;
 		done = true;
 		const start = performance.now();
+		/** @param {number} now */
 		const tick = (now) => {
 			const t = Math.min(1, (now - start) / duration);
 			// easeOutCubic — fast start, soft landing.

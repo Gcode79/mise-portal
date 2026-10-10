@@ -21,7 +21,7 @@ import {
 
 /**
  * Is QuickBooks sync active for this studio?
- * @param {string|null|undefined} agencyId @returns {Promise<{ok: true, conn: any}|{ok: false}>}
+ * @param {string|null|undefined} agencyId @returns {Promise<{ok: true, admin: any, conn: any}|{ok: false}>}
  */
 async function activeFor(agencyId) {
 	if (!agencyId) return { ok: false };
@@ -35,7 +35,7 @@ async function activeFor(agencyId) {
 
 /**
  * Record the outcome. Never throws — a log failure must not mask the real one.
- * @param {any} admin @param {{agencyId: string, invoiceId: string, event: string, status: string, qboInvoiceId?: string|null, error?: string|null}} row
+ * @param {any} admin @param {{agencyId: string, invoiceId: string, event: string, status: string, qboInvoiceId?: string|null, docNumber?: string|null, error?: string|null}} row
  */
 async function logResult(admin, row) {
 	try {
@@ -59,6 +59,7 @@ async function logResult(admin, row) {
 
 /**
  * Resolve the QBO customer for this client, creating one when missing.
+ * @param {string} accessToken @param {any} conn @param {any} project @param {string|null} clientName
  * @returns {Promise<string>} the QBO CustomerRef id
  */
 async function resolveCustomer(accessToken, conn, project, clientName) {
@@ -81,6 +82,7 @@ async function resolveCustomer(accessToken, conn, project, clientName) {
 
 /**
  * Find the QBO invoice we previously pushed, by our deterministic DocNumber.
+ * @param {string} accessToken @param {any} conn @param {string} miseInvoiceId
  * @returns {Promise<string|null>}
  */
 async function findPushedInvoice(accessToken, conn, miseInvoiceId) {
@@ -94,7 +96,7 @@ async function findPushedInvoice(accessToken, conn, miseInvoiceId) {
 /**
  * Sync one Mise invoice to QuickBooks for the given event.
  * @param {{agencyId: string, invoice: any, project: any, event: 'created'|'paid'|'voided', clientName?: string|null}} args
- * @returns {Promise<{synced: boolean, reason?: string}>}
+ * @returns {Promise<{synced: boolean, qboInvoiceId?: string|null, reason?: string}>}
  */
 export async function syncInvoiceToQbo({ agencyId, invoice, project, event, clientName = null }) {
 	/** @type {any} */

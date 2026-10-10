@@ -55,7 +55,7 @@
         if (section !== 'quickbooks' || !query) return;
         const params = new URLSearchParams(query);
         if (params.get('connected')) qboNote = 'QuickBooks connected. New invoices will sync automatically.';
-        if (params.get('error')) qboError = params.get('error');
+        if (params.get('error')) qboError = params.get('error') ?? '';
         if (params.get('already')) qboError = 'QuickBooks is already connected.';
         invalidateAll();
     });
@@ -83,12 +83,12 @@
         if (section !== 'gmail' || !query) return;
         const params = new URLSearchParams(query);
         if (params.get('connected')) gmailNote = 'Gmail connected. Client email will send from this address.';
-        if (params.get('error')) gmailError = params.get('error');
+        if (params.get('error')) gmailError = params.get('error') ?? '';
         if (params.get('already')) gmailError = 'Gmail is already connected.';
         invalidateAll();
     });
 
-    async function gmailAction(path) {
+    async function gmailAction(/** @type {string} */ path) {
         gmailBusy = true;
         gmailError = '';
         gmailNote = '';
@@ -124,7 +124,7 @@
         if (section !== 'drive' || !query) return;
         const params = new URLSearchParams(query);
         if (params.get('connected')) driveError = '';
-        if (params.get('error')) driveError = params.get('error');
+        if (params.get('error')) driveError = params.get('error') ?? '';
         if (params.get('already')) driveError = 'Google Drive is already connected.';
         invalidateAll();
     });

@@ -33,7 +33,7 @@
 		return items.slice(0, index + 1).map((i) => ({ id: i.id, name: i.name }));
 	}
 
-	/** @param {string} folderId @param {string|null} pageToken */
+	/** @param {string} folderId @param {string|null} pageToken @param {{id: string, name: string}[]|null} trail */
 	async function openFolder(folderId = 'root', pageToken = null, trail = null) {
 		drivePicking = true;
 		driveError = '';

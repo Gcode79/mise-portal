@@ -55,21 +55,24 @@ export const POST = async ({ request }) => {
 	const admin = getAdminClient();
 
 	// Tenant boundary: the project must belong to the token's studio.
-	const { data: project } = await admin
+	const { data: project, error: projectError } = await admin
 		.from('projects')
-		.select('id, project_name, client_email, agency_id, milestone_id')
+		.select('id, project_name, client_email, agency_id, is_archived')
 		.eq('id', projectId)
 		.eq('agency_id', auth.agencyId)
 		.maybeSingle();
+	if (projectError) return json({ error: 'project_lookup_failed' }, { status: 503 });
 	if (!project) {
 		return new Response(JSON.stringify({ error: 'project_not_found' }), { status: 404 });
 	}
+
+	if (project.is_archived) return json({ error: 'project_archived' }, { status: 409 });
 
 	// Same subscription gate the dashboard enforces.
 	const profile = await loadSubscriptionProfile(admin, auth.agencyId);
 	const blocked = requireStudioWriteAccess(
 		{ role: 'agency', subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
-		/** @type {any} */ (() => { const e = new Error('subscription'); /** @type {any} */ (e).status = 402; throw e; })
+		() => true
 	);
 	if (blocked) return new Response(JSON.stringify({ error: 'subscription_blocked' }), { status: 402 });
 

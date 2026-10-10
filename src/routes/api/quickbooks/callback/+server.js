@@ -20,7 +20,7 @@ const STATE_COOKIE = 'qbo_oauth_state';
 
 /** @type {import('./$types').RequestHandler} */
 export const GET = async ({ locals, cookies, url }) => {
-	const failTo = (msg) => redirect(302, `/settings#quickbooks?error=${encodeURIComponent(msg)}`);
+	const failTo = (/** @type {string} */ msg) => redirect(302, `/settings#quickbooks?error=${encodeURIComponent(msg)}`);
 
 	const expected = cookies.get(STATE_COOKIE);
 	cookies.delete(STATE_COOKIE, { path: '/' });

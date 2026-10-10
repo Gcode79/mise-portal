@@ -308,8 +308,10 @@ export const POST = async ({ request }) => {
 				// must not silently drop.
 				if (await isFeatureEnabled(FLAG_MISE_PARTNERS)) {
 					const amountPaid = invoice.amount_paid ?? 0;
-					if (amountPaid > 0 && invoice.subscription) {
-						const subId = typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription.id;
+					const subscriptionRef = invoice.parent?.subscription_details?.subscription
+						?? (/** @type {{subscription?: string | {id: string}}} */ (invoice)).subscription;
+					if (amountPaid > 0 && subscriptionRef) {
+						const subId = typeof subscriptionRef === 'string' ? subscriptionRef : subscriptionRef.id;
 						let priceId = null;
 						try {
 							const sub = await stripe.subscriptions.retrieve(subId);
@@ -342,7 +344,10 @@ export const POST = async ({ request }) => {
 				// Mise Partners clawback: a refund/chargeback within 30 days
 				// of attribution voids the pending bounty.
 				if (await isFeatureEnabled(FLAG_MISE_PARTNERS)) {
-					const charge = event.data.object;
+					const charge = event.type === 'charge.dispute.created'
+						? (typeof event.data.object.charge === 'string'
+							? await stripe.charges.retrieve(event.data.object.charge) : event.data.object.charge)
+						: event.data.object;
 					const customerId = typeof charge.customer === 'string' ? charge.customer : charge.customer?.id;
 					if (customerId) {
 						const clawed = await clawbackAttribution(admin, customerId);

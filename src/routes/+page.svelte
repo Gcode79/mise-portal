@@ -19,7 +19,7 @@
 	// component pulled supabaseAdmin.js — service-role code — into the browser
 	// bundle. SSR is the single source of truth, so the extra round-trip bought
 	// nothing and the flag is now correct in the first paint.
-	let partnersEnabled = $state(data.partnersEnabled ?? false);
+	let partnersEnabled = $derived(data.partnersEnabled ?? false);
 
 	onMount(() => {
 		initTheme();
@@ -33,6 +33,7 @@
 	let vaultBeat = $state(1);
 	let vaultHover = $state(false);
 	let vaultVisible = $state(true);
+	/** @type {HTMLDivElement|null} */
 	let vaultStripEl = $state(null);
 	const reduceMotion =
 		typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -65,7 +66,7 @@
 			}
 			throw new Error('no-share');
 		} catch (err) {
-			if (err && err.name === 'AbortError') return;
+			if (err instanceof Error && err.name === 'AbortError') return;
 			try {
 				await navigator.clipboard.writeText(data.url);
 				shareState = 'Link copied';

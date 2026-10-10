@@ -1,8 +1,8 @@
 <script>
 	let { data, form } = $props();
-	const fmt = (c) => '$' + (c / 100).toFixed(2);
-	const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
-	const payable = (a) => a.payable_at && new Date(a.payable_at) <= new Date();
+	const fmt = (/** @type {number} */ c) => '$' + (c / 100).toFixed(2);
+	const fmtDate = (/** @type {string|null} */ d) => (d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
+	const payable = (/** @type {{payable_at?: string|null}} */ a) => a.payable_at && new Date(a.payable_at) <= new Date();
 </script>
 
 <svelte:head><title>Admin — Mise Partners ledger</title></svelte:head>

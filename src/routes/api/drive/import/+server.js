@@ -57,6 +57,7 @@ async function requireVaultManager(locals, projectId) {
 
 /**
  * Pull one Drive file into the vault.
+ * @param {any} admin @param {string} accessToken @param {any} project @param {string} userId @param {string} fileId @param {{bytes: number}} cap @param {{bytes: number}} used
  * @returns {Promise<{ok: true, file: any} | {ok: false, name: string, reason: string}>}
  */
 async function importOne(admin, accessToken, project, userId, fileId, cap, used) {

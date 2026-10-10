@@ -58,7 +58,7 @@ export const POST = async ({ locals, request }) => {
 	return json({ ok: result.synced, ...result });
 };
 
-/** Local copy of the agency projection — avoids importing invoices.js's admin-bound helper. */
+/** Local copy of the agency projection. @param {any} admin @param {string} agencyId */
 async function getInvoiceAgencySafe(admin, agencyId) {
 	const { data } = await admin
 		.from('users')
