@@ -422,6 +422,11 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 				// Premium checkout customization: invoice-specific messaging on
 				// the Stripe-hosted page. Brand logo/colors come from the Stripe
 				// Dashboard (Settings → Branding); this is the per-invoice copy.
+				// Stripe requires consent_collection.terms_of_service='required'
+// whenever custom_text.terms_of_service_acceptance is set — without
+// it every checkout session creation is rejected (found 2026-10-10
+// via the client's "Pay now" dead-end).
+				consent_collection: { terms_of_service: 'required' },
 				custom_text: {
 					submit: {
 						message: `Payment for ${project.project_name} — your files unlock immediately after payment is confirmed.`

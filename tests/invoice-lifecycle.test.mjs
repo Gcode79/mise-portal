@@ -348,6 +348,10 @@ describe('createCheckoutSession', () => {
 		assert.match(url, /^https:\/\/checkout\.stripe\.com\/pay\//);
 		assert.equal(stripe.calls.create.length, 1);
 		assert.equal(stripe.calls.create[0].idempotencyKey, 'mise-checkout-inv_1-none');
+		// Stripe rejects custom_text.terms_of_service_acceptance unless
+		// consent_collection.terms_of_service is 'required' (broke every
+		// Pay now click 2026-10-10). Guard the pairing.
+		assert.equal(stripe.calls.create[0].params?.consent_collection?.terms_of_service, 'required');
 		assert.equal(admin.calls.updates.length, 1);
 		assert.equal(admin.calls.updates[0].values.stripe_checkout_session_id, 'cs_test_1');
 		assert.deepEqual(admin.calls.updates[0].in, { col: 'status', vals: ['sent', 'overdue'] });
