@@ -45,6 +45,10 @@
 		return () => clearInterval(id);
 	});
 	onMount(() => {
+		// Reduced motion: the vault loop is ambient — hold it on the poster.
+		if (reduceMotion) {
+			document.querySelectorAll('video[data-vault-video]').forEach((v) => v.pause());
+		}
 		if (!vaultStripEl || typeof IntersectionObserver === 'undefined') return;
 		const io = new IntersectionObserver(([e]) => (vaultVisible = e.isIntersecting), {
 			threshold: 0.2
@@ -261,7 +265,9 @@
 				<p>No sending files and hoping the check follows. No awkward "just following up" emails. You set the terms. The vault enforces them.</p>
 				<p class="vault-note">Vault locking ships at launch. Founding studios get it from day one.</p>
 			</div>
-			<img src="/images/mise-vault-paid-first.webp" alt="Vault door opening — paid first, released after" class="vault-image" />
+			<video class="vault-image" autoplay muted loop playsinline preload="metadata" poster="/images/mise-vault-paid-first.webp" aria-label="Vault door opening in a loop — paid first, released after" data-vault-video>
+				<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
+			</video>
 		</div>
 	</div>
 </section>
