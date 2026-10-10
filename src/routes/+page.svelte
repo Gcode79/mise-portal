@@ -45,16 +45,39 @@
 		return () => clearInterval(id);
 	});
 	onMount(() => {
-		// Reduced motion: the vault loop is ambient — hold it on the poster.
+		// Vault loop: driven by visibility, not the autoplay attribute —
+		// deterministic playback, and the 1.6MB only downloads when the
+		// section scrolls into view. Reduced motion holds on the poster.
+		const vids = /** @type {HTMLVideoElement[]} */ (
+			Array.from(document.querySelectorAll('video[data-vault-video]'))
+		);
+		/** @type {IntersectionObserver | null} */
+		let vio = null;
 		if (reduceMotion) {
-			document.querySelectorAll('video[data-vault-video]').forEach((v) => v.pause());
+			vids.forEach((v) => v.pause());
+		} else if (typeof IntersectionObserver !== 'undefined') {
+			const observer = new IntersectionObserver(
+				([e]) => {
+					const v = /** @type {HTMLVideoElement} */ (e.target);
+					if (e.isIntersecting) v.play().catch(() => {});
+					else v.pause();
+				},
+				{ threshold: 0.25 }
+			);
+			vio = observer;
+			vids.forEach((v) => observer.observe(v));
+		} else {
+			vids.forEach((v) => v.play().catch(() => {}));
 		}
 		if (!vaultStripEl || typeof IntersectionObserver === 'undefined') return;
 		const io = new IntersectionObserver(([e]) => (vaultVisible = e.isIntersecting), {
 			threshold: 0.2
 		});
 		io.observe(vaultStripEl);
-		return () => io.disconnect();
+		return () => {
+			io.disconnect();
+			vio?.disconnect();
+		};
 	});
 
 	async function shareSite() {
@@ -265,7 +288,7 @@
 				<p>No sending files and hoping the check follows. No awkward "just following up" emails. You set the terms. The vault enforces them.</p>
 				<p class="vault-note">Vault locking ships at launch. Founding studios get it from day one.</p>
 			</div>
-			<video class="vault-image" autoplay muted loop playsinline preload="metadata" poster="/images/mise-vault-paid-first.webp" aria-label="Vault door opening in a loop — paid first, released after" data-vault-video>
+			<video class="vault-image" muted loop playsinline preload="metadata" poster="/images/mise-vault-paid-first.webp" aria-label="Vault door opening in a loop — paid first, released after" data-vault-video>
 				<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
 			</video>
 		</div>
