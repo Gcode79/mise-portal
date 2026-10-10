@@ -48,6 +48,17 @@
 <svelte:head>
 	<title>Mise Partners — Refer studios, earn bounties</title>
 	<meta name="description" content="Refer a studio to Mise and earn a one-time bounty when they pay: 200% of their first month, or 30% of an annual plan." />
+	<link rel="canonical" href="https://miseportal.com/partners" />
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="Mise" />
+	<meta property="og:title" content="Mise Partners — Refer studios, earn bounties" />
+	<meta property="og:description" content="Refer a studio to Mise and earn a one-time bounty when they pay: 200% of their first month, or 30% of an annual plan." />
+	<meta property="og:url" content="https://miseportal.com/partners" />
+	<meta property="og:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:title" content="Mise Partners — Refer studios, earn bounties" />
+	<meta name="twitter:description" content="Refer a studio to Mise and earn a one-time bounty when they pay: 200% of their first month, or 30% of an annual plan." />
+	<meta name="twitter:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
 </svelte:head>
 
 <main class="wrap">
