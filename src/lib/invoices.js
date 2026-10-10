@@ -472,7 +472,12 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 			if (!fresh) throw new Error('Invoice not found on this project.');
 			return createCheckoutSession({ admin, invoice: fresh, project, origin, payerEmail, _idemRetried: true });
 		}
-		throw err;
+		// Sanitize: Stripe's raw API errors (param names, validation details)
+		// must never reach the client. Log fully server-side; the client
+		// gets a generic message. Business-logic errors thrown above keep
+		// their specific (safe, hand-written) messages.
+		console.error('Stripe checkout session create failed:', err);
+		throw new Error("Could not start checkout — please try again, or contact your studio if it keeps failing.");
 	}
 
 	// Guarded save: only an invoice that is STILL payable may gain a session
