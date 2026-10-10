@@ -197,8 +197,8 @@
 			"mainEntity": [
 				{
 					"@type": "Question",
-					"name": "When does Mise launch?",
-					"acceptedAnswer": { "@type": "Answer", "text": "We're in pre-launch now. Founding studios get first access and lock their 3% rate for life." }
+					"name": "Is Mise live?",
+					"acceptedAnswer": { "@type": "Answer", "text": "Yes — studios are running client work through Mise today. Founding studios lock the 3% rate for life." }
 				},
 				{
 					"@type": "Question",
@@ -231,7 +231,7 @@
 			<a href="#product">Product</a>
 			<a href="#pricing">Pricing</a>
 			<a href="/login" class="signin-link">Sign in</a>
-			<a class="btn btn-pri btn-sm" href="#founding-watch">Join waitlist</a>
+			<a class="btn btn-pri btn-sm" href="/signup">Get started</a>
 			<button type="button" class="theme-toggle share-toggle" onclick={shareSite} aria-label="Share Mise" title={shareState || 'Share this site'}>
 				<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
 			</button>
@@ -252,9 +252,9 @@
 			<span class="eyebrow" use:reveal>EVERYTHING IN ITS PLACE</span>
 			<h1 use:reveal={{ delay: 140 }}>The client portal <em class="grad">creative studios</em> deserve.</h1>
 			<p class="tagline" use:reveal={{ delay: 280 }}>Your work. Your terms. Your vault.</p>
-			<p class="lede" use:reveal={{ delay: 420 }}>Your clients review and approve the work. Final deliverables stay locked until payment clears — then release automatically. Vault locking ships at launch.</p>
+			<p class="lede" use:reveal={{ delay: 420 }}>Your clients review and approve the work. Final deliverables stay locked until payment clears — then release automatically. Live now — no client logins, just a magic link.</p>
 			<div class="cta-row" use:reveal={{ delay: 560 }}>
-				<a class="btn btn-pri" href="#founding-watch">Join waitlist</a>
+				<a class="btn btn-pri" href="/signup">Get started</a>
 				<a class="btn btn-ghost" href="#pricing">See plans</a>
 			</div>
 		</div>
@@ -303,7 +303,7 @@
 	<div class="wrap" use:reveal>
 		<p class="kicker">WHO IT'S NOT FOR</p>
 		<h2>If you <em>like</em> the chaos, keep it.</h2>
-		<p class="lede">Mise isn't a chat app, an inbox, or another bloated project manager. It's the opposite of a Slack channel where finals go to die, an email thread nobody can search, and a Monday board your clients will never open. If your clients already pay on time and never lose a file — you genuinely don't need us.</p>
+		<p class="lede">Mise isn't a chat app, an inbox, or another bloated project manager. It's the opposite of a Slack channel where finals go to die, an email thread nobody can search, and a Monday board your clients will never open. If your clients already pay on time and never lose a file — you genuinely don't need us. On Net-30 or POs? Set the terms; the vault holds finals until the invoice clears, on your schedule.</p>
 	</div>
 </section>
 
@@ -349,7 +349,7 @@
 				<p>You've done the work. The final handoff should happen on your terms — not as an afterthought.</p>
 				<p>Lock final deliverables in the vault. When the client's payment clears, the vault releases them automatically. Split large projects into milestones — each payment unlocks the next batch.</p>
 				<p>No sending files and hoping the check follows. No awkward "just following up" emails. You set the terms. The vault enforces them.</p>
-				<p class="vault-note">Vault locking ships at launch. Founding studios get it from day one.</p>
+				<p class="vault-note">Vault locking is live now. Founding studios lock the 3% rate for life.</p>
 			</div>
 			<video class="vault-image" muted loop playsinline preload="metadata" poster="/images/mise-vault-paid-first.webp" aria-label="Vault door opening in a loop — paid first, released after" data-vault-video>
 				<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
@@ -442,14 +442,13 @@
 				{#if data.whitelabelLive}
 					<a class="btn btn-pri" href="/signup?plan=whitelabel">Choose White-Label</a>
 				{:else}
-					<a class="btn btn-ghost" href="#founding-watch">Join the waitlist</a>
+					<a class="btn btn-ghost" href="#founding-watch">Get founding access</a>
 				{/if}
 			</div>
 		</div>
-		<p class="matrix-note">Mise is in pre-launch. Vault locking and plan limits ship before billing begins — founding studios get early access.</p>
-		<div class="fee-math">
+			<div class="fee-math">
 			<h3>About the 3%.</h3>
-			<p>On a $5,000 invoice, Mise costs $150 — only when you get paid. $0 when you don't. No monthly minimums, no setup fees, no charge for chasing.</p>
+			<p>On a $5,000 invoice, Mise costs $150 — only when you get paid, plus Stripe's 2.9% + 30¢. $0 when you don't. No monthly minimums, no setup fees, no charge for chasing.</p>
 			<p>If the vault lock and automatic collection get you paid two weeks faster — or save you one awkward "just following up" email — it's already paid for itself. You're not buying software. You're buying the end of chasing payments.</p>
 		</div>
 	</div>
@@ -463,34 +462,14 @@
 	</div>
 </section>
 
-<section class="story" id="story">
-	<div class="wrap" use:reveal>
-		<p class="kicker">WHY "MISE"</p>
-		<h2>Called <em>Mise</em> twice over.</h2>
-		<div class="story-grid">
-			<div class="story-card">
-				<p class="lang">mise en place</p>
-				<p class="pron">FRENCH · "everything in its place"</p>
-				<p>The chef's discipline: every ingredient prepared, every tool ready, before the work begins. A portal where nothing is lost, scattered, or buried in an inbox.</p>
-			</div>
-			<div class="story-card">
-				<p class="lang">mise</p>
-				<p class="pron">IRISH · "mish-eh" · "I / me"</p>
-				<p>The word for self, for identity, for ownership. Your studio's space should never look like someone else's software — it should feel like yours.</p>
-			</div>
-		</div>
-		<p class="fusion">A portal where everything is in its place — <span class="grad">and it's unmistakably yours.</span></p>
-	</div>
-</section>
-
 <section class="faq" id="faq">
 	<div class="wrap" use:reveal>
 		<p class="kicker">QUESTIONS</p>
 		<h2>Asked <em>often</em>.</h2>
 		<div class="faq-list">
 			<div class="faq-item">
-				<h3>When does Mise launch?</h3>
-				<p>We're in pre-launch now. Founding studios get first access and lock their 3% rate for life.</p>
+				<h3>Is Mise live?</h3>
+				<p>Yes — studios are running client work through Mise today. Founding studios lock the 3% rate for life.</p>
 			</div>
 			<div class="faq-item">
 				<h3>What does the 3% cover?</h3>
@@ -536,13 +515,13 @@
 				<li>Founding badge on your portal.</li>
 			</ul>
 			<div class="found-cta">
-				<a class="btn btn-pri" href="#founding-watch">Notify me at cutover</a>
+				<a class="btn btn-pri" href="#founding-watch">Get founding access</a>
 				<p class="found-note">Founding studios lock 3% for life and help shape what we build first.</p>
 			</div>
 		</div>
 
 		<div class="watch" id="founding-watch" use:reveal>
-			<h3>Get notified at cutover</h3>
+			<h3>Get founding access</h3>
 			<form onsubmit={submitInterest} novalidate>
 				<fieldset class="challenge-group">
 					<legend>What's your biggest client-project headache?</legend>
@@ -563,7 +542,7 @@
 				{#if error}
 					<p class="watch-msg err" role="alert">{error}</p>
 				{:else if sent}
-					<p class="watch-msg ok" role="status">You're on the list — we'll email you when founding spots open.</p>
+					<p class="watch-msg ok" role="status">You're on the list — we'll reach out to get your portal set up.</p>
 				{/if}
 			</form>
 		</div>
@@ -574,8 +553,28 @@
 	<div class="wrap" use:reveal>
 		<img src="/images/mise-tunnel-mark.png" alt="Mise" width="72" height="72" />
 		<h2>Ready when <em>you</em> are.</h2>
-		<p class="lede" style="margin-bottom:2rem">Join the waitlist. We'll notify you at launch.</p>
-		<a class="btn btn-pri" href="#founding-watch">Join waitlist</a>
+		<p class="lede" style="margin-bottom:2rem">Start today with founding pricing — lock the 3% rate for life.</p>
+		<a class="btn btn-pri" href="/signup">Get started</a>
+	</div>
+</section>
+
+<section class="story" id="story">
+	<div class="wrap" use:reveal>
+		<p class="kicker">WHY "MISE"</p>
+		<h2>Called <em>Mise</em> twice over.</h2>
+		<div class="story-grid">
+			<div class="story-card">
+				<p class="lang">mise en place</p>
+				<p class="pron">FRENCH · "everything in its place"</p>
+				<p>The chef's discipline: every ingredient prepared, every tool ready, before the work begins. A portal where nothing is lost, scattered, or buried in an inbox.</p>
+			</div>
+			<div class="story-card">
+				<p class="lang">mise</p>
+				<p class="pron">IRISH · "mish-eh" · "I / me"</p>
+				<p>The word for self, for identity, for ownership. Your studio's space should never look like someone else's software — it should feel like yours.</p>
+			</div>
+		</div>
+		<p class="fusion">A portal where everything is in its place — <span class="grad">and it's unmistakably yours.</span></p>
 	</div>
 </section>
 
@@ -845,8 +844,7 @@
 	.plan li::before { content: "✓"; color: var(--cyan); font-weight: 700; }
 	.plan .btn { width: 100%; }
 
-	/* Plan limits note */
-	.matrix-note { margin-top: 1rem; color: var(--muted); font-size: 0.82rem; text-align: center; }
+	/* Fee transparency */
 	.fee-math { max-width: 640px; margin: 2.5rem auto 0; padding: 1.75rem 2rem; border-radius: 12px; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.18); text-align: left; }
 	.fee-math h3 { font-size: 1.15rem; margin: 0 0 0.75rem; color: var(--ink); }
 	.fee-math p { color: var(--muted); font-size: 0.95rem; line-height: 1.6; margin: 0 0 0.75rem; }
@@ -978,7 +976,7 @@
 		.links a:not(.btn):not(.signin-link) { display: none; }
 		.links .btn { white-space: nowrap; flex-shrink: 0; padding: 0.45rem 0.85rem; font-size: 0.8rem; }
 		/* Narrow phones: the share toggle steps aside so the row fits 360px.
-		   Priority is brand → waitlist CTA → sign in → theme; phones have a
+		   Priority is brand → signup CTA → sign in → theme; phones have a
 		   native share sheet anyway. */
 		@media (max-width: 560px) {
 			.links .share-toggle { display: none; }

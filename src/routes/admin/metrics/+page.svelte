@@ -57,7 +57,7 @@
 
 	<section>
 		<h2>Post-Launch Metrics</h2>
-		<p class="note">These require historical data and will populate after launch:</p>
+		<p class="note">These require historical data and populate as it accumulates:</p>
 		<ul>
 			<li>Customer churn rate: {formatPercent(data.churnRate)} <span class="target">(target: &lt;7%/mo)</span></li>
 			<li>Net Revenue Retention: {formatPercent(data.nrr)} <span class="target">(target: &gt;100%)</span></li>
