@@ -46,7 +46,7 @@ export const POST = async ({ locals, request }) => {
 		throw error(403, 'You do not have access to this project.');
 	}
 
-	const { data: agency } = await getInvoiceAgencySafe(admin, invoice.agency_id);
+	const agency = await getInvoiceAgencySafe(admin, invoice.agency_id);
 	const result = await syncInvoiceToQbo({
 		agencyId: invoice.agency_id,
 		invoice,
