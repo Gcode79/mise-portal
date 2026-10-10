@@ -357,6 +357,44 @@ describe('createCheckoutSession', () => {
 		assert.deepEqual(admin.calls.updates[0].in, { col: 'status', vals: ['sent', 'overdue'] });
 	});
 
+	it('two payers share one idempotency key: customer_email does not fork the key', async () => {
+		const stripe = globalThis.__fakeStripe;
+		const admin = makeAdmin({
+			invoices: { update: { data: [{ id: 'inv_1' }], error: null } }
+		});
+
+		await createCheckoutSession({
+			admin,
+			invoice: invoice(),
+			project,
+			origin: 'https://test.example',
+			payerEmail: 'payer-a@example.com'
+		});
+		const keyA = stripe.calls.create[0].idempotencyKey;
+
+		// Reset the fake but keep the invoice unclaimed (no session stored).
+		globalThis.__fakeStripe = makeFakeStripe();
+		const stripe2 = globalThis.__fakeStripe;
+		const admin2 = makeAdmin({
+			invoices: { update: { data: [{ id: 'inv_1' }], error: null } }
+		});
+
+		await createCheckoutSession({
+			admin: admin2,
+			invoice: invoice(),
+			project,
+			origin: 'https://test.example',
+			payerEmail: 'payer-b@example.com'
+		});
+		const keyB = stripe2.calls.create[0].idempotencyKey;
+
+		// Same key → Stripe idempotency returns one session, not two.
+		assert.equal(keyA, keyB);
+		// But the receipt still routes to the actual payer.
+		assert.equal(stripe.calls.create[0].params.customer_email, 'payer-a@example.com');
+		assert.equal(stripe2.calls.create[0].params.customer_email, 'payer-b@example.com');
+	});
+
 	it('orphans honestly: concurrent payment beats the save → expire the fresh session, report paid', async () => {
 		const stripe = globalThis.__fakeStripe;
 		const admin = makeAdmin({

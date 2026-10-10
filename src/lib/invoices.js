@@ -439,8 +439,14 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 				success_url: `${origin}/project/${project.id}?invoice=paid&invoice_id=${invoice.id}`,
 				cancel_url: `${origin}/project/${project.id}?invoice=cancelled`
 			};
+	// P1 (CodeRabbit, PR #9): customer_email is payer-specific — two
+	// concurrent payers (client vs magic-invite member) must NOT get
+	// different keys for the same invoice, or Stripe mints two live
+	// sessions (double charge). Fingerprint the charge-defining params
+	// only; the receipt routing stays in the Stripe call.
+	const { customer_email: _receiptRouting, ...chargeParams } = sessionParams;
 	const paramsFingerprint = createHash('sha256')
-		.update(JSON.stringify(sessionParams), 'utf8')
+		.update(JSON.stringify(chargeParams), 'utf8')
 		.digest('hex')
 		.slice(0, 12);
 	const idempotencyKey = `mise-checkout-${invoice.id}-${invoice.stripe_checkout_session_id ?? 'none'}-${paramsFingerprint}`;
@@ -448,10 +454,10 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 	try {
 		session = await stripe.checkout.sessions.create(sessionParams, { idempotencyKey });
 	} catch (err) {
-		// Same key, different params: a concurrent request minted a session
-		// first with a now-stale view of the invoice (e.g. it was voided
-		// between our read and theirs). Re-read once and let the normal
-		// guards decide — never mint another session blindly.
+		// idempotency_key_in_use: another request is concurrently using this
+		// key (same params, in flight). Re-read once — the other request may
+		// have stored a session we can re-present — and let the normal guards
+		// decide. Never mint another session blindly.
 		if ((/** @type {any} */ (err))?.code === 'idempotency_key_in_use' && !_idemRetried) {
 			const fresh = await getProjectInvoice(admin, invoice.id, project.id);
 			if (!fresh) throw new Error('Invoice not found on this project.');
