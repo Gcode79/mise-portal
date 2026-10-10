@@ -174,7 +174,7 @@
 	</div>
 </header>
 
-<div class="vault-strip" bind:this={vaultStripEl} data-beat={vaultBeat} onmouseenter={() => (vaultHover = true)} onmouseleave={() => (vaultHover = false)}>
+<div class="vault-strip" bind:this={vaultStripEl} data-beat={vaultBeat} role="region" aria-label="How the vault works — animated demo" onmouseenter={() => (vaultHover = true)} onmouseleave={() => (vaultHover = false)}>
 	<div class="wrap">
 		<div class="vault-states">
 			<div class="vstate is-locked">
@@ -616,9 +616,11 @@
 
 	/* Vault states strip */
 	/* ---- Motion treatment (2026-10-09) ---- */
-	/* The landing page's one reveal primitive: fade only, slow, soft landing. */
-	.rv { opacity: 0; }
-	.rv-in { opacity: 1; transition: opacity 0.9s var(--ease-cinema); transition-delay: var(--rv-delay, 0ms); }
+	/* The landing page's one reveal primitive: fade only, slow, soft landing.
+	   :global — the reveal action adds these classes at runtime, so the
+	   compiler's static analysis sees them as unused and would prune them. */
+	:global(.rv) { opacity: 0; }
+	:global(.rv-in) { opacity: 1; transition: opacity 0.9s var(--ease-cinema); transition-delay: var(--rv-delay, 0ms); }
 
 	/* Hero atmosphere: ambient gradient drift + slow Ken Burns on the image. */
 	.hero::before { animation: hero-drift 30s ease-in-out infinite alternate; }
@@ -681,7 +683,7 @@
 	.btn:hover { transform: translateY(-1px); filter: brightness(1.07); }
 
 	@media (prefers-reduced-motion: reduce) {
-		.rv, .rv-in { opacity: 1 !important; transition: none !important; }
+		:global(.rv), :global(.rv-in) { opacity: 1 !important; transition: none !important; }
 		.hero::before, .hero-image { animation: none !important; }
 		.vault-strip .vstate { opacity: 1 !important; }
 		.vault-strip .vicon { animation: none !important; }
