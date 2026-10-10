@@ -347,7 +347,7 @@ describe('createCheckoutSession', () => {
 
 		assert.match(url, /^https:\/\/checkout\.stripe\.com\/pay\//);
 		assert.equal(stripe.calls.create.length, 1);
-		assert.equal(stripe.calls.create[0].idempotencyKey, 'mise-checkout-inv_1-none');
+		assert.match(stripe.calls.create[0].idempotencyKey, /^mise-checkout-inv_1-none-[0-9a-f]{12}$/);
 		// Stripe rejects custom_text.terms_of_service_acceptance unless
 		// consent_collection.terms_of_service is 'required' (broke every
 		// Pay now click 2026-10-10). Guard the pairing.
@@ -355,6 +355,44 @@ describe('createCheckoutSession', () => {
 		assert.equal(admin.calls.updates.length, 1);
 		assert.equal(admin.calls.updates[0].values.stripe_checkout_session_id, 'cs_test_1');
 		assert.deepEqual(admin.calls.updates[0].in, { col: 'status', vals: ['sent', 'overdue'] });
+	});
+
+	it('two payers share one idempotency key: payer email and origin do not fork the key', async () => {
+		const stripe = globalThis.__fakeStripe;
+		const admin = makeAdmin({
+			invoices: { update: { data: [{ id: 'inv_1' }], error: null } }
+		});
+
+		await createCheckoutSession({
+			admin,
+			invoice: invoice(),
+			project,
+			origin: 'https://test.example',
+			payerEmail: 'payer-a@example.com'
+		});
+		const keyA = stripe.calls.create[0].idempotencyKey;
+
+		// Reset the fake but keep the invoice unclaimed (no session stored).
+		globalThis.__fakeStripe = makeFakeStripe();
+		const stripe2 = globalThis.__fakeStripe;
+		const admin2 = makeAdmin({
+			invoices: { update: { data: [{ id: 'inv_1' }], error: null } }
+		});
+
+		await createCheckoutSession({
+			admin: admin2,
+			invoice: invoice(),
+			project,
+			origin: 'https://www.test.example',
+			payerEmail: 'payer-b@example.com'
+		});
+		const keyB = stripe2.calls.create[0].idempotencyKey;
+
+		// Same key → Stripe idempotency returns one session, not two.
+		assert.equal(keyA, keyB);
+		// customer_email is the stable project client_email for both.
+		assert.equal(stripe.calls.create[0].params.customer_email, project.client_email);
+		assert.equal(stripe2.calls.create[0].params.customer_email, project.client_email);
 	});
 
 	it('orphans honestly: concurrent payment beats the save → expire the fresh session, report paid', async () => {
@@ -411,7 +449,7 @@ describe('createCheckoutSession', () => {
 		assert.equal(admin.calls.updates[1].values.stripe_checkout_session_id, 'cs_test_1');
 	});
 
-	it('sends Stripe the actual payer email and persists paid_by_email', async () => {
+	it('sends Stripe the stable client_email and persists paid_by_email', async () => {
 		const stripe = globalThis.__fakeStripe;
 		const admin = makeAdmin({
 			invoices: { update: { data: [{ id: 'inv_1' }], error: null } }
@@ -426,8 +464,10 @@ describe('createCheckoutSession', () => {
 		});
 
 		assert.match(url, /^https:\/\/checkout\.stripe\.com\/pay\//);
-		// Stripe's own receipt goes to the payer, not client_email.
-		assert.equal(stripe.calls.create[0].params.customer_email, 'member@example.com');
+		// P2 (CodeRabbit, PR #9 r2): Stripe's customer_email must be stable
+		// across retries — the payer gets our system's receipt via
+		// paid_by_email, not the Stripe receipt.
+		assert.equal(stripe.calls.create[0].params.customer_email, project.client_email);
 		// The guarded session save plus the best-effort payer persist.
 		assert.equal(admin.calls.updates.length, 2);
 		assert.equal(admin.calls.updates[1].values.paid_by_email, 'member@example.com');

@@ -14,6 +14,7 @@
 // Never import from client code: this module reaches the service_role client
 // and the platform Stripe secret.
 import { platformStripe } from '$lib/connect.js';
+import { createHash } from 'node:crypto';
 import { takeRateBpsForAgency, applicationFeeFor, canTransitionInvoice } from '$lib/billing.js';
 import { sendEmail, portalBaseUrl, buildInvoiceEmail, sendInvoiceEmail } from '$lib/email.js';
 import { syncInvoiceToQbo } from './qboSync.js';
@@ -379,17 +380,15 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 	// the studio's connected account receives the funds via transfer_data.
 	// Direct charges (stripeAccount) are blocked by Stripe for new platforms.
 	//
-	// Stripe idempotency key: stable while no session is stored, so two
-	// concurrent POSTs (double-click, retry after a lost response) that both
-	// read a null session id get the SAME session back from Stripe instead of
-	// two live sessions (a double charge). It rotates once a session id is
-	// recorded, so a legitimately fresh session after expiry/completion gets
-	// its own key.
-	const idempotencyKey = `mise-checkout-${invoice.id}-${invoice.stripe_checkout_session_id ?? 'none'}`;
-	let session;
-	try {
-		session = await stripe.checkout.sessions.create(
-			{
+	// Stripe idempotency key: stable for identical retries (double-click,
+	// retry after a lost response) so they get the SAME session back instead
+	// of two live sessions (a double charge). It incorporates a fingerprint
+	// of the session params — if the params change (code fix, different
+	// invoice state), the key changes too, so a key poisoned by a failed
+	// attempt with old params can never block the corrected retry.
+	// It rotates once a session id is recorded, so a legitimately fresh
+	// session after expiry/completion gets its own key.
+	const sessionParams = {
 				mode: 'payment',
 				ui_mode: 'hosted_page',
 				billing_address_collection: 'auto',
@@ -415,10 +414,10 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 					metadata: { ...md }
 				},
 				metadata: { ...md },
-				// Stripe's own receipt goes to the actual payer — the
-				// signed-in user at checkout — not just client_email, which
-				// may be a different person (magic-invite members can pay).
-				customer_email: payerEmail || project.client_email || undefined,
+				// P2 (CodeRabbit, PR #9 r2): this must be stable across retries —
+				// Stripe rejects a key reuse with different full params. The
+				// payer still gets our system's receipt via paid_by_email.
+				customer_email: project.client_email || undefined,
 				// Premium checkout customization: invoice-specific messaging on
 				// the Stripe-hosted page. Brand logo/colors come from the Stripe
 				// Dashboard (Settings → Branding); this is the per-invoice copy.
@@ -437,16 +436,37 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 				},
 				// The invoice id rides along so the post-return poll can verify THIS
 				// invoice specifically, not just "any recent payment on the project".
-				success_url: `${origin}/project/${project.id}?invoice=paid&invoice_id=${invoice.id}`,
-				cancel_url: `${origin}/project/${project.id}?invoice=cancelled`
-			},
-			{ idempotencyKey }
-		);
+				// P2-remaining (CodeRabbit, PR #9 r3): use the canonical portal
+				// origin, not the request origin — Stripe rejects a key reuse
+				// with different return URLs (apex vs www).
+				success_url: `${portalBaseUrl()}/project/${project.id}?invoice=paid&invoice_id=${invoice.id}`,
+				cancel_url: `${portalBaseUrl()}/project/${project.id}?invoice=cancelled`
+			};
+	// P1 (CodeRabbit, PR #9 r2): success_url/cancel_url embed the request
+	// origin (miseportal.com vs www.miseportal.com) — concurrent payers on
+	// different hosts must NOT fork the key. Fingerprint the charge-defining
+	// params only: amount, currency, destination, fee, mode, metadata.
+	// customer_email, success_url, cancel_url are routing/presentation.
+	// P2 (CodeRabbit, PR #9 r2): Stripe compares the FULL params on a key
+	// retry, including customer_email. A payer-specific email here means a
+	// second payer's retry (after a failed DB save) hits a param-mismatch
+	// error instead of reusing the session. customer_email is therefore the
+	// stable project.client_email, not the payer — the payer still gets our
+	// system's receipt via paid_by_email.
+	const { customer_email: _receiptRouting, success_url: _okUrl, cancel_url: _cancelUrl, ...chargeParams } = sessionParams;
+	const paramsFingerprint = createHash('sha256')
+		.update(JSON.stringify(chargeParams), 'utf8')
+		.digest('hex')
+		.slice(0, 12);
+	const idempotencyKey = `mise-checkout-${invoice.id}-${invoice.stripe_checkout_session_id ?? 'none'}-${paramsFingerprint}`;
+	let session;
+	try {
+		session = await stripe.checkout.sessions.create(sessionParams, { idempotencyKey });
 	} catch (err) {
-		// Same key, different params: a concurrent request minted a session
-		// first with a now-stale view of the invoice (e.g. it was voided
-		// between our read and theirs). Re-read once and let the normal
-		// guards decide — never mint another session blindly.
+		// idempotency_key_in_use: another request is concurrently using this
+		// key (same params, in flight). Re-read once — the other request may
+		// have stored a session we can re-present — and let the normal guards
+		// decide. Never mint another session blindly.
 		if ((/** @type {any} */ (err))?.code === 'idempotency_key_in_use' && !_idemRetried) {
 			const fresh = await getProjectInvoice(admin, invoice.id, project.id);
 			if (!fresh) throw new Error('Invoice not found on this project.');
@@ -497,12 +517,16 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 	// different person or empty). Best-effort and tolerant of a pre-023
 	// schema: a missing paid_by_email column must never break checkout —
 	// the webhook simply falls back to client_email-only behavior.
+	// P2 race (CodeRabbit, PR #9 r4): two concurrent payers share one
+	// session — first claim wins for paid_by_email, so a later clicker
+	// can't overwrite the initiator's identity before payment completes.
 	if (payerEmail) {
 		try {
 			const { error: payerError } = await admin
 				.from('invoices')
 				.update({ paid_by_email: payerEmail })
-				.eq('id', invoice.id);
+				.eq('id', invoice.id)
+				.is('paid_by_email', null);
 			if (payerError) console.error('paid_by_email persist failed (non-fatal):', (/** @type {any} */ (payerError)).message);
 		} catch (err) {
 			console.error('paid_by_email persist failed (non-fatal):', (/** @type {any} */ (err))?.message ?? err);
