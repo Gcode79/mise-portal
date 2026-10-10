@@ -15,12 +15,8 @@
 	let brandInk = $derived(inkForBrand(brand.brandColor));
 	let activeTab = $state('vault');
 	let previewOpen = $state(false);
-	let showRevisionForm = $state(false);
-	let confirmingApprove = $state(false);
-	let confirmingUnapprove = $state(false);
 	// Double-submit guard: the server also dedups identical revision requests
 	// inside 60 seconds, but disabling the button is the immediate feedback.
-	let sendingRevision = $state(false);
 	// Checkout state: which invoice is starting checkout, and any inline
 	// failure message. Inline, not alert() — a native dialog on mobile
 	// feels broken and gives no retry path.
@@ -95,13 +91,11 @@
 	/** @param {any} f */
 	function openVaultPreview(f) {
 		vaultPreview = { src: `/vault/${data.project.id}/preview/${f.id}`, name: f.file_name, locked: !f.released_at };
-		showRevisionForm = false;
 		previewOpen = true;
 	}
 	function closePreview() {
 		previewOpen = false;
 		vaultPreview = null;
-		showRevisionForm = false;
 	}
 
 	// After the studio issues an invoice, the form POST reloads the page and
@@ -535,21 +529,6 @@
 				{:else}
 					<div class="approved-banner">
 						<p class="approved-text">This asset has been approved.</p>
-						{#if isClientViewer}
-							{#if !confirmingUnapprove}
-								<button type="button" class="btn-ghost btn-sm" onclick={() => (confirmingUnapprove = true)}>
-									Undo approval
-								</button>
-							{:else}
-								<form method="POST" action="?/unapprove" class="approval-form">
-									<input type="hidden" name="deliverable_id" value={data.deliverable.id} />
-									<button type="submit" class="btn-ghost btn-sm">Confirm undo</button>
-									<button type="button" class="btn-ghost btn-sm" onclick={() => (confirmingUnapprove = false)}>
-										Keep approval
-									</button>
-								</form>
-							{/if}
-						{/if}
 					</div>
 				{/if}
 			</div>
