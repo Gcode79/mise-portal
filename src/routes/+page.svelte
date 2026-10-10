@@ -603,8 +603,8 @@
 	.hero { padding: 5.5rem 0 4rem; position: relative; overflow: hidden; }
 	.hero .wrap { max-width: 1400px; }
 	.hero-grid { display: grid; grid-template-columns: 1fr 1.35fr; gap: 4rem; align-items: center; text-align: left; width: 100%; }
-	.hero-copy .eyebrow { margin-bottom: 1.25rem; }
-	.hero-copy h1 { font-size: clamp(2rem, 3.5vw, 2.9rem); }
+	.hero-copy .eyebrow { margin-bottom: 1.5rem; border: none; padding: 0; border-radius: 0; }
+	.hero-copy h1 { font-size: clamp(2.6rem, 4.4vw, 3.9rem); line-height: 1.05; letter-spacing: -0.025em; }
 	.hero-copy .cta-row { justify-content: flex-start; }
 	.hero::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 60% 45% at 50% 28%, rgba(99, 102, 241, 0.14), transparent 70%); pointer-events: none; }
 	.eyebrow { display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: var(--cyan); border: 1px solid rgba(125, 211, 252, 0.3); border-radius: 999px; padding: 0.45rem 1.1rem; margin-bottom: 1.75rem; }
