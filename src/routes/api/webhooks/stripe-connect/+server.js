@@ -547,14 +547,22 @@ export const POST = async ({ request }) => {
 				// Charges don't reliably carry our metadata; the PI does.
 				let invoiceId = null;
 				let projectId = null;
+				let refundLookupFailed = false;
 				if (chargePiId) {
 					try {
 						const pi = await stripe.paymentIntents.retrieve(chargePiId);
 						invoiceId = pi.metadata?.invoice_id ?? null;
 						projectId = pi.metadata?.project_id ?? null;
 					} catch (err) {
+						refundLookupFailed = true;
 						console.error('connect webhook: refund PI lookup failed:', err);
 					}
+				}
+				if (refundLookupFailed) {
+					// Transient failure: 500 so Stripe redelivers. Answering 200
+					// here would silently drop a real refund — the invoice would
+					// stay paid and its files released forever.
+					throw new Error('refund PI lookup failed; retrying via Stripe redelivery');
 				}
 				if (!invoiceId || !projectId) {
 					ignore('refund without invoice metadata', event.id);
@@ -669,6 +677,7 @@ export const POST = async ({ request }) => {
 				let invoiceId = null;
 				let projectId = null;
 				let disputePayerEmail = null;
+				let disputeLookupFailed = false;
 				try {
 					const chargeId =
 						typeof dispute.charge === 'string' ? dispute.charge : (dispute.charge?.id ?? null);
@@ -686,7 +695,13 @@ export const POST = async ({ request }) => {
 						}
 					}
 				} catch (err) {
+					disputeLookupFailed = true;
 					console.error('connect webhook: dispute charge lookup failed:', err);
+				}
+				if (disputeLookupFailed) {
+					// Transient failure: 500 so Stripe redelivers. Answering 200
+					// here would silently drop a real dispute.
+					throw new Error('dispute charge lookup failed; retrying via Stripe redelivery');
 				}
 				if (!invoiceId || !projectId) {
 					ignore('dispute without invoice metadata', event.id);

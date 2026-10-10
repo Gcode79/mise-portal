@@ -470,4 +470,45 @@ describe('createCheckoutSession', () => {
 		assert.match(url, /^https:\/\/checkout\.stripe\.com\/pay\//);
 		assert.equal(stripe.calls.create.length, 1);
 	});
+
+	it('fails closed when the existing session lookup errors: no fresh session minted', async () => {
+		const stripe = globalThis.__fakeStripe;
+		const admin = makeAdmin({});
+		// A transient Stripe failure (network, timeout) — the stored session
+		// may still be open and payable, so minting a replacement would risk
+		// a second real charge for the same invoice.
+		stripe.checkout.sessions.retrieve = async () => {
+			throw new Error('connect ECONNRESET');
+		};
+
+		await assert.rejects(
+			() =>
+				createCheckoutSession({
+					admin,
+					invoice: invoice({ stripe_checkout_session_id: 'cs_test_old' }),
+					project,
+					origin: 'https://test.example'
+				}),
+			/Could not verify the existing checkout session/
+		);
+		assert.equal(stripe.calls.create.length, 0, 'no replacement session may be minted');
+	});
+
+	it('mints a fresh session when the stored one is confirmed gone', async () => {
+		const stripe = globalThis.__fakeStripe;
+		const admin = makeAdmin({
+			invoices: { update: { data: [{ id: 'inv_1' }], error: null } }
+		});
+		// The fake's retrieve throws code=resource_missing for unseeded ids —
+		// Stripe confirming the session no longer exists is safe to replace.
+		const url = await createCheckoutSession({
+			admin,
+			invoice: invoice({ stripe_checkout_session_id: 'cs_test_gone' }),
+			project,
+			origin: 'https://test.example'
+		});
+
+		assert.match(url, /^https:\/\/checkout\.stripe\.com\/pay\//);
+		assert.equal(stripe.calls.create.length, 1);
+	});
 });

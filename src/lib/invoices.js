@@ -337,7 +337,19 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 		try {
 			existing = await stripe.checkout.sessions.retrieve(invoice.stripe_checkout_session_id);
 		} catch (err) {
-			console.error('in-flight checkout session lookup failed; minting fresh:', err);
+			// Fail closed: only a confirmed-gone session is safe to replace.
+			// Any other lookup failure is transient — minting a fresh session
+			// without knowing the old one's state risks a second real charge
+			// for the same invoice. The client retries and we re-check.
+			const gone =
+				err != null &&
+				(/** @type {any} */ (err).code === 'resource_missing' ||
+					/no such/i.test(/** @type {any} */ (err).message ?? ''));
+			if (!gone) {
+				console.error('in-flight checkout session lookup failed; refusing to mint fresh:', err);
+				throw new Error('Could not verify the existing checkout session — please try again.');
+			}
+			console.error('in-flight checkout session gone; minting fresh:', err);
 		}
 		if (existing) {
 			if (existing.status === 'open' && existing.url) {
