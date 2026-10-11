@@ -135,7 +135,7 @@ jobs:
       - name: Inject Shadow DB environment variables
         run: |
           supabase status -o env > /tmp/supabase.env
-          cat /tmp/supabase.env >> $GITHUB_ENV
+          sed -e 's/^\([^=]*\)="\(.*\)"$/\1=\2/' -e "s/^\([^=]*\)='\(.*\)'$/\1=\2/" /tmp/supabase.env >> $GITHUB_ENV
           set -a; source /tmp/supabase.env; set +a
           echo "SUPABASE_URL=$API_URL" >> $GITHUB_ENV
           echo "SUPABASE_ANON_KEY=$ANON_KEY" >> $GITHUB_ENV
