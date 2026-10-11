@@ -1,0 +1,15 @@
+# Dependabot: automated npm security updates.
+# Opens PRs for outdated dependencies; our CI (tests, edge gate,
+# shadow-apply, svelte-check, build) must go green before merge.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Pacific/Honolulu"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
