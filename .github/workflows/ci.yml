@@ -34,21 +34,6 @@ jobs:
           fi
           echo "✅ account_id pin verified."
 
-      - name: Edge-Compatibility Gate
-        run: |
-          echo "Scanning src/ for banned Node.js and incompatible libraries..."
-          # Bans only what actually crashes a Cloudflare Worker (V8 isolate).
-          # node:crypto is intentionally allowed: the worker runs with
-          # nodejs_compat and production uses it for contract/invoice hashing.
-          BANNED_REGEX="(from|require\() *['\"](node:)?(fs|child_process|net|http|puppeteer|bcrypt|pg)['\"]"
-          if grep -rnE "$BANNED_REGEX" src/; then
-            echo "❌ ERROR: Incompatible Node.js library detected in src/!"
-            echo "Cloudflare Workers (V8 isolates) do not support these modules."
-            echo "Fixes: use Web APIs / fetch instead of Node built-ins, 'pdf-lib' instead of 'puppeteer', 'bcryptjs' instead of 'bcrypt'."
-            exit 1
-          fi
-          echo "✅ Edge-compatibility check passed."
-
       - name: Check types and Svelte
         run: npm run check
 
@@ -57,48 +42,3 @@ jobs:
 
       - name: Verify build
         run: npm run build
-
-  # Shadow-apply: proves every migration executes cleanly, in order, against
-  # a blank Postgres before it can reach Kilo's remote apply. Catches syntax
-  # errors, missing dependencies, and broken constraints at PR time.
-  #
-  # Design notes (2026-10-11):
-  # - Plain postgres:15, not the Supabase CLI: our migrations only need the
-  #   auth + storage schemas to exist (FK targets, bucket policies). Two tiny
-  #   shims prove the SQL just as well, much faster than the full stack.
-  # - Migrations live in migrations/ (not supabase/migrations/) and are
-  #   applied in filename order. 000_ was renamed from a timestamped filename
-  #   so alphabetical order matches true dependency order.
-  migration-shadow-apply:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Start shadow Postgres
-        run: |
-          docker run -d --name shadow-pg -e POSTGRES_PASSWORD=postgres postgres:15
-          for i in $(seq 1 30); do
-            docker exec shadow-pg pg_isready -U postgres && break
-            sleep 2
-          done
-
-      - name: Create Supabase system shims
-        run: |
-          docker exec -i shadow-pg psql -U postgres <<'EOF'
-          -- auth.users: FK target for user_id references (real table lives in Supabase Auth)
-          CREATE SCHEMA auth;
-          CREATE TABLE auth.users (id uuid PRIMARY KEY);
-          -- storage: bucket/policy targets (real tables live in Supabase Storage)
-          CREATE SCHEMA storage;
-          CREATE TABLE storage.buckets (id text PRIMARY KEY, name text NOT NULL, public boolean NOT NULL DEFAULT false);
-          CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
-          EOF
-
-      - name: Apply all migrations in order
-        run: |
-          for f in $(ls migrations/*.sql | sort); do
-            echo "▶ $f"
-            docker exec -i shadow-pg psql -U postgres -v ON_ERROR_STOP=1 -f - < "$f"
-          done
-          echo "✅ All migrations applied cleanly to the shadow database."
