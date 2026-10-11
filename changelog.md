@@ -1,5 +1,42 @@
 # Mise Portal — Changelog
 
+## 2026-10-11 — Phase 30: In-Portal Messaging
+
+### Added
+- **Migration 052**: `project_messages` table — immutable studio/client messaging
+  - Fields: id, project_id, sender_id, sender_role (studio|client), sender_name (denormalized), body, created_at
+  - Index: (project_id, created_at DESC)
+  - RLS: INSERT + SELECT only, scoped via `projects` RLS — no UPDATE/DELETE policies (immutable)
+  - Body CHECK: trimmed length > 0 AND raw length <= 2000 (enforced at app + DB level)
+  - Grants: REVOKE ALL from public/anon/authenticated, then minimal authenticated INSERT/SELECT
+- **API**: `GET/POST /api/projects/[id]/messages`
+  - Cursor pagination `?before=<id>&limit=50`, incremental polling `?since=<timestamp>`
+  - Project access validated via `loadProjectForUser` before any message read/write
+- **Messages tab** in `/project/[id]`: optimistic sends, dedupe by ID, auto-scroll, 15s polling, dvh + safe-area mobile keyboard layout
+- Out of scope v1: read receipts, typing indicators, attachments, edit/delete, push notifications
+
+### Tests
+- 14 new tests (messages API + UI helpers, RLS structural checks)
+- 507/507 passing, 101 suites, svelte-check 0 errors 0 warnings
+
+### Migrations Applied
+- 052: project_messages (applied remotely BEFORE deploy; ledger 20261011044800)
+- Verified remotely: SELECT + INSERT policies only, body CHECK present, projects RLS armed (7 policies) — no cross-project leakage
+
+### Deployed
+- Commit: 586803c (78b45b9 Phase 30 merge + wrangler.toml account_id re-pin)
+- Worker version: 8a43667e-2184-4777-b7e7-f30bd695e850
+- Production: Cloudflare Workers (miseportal.com)
+- Health: / and /login 200, 30s tail 7 requests / 7 Ok / zero errors
+- account_id pin dropped a THIRD time (49e5988 Phase 29 UI polish #31, a UI-only commit) — re-applied with sharper NOTE comment; CI guard proposed
+
+### Unverified (needs authenticated live QA)
+- No studio↔client message exchange yet — tail showed only anonymous public-route hits
+- INSERT policy `auth.uid() = sender_id` under a real Supabase JWT
+- projects-RLS thread isolation behaviourally (verified structurally only)
+- 2000-char / empty-body rejection through the UI
+- 390px mobile keyboard behaviour on a real device
+
 ## 2026-10-10 — Phase 29: Client Portal Polish
 
 ### Added

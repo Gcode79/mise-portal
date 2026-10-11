@@ -2,6 +2,17 @@
 
 ## Completed
 
+### Phase 30: In-Portal Messaging ✅ DONE (2026-10-11)
+- [x] Migration 052: project_messages (immutable, INSERT/SELECT-only RLS, body CHECK ≤2000 chars)
+- [x] GET/POST /api/projects/[id]/messages — cursor pagination + ?since= polling
+- [x] Messages tab: optimistic sends, dedupe, auto-scroll, 15s poll, mobile keyboard-safe layout
+- [x] Tests: 14 new — 507/507 passing, svelte-check clean
+- [x] Migration 052 applied + verified remotely BEFORE deploy (policies, CHECK, projects-RLS inheritance)
+- [x] Deployed: 586803c to Cloudflare Workers (version 8a43667e)
+- [x] Health: / and /login 200, 30s tail 7/7 Ok, zero errors
+- [x] account_id pin re-applied (third drop by a merge) with sharper NOTE comment
+- [ ] OPEN: authenticated studio↔client end-to-end exchange not yet exercised live
+
 ### Phase 29: Client Portal Polish ✅ DONE (2026-10-10)
 - [x] Client-specific header (studio branding prominent, no admin chrome)
 - [x] Smart tab order for clients (Vault first, Bookings hidden when empty)
@@ -41,24 +52,6 @@
 - [x] Deployed: 5c777fb to Cloudflare Workers (version 3afc05b9)
 - [x] Health check: all routes 200/303, zero errors
 
-## Next: Phase 29 — Client Portal Polish
+## Next
 
-Built on the existing `ROLE_CLIENT` architecture. No auth changes.
-
-**Goal:** Make the client-facing project view feel like a premium product, not a shared admin page.
-
-**Scope:**
-- [ ] Client-specific project header (studio branding prominent, no admin chrome)
-- [ ] Streamlined client tab order (Vault → Invoices → Agreements, hide Bookings if empty)
-- [ ] "What's next" action card for clients (pay invoice → unlock files, sign contract → next step)
-- [ ] Mobile-first QA pass on all client views
-
-**Out of scope:**
-- Auth model changes (stays session-based `ROLE_CLIENT`)
-- New database tables
-- Studio-side changes
-
-**Acceptance criteria:**
-- Client view has zero studio-only controls visible
-- Clear next-action guidance on every tab
-- 467+ tests passing, svelte-check clean
+Phase 31 not yet scoped. Standing open QA: authenticated messaging exchange, Pay Now end-to-end, Phase 28 e-signature → PDF → certificate flow, SEO indexing, vault MP4 decode on Safari/iOS, hero at 1720px, waitlist submission.
