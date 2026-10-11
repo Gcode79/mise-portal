@@ -1,0 +1,23 @@
+# Dependabot: automated npm security updates.
+# Opens PRs for outdated dependencies; our CI (tests, edge gate,
+# shadow-apply, svelte-check, build) must go green before merge.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Pacific/Honolulu"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    # Major bumps in these require manual refactoring - never auto-PR them
+    ignore:
+      - dependency-name: "@sveltejs/kit"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vite"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "wrangler"
+        update-types: ["version-update:semver-major"]
