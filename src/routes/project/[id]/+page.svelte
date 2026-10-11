@@ -18,6 +18,45 @@
 	let showRevisionForm = $state(false);
 	let confirmingApprove = $state(false);
 	let confirmingUnapprove = $state(false);
+	// Signature pad state
+	let sigMode = $state('draw');
+	/** @type {HTMLCanvasElement | null} */
+	let sigCanvas = $state(null);
+	let signatureDataUrl = $state('');
+	let isDrawing = $state(false);
+	/** @param {PointerEvent} e */
+	function startSig(e) {
+		if (!sigCanvas) return;
+		isDrawing = true;
+		const rect = sigCanvas.getBoundingClientRect();
+		/** @type {CanvasRenderingContext2D} */ (sigCanvas.getContext('2d')).beginPath();
+		/** @type {CanvasRenderingContext2D} */ (sigCanvas.getContext('2d')).moveTo(e.clientX - rect.left, e.clientY - rect.top);
+		sigCanvas.setPointerCapture(e.pointerId);
+	}
+	/** @param {PointerEvent} e */
+	function drawSig(e) {
+		if (!isDrawing || !sigCanvas) return;
+		const rect = sigCanvas.getBoundingClientRect();
+		const ctx = /** @type {CanvasRenderingContext2D} */ (sigCanvas.getContext('2d'));
+		ctx.lineWidth = 2;
+		ctx.lineCap = 'round';
+		ctx.strokeStyle = '#fff';
+		ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+		ctx.stroke();
+	}
+	function endSig() {
+		isDrawing = false;
+	}
+	function clearSig() {
+		if (!sigCanvas) return;
+		/** @type {CanvasRenderingContext2D} */ (sigCanvas.getContext('2d')).clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+		signatureDataUrl = '';
+	}
+	function captureSignature() {
+		if (sigMode === 'draw' && sigCanvas) {
+			signatureDataUrl = sigCanvas.toDataURL('image/png');
+		}
+	}
 	// Double-submit guard: the server also dedups identical revision requests
 	// inside 60 seconds, but disabling the button is the immediate feedback.
 	let sendingRevision = $state(false);
@@ -818,6 +857,9 @@
 									Signed by {c.signer_name} on {new Date(c.signed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
 									· signature <code class="hash">{(c.signature_hash ?? '').slice(0, 12)}…</code>
 								</p>
+								{#if c.signature_image && String(c.signature_image).startsWith('data:image/png;base64,')}
+									<img src={c.signature_image} alt="Signature" class="sig-display" />
+								{/if}
 							{:else if c.status === 'sent'}
 								<p class="muted-sm">Sent {new Date(c.sent_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} — awaiting signature.</p>
 							{/if}
@@ -839,10 +881,32 @@
 									</form>
 								{/if}
 								{#if isClientViewer && c.status === 'sent'}
-									<form method="POST" action="?/signContract" class="invoice-form sign-form">
+									<form method="POST" action="?/signContract" class="invoice-form sign-form" onsubmit={captureSignature}>
 										<input type="hidden" name="contract_id" value={c.id} />
+										<input type="hidden" name="signature_image" value={signatureDataUrl} />
+										<div class="sig-toggle">
+											<button type="button" class:active={sigMode === 'draw'} onclick={() => (sigMode = 'draw')}>Draw</button>
+											<button type="button" class:active={sigMode === 'type'} onclick={() => (sigMode = 'type')}>Type</button>
+										</div>
+										{#if sigMode === 'draw'}
+											<div class="field">
+												<span>Sign with your finger, stylus, or mouse</span>
+												<canvas
+													bind:this={sigCanvas}
+													class="sig-canvas"
+													width="400"
+													height="150"
+													aria-label="Signature pad"
+													onpointerdown={startSig}
+													onpointermove={drawSig}
+													onpointerup={endSig}
+													onpointerleave={endSig}
+												></canvas>
+											</div>
+											<button type="button" class="btn-ghost btn-sm" onclick={clearSig}>Clear</button>
+										{/if}
 										<label class="field">
-											Type your full name to sign
+											{sigMode === 'draw' ? 'Type your full name (for the record)' : 'Type your full name to sign'}
 											<input type="text" name="signer_name" required maxlength="120"
 												placeholder="Your full legal name" class="input" />
 										</label>
@@ -1735,6 +1799,41 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.5rem;
+	}
+	.sig-toggle {
+		display: flex;
+		gap: 0.5rem;
+	}
+	.sig-toggle button {
+		flex: 1;
+		padding: 0.5rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-control);
+		background: var(--surface-2);
+		color: var(--ink);
+		cursor: pointer;
+	}
+	.sig-toggle button.active {
+		background: var(--brand, #6c4cf1);
+		color: #fff;
+		border-color: var(--brand, #6c4cf1);
+	}
+	.sig-canvas {
+		width: 100%;
+		height: 150px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-control);
+		background: #1a1a1a;
+		touch-action: none;
+		cursor: crosshair;
+	}
+	.sig-display {
+		max-width: 300px;
+		height: auto;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-control);
+		background: #fff;
+		margin-top: 0.5rem;
 	}
 	/* Intake questionnaire. */
 	.checkbox-field {

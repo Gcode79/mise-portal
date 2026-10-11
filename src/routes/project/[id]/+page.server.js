@@ -1048,8 +1048,17 @@ export const actions = {
 		const formData = await request.formData();
 		const contractId = (formData.get('contract_id') || '').toString().trim();
 		const signerName = (formData.get('signer_name') || '').toString().trim();
+		let signatureImage = (formData.get('signature_image') || '').toString().trim();
 		if (!contractId) return fail(400, { error: 'Missing contract.', contractForm: true });
 		if (!signerName) return fail(400, { error: 'Type your full name to sign.', contractForm: true });
+		// Validate signature image: must be a PNG data URL, max 200KB
+		if (signatureImage) {
+			if (!signatureImage.startsWith('data:image/png;base64,') || signatureImage.length > 200 * 1024) {
+				return fail(400, { error: 'Invalid signature image.', contractForm: true });
+			}
+		} else {
+			signatureImage = '';
+		}
 
 		const admin = getAdminClient();
 		try {
@@ -1059,7 +1068,8 @@ export const actions = {
 				signerName: /** @type {string} */ (signerName),
 				signerEmail: /** @type {any} */ (locals.user).email,
 				ip: getClientAddress(),
-				userAgent: request.headers.get('user-agent')
+				userAgent: request.headers.get('user-agent'),
+				signatureImage: signatureImage || null
 			});
 			// Best-effort studio notification — never fails the signing.
 			try {
