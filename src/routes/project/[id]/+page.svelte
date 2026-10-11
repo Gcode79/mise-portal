@@ -359,7 +359,7 @@
 	{/if}
 
 	<nav class="portal-tabs" aria-label="Project sections" bind:this={tabsNav}>
-		{#each [['vault', 'Vault'], ['bookings', 'Bookings'], ['invoices', 'Invoices'], ['contracts', 'Contracts'], ['intake', 'Intake']] as [key, label]}
+		{#each [['vault', 'Vault'], ['bookings', 'Bookings'], ['invoices', 'Billing & Invoices'], ['agreements', 'Agreements & Intake']] as [key, label]}
 			<button
 				type="button"
 				class="portal-tab"
@@ -910,7 +910,7 @@
 	</section>
 	</div>
 
-	<div hidden={activeTab !== 'contracts'}>
+	<div hidden={activeTab !== 'agreements'}>
 		<!--
 		Contracts. Studio drafts and sends; the client signs in the portal
 		by typing their full name. Signing stores a sha256 over the frozen
@@ -1037,9 +1037,8 @@
 			{/if}
 		</section>
 		{/if}
-	</div>
 
-	<div hidden={activeTab !== 'intake'}>
+		<!-- Intake section merged into Agreements & Intake tab -->
 		<!--
 		Client intake questionnaire. The studio builds the questions;
 		the client answers them in the portal. Submissions are atomic —
