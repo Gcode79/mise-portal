@@ -218,6 +218,28 @@
 		}
 	}
 
+	/**
+	 * Fetch with a manual timeout via AbortController.
+	 * Kills the network request on timeout (unlike Promise.race which leaves it running).
+	 * Compatible with all browsers (no AbortSignal.timeout dependency).
+	 */
+	async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+		if (!url) throw new Error('Fetch failed: Missing target URL');
+		const controller = new AbortController();
+		const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+		try {
+			const response = await fetch(url, { ...options, signal: controller.signal });
+			return response;
+		} catch (error) {
+			if (error.name === 'AbortError') {
+				throw new Error(`Request timed out after ${timeoutMs}ms`);
+			}
+			throw error;
+		} finally {
+			clearTimeout(timeoutId);
+		}
+	}
+
 	/** Load messages (initial or refresh) — bulletproof: never hangs */
 	async function loadMessages() {
 		// Guard: no project ID = cannot fetch. Fail fast with clear error.
@@ -232,18 +254,8 @@
 		messagesLoading = true;
 		messageError = '';
 
-		// Manual timeout via Promise.race (broader compat than AbortSignal.timeout).
-		// Guarantees the UI never sticks on "Loading..." even if fetch hangs.
-		const timeoutMs = 15000;
-		let timeoutId;
-		const timeoutPromise = new Promise((_, reject) => {
-			timeoutId = setTimeout(() => reject(new Error('Request timed out. Please try again.')), timeoutMs);
-		});
-
 		try {
-			const fetchPromise = fetch(`/api/projects/${projectId}/messages?limit=50`);
-			const res = await Promise.race([fetchPromise, timeoutPromise]);
-			clearTimeout(timeoutId);
+			const res = await fetchWithTimeout(`/api/projects/${projectId}/messages?limit=50`);
 			if (!res.ok) throw new Error(`Failed to load messages (${res.status})`);
 			const json = await res.json();
 			messages = json.messages ?? [];
@@ -252,7 +264,6 @@
 			// Scroll to bottom after initial load
 			setTimeout(scrollMessagesToBottom, 50);
 		} catch (e) {
-			clearTimeout(timeoutId);
 			messageError = /** @type {Error} */ (e).message;
 		} finally {
 			messagesLoading = false;
@@ -268,22 +279,15 @@
 		const projectId = data.project?.id;
 		if (!projectId) return;
 		messagesLoading = true;
-		let timeoutId;
-		const timeoutPromise = new Promise((_, reject) => {
-			timeoutId = setTimeout(() => reject(new Error('Request timed out.')), 15000);
-		});
 		try {
 			const oldest = messages[0];
-			const fetchPromise = fetch(`/api/projects/${projectId}/messages?before=${oldest.id}&limit=50`);
-			const res = await Promise.race([fetchPromise, timeoutPromise]);
-			clearTimeout(timeoutId);
+			const res = await fetchWithTimeout(`/api/projects/${projectId}/messages?before=${oldest.id}&limit=50`);
 			if (!res.ok) throw new Error(`Failed to load older messages (${res.status})`);
 			const json = await res.json();
 			const older = json.messages ?? [];
 			messages = [...older, ...messages];
 			hasMoreMessages = older.length >= 50;
 		} catch (e) {
-			clearTimeout(timeoutId);
 			messageError = /** @type {Error} */ (e).message;
 		} finally {
 			messagesLoading = false;
@@ -311,16 +315,10 @@
 					? new Date(Date.parse(messagesSyncedAt) - 60000).toISOString()
 					: null;
 		if (!since) return;
-		let timeoutId;
-		const timeoutPromise = new Promise((_, reject) => {
-			timeoutId = setTimeout(() => reject(new Error('timeout')), 15000);
-		});
 		try {
-			const fetchPromise = fetch(
+			const res = await fetchWithTimeout(
 				`/api/projects/${projectId}/messages?since=${encodeURIComponent(since)}`
 			);
-			const res = await Promise.race([fetchPromise, timeoutPromise]);
-			clearTimeout(timeoutId);
 			if (!res.ok) return;
 			const json = await res.json();
 			const incoming = (json.messages ?? []).filter(
@@ -332,7 +330,6 @@
 			}
 			messagesSyncedAt = new Date().toISOString();
 		} catch {
-			clearTimeout(timeoutId);
 			// Silent: polling failures are non-fatal
 		}
 	}
@@ -366,18 +363,12 @@
 		messageDraft = '';
 		scrollMessagesToBottom();
 
-		let timeoutId;
-		const timeoutPromise = new Promise((_, reject) => {
-			timeoutId = setTimeout(() => reject(new Error('Send timed out. Please try again.')), 15000);
-		});
 		try {
-			const fetchPromise = fetch(`/api/projects/${projectId}/messages`, {
+			const res = await fetchWithTimeout(`/api/projects/${projectId}/messages`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ body: text })
 			});
-			const res = await Promise.race([fetchPromise, timeoutPromise]);
-			clearTimeout(timeoutId);
 			if (!res.ok) {
 				const errJson = await res.json().catch(() => ({}));
 				throw new Error(errJson.message ?? `Send failed (${res.status})`);
@@ -386,7 +377,6 @@
 			// Replace optimistic with server-confirmed
 			messages = messages.map((m) => (m.id === tempId ? json.message : m));
 		} catch (e) {
-			clearTimeout(timeoutId);
 			// Remove optimistic on failure, show error
 			messages = messages.filter((m) => m.id !== tempId);
 			messageError = /** @type {Error} */ (e).message;
