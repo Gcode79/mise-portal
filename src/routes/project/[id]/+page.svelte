@@ -11,6 +11,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { getClientActionState, getVisibleTabs } from '$lib/clientPortal.js';
 	import { onMount } from 'svelte';
+import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
 	// brand color — white text on a light brand would be unreadable).
@@ -215,28 +216,6 @@
 	function scrollMessagesToBottom() {
 		if (messageListEl) {
 			messageListEl.scrollTop = messageListEl.scrollHeight;
-		}
-	}
-
-	/**
-	 * Fetch with a manual timeout via AbortController.
-	 * Kills the network request on timeout (unlike Promise.race which leaves it running).
-	 * Compatible with all browsers (no AbortSignal.timeout dependency).
-	 */
-	async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
-		if (!url) throw new Error('Fetch failed: Missing target URL');
-		const controller = new AbortController();
-		const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-		try {
-			const response = await fetch(url, { ...options, signal: controller.signal });
-			return response;
-		} catch (error) {
-			if (error.name === 'AbortError') {
-				throw new Error(`Request timed out after ${timeoutMs}ms`);
-			}
-			throw error;
-		} finally {
-			clearTimeout(timeoutId);
 		}
 	}
 
