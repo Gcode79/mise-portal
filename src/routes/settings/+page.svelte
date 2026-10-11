@@ -294,7 +294,7 @@
                 <div class="banner banner-error">Checkout was canceled. No charges were made.</div>
             {/if}
 
-            <!-- Section jump-nav. Settings is one long page; without this the
+            <!-- Grouped section nav. Settings is one long page; without this the
                  integrations and admin panels are only findable by scrolling.
                  Items are flag-gated the same way their panels are. -->
             <nav class="settings-sidebar" aria-label="Settings sections">
