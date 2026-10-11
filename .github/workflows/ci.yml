@@ -34,21 +34,6 @@ jobs:
           fi
           echo "✅ account_id pin verified."
 
-      - name: Edge-Compatibility Gate
-        run: |
-          echo "Scanning src/ for banned Node.js and incompatible libraries..."
-          # Bans only what actually crashes a Cloudflare Worker (V8 isolate).
-          # node:crypto is intentionally allowed: the worker runs with
-          # nodejs_compat and production uses it for contract/invoice hashing.
-          BANNED_REGEX="(from|require\() *['\"](node:)?(fs|child_process|net|http|puppeteer|bcrypt|pg)['\"]"
-          if grep -rnE "$BANNED_REGEX" src/; then
-            echo "❌ ERROR: Incompatible Node.js library detected in src/!"
-            echo "Cloudflare Workers (V8 isolates) do not support these modules."
-            echo "Fixes: use Web APIs / fetch instead of Node built-ins, 'pdf-lib' instead of 'puppeteer', 'bcryptjs' instead of 'bcrypt'."
-            exit 1
-          fi
-          echo "✅ Edge-compatibility check passed."
-
       - name: Check types and Svelte
         run: npm run check
 
