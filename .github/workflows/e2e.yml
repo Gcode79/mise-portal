@@ -134,13 +134,19 @@ jobs:
 
       - name: Inject Shadow DB environment variables
         run: |
-          supabase status -o env >> $GITHUB_ENV
-          echo "PUBLIC_SUPABASE_URL=$SUPABASE_URL" >> $GITHUB_ENV
-          echo "PUBLIC_SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" >> $GITHUB_ENV
+          supabase status -o env > /tmp/supabase.env
+          cat /tmp/supabase.env >> $GITHUB_ENV
+          set -a; source /tmp/supabase.env; set +a
+          echo "SUPABASE_URL=$API_URL" >> $GITHUB_ENV
+          echo "SUPABASE_ANON_KEY=$ANON_KEY" >> $GITHUB_ENV
+          echo "PUBLIC_SUPABASE_URL=$API_URL" >> $GITHUB_ENV
+          echo "PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY" >> $GITHUB_ENV
+          echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY" >> $GITHUB_ENV
+          echo "Injected: API_URL=$API_URL"
 
       - name: Seed test data
         run: |
-          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -f supabase/e2e-seed.sql
+          psql "$DB_URL" -f supabase/e2e-seed.sql
           echo "Tables seeded"
           if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
             echo "ERROR: SUPABASE_SERVICE_ROLE_KEY is empty - cannot create auth users"
