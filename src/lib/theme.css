@@ -73,6 +73,18 @@
     --err: #f87171;
     --err-quiet: rgba(248, 113, 113, 0.1);
     --err-line: rgba(248, 113, 113, 0.3);
+    /* Type scale — max 3-4 per screen. Hierarchy via color/opacity, not size.
+       13px body (Linear standard), tight tracking on display sizes. */
+    --text-xs: 0.75rem;      /* 12px — captions, metadata */
+    --text-sm: 0.8125rem;    /* 13px — body */
+    --text-md: 0.875rem;     /* 14px — emphasized body */
+    --text-lg: 1rem;         /* 16px — small headings */
+    --text-xl: 1.25rem;      /* 20px — section headings */
+    --text-2xl: 1.5rem;      /* 24px — page titles */
+    --tracking-tight: -0.02em;
+    --tracking-display: -0.04em;
+    --leading-body: 1.5;
+    --leading-tight: 1.25;
 }
 
 :root[data-theme='light'] {
@@ -92,7 +104,18 @@
     --accent: #0284C7;
     --shadow-soft: 0 0.5rem 2rem rgba(20, 22, 25, 0.12);
     --menu-bg: rgba(255, 255, 255, 0.94);
-    /* Premium token layer — light-theme values. */
+    /* Type scale — max 3-4 per screen. Hierarchy via color/opacity, not size.
+       13px body (Linear standard), tight tracking on display sizes. */
+    --text-xs: 0.75rem;      /* 12px — captions, metadata */
+    --text-sm: 0.8125rem;    /* 13px — body */
+    --text-md: 0.875rem;     /* 14px — emphasized body */
+    --text-lg: 1rem;         /* 16px — small headings */
+    --text-xl: 1.25rem;      /* 20px — section headings */
+    --text-2xl: 1.5rem;      /* 24px — page titles */
+    --tracking-tight: -0.02em;
+    --tracking-display: -0.04em;
+    --leading-body: 1.5;
+    --leading-tight: 1.25;
     --radius-card: 12px;
     --radius-control: 8px;
     --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.6);
