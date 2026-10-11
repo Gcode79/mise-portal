@@ -59,7 +59,7 @@
         font-size: 4rem;
         font-weight: 800;
         letter-spacing: -0.03em;
-        background: linear-gradient(135deg, #7DD3FC, #6366F1);
+        background: var(--accent);
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
@@ -68,7 +68,7 @@
     p { color: var(--ink-3); font-size: 0.9375rem; line-height: 1.6; margin: 0 0 1.75rem; }
     .error-actions { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
     .btn-primary {
-        background: linear-gradient(135deg, #7DD3FC, #6366F1);
+        background: var(--accent);
         color: #06121f;
         padding: 0.75rem 1.5rem;
         border-radius: 8px;

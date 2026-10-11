@@ -766,7 +766,7 @@
 
 <style>
     /* Project Admin Links */
-    .admin-link { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; text-decoration: none; transition: filter 0.2s; white-space: nowrap; box-sizing: border-box; }
+    .admin-link { background: var(--accent); color: #06121f; border: none; padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; text-decoration: none; transition: filter 0.2s; white-space: nowrap; box-sizing: border-box; }
     .admin-link:hover { filter: brightness(1.08); color: #06121f; }
 
     .app-layout { min-height: 100vh; background: var(--bg); font-family: "Inter", sans-serif; color: var(--ink); }
@@ -803,7 +803,7 @@
     .invite-note { font-size: 0.8125rem; color: var(--ink-4); margin: 0.5rem 0 1rem; }
     .invite-new { display: flex; gap: 0.5rem; }
     .invite-url { flex: 1; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.8125rem; color: var(--ink); font-family: monospace; min-width: 0; }
-    .invite-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; border-radius: 8px; padding: 0.5rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .invite-btn { background: var(--accent); color: #06121f; border: none; border-radius: 8px; padding: 0.5rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .invite-btn:hover:not(:disabled) { filter: brightness(1.08); }
     .invite-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .invite-list { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
@@ -829,7 +829,7 @@
 
     .card-header-flex { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem; }
     .card-header-flex .metric-title { margin-bottom: 0; }
-    .upload-btn { display: flex; align-items: center; gap: 0.35rem; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: filter 0.2s; border: none; white-space: nowrap; box-sizing: border-box; }
+    .upload-btn { display: flex; align-items: center; gap: 0.35rem; background: var(--accent); color: #06121f; padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: filter 0.2s; border: none; white-space: nowrap; box-sizing: border-box; }
     .upload-btn:hover:not(.uploading) { filter: brightness(1.08); }
     .upload-btn.uploading { background: var(--bg); color: var(--ink-4); border-color: var(--border-2); cursor: not-allowed; }
     
@@ -845,7 +845,7 @@
     .file-details { display: flex; flex-direction: column; overflow: hidden; }
     .file-name { font-size: 0.875rem; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .file-meta { font-size: 0.75rem; color: var(--ink-3); }
-    .download-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); border: none; padding: 0.35rem 0.75rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; color: #06121f; cursor: pointer; transition: filter 0.2s; }
+    .download-btn { background: var(--accent); border: none; padding: 0.35rem 0.75rem; border-radius: 8px; font-size: 0.8125rem; font-weight: 600; color: #06121f; cursor: pointer; transition: filter 0.2s; }
     .download-btn:hover { filter: brightness(1.08); }
 
     .timeline { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 1.25rem; position: relative; }
@@ -895,7 +895,7 @@
     .invoice-meta { font-size: 0.75rem; color: var(--ink-3); }
     .invoice-actions { display: flex; gap: 0.5rem; margin-left: auto; }
     .invoice-actions form { display: inline; }
-    .mini-btn { font-size: 0.8125rem; font-weight: 600; padding: 0.5rem 1rem; border-radius: 8px; border: none; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; cursor: pointer; min-height: 32px; transition: filter 0.2s; white-space: nowrap; }
+    .mini-btn { font-size: 0.8125rem; font-weight: 600; padding: 0.5rem 1rem; border-radius: 8px; border: none; background: var(--accent); color: #06121f; cursor: pointer; min-height: 32px; transition: filter 0.2s; white-space: nowrap; }
     .mini-btn:hover { filter: brightness(1.08); }
     .mini-btn-danger { background: transparent; border: 1px solid rgba(248, 113, 113, 0.35); color: #F87171; }
     .mini-btn-danger:hover { background: rgba(248, 113, 113, 0.1); border-color: #F87171; color: #F87171; filter: none; }
@@ -942,7 +942,7 @@
     .admin-input:focus { border-color: var(--brand-color); }
     .admin-input::placeholder { color: var(--ink-4); }
     .date-input { flex-grow: 0; width: auto; color: var(--ink-3); }
-    .admin-submit-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; border: none; border-radius: 8px; padding: 0.5rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: filter 0.2s; white-space: nowrap; box-sizing: border-box; }
+    .admin-submit-btn { background: var(--accent); color: #06121f; border: none; border-radius: 8px; padding: 0.5rem 1rem; font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: filter 0.2s; white-space: nowrap; box-sizing: border-box; }
     .admin-submit-btn:hover { filter: brightness(1.08); }
 
     .file-actions { display: flex; align-items: center; gap: 0.5rem; }

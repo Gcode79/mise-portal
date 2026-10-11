@@ -454,7 +454,7 @@
 		{/if}
 
 		{#if (data.vaultFiles ?? []).length === 0}
-			<p class="muted-sm">Nothing in the vault yet.</p>
+			<p class="muted-sm">Your vault is empty. Upload deliverables to share them with your client — files stay locked until their invoice is paid.</p>
 		{:else}
 			<ul class="file-list">
 				{#each data.vaultFiles as f (f.id)}
@@ -845,7 +845,7 @@
 		{/if}
 
 		{#if (data.invoices ?? []).length === 0}
-			<p class="muted-sm">No invoices yet.</p>
+			<p class="muted-sm">No invoices yet. Issue your first invoice above to start getting paid.</p>
 		{:else}
 			<ul class="file-list">
 				{#each data.invoices as inv (inv.id)}
@@ -940,7 +940,7 @@
 				{/if}
 			{/if}
 			{#if (data.contracts ?? []).length === 0}
-				<p class="muted-sm">No contracts yet.</p>
+				<p class="muted-sm">No contracts yet. Create a draft above to get your client's signature.</p>
 			{:else}
 				<ul class="file-list">
 					{#each data.contracts as c (c.id)}
@@ -1084,7 +1084,7 @@
 			{#if (data.intakeQuestions ?? []).length === 0}
 				<p class="muted-sm">
 					{#if data.canIssueInvoice}
-						No intake questions yet — add the first one above.
+						No intake questions yet. Add your first question above to start learning about your client's needs.
 					{:else}
 						The studio hasn't added intake questions yet.
 					{/if}
@@ -1656,7 +1656,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.5rem;
-		background: linear-gradient(135deg, #7DD3FC, #6366F1);
+		background: var(--accent);
 		color: #06121f;
 		font-weight: 600;
 		font-size: var(--text-md);
@@ -1698,7 +1698,7 @@
 	.btn-ghost:focus-visible { box-shadow: var(--focus-ring); outline: none; }
 	.btn-dark {
 		padding: 0.5rem 1.25rem;
-		background: linear-gradient(135deg, #7DD3FC, #6366F1);
+		background: var(--accent);
 		color: #06121f;
 		font-weight: 600;
 		border-radius: var(--radius-control);

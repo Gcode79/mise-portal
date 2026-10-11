@@ -104,7 +104,7 @@
 	.signup-input:hover { border-color: var(--border-2); }
 	.signup-input:focus-visible { border-color: var(--accent-line); box-shadow: var(--focus-ring); }
 	.signup-input::placeholder { color: var(--ink-4); }
-	.cta-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.875rem 2rem; border-radius: var(--radius-control); font-weight: 600; font-size: 1rem; border: none; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out); }
+	.cta-btn { background: var(--accent); color: #06121f; padding: 0.875rem 2rem; border-radius: var(--radius-control); font-weight: 600; font-size: 1rem; border: none; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out); }
 	.cta-btn:hover { filter: brightness(1.08); transform: scale(1.02); }
 	.cta-btn:active { transform: scale(0.97); }
 	.cta-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }

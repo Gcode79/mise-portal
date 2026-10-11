@@ -749,7 +749,7 @@
     .header-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
     .tools-cluster { display: flex; gap: 0.5rem; flex-wrap: wrap; }
     .tool-btn {
-        background: linear-gradient(135deg, #7DD3FC, #6366F1);
+        background: var(--accent);
         border: none;
         color: #06121f;
         font-size: 0.8125rem;
@@ -945,7 +945,7 @@
     .btn-secondary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     .btn-primary {
         display: inline-flex; justify-content: center; align-items: center;
-        background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; text-decoration: none; border: none;
+        background: var(--accent); color: #06121f; text-decoration: none; border: none;
         padding: 0.625rem 1rem; border-radius: 8px; font-size: 0.875rem; font-weight: 600;
         cursor: pointer; transition: filter 0.15s var(--ease-out), transform 0.12s var(--ease-out); width: 100%;
         box-sizing: border-box;
