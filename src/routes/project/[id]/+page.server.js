@@ -1073,7 +1073,7 @@ export const actions = {
 				projectId: project.id,
 				signerName: /** @type {string} */ (signerName),
 				signerEmail: /** @type {any} */ (locals.user).email,
-				ip: getClientAddress(),
+				ip: request.headers.get('cf-connecting-ip') ?? getClientAddress(),
 				userAgent: request.headers.get('user-agent'),
 				signatureImage: signatureImage || null
 			});

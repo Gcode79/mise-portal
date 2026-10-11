@@ -23,6 +23,65 @@ export const CONTRACT_SIGNED = 'signed';
 export const CONTRACT_VOID = 'void';
 
 /**
+ * Log a signature lifecycle event to the append-only audit table.
+ * Events are immutable — no updates or deletes.
+/**
+ * Log a signature event to the immutable audit table.
+ * Schema: id, project_id, user_id, ip_address, user_agent, consent_timestamp, document_hash.
+ * RLS enforces INSERT-only by authenticated clients, SELECT-only by studio owners.
+ * @param {any} admin - Supabase client
+ * @param {object} event
+ * @param {string} event.projectId
+ * @param {string} event.userId
+ * @param {string | null} [event.ipAddress] - From CF-Connecting-IP header
+ * @param {string | null} [event.userAgent]
+ * @param {string} [event.consentTimestamp] - ISO timestamp
+ * @param {string} event.documentHash
+ */
+export async function logSignatureEvent(admin, {
+	projectId,
+	userId,
+	ipAddress = null,
+	userAgent = null,
+	consentTimestamp = new Date().toISOString(),
+	documentHash
+}) {
+	const { error } = await admin
+		.from('signature_audit_log')
+		.insert({
+			project_id: projectId,
+			user_id: userId,
+			ip_address: ipAddress,
+			user_agent: userAgent ? String(userAgent).slice(0, 500) : null,
+			consent_timestamp: consentTimestamp,
+			document_hash: documentHash
+		});
+	// Tolerate pre-051 schema (table doesn't exist yet)
+	if (error && !/signature_audit_log/i.test(error.message)) {
+		throw new Error(`signature audit log failed: ${error.message}`);
+	}
+}
+
+/**
+ * Get the audit history for a project (for the Certificate).
+ * @param {any} admin
+ * @param {string} projectId
+ * @returns {Promise<Array<any>>}
+ */
+export async function getSignatureEvents(admin, projectId) {
+	const { data, error } = await admin
+		.from('signature_audit_log')
+		.select('*')
+		.eq('project_id', projectId)
+		.order('created_at', { ascending: true });
+	if (error) {
+		if (/signature_audit_log/i.test(error.message)) return [];
+		throw new Error(`audit history failed: ${error.message}`);
+	}
+	return data ?? [];
+}
+
+/**
  * The canonical signing string. Every field that the signature attests to,
  * joined unambiguously. Pure — unit tested.
  * @param {{ id: string, body: string, signerName: string, signerEmail: string, signedAt: string }} params
@@ -162,6 +221,7 @@ export async function sendContract(admin, contractId, projectId = null) {
 	if (!data) throw new Error('Contract was modified concurrently; please retry.');
 
 	await logActivity(admin, contract.project_id, 'contract_sent', `Contract sent for signing: ${contract.title}`);
+
 	return data;
 }
 
@@ -174,9 +234,9 @@ export async function sendContract(admin, contractId, projectId = null) {
  */
 /**
  * @param {any} admin
- * @param {{ contractId: string, projectId?: string | null, signerName: string, signerEmail: string, ip?: string | null, userAgent?: string | null, signatureImage?: string | null }} params
+ * @param {{ contractId: string, projectId?: string | null, signerName: string, signerEmail: string, ip?: string | null, userAgent?: string | null, signatureImage?: string | null, userId?: string | null, consentTimestamp?: string | null }} params
  */
-export async function signContract(admin, { contractId, projectId = null, signerName, signerEmail, ip = null, userAgent = null, signatureImage = null }) {
+export async function signContract(admin, { contractId, projectId = null, signerName, signerEmail, ip = null, userAgent = null, signatureImage = null, userId = null, consentTimestamp = null }) {
 	const cleanName = String(signerName ?? '').trim();
 	const cleanEmail = String(signerEmail ?? '').trim().toLowerCase();
 	if (!cleanName) throw new Error('Please type your full name to sign.');
@@ -260,6 +320,20 @@ export async function signContract(admin, { contractId, projectId = null, signer
 		'contract_signed',
 		`Contract signed by ${cleanName}: ${contract.title}`
 	);
+
+	// Immutable audit log: project_id, user_id, IP (CF-Connecting-IP), consent, document hash
+	// RLS enforces INSERT-only by the authenticated signer.
+	if (userId) {
+		await logSignatureEvent(admin, {
+			projectId: contract.project_id,
+			userId,
+			ipAddress: ip,
+			userAgent,
+			consentTimestamp: consentTimestamp ?? signedAt,
+			documentHash: signatureHash
+		});
+	}
+
 	return data;
 }
 

@@ -1,0 +1,71 @@
+// POST /api/projects/[id]/sign — process client e-signature
+// Authenticated clients only (ROLE_CLIENT). Extracts IP from CF-Connecting-IP.
+// Logs to signature_audit_log (INSERT-only RLS), updates contract to signed.
+
+import { json, error } from '@sveltejs/kit';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { signContract } from '$lib/contracts.js';
+import { loadProjectForUser } from '$lib/vault.js';
+
+/** @type {import('./$types').RequestHandler} */
+export async function POST({ params, request, locals }) {
+	const admin = getAdminClient();
+
+	// Must be authenticated
+	if (!locals.user?.id) {
+		throw error(401, 'Authentication required.');
+	}
+
+	// Must have project access (client or studio)
+	let project;
+	try {
+		const result = await loadProjectForUser(admin, locals.user, params.id);
+		project = result.project;
+	} catch {
+		throw error(403, 'Access denied.');
+	}
+
+	// Parse request
+	let body;
+	try {
+		body = await request.json();
+	} catch {
+		throw error(400, 'Invalid JSON body.');
+	}
+
+	const { contractId, signerName, signerEmail, signatureImage, consentGiven } = body;
+
+	if (!contractId) throw error(400, 'contractId is required.');
+	if (!signerName?.trim()) throw error(400, 'Signer name is required.');
+	if (!signerEmail?.trim()) throw error(400, 'Signer email is required.');
+	if (!consentGiven) throw error(400, 'Electronic consent is required.');
+
+	// IP from Cloudflare header (per spec — not Node request objects)
+	const ipAddress = request.headers.get('CF-Connecting-IP') ?? null;
+	const userAgent = request.headers.get('user-agent') ?? null;
+
+	try {
+		// signContract handles: validation, hash computation, status transition,
+		// and audit logging to signature_audit_log
+		const contract = await signContract(admin, {
+			contractId,
+			projectId: params.id,
+			signerName: signerName.trim(),
+			signerEmail: signerEmail.trim().toLowerCase(),
+			ip: ipAddress,
+			userAgent,
+			signatureImage: signatureImage || null,
+			userId: locals.user.id,
+			consentTimestamp: new Date().toISOString()
+		});
+
+		return json({
+			success: true,
+			contractId: contract.id,
+			signedAt: contract.signed_at
+		});
+	} catch (e) {
+		// signContract throws with user-safe messages
+		throw error(400, /** @type {Error} */ (e).message);
+	}
+}
