@@ -64,7 +64,8 @@ jobs:
         run: |
           # Same shim as PR #37's shadow-apply: the prototype created
           # base tables manually, so we polyfill them before migrations.
-          supabase db execute <<'EOF'
+          DB_URL=$(supabase status -o env | grep '^DB_URL=' | sed 's/^DB_URL=//' | tr -d '"')
+          psql "$DB_URL" <<'EOF'
           -- Supabase roles
           DO $$ BEGIN
             IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'anon') THEN
@@ -128,7 +129,7 @@ jobs:
           # Apply the 53 migrations in order (stdin redirect; CLI has no --file flag)
           for f in $(ls migrations/*.sql | sort); do
             echo "▶ $f"
-            supabase db execute < "$f"
+            psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$f"
           done
           echo "✅ Migrations applied to shadow DB"
 
