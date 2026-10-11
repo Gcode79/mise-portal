@@ -2,6 +2,15 @@
 
 ## Completed
 
+### Phase 29: Client Portal Polish ✅ DONE (2026-10-10)
+- [x] Client-specific header (studio branding prominent, no admin chrome)
+- [x] Smart tab order for clients (Vault first, Bookings hidden when empty)
+- [x] Action card with strict priority: unpaid invoice > unsigned contract > caught up
+- [x] Mobile: action card stacks at 390px, tabs swipe cleanly
+- [x] Logic extracted to src/lib/clientPortal.js (pure, tested)
+- [x] Tests: 12 new — 491/491 passing
+- [x] Deployed: e5ec7ed to Cloudflare Workers (version d9e10dc4)
+
 ### Phase 1–27: Core Platform ✅
 - [x] Projects table with client access control
 - [x] Vault files (private buckets, locked/unlocked states)
