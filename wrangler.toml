@@ -2,6 +2,11 @@
 # The adapter writes its generated Worker into `main` and static assets into
 # `assets.directory` on every `npm run build`.
 name = "mise-portal"
+# Pinned: the OAuth user has two accounts, and wrangler 4.135+ refuses to guess
+# in non-interactive mode ("More than one account available"). This is the
+# account that owns the mise-portal worker.
+# NOTE: a Phase 29 merge dropped this line — keep it when merging branches.
+account_id = "b10d2ee39fa75abc3de1799de8903ebc"
 compatibility_date = "2026-09-18"
 compatibility_flags = ["nodejs_als", "nodejs_compat"]
 
