@@ -218,14 +218,44 @@
 		}
 	}
 
-	/** Load messages (initial or refresh) */
+	/**
+	 * Fetch with a manual timeout via AbortController.
+	 * Kills the network request on timeout (unlike Promise.race which leaves it running).
+	 * Compatible with all browsers (no AbortSignal.timeout dependency).
+	 */
+	async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+		if (!url) throw new Error('Fetch failed: Missing target URL');
+		const controller = new AbortController();
+		const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+		try {
+			const response = await fetch(url, { ...options, signal: controller.signal });
+			return response;
+		} catch (error) {
+			if (error.name === 'AbortError') {
+				throw new Error(`Request timed out after ${timeoutMs}ms`);
+			}
+			throw error;
+		} finally {
+			clearTimeout(timeoutId);
+		}
+	}
+
+	/** Load messages (initial or refresh) — bulletproof: never hangs */
 	async function loadMessages() {
+		// Guard: no project ID = cannot fetch. Fail fast with clear error.
+		const projectId = data.project?.id;
+		if (!projectId) {
+			messagesLoading = false;
+			messagesLoaded = true;
+			messageError = 'Project not loaded. Please refresh the page.';
+			return;
+		}
+
 		messagesLoading = true;
 		messageError = '';
+
 		try {
-			const res = await fetch(`/api/projects/${data.project.id}/messages?limit=50`, {
-				signal: AbortSignal.timeout(15000)
-			});
+			const res = await fetchWithTimeout(`/api/projects/${projectId}/messages?limit=50`);
 			if (!res.ok) throw new Error(`Failed to load messages (${res.status})`);
 			const json = await res.json();
 			messages = json.messages ?? [];
@@ -246,12 +276,12 @@
 	/** Load older messages (cursor pagination) */
 	async function loadMoreMessages() {
 		if (messages.length === 0 || messagesLoading) return;
+		const projectId = data.project?.id;
+		if (!projectId) return;
 		messagesLoading = true;
 		try {
 			const oldest = messages[0];
-			const res = await fetch(`/api/projects/${data.project.id}/messages?before=${oldest.id}&limit=50`, {
-				signal: AbortSignal.timeout(15000)
-			});
+			const res = await fetchWithTimeout(`/api/projects/${projectId}/messages?before=${oldest.id}&limit=50`);
 			if (!res.ok) throw new Error(`Failed to load older messages (${res.status})`);
 			const json = await res.json();
 			const older = json.messages ?? [];
@@ -273,6 +303,8 @@
 	/** Poll for new messages since the latest sync */
 	async function pollMessages() {
 		if (messageSending || messagesLoading) return;
+		const projectId = data.project?.id;
+		if (!projectId) return;
 		// On a non-empty thread poll since the newest message; on an empty
 		// thread poll since the last successful sync (60s skew buffer — the
 		// id filter below makes overlap harmless).
@@ -284,9 +316,8 @@
 					: null;
 		if (!since) return;
 		try {
-			const res = await fetch(
-				`/api/projects/${data.project.id}/messages?since=${encodeURIComponent(since)}`,
-				{ signal: AbortSignal.timeout(15000) }
+			const res = await fetchWithTimeout(
+				`/api/projects/${projectId}/messages?since=${encodeURIComponent(since)}`
 			);
 			if (!res.ok) return;
 			const json = await res.json();
@@ -308,6 +339,11 @@
 		event.preventDefault();
 		const text = messageDraft.trim();
 		if (!text || messageSending) return;
+		const projectId = data.project?.id;
+		if (!projectId) {
+			messageError = 'Project not loaded. Please refresh the page.';
+			return;
+		}
 
 		messageSending = true;
 		messageError = '';
@@ -328,11 +364,10 @@
 		scrollMessagesToBottom();
 
 		try {
-			const res = await fetch(`/api/projects/${data.project.id}/messages`, {
+			const res = await fetchWithTimeout(`/api/projects/${projectId}/messages`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ body: text }),
-				signal: AbortSignal.timeout(15000)
+				body: JSON.stringify({ body: text })
 			});
 			if (!res.ok) {
 				const errJson = await res.json().catch(() => ({}));
