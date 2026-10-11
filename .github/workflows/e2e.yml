@@ -140,13 +140,18 @@ jobs:
 
       - name: Seed test data
         run: |
-          supabase db execute < supabase/e2e-seed.sql
-          echo "✅ Tables seeded"
+          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -f supabase/e2e-seed.sql
+          echo "Tables seeded"
           for spec in "00000000-0000-0000-0000-000000000001:studio@test.local" "00000000-0000-0000-0000-000000000002:client_a@test.local" "00000000-0000-0000-0000-000000000003:client_b@test.local"; do
             uid="${spec%%:*}"
             email="${spec##*:}"
-            curl -sf -X POST http://127.0.0.1:54321/auth/v1/admin/users -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "Content-Type: application/json" -d "{\"id\":\"$uid\",\"email\":\"$email\",\"password\":\"password123\",\"email_confirm\":true}" && echo "✅ $email" || echo "⚠️ $email exists"
-          done"
+            payload=$(printf '{"id":"%s","email":"%s","password":"password123","email_confirm":true}' "$uid" "$email")
+            if curl -sf -X POST http://127.0.0.1:54321/auth/v1/admin/users -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "Content-Type: application/json" -d "$payload" > /dev/null; then
+              echo "Created $email"
+            else
+              echo "Note: $email may already exist"
+            fi
+          done
 
       - name: Run Playwright auth-matrix
         run: npx playwright test
