@@ -172,7 +172,11 @@ export async function sendContract(admin, contractId, projectId = null) {
  * @param {any} admin
  * @param {{ contractId: string, projectId?: string | null, signerName: string, signerEmail: string, ip?: string | null, userAgent?: string | null }} params
  */
-export async function signContract(admin, { contractId, projectId = null, signerName, signerEmail, ip = null, userAgent = null }) {
+/**
+ * @param {any} admin
+ * @param {{ contractId: string, projectId?: string | null, signerName: string, signerEmail: string, ip?: string | null, userAgent?: string | null, signatureImage?: string | null }} params
+ */
+export async function signContract(admin, { contractId, projectId = null, signerName, signerEmail, ip = null, userAgent = null, signatureImage = null }) {
 	const cleanName = String(signerName ?? '').trim();
 	const cleanEmail = String(signerEmail ?? '').trim().toLowerCase();
 	if (!cleanName) throw new Error('Please type your full name to sign.');
@@ -210,9 +214,8 @@ export async function signContract(admin, { contractId, projectId = null, signer
 		signedAt
 	});
 
-	const { data, error } = await admin
-		.from('contracts')
-		.update({
+	/** @type {Record<string, any>} */
+	const updatePayload = {
 			status: CONTRACT_SIGNED,
 			signed_at: signedAt,
 			signer_name: cleanName,
@@ -220,12 +223,35 @@ export async function signContract(admin, { contractId, projectId = null, signer
 			signature_hash: signatureHash,
 			signed_ip: ip,
 			signed_user_agent: userAgent ? String(userAgent).slice(0, 500) : null
-		})
-		.eq('id', contractId)
-		.eq('status', CONTRACT_SENT)
-		.select()
-		.single();
-	if (error) throw new Error(`contract signing failed: ${error.message}`);
+		};
+		// signature_image column exists from migration 049; tolerate pre-049 schema
+		if (signatureImage) {
+			updatePayload.signature_image = signatureImage;
+		}
+		const { data, error } = await admin
+			.from('contracts')
+			.update(updatePayload)
+			.eq('id', contractId)
+			.eq('status', CONTRACT_SENT)
+			.select()
+			.single();
+		if (error) {
+			// If the column doesn't exist yet (pre-049), retry without it
+			if (signatureImage && /signature_image/i.test(error.message)) {
+				delete updatePayload.signature_image;
+				const retry = await admin
+					.from('contracts')
+					.update(updatePayload)
+					.eq('id', contractId)
+					.eq('status', CONTRACT_SENT)
+					.select()
+					.single();
+				if (retry.error) throw new Error(`contract signing failed: ${retry.error.message}`);
+				if (!retry.data) throw new Error('Contract was modified concurrently; please retry.');
+				return retry.data;
+			}
+			throw new Error(`contract signing failed: ${error.message}`);
+		}
 	if (!data) throw new Error('Contract was modified concurrently; please retry.');
 
 	await logActivity(
@@ -331,11 +357,24 @@ export async function updateDraftContract(admin, contractId, { title, body }) {
  * @param {string} projectId
  */
 export async function listContracts(admin, projectId) {
-	const { data, error } = await admin
+	// signature_image from migration 049; tolerate pre-049 schema
+	let selectCols = 'id, title, body, status, created_at, sent_at, signed_at, signer_name, signer_email, signature_hash, signature_image';
+	let { data, error } = await admin
 		.from('contracts')
-		.select('id, title, body, status, created_at, sent_at, signed_at, signer_name, signer_email, signature_hash')
+		.select(selectCols)
 		.eq('project_id', projectId)
 		.order('created_at', { ascending: false });
+	if (error && /signature_image/i.test(error.message)) {
+		// Pre-049 schema: retry without the new column
+		selectCols = 'id, title, body, status, created_at, sent_at, signed_at, signer_name, signer_email, signature_hash';
+		const retry = await admin
+			.from('contracts')
+			.select(selectCols)
+			.eq('project_id', projectId)
+			.order('created_at', { ascending: false });
+		data = retry.data;
+		error = retry.error;
+	}
 	if (error) throw new Error(`contract listing failed: ${error.message}`);
 	return data ?? [];
 }
