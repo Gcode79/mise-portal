@@ -99,8 +99,8 @@ jobs:
           CREATE TABLE storage.buckets (id text PRIMARY KEY, name text NOT NULL, public boolean NOT NULL DEFAULT false);
           CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text, name text, owner uuid);
           -- storage.foldername() stub: Supabase helper; policies just need it to parse
-          CREATE OR REPLACE FUNCTION storage.foldername(name text) RETURNS text AS $$
-            SELECT '';
+          CREATE OR REPLACE FUNCTION storage.foldername(name text) RETURNS text[] AS $$
+            SELECT ARRAY[''];
           $$ LANGUAGE sql IMMUTABLE;
           EOF
 
