@@ -329,7 +329,7 @@
 	{/if}
 
 	<nav class="portal-tabs" aria-label="Project sections">
-		{#each [['vault', 'Vault'], ['bookings', 'Bookings'], ['invoices', 'Invoices']] as [key, label]}
+		{#each [['vault', 'Vault'], ['bookings', 'Bookings'], ['invoices', 'Invoices'], ['contracts', 'Contracts'], ['intake', 'Intake']] as [key, label]}
 			<button
 				type="button"
 				class="portal-tab"
@@ -812,6 +812,73 @@
 			</section>
 		{/if}
 
+		{#if (data.invoices ?? []).length === 0}
+			<p class="muted-sm">No invoices yet.</p>
+		{:else}
+			<ul class="file-list">
+				{#each data.invoices as inv (inv.id)}
+					{@const confirming = inv.payment_state === 'processing' || forceProcessingId === inv.id}
+					<li class="file-row">
+						<span class="invoice-amount tnum">
+							${(inv.amount_cents / 100).toFixed(2)}
+						</span>
+						<span class="pill {inv.status === 'paid' ? 'pill-success' : inv.status === 'overdue' ? 'pill-error' : inv.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
+							{invoiceStatusLabel(inv.status)}
+						</span>
+						{#if inv.payment_state === 'pending'}
+							<span class="pill pill-warning" title="You started checkout for this invoice — no payment has been taken yet">
+								Payment pending
+							</span>
+						{:else if confirming}
+							<span class="pill pill-warning" title="Your payment is being confirmed — your files will unlock automatically">
+								Confirming payment
+							</span>
+						{/if}
+						{#if inv.milestone_title}
+							<span class="pill pill-info" title="Milestone invoice — paying releases this milestone's files">
+								⛏ {inv.milestone_title}
+							</span>
+						{/if}
+						<span class="invoice-meta">
+							{#if inv.status === 'paid' && inv.paid_at}
+								Paid {new Date(inv.paid_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+							{:else if inv.status === 'void'}
+								Voided
+							{:else if inv.due_at}
+								Due {new Date(inv.due_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+							{:else}
+								Due on receipt
+							{/if}
+						</span>
+						{#if (inv.status === 'sent' || inv.status === 'overdue') && !data.canIssueInvoice}
+							{#if confirming}
+								<button
+									type="button"
+									class="btn-brand btn-sm pay-btn"
+									disabled
+									title="Your payment is being confirmed"
+								>Confirming…</button>
+							{:else}
+								<button
+									type="button"
+									class="btn-brand btn-sm pay-btn"
+									title={inv.payment_state === 'pending' ? 'Continue your secure Stripe checkout' : 'Pay securely via Stripe'}
+									disabled={checkingOut === inv.id}
+									onclick={() => startCheckout(inv.id)}
+								>{checkingOut === inv.id ? 'Starting checkout…' : inv.payment_state === 'pending' ? 'Resume payment' : 'Pay now'}</button>
+							{/if}
+						{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if checkoutError}
+				<p class="form-error" role="alert">{checkoutError}</p>
+			{/if}
+		{/if}
+	</section>
+	</div>
+
+	<div hidden={activeTab !== 'contracts'}>
 		<!--
 		Contracts. Studio drafts and sends; the client signs in the portal
 		by typing their full name. Signing stores a sha256 over the frozen
@@ -932,12 +999,14 @@
 			{/if}
 		</section>
 		{/if}
+	</div>
 
+	<div hidden={activeTab !== 'intake'}>
 		<!--
-		Client intake questionnaire. The studio builds the questions; the
-		client answers them in the portal. Submissions are atomic — either
-		every answer saves or none does. v1: no conditional logic, no file
-		uploads, no multi-page flow.
+		Client intake questionnaire. The studio builds the questions;
+		the client answers them in the portal. Submissions are atomic —
+		either every answer saves or none does. v1: no conditional logic,
+		no file uploads, no multi-page flow.
 		-->
 		{#if data.canIssueInvoice || isClientViewer}
 		<section class="retainer-section">
@@ -1058,70 +1127,6 @@
 		</section>
 		{/if}
 
-		{#if (data.invoices ?? []).length === 0}
-			<p class="muted-sm">No invoices yet.</p>
-		{:else}
-			<ul class="file-list">
-				{#each data.invoices as inv (inv.id)}
-					{@const confirming = inv.payment_state === 'processing' || forceProcessingId === inv.id}
-					<li class="file-row">
-						<span class="invoice-amount tnum">
-							${(inv.amount_cents / 100).toFixed(2)}
-						</span>
-						<span class="pill {inv.status === 'paid' ? 'pill-success' : inv.status === 'overdue' ? 'pill-error' : inv.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
-							{invoiceStatusLabel(inv.status)}
-						</span>
-						{#if inv.payment_state === 'pending'}
-							<span class="pill pill-warning" title="You started checkout for this invoice — no payment has been taken yet">
-								Payment pending
-							</span>
-						{:else if confirming}
-							<span class="pill pill-warning" title="Your payment is being confirmed — your files will unlock automatically">
-								Confirming payment
-							</span>
-						{/if}
-						{#if inv.milestone_title}
-							<span class="pill pill-info" title="Milestone invoice — paying releases this milestone's files">
-								⛏ {inv.milestone_title}
-							</span>
-						{/if}
-						<span class="invoice-meta">
-							{#if inv.status === 'paid' && inv.paid_at}
-								Paid {new Date(inv.paid_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-							{:else if inv.status === 'void'}
-								Voided
-							{:else if inv.due_at}
-								Due {new Date(inv.due_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-							{:else}
-								Due on receipt
-							{/if}
-						</span>
-						{#if (inv.status === 'sent' || inv.status === 'overdue') && !data.canIssueInvoice}
-							{#if confirming}
-								<button
-									type="button"
-									class="btn-brand btn-sm pay-btn"
-									disabled
-									title="Your payment is being confirmed"
-								>Confirming…</button>
-							{:else}
-								<button
-									type="button"
-									class="btn-brand btn-sm pay-btn"
-									title={inv.payment_state === 'pending' ? 'Continue your secure Stripe checkout' : 'Pay securely via Stripe'}
-									disabled={checkingOut === inv.id}
-									onclick={() => startCheckout(inv.id)}
-								>{checkingOut === inv.id ? 'Starting checkout…' : inv.payment_state === 'pending' ? 'Resume payment' : 'Pay now'}</button>
-							{/if}
-						{/if}
-					</li>
-				{/each}
-			</ul>
-			{#if checkoutError}
-				<p class="form-error" role="alert">{checkoutError}</p>
-			{/if}
-		{/if}
-	</section>
 	</div>
 
 	{#if !brand.whiteLabel}
