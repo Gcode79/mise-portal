@@ -1048,9 +1048,15 @@ export const actions = {
 		const formData = await request.formData();
 		const contractId = (formData.get('contract_id') || '').toString().trim();
 		const signerName = (formData.get('signer_name') || '').toString().trim();
+		const esignConsent = formData.get('esign_consent');
+		const signatureMode = (formData.get('signature_mode') || 'draw').toString().trim();
 		let signatureImage = (formData.get('signature_image') || '').toString().trim();
 		if (!contractId) return fail(400, { error: 'Missing contract.', contractForm: true });
+		if (!esignConsent) return fail(400, { error: 'You must agree to use electronic signatures.', contractForm: true });
 		if (!signerName) return fail(400, { error: 'Type your full name to sign.', contractForm: true });
+		if (!['draw', 'type', 'upload'].includes(signatureMode)) {
+			return fail(400, { error: 'Invalid signature method.', contractForm: true });
+		}
 		// Validate signature image: must be a PNG data URL, max 200KB
 		if (signatureImage) {
 			if (!signatureImage.startsWith('data:image/png;base64,') || signatureImage.length > 200 * 1024) {
