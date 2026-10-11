@@ -8,7 +8,7 @@
     import { slideover } from '$lib/slideover.svelte.js';
 
     let { data, form } = $props();
-    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices } = $derived(data);
+    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices, actionItems } = $derived(data);
     // Svelte's JS transitions ignore the CSS reduced-motion kill-switch, so
     // gate their durations here: reduced motion means instant, not animated.
     const reduceMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -367,6 +367,23 @@
             {#if money.overdueCount > 0}
                 <p class="strip-note">Overdue invoices get automatic reminders — check a project for details.</p>
             {/if}
+        {/if}
+
+        {#if isAgency && actionItems && actionItems.length > 0}
+            <section class="action-inbox" aria-label="Action required">
+                <h2 class="section-title">Action required</h2>
+                <ul class="action-list">
+                    {#each actionItems as item}
+                        <li class="action-item" class:priority-high={item.priority === 'high'}>
+                            <div class="action-content">
+                                <span class="action-title">{item.title}</span>
+                                <span class="action-detail">{item.detail}</span>
+                            </div>
+                            <a href="/project/{item.projectId}" class="btn-ghost btn-sm">Review</a>
+                        </li>
+                    {/each}
+                </ul>
+            </section>
         {/if}
 
         {#if !onboardDismissed && onboarding && activeProject && /** @type {Record<string, any>} */ (onboarding)[activeProject.id] && !(/** @type {Record<string, any>} */ (onboarding)[activeProject.id]).hasPayment && projects.length > 0}
