@@ -847,62 +847,78 @@
 		{#if (data.invoices ?? []).length === 0}
 			<p class="muted-sm">No invoices yet. Issue your first invoice above to start getting paid.</p>
 		{:else}
-			<ul class="file-list">
-				{#each data.invoices as inv (inv.id)}
-					{@const confirming = inv.payment_state === 'processing' || forceProcessingId === inv.id}
-					<li class="file-row">
-						<span class="invoice-amount tnum">
-							${(inv.amount_cents / 100).toFixed(2)}
-						</span>
-						<span class="pill {inv.status === 'paid' ? 'pill-success' : inv.status === 'overdue' ? 'pill-error' : inv.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
-							{invoiceStatusLabel(inv.status)}
-						</span>
-						{#if inv.payment_state === 'pending'}
-							<span class="pill pill-warning" title="You started checkout for this invoice — no payment has been taken yet">
-								Payment pending
-							</span>
-						{:else if confirming}
-							<span class="pill pill-warning" title="Your payment is being confirmed — your files will unlock automatically">
-								Confirming payment
-							</span>
-						{/if}
-						{#if inv.milestone_title}
-							<span class="pill pill-info" title="Milestone invoice — paying releases this milestone's files">
-								⛏ {inv.milestone_title}
-							</span>
-						{/if}
-						<span class="invoice-meta">
-							{#if inv.status === 'paid' && inv.paid_at}
-								Paid {new Date(inv.paid_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-							{:else if inv.status === 'void'}
-								Voided
-							{:else if inv.due_at}
-								Due {new Date(inv.due_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-							{:else}
-								Due on receipt
-							{/if}
-						</span>
-						{#if (inv.status === 'sent' || inv.status === 'overdue') && !data.canIssueInvoice}
-							{#if confirming}
-								<button
-									type="button"
-									class="btn-brand btn-sm pay-btn"
-									disabled
-									title="Your payment is being confirmed"
-								>Confirming…</button>
-							{:else}
-								<button
-									type="button"
-									class="btn-brand btn-sm pay-btn"
-									title={inv.payment_state === 'pending' ? 'Continue your secure Stripe checkout' : 'Pay securely via Stripe'}
-									disabled={checkingOut === inv.id}
-									onclick={() => startCheckout(inv.id)}
-								>{checkingOut === inv.id ? 'Starting checkout…' : inv.payment_state === 'pending' ? 'Resume payment' : 'Pay now'}</button>
-							{/if}
-						{/if}
-					</li>
-				{/each}
-			</ul>
+			<div class="table-wrap">
+				<table class="data-table">
+					<thead>
+						<tr>
+							<th scope="col">Amount</th>
+							<th scope="col">Status</th>
+							<th scope="col">Due / Paid</th>
+							<th scope="col"><span class="sr-only">Action</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each data.invoices as inv (inv.id)}
+							{@const confirming = inv.payment_state === 'processing' || forceProcessingId === inv.id}
+							<tr>
+								<td class="tnum invoice-amount">
+									${(inv.amount_cents / 100).toFixed(2)}
+									{#if inv.milestone_title}
+										<span class="pill pill-info" title="Milestone invoice — paying releases this milestone's files">
+											⛏ {inv.milestone_title}
+										</span>
+									{/if}
+								</td>
+								<td>
+									<span class="pill {inv.status === 'paid' ? 'pill-success' : inv.status === 'overdue' ? 'pill-error' : inv.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
+										{invoiceStatusLabel(inv.status)}
+									</span>
+									{#if inv.payment_state === 'pending'}
+										<span class="pill pill-warning" title="You started checkout for this invoice — no payment has been taken yet">
+											Payment pending
+										</span>
+									{:else if confirming}
+										<span class="pill pill-warning" title="Your payment is being confirmed — your files will unlock automatically">
+											Confirming payment
+										</span>
+									{/if}
+								</td>
+								<td class="invoice-meta">
+									{#if inv.status === 'paid' && inv.paid_at}
+										Paid {new Date(inv.paid_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+									{:else if inv.status === 'void'}
+										Voided
+									{:else if inv.due_at}
+										Due {new Date(inv.due_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+									{:else}
+										Due on receipt
+									{/if}
+								</td>
+								<td>
+									{#if (inv.status === 'sent' || inv.status === 'overdue') && !data.canIssueInvoice}
+										{#if confirming}
+											<button
+												type="button"
+												class="btn-brand btn-sm pay-btn"
+												disabled
+												title="Your payment is being confirmed"
+											>Confirming…</button>
+										{:else}
+											<button
+												type="button"
+												class="btn-brand btn-sm pay-btn"
+												title={inv.payment_state === 'pending' ? 'Continue your secure Stripe checkout' : 'Pay securely via Stripe'}
+												disabled={checkingOut === inv.id}
+												onclick={() => startCheckout(inv.id)}
+											>{checkingOut === inv.id ? 'Starting checkout…' : inv.payment_state === 'pending' ? 'Resume payment' : 'Pay now'}</button>
+										{/if}
+									{/if}
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
 			{#if checkoutError}
 				<p class="form-error" role="alert">{checkoutError}</p>
 			{/if}
@@ -1516,6 +1532,51 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.5rem;
+	}
+	.table-wrap {
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-card);
+	}
+	.data-table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: var(--text-sm);
+	}
+	.data-table thead th {
+		text-align: left;
+		font-size: var(--text-xs);
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		color: var(--ink-4);
+		padding: 0.75rem 1rem;
+		border-bottom: 1px solid var(--border);
+		background: var(--surface);
+		white-space: nowrap;
+	}
+	.data-table tbody td {
+		padding: 0.75rem 1rem;
+		border-bottom: 1px solid var(--border);
+		vertical-align: middle;
+	}
+	.data-table tbody tr:last-child td {
+		border-bottom: none;
+	}
+	.data-table tbody tr:hover {
+		background: var(--surface);
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
 	}
 	.file-row {
 		display: flex;
