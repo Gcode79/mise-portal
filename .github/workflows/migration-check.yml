@@ -33,7 +33,7 @@ jobs:
 
       - name: Start shadow Postgres
         run: |
-          docker run -d --name shadow-pg -e POSTGRES_PASSWORD=<redacted>
+          docker run -d --name shadow-pg -e POSTGRES_PASSWORD=shadowpgpass postgres:15
           for i in $(seq 1 30); do
             docker exec shadow-pg pg_isready -U postgres && break
             sleep 2
@@ -61,6 +61,6 @@ jobs:
         run: |
           for f in $(ls migrations/*.sql | sort); do
             echo "▶ $f"
-            docker exec -i shadow-pg psql -U postgres -v ON_ERROR_STOP=1 -f - < "$f"
+            PGPASSWORD=shadowpgpass docker exec -i shadow-pg psql -U postgres -v ON_ERROR_STOP=1 -f - < "$f"
           done
           echo "✅ All migrations applied cleanly to the shadow database."
