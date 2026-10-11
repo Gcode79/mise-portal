@@ -142,16 +142,36 @@ jobs:
         run: |
           PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -f supabase/e2e-seed.sql
           echo "Tables seeded"
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "ERROR: SUPABASE_SERVICE_ROLE_KEY is empty - cannot create auth users"
+            echo "Available env:"
+            env | grep -i supabase | sed 's/=.*$/=<redacted>/'
+            exit 1
+          fi
+          echo "Service role key present (length: ${#SUPABASE_SERVICE_ROLE_KEY})"
           for spec in "00000000-0000-0000-0000-000000000001:studio@test.local" "00000000-0000-0000-0000-000000000002:client_a@test.local" "00000000-0000-0000-0000-000000000003:client_b@test.local"; do
             uid="${spec%%:*}"
             email="${spec##*:}"
             payload=$(printf '{"id":"%s","email":"%s","password":"password123","email_confirm":true}' "$uid" "$email")
-            if curl -sf -X POST http://127.0.0.1:54321/auth/v1/admin/users -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "Content-Type: application/json" -d "$payload" > /dev/null; then
-              echo "Created $email"
-            else
-              echo "Note: $email may already exist"
+            echo "Creating $email..."
+            response=$(curl -s -w "\n%{http_code}" -X POST http://127.0.0.1:54321/auth/v1/admin/users -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "Content-Type: application/json" -d "$payload")
+            http_code=$(echo "$response" | tail -n1)
+            body=$(echo "$response" | head -n-1)
+            echo "  HTTP $http_code: $(echo $body | head -c 200)"
+            if [ "$http_code" != "200" ] && [ "$http_code" != "201" ]; then
+              echo "ERROR: Failed to create $email"
+              exit 1
             fi
           done
+          echo "All auth users created, verifying login..."
+          login_resp=$(curl -s -X POST "http://127.0.0.1:54321/auth/v1/token?grant_type=password" -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d '{"email":"studio@test.local","password":"password123"}')
+          echo "Login test: $(echo $login_resp | head -c 200)"
+          if echo "$login_resp" | grep -q "access_token"; then
+            echo "Login verification PASSED"
+          else
+            echo "ERROR: Login verification failed"
+            exit 1
+          fi
 
       - name: Run Playwright auth-matrix
         run: npx playwright test
