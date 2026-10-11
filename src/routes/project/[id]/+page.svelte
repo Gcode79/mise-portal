@@ -9,6 +9,7 @@
 	import { inkForBrand } from '$lib/contrast.js';
 	import { timeAgo } from '$lib/standing.js';
 	import { invalidateAll } from '$app/navigation';
+	import { getClientActionState, getVisibleTabs } from '$lib/clientPortal.js';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
 	// brand color — white text on a light brand would be unreadable).
@@ -160,6 +161,12 @@
 	/** @type {{ src: string, name: string, locked: boolean } | null} */
 	let vaultPreview = $state(null);
 	let isClientViewer = $derived(data.vaultRole === 'client');
+
+	// Phase 29: Smart tabs + action card (pure logic in $lib/clientPortal.js)
+	let visibleTabs = $derived(getVisibleTabs(isClientViewer, data.bookings ?? []));
+	let clientActionState = $derived(
+		isClientViewer ? getClientActionState(data.invoices ?? [], data.contracts ?? [], data.vaultFiles ?? []) : null
+	);
 
 	/** @param {any} f */
 	function openVaultPreview(f) {
@@ -326,40 +333,51 @@
 			<p class="project-sub">{data.projectName} is currently on hold. Please contact your studio to restore access.</p>
 		</div>
 	{:else}
-	<header class="portal-header">
+	<header class="portal-header" class:client-header={isClientViewer}>
 		<div class="brand-row">
 			{#if brand.logoUrl}
-				<img src={brand.logoUrl} alt="" class="brand-logo-img" />
+				<img src={brand.logoUrl} alt="" class="brand-logo-img" class:client-logo={isClientViewer} />
 			{/if}
-			<span class="brand-eyebrow">
+			<span class="brand-eyebrow" class:client-studio-name={isClientViewer}>
 				{brand.studioName || 'Client Portal'}
 			</span>
 		</div>
-		<div class="title-row">
-			<div>
-				<h1 class="project-title">
-					{data.project?.project_name ?? 'Client Portal Project'}
-				</h1>
-				<p class="project-sub">Everything for your project, in one place.</p>
+		{#if isClientViewer}
+			<div class="title-row client-title-row">
+				<div>
+					<h1 class="project-title">
+						{data.project?.project_name ?? 'Your Project'}
+					</h1>
+					<p class="project-sub">Welcome back — here's everything for your project.</p>
+				</div>
 			</div>
-			{#if data.project?.booking_url}
-				<a
-					href={data.project.booking_url}
-					target="_blank"
-					rel="noopener noreferrer"
-					class="btn-brand"
-				>
-					Book a call
-				</a>
-			{/if}
-		</div>
+		{:else}
+			<div class="title-row">
+				<div>
+					<h1 class="project-title">
+						{data.project?.project_name ?? 'Client Portal Project'}
+					</h1>
+					<p class="project-sub">Everything for your project, in one place.</p>
+				</div>
+				{#if data.project?.booking_url}
+					<a
+						href={data.project.booking_url}
+						target="_blank"
+						rel="noopener noreferrer"
+						class="btn-brand"
+					>
+						Book a call
+					</a>
+				{/if}
+			</div>
+		{/if}
 	</header>
 	{#if data.clientSuspended}
 		<div class="suspended-banner">Client access is suspended — clients see a suspended wall. You keep full working access.</div>
 	{/if}
 
 	<nav class="portal-tabs" aria-label="Project sections" bind:this={tabsNav}>
-		{#each [['vault', 'Vault'], ['bookings', 'Bookings'], ['invoices', 'Billing & Invoices'], ['agreements', 'Agreements & Intake']] as [key, label]}
+		{#each visibleTabs as [key, label]}
 			<button
 				type="button"
 				class="portal-tab"
@@ -370,6 +388,25 @@
 		{/each}
 		<span class="tab-indicator" bind:this={tabIndicator}></span>
 	</nav>
+
+	{#if isClientViewer && clientActionState}
+		<div class="client-action-card" data-action-type={clientActionState.type}>
+			{#if clientActionState.type === 'caught-up'}
+				<span class="action-icon">✓</span>
+				<span class="action-text">{clientActionState.text}</span>
+			{:else}
+				<span class="action-text">{clientActionState.text}</span>
+				<button
+					type="button"
+					class="btn-brand btn-sm"
+					onclick={() => {
+						if (clientActionState.link === '#invoices') activeTab = 'invoices';
+						else if (clientActionState.link === '#agreements') activeTab = 'agreements';
+					}}
+				>{clientActionState.type === 'invoice' ? 'Pay now' : 'Review & sign'}</button>
+			{/if}
+		</div>
+	{/if}
 
 	<div hidden={activeTab !== 'vault'}>
 
@@ -1267,6 +1304,65 @@
 		-webkit-overflow-scrolling: touch;
 	}
 	.portal-tabs::-webkit-scrollbar { display: none; }
+	/* Phase 29: Client action card */
+	.client-action-card {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 1rem 1.25rem;
+		margin-bottom: 1.25rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-card);
+	}
+	.client-action-card[data-action-type="caught-up"] {
+		justify-content: flex-start;
+		border-color: var(--success-border, var(--border));
+	}
+	.client-action-card .action-icon {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		border-radius: 50%;
+		background: var(--success-bg, var(--accent));
+		color: var(--success-ink, var(--brand-ink));
+		font-weight: 700;
+		flex-shrink: 0;
+	}
+	.client-action-card .action-text {
+		font-size: var(--text-base);
+		font-weight: 600;
+	}
+	/* Phase 29: Client header — studio branding prominent */
+	.client-header .brand-row {
+		margin-bottom: 0.75rem;
+	}
+	.client-header .client-logo {
+		width: 48px;
+		height: 48px;
+		border-radius: var(--radius-card);
+	}
+	.client-header .client-studio-name {
+		font-size: var(--text-lg);
+		font-weight: 700;
+	}
+	.client-header .client-title-row {
+		margin-bottom: 0;
+	}
+	@media (max-width: 480px) {
+		.client-action-card {
+			flex-direction: column;
+			align-items: stretch;
+			text-align: center;
+		}
+		.client-action-card[data-action-type="caught-up"] {
+			flex-direction: row;
+			justify-content: center;
+		}
+	}
 	.portal-tab {
 		background: none;
 		border: none;
