@@ -186,6 +186,15 @@
 	let messageDraft = $state('');
 	let messageSending = $state(false);
 	let messageError = $state('');
+	// Set once the initial thread load settles (even when empty). Without
+	// this, the tab-activation effect re-fires loadMessages() forever on an
+	// empty thread: success leaves messages.length === 0, which re-satisfies
+	// the effect condition — an infinite refetch loop that pins the spinner
+	// and hammers the API every few hundred ms.
+	let messagesLoaded = $state(false);
+	// ISO timestamp of the last successful thread sync; lets the poller run
+	// on empty threads (clock-skew buffered at poll time).
+	let messagesSyncedAt = $state(/** @type {string | null} */ (null));
 	/** @type {HTMLElement | null} */
 	let messageListEl = $state(null);
 	/** @type {ReturnType<typeof setInterval> | null} */
@@ -203,17 +212,23 @@
 		messagesLoading = true;
 		messageError = '';
 		try {
-			const res = await fetch(`/api/projects/${data.project.id}/messages?limit=50`);
+			const res = await fetch(`/api/projects/${data.project.id}/messages?limit=50`, {
+				signal: AbortSignal.timeout(15000)
+			});
 			if (!res.ok) throw new Error(`Failed to load messages (${res.status})`);
 			const json = await res.json();
 			messages = json.messages ?? [];
 			hasMoreMessages = (json.messages ?? []).length >= 50;
+			messagesSyncedAt = new Date().toISOString();
 			// Scroll to bottom after initial load
 			setTimeout(scrollMessagesToBottom, 50);
 		} catch (e) {
 			messageError = /** @type {Error} */ (e).message;
 		} finally {
 			messagesLoading = false;
+			// Mark settled even on failure: the tab effect must not retry
+			// in a tight loop. Users retry via the error state's button.
+			messagesLoaded = true;
 		}
 	}
 
@@ -223,7 +238,9 @@
 		messagesLoading = true;
 		try {
 			const oldest = messages[0];
-			const res = await fetch(`/api/projects/${data.project.id}/messages?before=${oldest.id}&limit=50`);
+			const res = await fetch(`/api/projects/${data.project.id}/messages?before=${oldest.id}&limit=50`, {
+				signal: AbortSignal.timeout(15000)
+			});
 			if (!res.ok) throw new Error(`Failed to load older messages (${res.status})`);
 			const json = await res.json();
 			const older = json.messages ?? [];
@@ -233,16 +250,35 @@
 			messageError = /** @type {Error} */ (e).message;
 		} finally {
 			messagesLoading = false;
+			// Mark settled even on failure: the tab effect must not retry
+			// in a tight loop. The error UI offers a manual retry button.
+			messagesLoaded = true;
 		}
 	}
 
-	/** Poll for new messages since the latest */
+	/** Manual retry after a failed thread load */
+	function retryLoadMessages() {
+		messagesLoaded = false;
+		loadMessages();
+	}
+
+	/** Poll for new messages since the latest sync */
 	async function pollMessages() {
-		if (messages.length === 0 || messageSending) return;
-		const latest = messages[messages.length - 1];
+		if (messageSending || messagesLoading) return;
+		// On a non-empty thread poll since the newest message; on an empty
+		// thread poll since the last successful sync (60s skew buffer — the
+		// id filter below makes overlap harmless).
+		const since =
+			messages.length > 0
+				? messages[messages.length - 1].created_at
+				: messagesSyncedAt
+					? new Date(Date.parse(messagesSyncedAt) - 60000).toISOString()
+					: null;
+		if (!since) return;
 		try {
 			const res = await fetch(
-				`/api/projects/${data.project.id}/messages?since=${encodeURIComponent(latest.created_at)}`
+				`/api/projects/${data.project.id}/messages?since=${encodeURIComponent(since)}`,
+				{ signal: AbortSignal.timeout(15000) }
 			);
 			if (!res.ok) return;
 			const json = await res.json();
@@ -253,6 +289,7 @@
 				messages = [...messages, ...incoming];
 				scrollMessagesToBottom();
 			}
+			messagesSyncedAt = new Date().toISOString();
 		} catch {
 			// Silent: polling failures are non-fatal
 		}
@@ -286,7 +323,8 @@
 			const res = await fetch(`/api/projects/${data.project.id}/messages`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ body: text })
+				body: JSON.stringify({ body: text }),
+				signal: AbortSignal.timeout(15000)
 			});
 			if (!res.ok) {
 				const errJson = await res.json().catch(() => ({}));
@@ -305,9 +343,23 @@
 		}
 	}
 
+	// Reset thread state when navigating between projects (SvelteKit reuses
+	// the component instance across [id] param changes — state does not
+	// reset on its own).
+	$effect(() => {
+		void data.project.id;
+		messages = [];
+		messagesLoading = false;
+		messagesLoaded = false;
+		messagesSyncedAt = null;
+		hasMoreMessages = false;
+		messageError = '';
+		messageDraft = '';
+	});
+
 	// Load messages and start polling when the tab becomes active
 	$effect(() => {
-		if (activeTab === 'messages' && messages.length === 0 && !messagesLoading) {
+		if (activeTab === 'messages' && !messagesLoaded && !messagesLoading) {
 			loadMessages();
 		}
 		if (activeTab === 'messages' && !pollTimer) {
@@ -1426,7 +1478,12 @@
 				</button>
 			</form>
 			{#if messageError}
-				<p class="form-error" role="alert">{messageError}</p>
+				<p class="form-error" role="alert">
+					{messageError}
+					<button type="button" class="btn-ghost btn-sm" onclick={retryLoadMessages}>
+						Try again
+					</button>
+				</p>
 			{/if}
 		</section>
 	</div>

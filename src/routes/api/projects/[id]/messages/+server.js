@@ -15,12 +15,16 @@ export async function GET({ params, url, locals }) {
 		throw error(401, 'Authentication required.');
 	}
 
-	// Project access check (studio or client)
+	// Project access check (studio or client). loadProjectForUser resolves
+	// through the admin client (RLS bypass), so a null project must be
+	// treated as denial — catching thrown errors alone is not enough.
+	let projectAccess;
 	try {
-		await loadProjectForUser(admin, locals.user, params.id);
+		projectAccess = await loadProjectForUser(admin, locals.user, params.id);
 	} catch {
 		throw error(403, 'Access denied.');
 	}
+	if (!projectAccess.project) throw error(403, 'Access denied.');
 
 	const { before, since, limit } = parseMessageQuery(url.searchParams);
 
