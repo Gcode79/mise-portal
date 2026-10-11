@@ -178,6 +178,153 @@
 		}
 	});
 
+	// Phase 30: In-portal messaging state
+	/** @type {Array<{id: string, sender_id: string, sender_role: string, sender_name: string, body: string, created_at: string, optimistic?: boolean}>} */
+	let messages = $state([]);
+	let messagesLoading = $state(false);
+	let hasMoreMessages = $state(false);
+	let messageDraft = $state('');
+	let messageSending = $state(false);
+	let messageError = $state('');
+	/** @type {HTMLElement | null} */
+	let messageListEl = $state(null);
+	/** @type {ReturnType<typeof setInterval> | null} */
+	let pollTimer = $state(null);
+
+	/** Scroll message list to bottom */
+	function scrollMessagesToBottom() {
+		if (messageListEl) {
+			messageListEl.scrollTop = messageListEl.scrollHeight;
+		}
+	}
+
+	/** Load messages (initial or refresh) */
+	async function loadMessages() {
+		messagesLoading = true;
+		messageError = '';
+		try {
+			const res = await fetch(`/api/projects/${data.project.id}/messages?limit=50`);
+			if (!res.ok) throw new Error(`Failed to load messages (${res.status})`);
+			const json = await res.json();
+			messages = json.messages ?? [];
+			hasMoreMessages = (json.messages ?? []).length >= 50;
+			// Scroll to bottom after initial load
+			setTimeout(scrollMessagesToBottom, 50);
+		} catch (e) {
+			messageError = /** @type {Error} */ (e).message;
+		} finally {
+			messagesLoading = false;
+		}
+	}
+
+	/** Load older messages (cursor pagination) */
+	async function loadMoreMessages() {
+		if (messages.length === 0 || messagesLoading) return;
+		messagesLoading = true;
+		try {
+			const oldest = messages[0];
+			const res = await fetch(`/api/projects/${data.project.id}/messages?before=${oldest.id}&limit=50`);
+			if (!res.ok) throw new Error(`Failed to load older messages (${res.status})`);
+			const json = await res.json();
+			const older = json.messages ?? [];
+			messages = [...older, ...messages];
+			hasMoreMessages = older.length >= 50;
+		} catch (e) {
+			messageError = /** @type {Error} */ (e).message;
+		} finally {
+			messagesLoading = false;
+		}
+	}
+
+	/** Poll for new messages since the latest */
+	async function pollMessages() {
+		if (messages.length === 0 || messageSending) return;
+		const latest = messages[messages.length - 1];
+		try {
+			const res = await fetch(
+				`/api/projects/${data.project.id}/messages?since=${encodeURIComponent(latest.created_at)}`
+			);
+			if (!res.ok) return;
+			const json = await res.json();
+			const incoming = (json.messages ?? []).filter(
+				(/** @type {{id: string}} */ m) => !messages.some((existing) => existing.id === m.id)
+			);
+			if (incoming.length > 0) {
+				messages = [...messages, ...incoming];
+				scrollMessagesToBottom();
+			}
+		} catch {
+			// Silent: polling failures are non-fatal
+		}
+	}
+
+	/** Send a message with optimistic UI */
+	async function sendChatMessage(/** @type {SubmitEvent} */ event) {
+		event.preventDefault();
+		const text = messageDraft.trim();
+		if (!text || messageSending) return;
+
+		messageSending = true;
+		messageError = '';
+
+		// Optimistic: show immediately
+		const tempId = `temp-${Date.now()}`;
+		const optimistic = {
+			id: tempId,
+			sender_id: data.userId,
+			sender_role: isClientViewer ? 'client' : 'studio',
+			sender_name: 'You',
+			body: text,
+			created_at: new Date().toISOString(),
+			optimistic: true
+		};
+		messages = [...messages, optimistic];
+		messageDraft = '';
+		scrollMessagesToBottom();
+
+		try {
+			const res = await fetch(`/api/projects/${data.project.id}/messages`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ body: text })
+			});
+			if (!res.ok) {
+				const errJson = await res.json().catch(() => ({}));
+				throw new Error(errJson.message ?? `Send failed (${res.status})`);
+			}
+			const json = await res.json();
+			// Replace optimistic with server-confirmed
+			messages = messages.map((m) => (m.id === tempId ? json.message : m));
+		} catch (e) {
+			// Remove optimistic on failure, show error
+			messages = messages.filter((m) => m.id !== tempId);
+			messageError = /** @type {Error} */ (e).message;
+			messageDraft = text; // restore draft
+		} finally {
+			messageSending = false;
+		}
+	}
+
+	// Load messages and start polling when the tab becomes active
+	$effect(() => {
+		if (activeTab === 'messages' && messages.length === 0 && !messagesLoading) {
+			loadMessages();
+		}
+		if (activeTab === 'messages' && !pollTimer) {
+			pollTimer = setInterval(pollMessages, 15000);
+		} else if (activeTab !== 'messages' && pollTimer) {
+			clearInterval(pollTimer);
+			pollTimer = null;
+		}
+		return () => {
+			if (pollTimer) {
+				clearInterval(pollTimer);
+				pollTimer = null;
+			}
+		};
+	});
+
+
 	/** @param {any} f */
 	function openVaultPreview(f) {
 		vaultPreview = { src: `/vault/${data.project.id}/preview/${f.id}`, name: f.file_name, locked: !f.released_at };
@@ -1230,8 +1377,58 @@
 				<p class="form-error">{form.error}</p>
 			{/if}
 		</section>
-		{/if}
+	{/if}
+	</div>
 
+	<div hidden={activeTab !== 'messages'}>
+		<section class="messages-section" aria-label="Project messages">
+			<h2 class="section-title">Messages</h2>
+			<p class="section-sub">Discuss this project with {isClientViewer ? 'your studio' : 'your client'} — no email needed.</p>
+
+			<div class="message-list" bind:this={messageListEl} role="log" aria-live="polite" aria-label="Message history">
+				{#if messagesLoading && messages.length === 0}
+					<p class="muted-sm">Loading messages…</p>
+				{:else if messages.length === 0}
+					<p class="muted-sm">No messages yet. Start the conversation — ask anything about this project.</p>
+				{:else}
+					{#each messages as msg (msg.id)}
+						<div class="message" class:own={msg.sender_id === data.userId} data-role={msg.sender_role}>
+							<div class="message-head">
+								<strong>{msg.sender_name}</strong>
+								<span class="pill {msg.sender_role === 'studio' ? 'pill-info' : 'pill-neutral'}">{msg.sender_role}</span>
+								<time datetime={msg.created_at}>{new Date(msg.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>
+							</div>
+							<p class="message-body">{msg.body}</p>
+						</div>
+					{/each}
+					{#if hasMoreMessages}
+						<button type="button" class="btn-ghost btn-sm" onclick={loadMoreMessages} disabled={messagesLoading}>
+							{messagesLoading ? 'Loading…' : 'Load older messages'}
+						</button>
+					{/if}
+				{/if}
+			</div>
+
+			<form class="message-form" onsubmit={sendChatMessage}>
+				<label class="sr-only" for="message-input">Type a message</label>
+				<input
+					id="message-input"
+					type="text"
+					bind:value={messageDraft}
+					placeholder="Type a message…"
+					maxlength="2000"
+					autocomplete="off"
+					class="input message-input"
+					disabled={messageSending}
+				/>
+				<button type="submit" class="btn-brand" disabled={messageSending || !messageDraft.trim()}>
+					{messageSending ? 'Sending…' : 'Send'}
+				</button>
+			</form>
+			{#if messageError}
+				<p class="form-error" role="alert">{messageError}</p>
+			{/if}
+		</section>
 	</div>
 
 	{#if !brand.whiteLabel}
@@ -2190,5 +2387,94 @@
 		.amount-input { width: 100%; }
 		.invoice-form .input { width: 100%; box-sizing: border-box; }
 		.invoice-form .btn-dark { width: 100%; justify-content: center; }
+	}
+	/* Phase 30: In-portal messaging */
+	.messages-section {
+		max-width: 720px;
+	}
+	.message-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		max-height: 60dvh;
+		overflow-y: auto;
+		padding: 1rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-card);
+		margin-bottom: 1rem;
+		scroll-padding-bottom: 1rem;
+	}
+	.message {
+		padding: 0.75rem 1rem;
+		background: var(--surface-alt, var(--surface));
+		border: 1px solid var(--border);
+		border-radius: var(--radius-card);
+		max-width: 85%;
+		align-self: flex-start;
+	}
+	.message.own {
+		align-self: flex-end;
+		background: var(--accent);
+		color: var(--brand-ink);
+		border-color: transparent;
+	}
+	.message.own .message-head time { color: inherit; opacity: 0.7; }
+	.message-head {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin-bottom: 0.25rem;
+		font-size: var(--text-sm);
+	}
+	.message-head time {
+		margin-left: auto;
+		color: var(--text-muted);
+		font-size: var(--text-xs);
+		white-space: nowrap;
+	}
+	.message-body {
+		margin: 0;
+		white-space: pre-wrap;
+		word-break: break-word;
+		font-size: var(--text-base);
+		line-height: 1.5;
+	}
+	.message-form {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+	}
+	.message-input {
+		flex: 1;
+		min-width: 0;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	@media (max-width: 480px) {
+		.message-list {
+			max-height: 55dvh;
+			padding: 0.75rem;
+		}
+		.message {
+			max-width: 92%;
+		}
+		.message-form {
+			position: sticky;
+			bottom: 0;
+			background: var(--bg);
+			padding: 0.5rem 0;
+			/* Keep input visible above the mobile keyboard */
+			padding-bottom: env(safe-area-inset-bottom, 0.5rem);
+		}
 	}
 </style>

@@ -72,21 +72,21 @@ describe('getClientActionState', () => {
 describe('getVisibleTabs', () => {
 	it('studio sees all tabs in default order', () => {
 		const tabs = getVisibleTabs(false, []);
-		assert.deepEqual(tabs.map(t => t[0]), ['vault', 'bookings', 'invoices', 'agreements']);
+		assert.deepEqual(tabs.map(t => t[0]), ['vault', 'bookings', 'invoices', 'agreements', 'messages']);
 	});
 
 	it('client sees reordered tabs without bookings when empty', () => {
 		const tabs = getVisibleTabs(true, []);
-		assert.deepEqual(tabs.map(t => t[0]), ['vault', 'invoices', 'agreements']);
+		assert.deepEqual(tabs.map(t => t[0]), ['vault', 'invoices', 'agreements', 'messages']);
 	});
 
 	it('client sees bookings tab when bookings exist', () => {
 		const tabs = getVisibleTabs(true, [{ id: '1' }]);
-		assert.deepEqual(tabs.map(t => t[0]), ['vault', 'bookings', 'invoices', 'agreements']);
+		assert.deepEqual(tabs.map(t => t[0]), ['vault', 'bookings', 'invoices', 'agreements', 'messages']);
 	});
 
 	it('client tab labels are correct', () => {
 		const tabs = getVisibleTabs(true, []);
-		assert.deepEqual(tabs.map(t => t[1]), ['Vault', 'Billing & Invoices', 'Agreements & Intake']);
+		assert.deepEqual(tabs.map(t => t[1]), ['Vault', 'Billing & Invoices', 'Agreements & Intake', 'Messages']);
 	});
 });

@@ -41,12 +41,13 @@ export function getClientActionState(invoices = [], contracts = [], vaultFiles =
  */
 export function getVisibleTabs(isClient, bookings = []) {
 	if (!isClient) {
-		return [['vault', 'Vault'], ['bookings', 'Bookings'], ['invoices', 'Billing & Invoices'], ['agreements', 'Agreements & Intake']];
+		return [['vault', 'Vault'], ['bookings', 'Bookings'], ['invoices', 'Billing & Invoices'], ['agreements', 'Agreements & Intake'], ['messages', 'Messages']];
 	}
 	/** @type {Array<Array<string>>} */
 	const tabs = [['vault', 'Vault']];
 	if (bookings.length > 0) tabs.push(['bookings', 'Bookings']);
 	tabs.push(['invoices', 'Billing & Invoices']);
 	tabs.push(['agreements', 'Agreements & Intake']);
+	tabs.push(['messages', 'Messages']);
 	return tabs;
 }
