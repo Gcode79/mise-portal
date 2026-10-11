@@ -90,7 +90,9 @@ jobs:
           CREATE TABLE IF NOT EXISTS public.users (
               id uuid PRIMARY KEY REFERENCES auth.users(id),
               email text,
-              role text
+              role text,
+              subscription_status text DEFAULT 'none',
+              plan text DEFAULT 'none'
           );
           CREATE TABLE IF NOT EXISTS public.projects (
               id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
