@@ -122,9 +122,16 @@ jobs:
               project_id uuid
           );
           -- Minimal storage schema (storage disabled in lean config, but migrations expect it)
-          -- Use ALTER TABLE since the image may already have storage.buckets with a different schema
-          CREATE SCHEMA IF NOT EXISTS storage;
+          -- The image's storage schema is owned by supabase_storage_admin; take ownership first
+          DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'storage') THEN
+              EXECUTE 'ALTER SCHEMA storage OWNER TO postgres';
+            ELSE
+              CREATE SCHEMA storage AUTHORIZATION postgres;
+            END IF;
+          END $$;
           CREATE TABLE IF NOT EXISTS storage.buckets (id text PRIMARY KEY);
+          ALTER TABLE storage.buckets OWNER TO postgres;
           ALTER TABLE storage.buckets ADD COLUMN IF NOT EXISTS name text;
           ALTER TABLE storage.buckets ADD COLUMN IF NOT EXISTS public boolean DEFAULT false;
           ALTER TABLE storage.buckets ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();
