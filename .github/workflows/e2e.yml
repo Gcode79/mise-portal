@@ -1,0 +1,88 @@
+# E2E Auth-Matrix — tenant-boundary enforcement tests.
+#
+# Runs Playwright against a preview build with a seeded shadow database.
+# Path-filtered to E2E files + migrations to protect Actions minutes.
+#
+# Design (2026-10-11):
+# - Chromium only: saves minutes vs. full browser matrix.
+# - Deterministic seed (supabase/seed.sql): three users, two projects.
+# - Global setup authenticates via GoTrue API (no UI flakiness).
+# - Tests assert what FAILS: 403s, missing UI, rejected writes.
+name: E2E Auth-Matrix
+
+on:
+  pull_request:
+    paths:
+      - 'tests/e2e/**'
+      - 'playwright.config.js'
+      - 'supabase/seed.sql'
+      - 'migrations/**'
+      - 'src/routes/project/**'
+      - 'src/routes/api/projects/**'
+  workflow_dispatch:
+
+jobs:
+  auth-matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright (Chromium only)
+        run: npx playwright install chromium --with-deps
+
+      - name: Start Supabase shadow DB
+        run: |
+          npx supabase db start
+          # Wait for GoTrue
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:54321/auth/v1/health && break
+            sleep 2
+          done
+
+      - name: Inject Shadow DB environment variables
+        run: |
+          # Pulls deterministic local keys from the shadow container into $GITHUB_ENV.
+          # NEVER use production secrets here — these tests run against the
+          # ephemeral local DB only.
+          npx supabase status -o env >> $GITHUB_ENV
+          # Map to the PUBLIC_ prefixed vars the SvelteKit app expects
+          echo "PUBLIC_SUPABASE_URL=$SUPABASE_URL" >> $GITHUB_ENV
+          echo "PUBLIC_SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" >> $GITHUB_ENV
+
+      - name: Apply migrations + seed
+        run: |
+          # Apply migrations in order
+          for f in $(ls migrations/*.sql | sort); do
+            echo "▶ $f"
+            npx supabase db execute --file "$f"
+          done
+          # Seed test users + projects
+          npx supabase db execute --file supabase/seed.sql
+          echo "✅ Shadow DB seeded for E2E"
+
+      - name: Run Playwright auth-matrix
+        run: npx playwright test
+        env:
+          # Shadow DB endpoints (injected above) — never production.
+          PUBLIC_SUPABASE_URL: ${{ env.PUBLIC_SUPABASE_URL }}
+          PUBLIC_SUPABASE_ANON_KEY: ${{ env.PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+          CI: true
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
