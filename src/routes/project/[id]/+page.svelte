@@ -212,6 +212,22 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 	/** @type {ReturnType<typeof setInterval> | null} */
 	let pollTimer = $state(null);
 
+	/** Switch tabs; lazily load messages on first visit to the Messages tab */
+	function switchTab(/** @type {string} */ key) {
+		const leavingMessages = activeTab === 'messages' && key !== 'messages';
+		activeTab = key;
+		if (leavingMessages && pollTimer) {
+			clearInterval(pollTimer);
+			pollTimer = null;
+		}
+		if (key === 'messages' && !messagesLoaded && !messagesLoading) {
+			loadMessages();
+		}
+		if (key === 'messages' && !pollTimer) {
+			pollTimer = setInterval(pollMessages, 15000);
+		}
+	}
+
 	/** Scroll message list to bottom */
 	function scrollMessagesToBottom() {
 		if (messageListEl) {
@@ -367,36 +383,30 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 
 	// Reset thread state when navigating between projects (SvelteKit reuses
 	// the component instance across [id] param changes — state does not
-	// reset on its own).
+	// reset on its own). Guarded by lastProjectId so spurious effect
+	// re-runs don't wipe a loaded thread and retrigger a load loop.
+	let lastProjectId = $state(/** @type {string | null} */ (null));
 	$effect(() => {
-		void data.project.id;
-		messages = [];
-		messagesLoading = false;
-		messagesLoaded = false;
-		messagesSyncedAt = null;
-		hasMoreMessages = false;
-		messageError = '';
-		messageDraft = '';
-	});
-
-	// Load messages and start polling when the tab becomes active
-	$effect(() => {
-		if (activeTab === 'messages' && !messagesLoaded && !messagesLoading) {
-			loadMessages();
-		}
-		if (activeTab === 'messages' && !pollTimer) {
-			pollTimer = setInterval(pollMessages, 15000);
-		} else if (activeTab !== 'messages' && pollTimer) {
-			clearInterval(pollTimer);
-			pollTimer = null;
-		}
-		return () => {
+		const pid = data.project?.id ?? null;
+		if (pid !== lastProjectId) {
+			lastProjectId = pid;
 			if (pollTimer) {
 				clearInterval(pollTimer);
 				pollTimer = null;
 			}
-		};
+			messages = [];
+			messagesLoading = false;
+			messagesLoaded = false;
+			messagesSyncedAt = null;
+			hasMoreMessages = false;
+			messageError = '';
+			messageDraft = '';
+		}
 	});
+
+	// Load messages and start polling when the tab becomes active
+	// Message loading is triggered by switchTab(), not an effect.
+	// This avoids the $effect reset-loop that pinned the spinner.
 
 
 	/** @param {any} f */
@@ -614,7 +624,7 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 				class="portal-tab"
 				class:active={activeTab === key}
 				data-tab={key}
-				onclick={() => (activeTab = key)}
+				onclick={() => switchTab(key)}
 			>{label}</button>
 		{/each}
 		<span class="tab-indicator" bind:this={tabIndicator}></span>
