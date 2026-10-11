@@ -1176,7 +1176,7 @@
 		object-fit: contain;
 	}
 	.brand-eyebrow {
-		font-size: 0.8125rem;
+		font-size: var(--text-sm);
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
@@ -1190,7 +1190,7 @@
 		flex-wrap: wrap;
 	}
 	.project-title {
-		font-size: 1.875rem;
+		font-size: var(--text-2xl);
 		font-weight: bold;
 		color: var(--ink);
 		margin: 0;
@@ -1209,7 +1209,7 @@
 		background: none;
 		border: none;
 		padding: 0.625rem 1rem;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		font-weight: 600;
 		color: var(--ink-3);
 		cursor: pointer;
@@ -1240,7 +1240,7 @@
 		margin: 0;
 	}
 	.revision-label {
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		font-weight: 600;
 		color: var(--ink);
 	}
@@ -1250,7 +1250,7 @@
 		padding: 0.75rem;
 		border: 1px solid var(--border);
 		border-radius: var(--radius-control);
-		font-size: 0.9rem;
+		font-size: var(--text-md);
 		font-family: inherit;
 		resize: vertical;
 		background: var(--surface-2);
@@ -1286,7 +1286,7 @@
 		border: 1px solid var(--border);
 		border-radius: 999px;
 		padding: 0.375rem 0.75rem;
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		font-family: inherit;
 		color: inherit;
 		cursor: pointer;
@@ -1296,7 +1296,7 @@
 	.milestone-chip-title { font-weight: 600; color: var(--ink); }
 	.milestone-chip-amount { color: var(--ink-3); }
 	.file-milestone {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		color: var(--ink-3);
 		margin-top: 0.125rem;
 	}
@@ -1350,7 +1350,7 @@
 	}
 	.preview-title {
 		margin: 0 0 0.5rem;
-		font-size: 1.0625rem;
+		font-size: var(--text-lg);
 		font-weight: 600;
 		color: var(--ink);
 	}
@@ -1365,7 +1365,7 @@
 		border: 1px solid var(--border-2);
 		border-radius: var(--radius-control);
 		color: var(--ink-2);
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		cursor: pointer;
 		transition: background var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
 	}
@@ -1404,7 +1404,7 @@
 		border-radius: var(--radius-card);
 	}
 	.watermark span {
-		font-size: 1.375rem;
+		font-size: var(--text-xl);
 		font-weight: 800;
 		letter-spacing: 0.08em;
 		color: var(--ink-4);
@@ -1420,14 +1420,14 @@
 	}
 	.preview-hint {
 		margin: 0 0 0.875rem;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		color: var(--ink-3);
 	}
 	.asset-link {
 		background: none;
 		border: none;
 		padding: 0;
-		font-size: 1rem;
+		font-size: var(--text-lg);
 		font-weight: 650;
 		color: var(--ink);
 		cursor: pointer;
@@ -1446,19 +1446,19 @@
 		margin-top: 0.125rem;
 	}
 	.section-title {
-		font-size: 1.125rem;
+		font-size: var(--text-lg);
 		font-weight: 600;
 		color: var(--ink);
 		margin: 0 0 0.25rem;
 	}
 	.section-sub {
 		color: var(--ink-3);
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		margin: 0 0 1rem;
 	}
 	.muted-sm {
 		color: var(--ink-3);
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 	}
 	.file-list {
 		list-style: none;
@@ -1489,7 +1489,7 @@
 		background: var(--accent-quiet);
 		border: 1px solid var(--accent-line);
 		border-radius: 0.75rem;
-		font-size: 0.6875rem;
+		font-size: var(--text-xs);
 		font-weight: 800;
 		letter-spacing: 0.04em;
 		color: var(--accent);
@@ -1501,7 +1501,7 @@
 		min-width: 12rem;
 	}
 	.file-name {
-		font-size: 1rem;
+		font-size: var(--text-lg);
 		font-weight: 650;
 		color: var(--ink);
 		word-break: break-all;
@@ -1559,7 +1559,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 1.25rem;
+		font-size: var(--text-xl);
 		font-weight: 800;
 		color: var(--ink-4);
 		transform: rotate(-24deg);
@@ -1570,7 +1570,7 @@
 		left: 0;
 		right: 0;
 		bottom: 0;
-		font-size: 0.625rem;
+		font-size: var(--text-xs);
 		font-weight: 700;
 		text-align: center;
 		padding: 0.2rem 0;
@@ -1579,22 +1579,22 @@
 		pointer-events: none;
 	}
 	.file-type {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		color: var(--ink-3);
 	}
 	.invoice-amount {
-		font-size: 1rem;
+		font-size: var(--text-lg);
 		font-weight: 700;
 		color: var(--ink);
 	}
 	.invoice-meta {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		color: var(--ink-3);
 		flex: 1;
 		min-width: 10rem;
 	}
 	.pill {
-		font-size: 0.6875rem;
+		font-size: var(--text-xs);
 		font-weight: 700;
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
@@ -1614,7 +1614,7 @@
 		background: linear-gradient(135deg, #7DD3FC, #6366F1);
 		color: #06121f;
 		font-weight: 600;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		padding: 0.625rem 1.25rem;
 		border-radius: var(--radius-control);
 		text-decoration: none;
@@ -1630,7 +1630,7 @@
 	.btn-brand:focus-visible { box-shadow: var(--focus-ring); outline: none; }
 	.btn-brand.btn-lg { padding: 0.75rem 1.5rem; }
 	.btn-brand.btn-sm {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		padding: 0.375rem 0.875rem;
 		border-radius: var(--radius-control);
 	}
@@ -1659,7 +1659,7 @@
 		border-radius: var(--radius-control);
 		border: none;
 		cursor: pointer;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		font-family: inherit;
 		white-space: nowrap;
 		transition: filter var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
@@ -1678,7 +1678,7 @@
 		box-shadow: var(--highlight-inset);
 	}
 	.approved-text {
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		color: var(--ok);
 		margin: 0;
 	}
@@ -1691,12 +1691,12 @@
 		margin-bottom: 1rem;
 	}
 	.notice-text {
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		color: var(--warn);
 		margin: 0 0 0.5rem;
 	}
 	.notice-link {
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		font-weight: 600;
 		color: var(--warn);
 	}
@@ -1716,7 +1716,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.25rem;
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		font-weight: 600;
 		color: var(--ink-3);
 	}
@@ -1724,7 +1724,7 @@
 		padding: 0.5rem;
 		border: 1px solid var(--border);
 		border-radius: var(--radius-control);
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		background: var(--surface-2);
 		color: var(--ink);
 		font-family: inherit;
@@ -1737,12 +1737,12 @@
 	.form-error {
 		color: var(--err);
 		margin-top: 1rem;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		font-weight: 500;
 	}
 	.form-success {
 		color: var(--ok);
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		font-weight: 500;
 	}
 	.form-warning {
@@ -1751,7 +1751,7 @@
 		border: 1px solid var(--warn-line);
 		border-radius: var(--radius-card);
 		padding: 0.6rem 0.8rem;
-		font-size: 0.8125rem;
+		font-size: var(--text-sm);
 		font-weight: 500;
 	}
 	/* Monthly retainer section (Invoices tab, studio only). */
@@ -1787,7 +1787,7 @@
 		white-space: pre-wrap;
 		word-break: break-word;
 		font-family: inherit;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		background: var(--surface-2);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-control);
@@ -1798,7 +1798,7 @@
 	}
 	.hash {
 		font-family: var(--font-mono);
-		font-size: 0.8em;
+		font-size: var(--text-xs);
 	}
 	.sign-form {
 		display: flex;
@@ -1856,7 +1856,7 @@
 		gap: 0.75rem;
 	}
 	.subsection-title {
-		font-size: 0.95rem;
+		font-size: var(--text-md);
 		margin: 1rem 0 0.5rem;
 	}
 	.intake-response {
@@ -1870,11 +1870,11 @@
 	}
 	.intake-qa dt {
 		font-weight: 600;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 	}
 	.intake-qa dd {
 		margin: 0;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		white-space: pre-wrap;
 		word-break: break-word;
 	}
@@ -1891,7 +1891,7 @@
 		padding-top: 0.25rem;
 	}
 	.retainer-main {
-		font-size: 1.125rem;
+		font-size: var(--text-lg);
 	}
 	.retainer-actions {
 		display: flex;
@@ -1910,7 +1910,7 @@
 		text-align: center;
 	}
 	.powered {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		color: var(--ink-4);
 	}
 	.powered a { color: inherit; text-decoration: none; }
@@ -1922,7 +1922,7 @@
 		border: 1px solid var(--err-line);
 		border-radius: var(--radius-card);
 		color: var(--err);
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		line-height: 1.5;
 		margin: 0;
 		padding: 1rem;
@@ -1942,7 +1942,7 @@
 		border: 1px solid rgba(245,158,11,0.3);
 		border-radius: var(--radius-card);
 		color: #FBBF24;
-		font-size: 0.8125rem;
+		font-size: var(--text-sm);
 		font-weight: 600;
 		padding: 0.75rem 1rem;
 		margin-bottom: 1.25rem;
@@ -1953,7 +1953,7 @@
 	/* Mobile: stack the portal chrome, keep tabs reachable. */
 	@media (max-width: 640px) {
 		.portal-inner { padding: 1rem; }
-		.project-title { font-size: 1.375rem; }
+		.project-title { font-size: var(--text-xl); }
 		.portal-tabs { overflow-x: auto; scrollbar-width: none; }
 		.portal-tabs::-webkit-scrollbar { display: none; }
 		.portal-tab { white-space: nowrap; flex: none; }
