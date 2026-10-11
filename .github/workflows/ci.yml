@@ -25,6 +25,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify Cloudflare account_id pin
+        run: |
+          if ! grep -q '^account_id = ' wrangler.toml; then
+            echo "❌ ERROR: account_id is missing from wrangler.toml"
+            echo "This pin is required to prevent cross-environment deploy failures."
+            exit 1
+          fi
+          echo "✅ account_id pin verified."
+
       - name: Check types and Svelte
         run: npm run check
 
