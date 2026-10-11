@@ -15,8 +15,8 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
 	try {
 		const response = await fetch(url, { ...options, signal: controller.signal });
 		return response;
-	} catch (error) {
-		if (error.name === 'AbortError') {
+	} catch (/** @type {any} */ error) {
+		if (error?.name === 'AbortError') {
 			throw new Error(`Request timed out after ${timeoutMs}ms`);
 		}
 		throw error;
