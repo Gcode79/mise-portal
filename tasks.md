@@ -2,6 +2,17 @@
 
 ## Completed
 
+### Phase 30.5: Transactional Email Digests ✅ DONE (2026-10-11)
+- [x] Migration 053: notified_at + partial index (service-role UPDATE only, user RLS unchanged)
+- [x] POST /api/cron/message-digest — Bearer guard, 5-min delay sweep, per-side digests, no body text in email
+- [x] GitHub Actions schedule */15 * * * * (registered + active; wrangler triggers not viable with adapter worker)
+- [x] Tests: 16 new — 523/523 passing, svelte-check clean
+- [x] Migration 053 applied + verified remotely BEFORE deploy
+- [x] Deployed: f520aec2 to Cloudflare Workers (version c1991397)
+- [x] Health: / and /login 200, 30s tail 7/7 Ok, zero errors
+- [x] account_id pin survived the merge — first time in three
+- [ ] OPEN: no digest has run end-to-end yet (no message thread exists)
+
 ### Phase 30: In-Portal Messaging ✅ DONE (2026-10-11)
 - [x] Migration 052: project_messages (immutable, INSERT/SELECT-only RLS, body CHECK ≤2000 chars)
 - [x] GET/POST /api/projects/[id]/messages — cursor pagination + ?since= polling

@@ -1,5 +1,37 @@
 # Mise Portal — Changelog
 
+## 2026-10-11 — Phase 30.5: Transactional Email Digests
+
+### Added
+- **Migration 053**: `notified_at timestamptz DEFAULT NULL` on `project_messages` + partial index `idx_unnotified_messages ... WHERE notified_at IS NULL`
+  - No new table, no grant changes; the digest's UPDATE runs as service_role (BYPASSRLS) — `authenticated` keeps INSERT/SELECT only, immutability for user traffic stands
+- **Route**: `POST /api/cron/message-digest`
+  - `requireCronSecret` Bearer guard, service-role sweep of unnotified messages older than 5 min, grouped by project
+  - Studio's messages → client email (white-label sender, replies to studio); client's messages → studio owner
+  - Sweep never selects `body` — message text cannot leak into email
+  - Email-before-bookkeeping: `notified_at` stamps only after Resend accepts, guarded on `notified_at IS NULL`
+- **Scheduling**: `.github/workflows/message-digest.yml` (`*/15 * * * *`) — GitHub Actions, not wrangler `[triggers]` (adapter-generated worker exports no `scheduled` handler)
+- **Pure lib**: `src/lib/messageDigest.js` — grouping, recipient resolution (mixed threads notify both sides), email builder
+
+### Tests
+- 16 new tests (grouping, recipients, exact email content, auth guard)
+- 523/523 passing, 106 suites, svelte-check 0 errors 0 warnings
+
+### Migrations Applied
+- 053: message_notifications (applied remotely BEFORE deploy; ledger 20261011052300)
+- Verified remotely: `notified_at` column present, partial index genuinely partial, policy count unchanged at 2
+
+### Deployed
+- Commit: f520aec2 (PR #34 squash merge)
+- Worker version: c1991397-4821-4a6f-bd4a-486771a4a04e
+- Production: Cloudflare Workers (miseportal.com)
+- Health: / and /login 200, 30s tail 7 requests / 7 Ok / zero errors
+- account_id pin SURVIVED this merge (wrangler.toml line 11) — first merge in three that didn't drop it
+- Workflow "Mise message digests" registered + active in GitHub Actions; CRON_SECRET proven working via 3 consecutive successful invoice-reminders runs
+
+### Unverified
+- No digest has ever run end-to-end: no message thread exists yet, so no sweep and no digest email has been sent live
+
 ## 2026-10-11 — Phase 30: In-Portal Messaging
 
 ### Added
