@@ -78,14 +78,7 @@ jobs:
               CREATE ROLE service_role NOLOGIN BYPASSRLS;
             END IF;
           END $$;
-          CREATE SCHEMA IF NOT EXISTS auth;
-          CREATE TABLE IF NOT EXISTS auth.users (id uuid PRIMARY KEY);
-          CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid AS $$
-            SELECT '00000000-0000-0000-0000-000000000000'::uuid;
-          $$ LANGUAGE sql STABLE;
-          CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb AS $$
-            SELECT '{}'::jsonb;
-          $$ LANGUAGE sql STABLE;
+          -- Auth schema already exists in real Supabase image; skip
           -- Manually-created trigger functions
           CREATE OR REPLACE FUNCTION public.check_client_cap() RETURNS trigger AS $$
           BEGIN RETURN NEW; END; $$ LANGUAGE plpgsql;
