@@ -10,6 +10,7 @@
 	import { timeAgo } from '$lib/standing.js';
 	import { invalidateAll } from '$app/navigation';
 	import { getClientActionState, getVisibleTabs } from '$lib/clientPortal.js';
+	import { onMount } from 'svelte';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
 	// brand color — white text on a light brand would be unreadable).
@@ -175,6 +176,16 @@
 		const keys = visibleTabs.map((t) => t[0]);
 		if (!keys.includes(activeTab)) {
 			activeTab = 'vault';
+		}
+	});
+
+	// Phase 31: deep-linking — a #tab hash (e.g., #invoices from the dashboard
+	// Command Center) activates that tab on load.
+	onMount(() => {
+		const hash = window.location.hash.replace('#', '');
+		const keys = visibleTabs.map((t) => t[0]);
+		if (hash && keys.includes(hash)) {
+			activeTab = hash;
 		}
 	});
 

@@ -4,6 +4,7 @@ import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
+import { getAttentionByProject } from '$lib/dashboardAttention.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ locals }) => {
@@ -263,6 +264,38 @@ export const load = async ({ locals }) => {
         }
     }
 
+    // Phase 31: per-project attention flags for the Command Center.
+    // Unlike the action inbox above (individual items, capped at 5), this
+    // covers every project: any unpaid invoice (sent/overdue) or unsigned
+    // contract (sent) puts the project in "Needs Attention". Reads through
+    // the admin client scoped to the tenant's own project ids — the same
+    // scoping as the money glance, no cross-tenant leak.
+    /** @type {Record<string, {unpaidInvoices: number, unpaidCents: number, unsignedContracts: number}>} */
+    let attentionByProject = {};
+    if ((role === ROLE_AGENCY || role === ROLE_ADMIN) && (projects || []).length > 0) {
+        try {
+            const projectIds = (projects || []).map((p) => p.id);
+            const admin = getAdminClient();
+            const [unpaidRes, unsignedRes] = await Promise.all([
+                admin
+                    .from('invoices')
+                    .select('project_id, status, amount_cents')
+                    .in('project_id', projectIds)
+                    .in('status', ['sent', 'overdue'])
+                    .limit(5000),
+                admin
+                    .from('contracts')
+                    .select('project_id, status')
+                    .in('project_id', projectIds)
+                    .eq('status', 'sent')
+                    .limit(5000),
+            ]);
+            attentionByProject = getAttentionByProject(unpaidRes.data || [], unsignedRes.data || []);
+        } catch (e) {
+            console.error('dashboard attention flags failed:', e);
+        }
+    }
+
     // Archived projects, with a self-serve restore path. Archive used to be
     // one-way in the UI — a misclick needed a database trip to undo.
     /** @type {any[]} */
@@ -328,6 +361,7 @@ export const load = async ({ locals }) => {
         onboarding,
         money,
         actionItems,
+        attentionByProject,
         archivedProjects,
         outstandingInvoices,
         // Agencies with nothing to show get a guided first-run state instead of
