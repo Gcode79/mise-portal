@@ -249,6 +249,17 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 		messagesLoading = true;
 		messageError = '';
 
+		// Watchdog: force-resolve after 20s even if fetch/json hangs.
+		// fetchWithTimeout covers the network request, but res.json() body
+		// parsing is outside its scope. This guarantees the UI never sticks.
+		const watchdog = setTimeout(() => {
+			if (messagesLoading) {
+				messagesLoading = false;
+				messagesLoaded = true;
+				messageError = 'Loading timed out. Tap retry to try again.';
+			}
+		}, 20000);
+
 		try {
 			const res = await fetchWithTimeout(`/api/projects/${projectId}/messages?limit=50`);
 			if (!res.ok) throw new Error(`Failed to load messages (${res.status})`);
@@ -261,6 +272,7 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 		} catch (e) {
 			messageError = /** @type {Error} */ (e).message;
 		} finally {
+			clearTimeout(watchdog);
 			messagesLoading = false;
 			// Mark settled even on failure: the tab effect must not retry
 			// in a tight loop. Users retry via the error state's button.
