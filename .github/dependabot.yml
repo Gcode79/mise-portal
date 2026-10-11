@@ -13,3 +13,11 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - "dependencies"
+    # Major bumps in these require manual refactoring - never auto-PR them
+    ignore:
+      - dependency-name: "@sveltejs/kit"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vite"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "wrangler"
+        update-types: ["version-update:semver-major"]
