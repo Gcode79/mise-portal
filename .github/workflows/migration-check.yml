@@ -72,7 +72,8 @@ jobs:
           CREATE TABLE IF NOT EXISTS public.projects (
               id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
               agency_id uuid,
-              client_id uuid
+              client_id uuid,
+              client_email text
           );
           CREATE TABLE IF NOT EXISTS public.deliverables (
               id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
