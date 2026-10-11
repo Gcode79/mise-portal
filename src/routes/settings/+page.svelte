@@ -298,7 +298,6 @@
                  integrations and admin panels are only findable by scrolling.
                  Items are flag-gated the same way their panels are. -->
             <nav class="row-gap section-jump" aria-label="Settings sections">
-                <a href="#billing">Billing</a>
                 {#if data.gmail?.enabled}<a href="#gmail">Gmail</a>{/if}
                 {#if data.drive?.enabled}<a href="#drive">Google Drive</a>{/if}
                 {#if data.quickbooks?.enabled}<a href="#quickbooks">QuickBooks</a>{/if}
