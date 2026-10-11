@@ -971,6 +971,7 @@
 								<p class="muted-sm">
 									Signed by {c.signer_name} on {new Date(c.signed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
 									<span class="pill pill-success">Verified</span>
+									<a href="/project/{data.project.id}/certificate/{c.id}" class="cert-link">View certificate</a>
 								</p>
 								{#if c.signature_image && String(c.signature_image).startsWith('data:image/png;base64,')}
 									<img src={c.signature_image} alt="Signature" class="sig-display" />
@@ -1030,6 +1031,10 @@
 											{sigMode === 'draw' ? 'Type your full name (for the record)' : 'Type your full name to sign'}
 											<input type="text" name="signer_name" required maxlength="120"
 												placeholder="Your full legal name" class="input" />
+										</label>
+										<label class="consent-field">
+											<input type="checkbox" name="esign_consent" value="yes" required />
+											<span>I agree to sign this document electronically. I understand that my electronic signature has the same legal effect as a handwritten signature.</span>
 										</label>
 										<button type="submit" class="btn-brand">Sign contract</button>
 									</form>
@@ -1910,6 +1915,18 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.5rem;
+	}
+	.consent-field {
+		display: flex;
+		gap: 0.5rem;
+		align-items: flex-start;
+		font-size: var(--text-sm);
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+	.consent-field input[type="checkbox"] {
+		margin-top: 0.2rem;
+		flex-shrink: 0;
 	}
 	.sig-toggle {
 		display: flex;
