@@ -1241,7 +1241,11 @@
 		gap: 0.25rem;
 		margin-bottom: 1.5rem;
 		border-bottom: 1px solid var(--border);
+		overflow-x: auto;
+		scrollbar-width: none;
+		-webkit-overflow-scrolling: touch;
 	}
+	.portal-tabs::-webkit-scrollbar { display: none; }
 	.portal-tab {
 		background: none;
 		border: none;
