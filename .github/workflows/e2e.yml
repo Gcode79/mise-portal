@@ -92,7 +92,8 @@ jobs:
               email text,
               role text,
               subscription_status text DEFAULT 'none',
-              plan text DEFAULT 'none'
+              plan text DEFAULT 'none',
+              stripe_customer_id text
           );
           CREATE TABLE IF NOT EXISTS public.projects (
               id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
