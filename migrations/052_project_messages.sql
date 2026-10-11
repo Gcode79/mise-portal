@@ -12,7 +12,7 @@ create table if not exists public.project_messages (
   sender_id uuid not null references auth.users(id) on delete cascade,
   sender_role text not null check (sender_role in ('studio', 'client')),
   sender_name text not null,
-  body text not null check (char_length(body) <= 2000),
+  body text not null check (char_length(trim(body)) > 0 and char_length(body) <= 2000),
   created_at timestamptz not null default now()
 );
 

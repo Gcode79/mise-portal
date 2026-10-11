@@ -111,6 +111,7 @@ describe('RLS isolation contract', () => {
 	it('migration enforces body length via CHECK constraint', async () => {
 		const { readFileSync } = await import('node:fs');
 		const sql = readFileSync(new URL('../migrations/052_project_messages.sql', import.meta.url), 'utf8');
+		assert.match(sql, /char_length\(trim\(body\)\) > 0/i);
 		assert.match(sql, /char_length\(body\) <= 2000/i);
 	});
 
