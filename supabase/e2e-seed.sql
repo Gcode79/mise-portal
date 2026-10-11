@@ -14,7 +14,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 -- studio@test.local
 INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 VALUES (
-	'00000000-0000-0000-0000-000000000000',
+	(SELECT id FROM auth.instances LIMIT 1),
 	'00000000-0000-0000-0000-000000000001',
 	'authenticated',
 	'authenticated',
@@ -26,7 +26,7 @@ VALUES (
 -- client_a@test.local
 INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 VALUES (
-	'00000000-0000-0000-0000-000000000000',
+	(SELECT id FROM auth.instances LIMIT 1),
 	'00000000-0000-0000-0000-000000000002',
 	'authenticated',
 	'authenticated',
@@ -38,7 +38,7 @@ VALUES (
 -- client_b@test.local
 INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 VALUES (
-	'00000000-0000-0000-0000-000000000000',
+	(SELECT id FROM auth.instances LIMIT 1),
 	'00000000-0000-0000-0000-000000000003',
 	'authenticated',
 	'authenticated',
