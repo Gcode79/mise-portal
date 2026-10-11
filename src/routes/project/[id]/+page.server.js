@@ -1048,6 +1048,7 @@ export const actions = {
 		const formData = await request.formData();
 		const contractId = (formData.get('contract_id') || '').toString().trim();
 		const signerName = (formData.get('signer_name') || '').toString().trim();
+		const signatureImage = (formData.get('signature_image') || '').toString().trim();
 		if (!contractId) return fail(400, { error: 'Missing contract.', contractForm: true });
 		if (!signerName) return fail(400, { error: 'Type your full name to sign.', contractForm: true });
 
@@ -1059,7 +1060,8 @@ export const actions = {
 				signerName: /** @type {string} */ (signerName),
 				signerEmail: /** @type {any} */ (locals.user).email,
 				ip: getClientAddress(),
-				userAgent: request.headers.get('user-agent')
+				userAgent: request.headers.get('user-agent'),
+				signatureImage: signatureImage || null
 			});
 			// Best-effort studio notification — never fails the signing.
 			try {
