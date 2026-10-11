@@ -125,10 +125,10 @@ jobs:
               project_id uuid
           );
           EOF
-          # Apply the 53 migrations in order
+          # Apply the 53 migrations in order (stdin redirect; CLI has no --file flag)
           for f in $(ls migrations/*.sql | sort); do
             echo "▶ $f"
-            supabase db execute --file "$f"
+            supabase db execute < "$f"
           done
           echo "✅ Migrations applied to shadow DB"
 
@@ -140,7 +140,7 @@ jobs:
 
       - name: Seed test data
         run: |
-          supabase db execute --file supabase/e2e-seed.sql
+          supabase db execute < supabase/e2e-seed.sql
           echo "✅ Shadow DB seeded for E2E"
 
       - name: Run Playwright auth-matrix
