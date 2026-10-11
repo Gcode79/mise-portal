@@ -250,9 +250,6 @@
 			messageError = /** @type {Error} */ (e).message;
 		} finally {
 			messagesLoading = false;
-			// Mark settled even on failure: the tab effect must not retry
-			// in a tight loop. The error UI offers a manual retry button.
-			messagesLoaded = true;
 		}
 	}
 
