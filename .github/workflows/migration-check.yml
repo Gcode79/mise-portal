@@ -95,12 +95,16 @@ jobs:
               project_id uuid
           );
           -- Manually-created functions: REVOKE statements in migrations need these to exist
-          CREATE OR REPLACE FUNCTION public.check_client_cap() RETURNS boolean AS $$
-            SELECT true;
-          $$ LANGUAGE sql STABLE;
-          CREATE OR REPLACE FUNCTION public.check_storage_cap() RETURNS boolean AS $$
-            SELECT true;
-          $$ LANGUAGE sql STABLE;
+          CREATE OR REPLACE FUNCTION public.check_client_cap() RETURNS trigger AS $$
+          BEGIN
+            RETURN NEW;
+          END;
+          $$ LANGUAGE plpgsql;
+          CREATE OR REPLACE FUNCTION public.check_storage_cap() RETURNS trigger AS $$
+          BEGIN
+            RETURN NEW;
+          END;
+          $$ LANGUAGE plpgsql;
           CREATE OR REPLACE FUNCTION public.handle_new_user() RETURNS trigger AS $$
           BEGIN
             RETURN NEW;
