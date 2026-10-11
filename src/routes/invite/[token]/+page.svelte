@@ -110,7 +110,7 @@
         cursor: pointer;
         border: none;
         text-decoration: none;
-        background: linear-gradient(135deg, #7DD3FC, #6366F1);
+        background: var(--accent);
         color: #06121f;
         transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
     }

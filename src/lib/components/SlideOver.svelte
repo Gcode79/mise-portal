@@ -196,7 +196,7 @@
 	.so-back:hover { background: var(--surface-2); color: var(--ink); border-color: var(--border); }
 	.so-panel-actions { display: flex; align-items: center; gap: 0.6rem; flex-shrink: 0; }
 	.so-open-tab {
-		background: linear-gradient(135deg, #7DD3FC, #6366F1);
+		background: var(--accent);
 		color: #06121f;
 		border: none;
 		padding: 0.4rem 0.8rem;

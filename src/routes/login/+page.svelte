@@ -97,7 +97,7 @@
     .login-input:focus-visible { border-color: var(--accent-line); box-shadow: var(--focus-ring); }
     .login-input::placeholder { color: var(--ink-4); }
 
-    .cta-btn { background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.875rem 2rem; border-radius: var(--radius-control); text-decoration: none; font-weight: 600; font-size: 1rem; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out); border: none; cursor: pointer; }
+    .cta-btn { background: var(--accent); color: #06121f; padding: 0.875rem 2rem; border-radius: var(--radius-control); text-decoration: none; font-weight: 600; font-size: 1rem; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out); border: none; cursor: pointer; }
     .cta-btn:hover { filter: brightness(1.08); }
     .cta-btn:active { transform: scale(0.97); }
     .cta-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
@@ -114,7 +114,7 @@
     .error-text { color: var(--err); font-size: 0.8125rem; margin: 0; text-align: center; }
 
     .oauth-form { display: flex; flex-direction: column; gap: 0; }
-    .google-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.75rem; background: linear-gradient(135deg, #7DD3FC, #6366F1); color: #06121f; padding: 0.875rem; border-radius: var(--radius-control); font-weight: 600; font-size: 0.9375rem; border: none; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out); }
+    .google-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.75rem; background: var(--accent); color: #06121f; padding: 0.875rem; border-radius: var(--radius-control); font-weight: 600; font-size: 0.9375rem; border: none; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out); }
     .google-btn:hover { filter: brightness(1.08); }
     .google-btn:active { transform: scale(0.97); }
     .google-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }

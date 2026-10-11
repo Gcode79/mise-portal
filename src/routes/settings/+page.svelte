@@ -1749,7 +1749,7 @@
     }
 
     .btn-primary {
-        background: linear-gradient(135deg, #7DD3FC, #6366F1);
+        background: var(--accent);
         color: #06121f;
         box-shadow: 0 1px 2px rgba(99, 102, 241, 0.3);
     }
