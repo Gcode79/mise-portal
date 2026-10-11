@@ -971,6 +971,7 @@
 								<p class="muted-sm">
 									Signed by {c.signer_name} on {new Date(c.signed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
 									<span class="pill pill-success">Verified</span>
+									<a href="/project/{data.project.id}/certificate/{c.id}" class="cert-link">View certificate</a>
 								</p>
 								{#if c.signature_image && String(c.signature_image).startsWith('data:image/png;base64,')}
 									<img src={c.signature_image} alt="Signature" class="sig-display" />

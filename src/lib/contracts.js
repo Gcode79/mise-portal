@@ -23,6 +23,78 @@ export const CONTRACT_SIGNED = 'signed';
 export const CONTRACT_VOID = 'void';
 
 /**
+ * Log a signature lifecycle event to the append-only audit table.
+ * Events are immutable — no updates or deletes.
+ * @param {any} admin - Supabase service-role client
+ * @param {object} event
+ * @param {string} event.contractId
+ * @param {string} event.eventType - created|sent|viewed|signed|declined|voided|downloaded
+ * @param {string} event.actorRole - studio|client|system
+ * @param {string | null} [event.actorName]
+ * @param {string | null} [event.actorEmail]
+ * @param {string | null} [event.ipAddress]
+ * @param {string | null} [event.userAgent]
+ * @param {boolean} [event.consentGiven]
+ * @param {string | null} [event.consentText]
+ * @param {string | null} [event.documentHash]
+ * @param {object} [event.metadata]
+ */
+export async function logSignatureEvent(admin, {
+	contractId,
+	eventType,
+	actorRole,
+	actorName = null,
+	actorEmail = null,
+	ipAddress = null,
+	userAgent = null,
+	consentGiven = false,
+	consentText = null,
+	documentHash = null,
+	metadata = {}
+}) {
+	const { error } = await admin
+		.from('contract_signature_events')
+		.insert({
+			contract_id: contractId,
+			event_type: eventType,
+			actor_role: actorRole,
+			actor_name: actorName,
+			actor_email: actorEmail,
+			ip_address: ipAddress,
+			user_agent: userAgent ? String(userAgent).slice(0, 500) : null,
+			consent_given: consentGiven,
+			consent_text: consentText,
+			document_hash: documentHash,
+			metadata
+		});
+	// Tolerate pre-050 schema (table doesn't exist yet) — the signing flow
+	// must not break on databases that haven't applied the migration.
+	if (error && !/contract_signature_events/i.test(error.message)) {
+		throw new Error(`signature event log failed: ${error.message}`);
+	}
+}
+
+/**
+ * Get the chronological event history for a contract (for the Certificate).
+ * @param {any} admin
+ * @param {string} contractId
+ * @returns {Promise<Array<any>>}
+ */
+export async function getSignatureEvents(admin, contractId) {
+	const { data, error } = await admin
+		.from('contract_signature_events')
+		.select('*')
+		.eq('contract_id', contractId)
+		.order('created_at', { ascending: true });
+	if (error) {
+		// Pre-050 schema: return empty (no events logged yet)
+		if (/contract_signature_events/i.test(error.message)) return [];
+		throw new Error(`event history failed: ${error.message}`);
+	}
+	return data ?? [];
+}
+
+/**
  * The canonical signing string. Every field that the signature attests to,
  * joined unambiguously. Pure — unit tested.
  * @param {{ id: string, body: string, signerName: string, signerEmail: string, signedAt: string }} params
@@ -162,6 +234,14 @@ export async function sendContract(admin, contractId, projectId = null) {
 	if (!data) throw new Error('Contract was modified concurrently; please retry.');
 
 	await logActivity(admin, contract.project_id, 'contract_sent', `Contract sent for signing: ${contract.title}`);
+
+	await logSignatureEvent(admin, {
+		contractId: contract.id,
+		eventType: 'sent',
+		actorRole: 'studio',
+		metadata: { title: contract.title }
+	});
+
 	return data;
 }
 
@@ -260,6 +340,22 @@ export async function signContract(admin, { contractId, projectId = null, signer
 		'contract_signed',
 		`Contract signed by ${cleanName}: ${contract.title}`
 	);
+
+	// Append-only audit event: identity, timestamp, IP, consent, document hash
+	await logSignatureEvent(admin, {
+		contractId: contract.id,
+		eventType: 'signed',
+		actorRole: 'client',
+		actorName: cleanName,
+		actorEmail: cleanEmail,
+		ipAddress: ip,
+		userAgent,
+		consentGiven: true,
+		consentText: 'I agree to sign this document electronically.',
+		documentHash: signatureHash,
+		metadata: { hasSignatureImage: !!signatureImage }
+	});
+
 	return data;
 }
 
