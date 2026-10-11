@@ -68,6 +68,20 @@
 		/** @type {CanvasRenderingContext2D} */ (sigCanvas.getContext('2d')).clearRect(0, 0, sigCanvas.width, sigCanvas.height);
 		signatureDataUrl = '';
 	}
+	/** @param {Event} e */
+	function handleSigUpload(e) {
+		const file = /** @type {HTMLInputElement} */ (e.target).files?.[0];
+		if (!file) return;
+		if (file.size > 200 * 1024) {
+			alert('Image must be under 200KB.');
+			return;
+		}
+		const reader = new FileReader();
+		reader.onload = () => {
+			signatureDataUrl = /** @type {string} */ (reader.result);
+		};
+		reader.readAsDataURL(file);
+	}
 	function captureSignature() {
 		if (sigMode === 'draw' && sigCanvas) {
 			signatureDataUrl = sigCanvas.toDataURL('image/png');
@@ -989,6 +1003,12 @@
 												></canvas>
 											</div>
 											<button type="button" class="btn-ghost btn-sm" onclick={clearSig}>Clear</button>
+										{/if}
+										{#if sigMode === 'upload'}
+											<label class="field">
+												Upload a signature image (PNG, JPG)
+												<input type="file" name="signature_upload" accept="image/png,image/jpeg" class="input" onchange={handleSigUpload} />
+											</label>
 										{/if}
 										<label class="field">
 											{sigMode === 'draw' ? 'Type your full name (for the record)' : 'Type your full name to sign'}
