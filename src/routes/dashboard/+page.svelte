@@ -8,7 +8,7 @@
     import { slideover } from '$lib/slideover.svelte.js';
 
     let { data, form } = $props();
-    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices, actionItems, attentionByProject } = $derived(data);
+    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices, actionItems } = $derived(data);
     // Svelte's JS transitions ignore the CSS reduced-motion kill-switch, so
     // gate their durations here: reduced motion means instant, not animated.
     const reduceMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -24,21 +24,6 @@
     // selection; defaults to the most recent project.
     let selectedId = $state(null);
     let activeProject = $derived(projects.find((p) => p.id === selectedId) ?? projects[0] ?? null);
-    // Phase 31: Command Center — projects needing attention, sorted by
-    // urgency (highest unpaid amount first; overdue surfaces via the
-    // existing action inbox). Each entry carries the project plus its
-    // flags for badge rendering.
-    let attentionProjects = $derived.by(() => {
-        if (!isAgency || !attentionByProject) return [];
-        /** @type {Array<{project: any, flags: {unpaidInvoices: number, unpaidCents: number, unsignedContracts: number}}>} */
-        const list = [];
-        for (const [projectId, flags] of Object.entries(attentionByProject)) {
-            const project = projects.find((p) => p.id === projectId);
-            if (project) list.push({ project, flags });
-        }
-        list.sort((a, b) => b.flags.unpaidCents - a.flags.unpaidCents);
-        return list;
-    });
     // Radiogroup keyboard support lives with the segmented-control helpers
     // below (segKeydown). Selection follows focus, matching click behavior.
     // Onboarding checklist dismissal: once the studio has outgrown the
@@ -303,47 +288,6 @@
             </div>
         </section>
 
-        {#if isAgency && attentionProjects.length > 0}
-            <section class="attention-queue" aria-label="Needs attention">
-                <div class="card-head">
-                    <h2 class="section-title">Needs Attention</h2>
-                    <span class="count-badge">{attentionProjects.length}</span>
-                </div>
-                <ul class="attention-list">
-                    {#each attentionProjects as { project, flags } (project.id)}
-                        <li class="attention-card">
-                            <div class="attention-main">
-                                <a href="/dashboard/{project.id}" class="attention-project">
-                                    {project.project_name}
-                                </a>
-                                <div class="attention-badges">
-                                    {#if flags.unpaidInvoices > 0}
-                                        <a
-                                            href="/dashboard/{project.id}#invoices"
-                                            class="pill pill-error"
-                                            title="{flags.unpaidInvoices} unpaid invoice{flags.unpaidInvoices === 1 ? '' : 's'}"
-                                        >
-                                            {flags.unpaidInvoices} unpaid invoice{flags.unpaidInvoices === 1 ? '' : 's'} · {formatMoney(flags.unpaidCents)}
-                                        </a>
-                                    {/if}
-                                    {#if flags.unsignedContracts > 0}
-                                        <a
-                                            href="/project/{project.id}#agreements"
-                                            class="pill pill-info"
-                                            title="{flags.unsignedContracts} contract{flags.unsignedContracts === 1 ? '' : 's'} awaiting signature"
-                                        >
-                                            {flags.unsignedContracts} unsigned contract{flags.unsignedContracts === 1 ? '' : 's'}
-                                        </a>
-                                    {/if}
-                                </div>
-                            </div>
-                            <a href="/dashboard/{project.id}" class="btn-ghost btn-sm">Open</a>
-                        </li>
-                    {/each}
-                </ul>
-            </section>
-        {/if}
-
         {#if !isAgency && (outstandingInvoices ?? []).length > 0}
             <section class="outstanding-balance" aria-label="Outstanding balance">
                 <div class="outstanding-header">
@@ -491,7 +435,7 @@
         <div class="dashboard-grid">
             <section class="card workspace-status">
                 <div class="card-head project-head">
-                    <h2>All Active Projects</h2>
+                    <h2>{projects.length > 1 ? 'Projects' : 'Active Project'}</h2>
                     {#if projects.length > 1}
                         <span class="count-badge">{projects.length}</span>
                     {/if}
@@ -839,36 +783,6 @@
         background: var(--accent-quiet); border: 1px solid var(--accent-line);
         border-radius: 9999px; padding: 0.125rem 0.5625rem; line-height: 1.4;
     }
-
-    /* Phase 31: Command Center — Needs Attention queue. */
-    .attention-queue {
-        background: var(--surface-1); border: 1px solid var(--border);
-        border-radius: var(--radius-lg); padding: 1.25rem 1.5rem;
-        margin-bottom: 1.5rem;
-    }
-    .attention-queue .card-head { display: flex; align-items: center; gap: 0.625rem; }
-    .attention-queue .section-title { font-size: 1rem; font-weight: 600; margin: 0; color: var(--ink); letter-spacing: -0.01em; }
-    .attention-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
-    .attention-card {
-        display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-        padding: 0.875rem 1rem; border: 1px solid var(--border);
-        border-radius: var(--radius-md); background: var(--surface-2);
-    }
-    .attention-main { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
-    .attention-project { font-weight: 600; color: var(--ink); text-decoration: none; font-size: 0.9375rem; }
-    .attention-project:hover { color: var(--accent); }
-    .attention-badges { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-    .attention-badges .pill { text-decoration: none; }
-    .attention-badges .pill:hover { filter: brightness(1.1); }
-
-    /* Pills (mirrors project page tokens). */
-    .pill {
-        font-size: var(--text-xs); font-weight: 700; text-transform: uppercase;
-        letter-spacing: 0.05em; padding: 0.25rem 0.5rem;
-        border-radius: 999px; border: 1px solid transparent;
-    }
-    .pill-error { background: var(--err-quiet); color: var(--err); border-color: var(--err-line); }
-    .pill-info { background: var(--accent-quiet); color: var(--accent); border-color: var(--accent-line); }
 
     /* Project selector: segmented control with a sliding indicator
        (Linear/Vercel tab idiom) — not a row of pills. */

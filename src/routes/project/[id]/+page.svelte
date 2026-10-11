@@ -10,8 +10,6 @@
 	import { timeAgo } from '$lib/standing.js';
 	import { invalidateAll } from '$app/navigation';
 	import { getClientActionState, getVisibleTabs } from '$lib/clientPortal.js';
-	import { onMount } from 'svelte';
-import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
 	// brand color — white text on a light brand would be unreadable).
@@ -180,16 +178,6 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 		}
 	});
 
-	// Phase 31: deep-linking — a #tab hash (e.g., #invoices from the dashboard
-	// Command Center) activates that tab on load.
-	onMount(() => {
-		const hash = window.location.hash.replace('#', '');
-		const keys = visibleTabs.map((t) => t[0]);
-		if (hash && keys.includes(hash)) {
-			activeTab = hash;
-		}
-	});
-
 	// Phase 30: In-portal messaging state
 	/** @type {Array<{id: string, sender_id: string, sender_role: string, sender_name: string, body: string, created_at: string, optimistic?: boolean}>} */
 	let messages = $state([]);
@@ -198,35 +186,10 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 	let messageDraft = $state('');
 	let messageSending = $state(false);
 	let messageError = $state('');
-	// Set once the initial thread load settles (even when empty). Without
-	// this, the tab-activation effect re-fires loadMessages() forever on an
-	// empty thread: success leaves messages.length === 0, which re-satisfies
-	// the effect condition — an infinite refetch loop that pins the spinner
-	// and hammers the API every few hundred ms.
-	let messagesLoaded = $state(false);
-	// ISO timestamp of the last successful thread sync; lets the poller run
-	// on empty threads (clock-skew buffered at poll time).
-	let messagesSyncedAt = $state(/** @type {string | null} */ (null));
 	/** @type {HTMLElement | null} */
 	let messageListEl = $state(null);
 	/** @type {ReturnType<typeof setInterval> | null} */
 	let pollTimer = $state(null);
-
-	/** Switch tabs; lazily load messages on first visit to the Messages tab */
-	function switchTab(/** @type {string} */ key) {
-		const leavingMessages = activeTab === 'messages' && key !== 'messages';
-		activeTab = key;
-		if (leavingMessages && pollTimer) {
-			clearInterval(pollTimer);
-			pollTimer = null;
-		}
-		if (key === 'messages' && !messagesLoaded && !messagesLoading) {
-			loadMessages();
-		}
-		if (key === 'messages' && !pollTimer) {
-			pollTimer = setInterval(pollMessages, 15000);
-		}
-	}
 
 	/** Scroll message list to bottom */
 	function scrollMessagesToBottom() {
@@ -235,60 +198,32 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 		}
 	}
 
-	/** Load messages (initial or refresh) — bulletproof: never hangs */
+	/** Load messages (initial or refresh) */
 	async function loadMessages() {
-		// Guard: no project ID = cannot fetch. Fail fast with clear error.
-		const projectId = data.project?.id;
-		if (!projectId) {
-			messagesLoading = false;
-			messagesLoaded = true;
-			messageError = 'Project not loaded. Please refresh the page.';
-			return;
-		}
-
 		messagesLoading = true;
 		messageError = '';
-
-		// Watchdog: force-resolve after 20s even if fetch/json hangs.
-		// fetchWithTimeout covers the network request, but res.json() body
-		// parsing is outside its scope. This guarantees the UI never sticks.
-		const watchdog = setTimeout(() => {
-			if (messagesLoading) {
-				messagesLoading = false;
-				messagesLoaded = true;
-				messageError = 'Loading timed out. Tap retry to try again.';
-			}
-		}, 20000);
-
 		try {
-			const res = await fetchWithTimeout(`/api/projects/${projectId}/messages?limit=50`);
+			const res = await fetch(`/api/projects/${data.project.id}/messages?limit=50`);
 			if (!res.ok) throw new Error(`Failed to load messages (${res.status})`);
 			const json = await res.json();
 			messages = json.messages ?? [];
 			hasMoreMessages = (json.messages ?? []).length >= 50;
-			messagesSyncedAt = new Date().toISOString();
 			// Scroll to bottom after initial load
 			setTimeout(scrollMessagesToBottom, 50);
 		} catch (e) {
 			messageError = /** @type {Error} */ (e).message;
 		} finally {
-			clearTimeout(watchdog);
 			messagesLoading = false;
-			// Mark settled even on failure: the tab effect must not retry
-			// in a tight loop. Users retry via the error state's button.
-			messagesLoaded = true;
 		}
 	}
 
 	/** Load older messages (cursor pagination) */
 	async function loadMoreMessages() {
 		if (messages.length === 0 || messagesLoading) return;
-		const projectId = data.project?.id;
-		if (!projectId) return;
 		messagesLoading = true;
 		try {
 			const oldest = messages[0];
-			const res = await fetchWithTimeout(`/api/projects/${projectId}/messages?before=${oldest.id}&limit=50`);
+			const res = await fetch(`/api/projects/${data.project.id}/messages?before=${oldest.id}&limit=50`);
 			if (!res.ok) throw new Error(`Failed to load older messages (${res.status})`);
 			const json = await res.json();
 			const older = json.messages ?? [];
@@ -301,30 +236,13 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 		}
 	}
 
-	/** Manual retry after a failed thread load */
-	function retryLoadMessages() {
-		messagesLoaded = false;
-		loadMessages();
-	}
-
-	/** Poll for new messages since the latest sync */
+	/** Poll for new messages since the latest */
 	async function pollMessages() {
-		if (messageSending || messagesLoading) return;
-		const projectId = data.project?.id;
-		if (!projectId) return;
-		// On a non-empty thread poll since the newest message; on an empty
-		// thread poll since the last successful sync (60s skew buffer — the
-		// id filter below makes overlap harmless).
-		const since =
-			messages.length > 0
-				? messages[messages.length - 1].created_at
-				: messagesSyncedAt
-					? new Date(Date.parse(messagesSyncedAt) - 60000).toISOString()
-					: null;
-		if (!since) return;
+		if (messages.length === 0 || messageSending) return;
+		const latest = messages[messages.length - 1];
 		try {
-			const res = await fetchWithTimeout(
-				`/api/projects/${projectId}/messages?since=${encodeURIComponent(since)}`
+			const res = await fetch(
+				`/api/projects/${data.project.id}/messages?since=${encodeURIComponent(latest.created_at)}`
 			);
 			if (!res.ok) return;
 			const json = await res.json();
@@ -335,7 +253,6 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 				messages = [...messages, ...incoming];
 				scrollMessagesToBottom();
 			}
-			messagesSyncedAt = new Date().toISOString();
 		} catch {
 			// Silent: polling failures are non-fatal
 		}
@@ -346,11 +263,6 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 		event.preventDefault();
 		const text = messageDraft.trim();
 		if (!text || messageSending) return;
-		const projectId = data.project?.id;
-		if (!projectId) {
-			messageError = 'Project not loaded. Please refresh the page.';
-			return;
-		}
 
 		messageSending = true;
 		messageError = '';
@@ -371,7 +283,7 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 		scrollMessagesToBottom();
 
 		try {
-			const res = await fetchWithTimeout(`/api/projects/${projectId}/messages`, {
+			const res = await fetch(`/api/projects/${data.project.id}/messages`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ body: text })
@@ -393,32 +305,24 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 		}
 	}
 
-	// Reset thread state when navigating between projects (SvelteKit reuses
-	// the component instance across [id] param changes — state does not
-	// reset on its own). Guarded by lastProjectId so spurious effect
-	// re-runs don't wipe a loaded thread and retrigger a load loop.
-	let lastProjectId = $state(/** @type {string | null} */ (null));
+	// Load messages and start polling when the tab becomes active
 	$effect(() => {
-		const pid = data.project?.id ?? null;
-		if (pid !== lastProjectId) {
-			lastProjectId = pid;
+		if (activeTab === 'messages' && messages.length === 0 && !messagesLoading) {
+			loadMessages();
+		}
+		if (activeTab === 'messages' && !pollTimer) {
+			pollTimer = setInterval(pollMessages, 15000);
+		} else if (activeTab !== 'messages' && pollTimer) {
+			clearInterval(pollTimer);
+			pollTimer = null;
+		}
+		return () => {
 			if (pollTimer) {
 				clearInterval(pollTimer);
 				pollTimer = null;
 			}
-			messages = [];
-			messagesLoading = false;
-			messagesLoaded = false;
-			messagesSyncedAt = null;
-			hasMoreMessages = false;
-			messageError = '';
-			messageDraft = '';
-		}
+		};
 	});
-
-	// Load messages and start polling when the tab becomes active
-	// Message loading is triggered by switchTab(), not an effect.
-	// This avoids the $effect reset-loop that pinned the spinner.
 
 
 	/** @param {any} f */
@@ -636,7 +540,7 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 				class="portal-tab"
 				class:active={activeTab === key}
 				data-tab={key}
-				onclick={() => switchTab(key)}
+				onclick={() => (activeTab = key)}
 			>{label}</button>
 		{/each}
 		<span class="tab-indicator" bind:this={tabIndicator}></span>
@@ -1522,12 +1426,7 @@ import { fetchWithTimeout } from '$lib/fetchWithTimeout.js';
 				</button>
 			</form>
 			{#if messageError}
-				<p class="form-error" role="alert">
-					{messageError}
-					<button type="button" class="btn-ghost btn-sm" onclick={retryLoadMessages}>
-						Try again
-					</button>
-				</p>
+				<p class="form-error" role="alert">{messageError}</p>
 			{/if}
 		</section>
 	</div>
