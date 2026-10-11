@@ -208,6 +208,61 @@ export const load = async ({ locals }) => {
         }
     }
 
+    // Action inbox: items needing studio attention
+    let actionItems = [];
+    if ((role === ROLE_AGENCY || role === ROLE_ADMIN) && (projects || []).length > 0) {
+        try {
+            const projectIds = (projects || []).map((p) => p.id);
+            const admin = getAdminClient();
+            
+            // Overdue invoices
+            const { data: overdueInvs } = await admin
+                .from('invoices')
+                .select('id, amount_cents, project_id, due_at')
+                .in('project_id', projectIds)
+                .eq('status', 'overdue')
+                .order('due_at', { ascending: true })
+                .limit(5);
+            
+            for (const inv of overdueInvs || []) {
+                const proj = (projects || []).find(p => p.id === inv.project_id);
+                const daysOverdue = Math.floor((Date.now() - new Date(inv.due_at).getTime()) / 86400000);
+                actionItems.push({
+                    type: 'overdue_invoice',
+                    title: `Invoice overdue ${daysOverdue} days`,
+                    detail: `${proj?.project_name || 'Project'} — $${((inv.amount_cents || 0) / 100).toFixed(2)}`,
+                    projectId: inv.project_id,
+                    priority: daysOverdue > 14 ? 'high' : 'medium'
+                });
+            }
+            
+            // Unsigned contracts (sent, awaiting signature)
+            const { data: sentContracts } = await admin
+                .from('contracts')
+                .select('id, title, project_id, sent_at')
+                .in('project_id', projectIds)
+                .eq('status', 'sent')
+                .order('sent_at', { ascending: true })
+                .limit(5);
+            
+            for (const c of sentContracts || []) {
+                const proj = (projects || []).find(p => p.id === c.project_id);
+                actionItems.push({
+                    type: 'unsigned_contract',
+                    title: 'Contract awaiting signature',
+                    detail: `${proj?.project_name || 'Project'} — ${c.title}`,
+                    projectId: c.project_id,
+                    priority: 'medium'
+                });
+            }
+            
+            // Sort by priority
+            actionItems.sort((a, b) => (a.priority === 'high' ? 0 : 1) - (b.priority === 'high' ? 0 : 1));
+        } catch (e) {
+            console.error('dashboard action inbox failed:', e);
+        }
+    }
+
     // Archived projects, with a self-serve restore path. Archive used to be
     // one-way in the UI — a misclick needed a database trip to undo.
     /** @type {any[]} */
@@ -272,6 +327,7 @@ export const load = async ({ locals }) => {
         activities: activities || [],
         onboarding,
         money,
+        actionItems,
         archivedProjects,
         outstandingInvoices,
         // Agencies with nothing to show get a guided first-run state instead of
