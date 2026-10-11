@@ -1,7 +1,8 @@
 -- supabase/seed.sql
 --
 -- E2E Auth-Matrix deterministic seed.
--- Creates three test users and two projects for tenant-boundary testing.
+-- Creates two projects and public user profiles for tenant-boundary testing.
+-- Auth users are created via GoTrue Admin API in the workflow (not SQL).
 -- All UUIDs are hardcoded for deterministic test assertions.
 -- Password for all test users: 'password123' (bcrypt via pgcrypto).
 --
@@ -11,42 +12,6 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- Hardcoded UUIDs for deterministic tests
--- studio@test.local
-INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
-VALUES (
-	(SELECT id FROM auth.instances LIMIT 1),
-	'00000000-0000-0000-0000-000000000001',
-	'authenticated',
-	'authenticated',
-	'studio@test.local',
-	crypt('password123', gen_salt('bf')),
-	now(), now(), now()
-) ON CONFLICT (id) DO NOTHING;
-
--- client_a@test.local
-INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
-VALUES (
-	(SELECT id FROM auth.instances LIMIT 1),
-	'00000000-0000-0000-0000-000000000002',
-	'authenticated',
-	'authenticated',
-	'client_a@test.local',
-	crypt('password123', gen_salt('bf')),
-	now(), now(), now()
-) ON CONFLICT (id) DO NOTHING;
-
--- client_b@test.local
-INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
-VALUES (
-	(SELECT id FROM auth.instances LIMIT 1),
-	'00000000-0000-0000-0000-000000000003',
-	'authenticated',
-	'authenticated',
-	'client_b@test.local',
-	crypt('password123', gen_salt('bf')),
-	now(), now(), now()
-) ON CONFLICT (id) DO NOTHING;
-
 -- Public user profiles with roles
 INSERT INTO public.users (id, role, email)
 VALUES
