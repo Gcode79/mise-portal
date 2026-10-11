@@ -22,8 +22,9 @@
 	/** @type {HTMLElement | null} */
 	let tabIndicator = $state(null);
 	$effect(() => {
-		// Re-run when activeTab changes
+		// Re-run when activeTab or visible tabs change
 		activeTab;
+		visibleTabs;
 		if (!tabsNav || !tabIndicator) return;
 		const activeBtn = tabsNav.querySelector(`[data-tab="${activeTab}"]`);
 		if (!activeBtn) return;
@@ -167,6 +168,15 @@
 	let clientActionState = $derived(
 		isClientViewer ? getClientActionState(data.invoices ?? [], data.contracts ?? [], data.vaultFiles ?? []) : null
 	);
+
+	// Guard: if the active tab isn't in the visible list (e.g., Bookings removed
+	// for clients), fall back to Vault so the content area never goes blank.
+	$effect(() => {
+		const keys = visibleTabs.map((t) => t[0]);
+		if (!keys.includes(activeTab)) {
+			activeTab = 'vault';
+		}
+	});
 
 	/** @param {any} f */
 	function openVaultPreview(f) {
