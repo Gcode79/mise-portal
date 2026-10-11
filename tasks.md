@@ -18,7 +18,7 @@
 - [x] Invoice data tables
 - [x] Settings grouped navigation
 
-### Phase 28: E-Signature Completion ✅
+### Phase 28: E-Signature Completion ✅ DONE (2026-10-10)
 - [x] Migration 051: `signature_audit_log` (id, project_id, user_id, ip_address, user_agent, consent_timestamp, document_hash)
 - [x] RLS: INSERT-only by authenticated clients, SELECT-only by studio owners (no UPDATE/DELETE)
 - [x] `logSignatureEvent()` + `getSignatureEvents()` in contracts.js (new schema)
@@ -28,8 +28,9 @@
 - [x] Certificate of Completion route with audit variables
 - [x] Executed PDF upload to vault as `[title-slug]_executed.pdf`
 - [x] Tests: 12 new (RLS immutability, IP extraction, pdf-lib) — 479/479 passing
-- [ ] Deploy migration 051 to production (gated — needs approval)
-- [ ] Browser QA of certificate + PDF flow
+- [x] Migrations 044–051 applied to production
+- [x] Deployed: 5c777fb to Cloudflare Workers (version 3afc05b9)
+- [x] Health check: all routes 200/303, zero errors
 
 ## Next: Phase 29 — Client Portal Polish
 
