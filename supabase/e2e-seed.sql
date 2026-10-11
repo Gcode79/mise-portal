@@ -12,27 +12,36 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- Hardcoded UUIDs for deterministic tests
 -- studio@test.local
-INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 VALUES (
+	'00000000-0000-0000-0000-000000000000',
 	'00000000-0000-0000-0000-000000000001',
+	'authenticated',
+	'authenticated',
 	'studio@test.local',
 	crypt('password123', gen_salt('bf')),
 	now(), now(), now()
 ) ON CONFLICT (id) DO NOTHING;
 
 -- client_a@test.local
-INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 VALUES (
+	'00000000-0000-0000-0000-000000000000',
 	'00000000-0000-0000-0000-000000000002',
+	'authenticated',
+	'authenticated',
 	'client_a@test.local',
 	crypt('password123', gen_salt('bf')),
 	now(), now(), now()
 ) ON CONFLICT (id) DO NOTHING;
 
 -- client_b@test.local
-INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+INSERT INTO auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 VALUES (
+	'00000000-0000-0000-0000-000000000000',
 	'00000000-0000-0000-0000-000000000003',
+	'authenticated',
+	'authenticated',
 	'client_b@test.local',
 	crypt('password123', gen_salt('bf')),
 	now(), now(), now()
