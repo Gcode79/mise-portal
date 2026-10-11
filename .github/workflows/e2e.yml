@@ -39,9 +39,18 @@ jobs:
       - name: Install Playwright (Chromium only)
         run: npx playwright install chromium --with-deps
 
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
       - name: Start Supabase shadow DB
         run: |
-          npx supabase db start
+          # Initialize if not already (creates supabase/config.toml)
+          if [ ! -f supabase/config.toml ]; then
+            supabase init
+          fi
+          supabase db start
           # Wait for GoTrue
           for i in $(seq 1 30); do
             curl -sf http://127.0.0.1:54321/auth/v1/health && break
@@ -53,7 +62,7 @@ jobs:
           # Pulls deterministic local keys from the shadow container into $GITHUB_ENV.
           # NEVER use production secrets here — these tests run against the
           # ephemeral local DB only.
-          npx supabase status -o env >> $GITHUB_ENV
+          supabase status -o env >> $GITHUB_ENV
           # Map to the PUBLIC_ prefixed vars the SvelteKit app expects
           echo "PUBLIC_SUPABASE_URL=$SUPABASE_URL" >> $GITHUB_ENV
           echo "PUBLIC_SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" >> $GITHUB_ENV
@@ -63,10 +72,10 @@ jobs:
           # Apply migrations in order
           for f in $(ls migrations/*.sql | sort); do
             echo "▶ $f"
-            npx supabase db execute --file "$f"
+            supabase db execute --file "$f"
           done
           # Seed test users + projects
-          npx supabase db execute --file supabase/seed.sql
+          supabase db execute --file supabase/seed.sql
           echo "✅ Shadow DB seeded for E2E"
 
       - name: Run Playwright auth-matrix
