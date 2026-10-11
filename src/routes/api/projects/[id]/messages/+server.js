@@ -15,10 +15,11 @@ export async function GET({ params, url, locals }) {
 		throw error(401, 'Authentication required.');
 	}
 
-	// Project access check (studio or client)
-	try {
-		await loadProjectForUser(admin, locals.user, params.id);
-	} catch {
+	// Project access check (studio or client). MUST use the user-scoped client
+	// (RLS enforced) — the admin client bypasses RLS and would grant access
+	// to any authenticated user who knows the project ID.
+	const { project: getProject } = await loadProjectForUser(locals.supabase, locals.user, params.id, admin);
+	if (!getProject) {
 		throw error(403, 'Access denied.');
 	}
 
@@ -43,12 +44,11 @@ export async function POST({ params, request, locals }) {
 		throw error(401, 'Authentication required.');
 	}
 
-	// Project access check
-	let project;
-	try {
-		const result = await loadProjectForUser(admin, locals.user, params.id);
-		project = result.project;
-	} catch {
+	// Project access check. MUST use the user-scoped client (RLS enforced) —
+	// the admin client bypasses RLS and would grant access to any
+	// authenticated user who knows the project ID.
+	const { project } = await loadProjectForUser(locals.supabase, locals.user, params.id, admin);
+	if (!project) {
 		throw error(403, 'Access denied.');
 	}
 
