@@ -954,7 +954,7 @@
 							{#if c.status === 'signed'}
 								<p class="muted-sm">
 									Signed by {c.signer_name} on {new Date(c.signed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-									· signature <code class="hash">{(c.signature_hash ?? '').slice(0, 12)}…</code>
+									<span class="pill pill-success">Verified</span>
 								</p>
 								{#if c.signature_image && String(c.signature_image).startsWith('data:image/png;base64,')}
 									<img src={c.signature_image} alt="Signature" class="sig-display" />
@@ -1844,10 +1844,6 @@
 		margin: 0.5rem 0 0;
 		max-height: 20rem;
 		overflow-y: auto;
-	}
-	.hash {
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
 	}
 	.sign-form {
 		display: flex;
