@@ -1,4 +1,7 @@
--- 20260920195409_add_subscription_fields_to_users.sql
+-- 000_add_subscription_fields_to_users.sql
+-- (ledger version 20260920195409; renamed from the timestamped filename so
+--  plain alphabetical order matches true dependency order — 001 depends on
+--  the columns created here.)
 --
 -- RECONSTRUCTION — out-of-band 2026-09-20 apply recovered from
 -- supabase_migrations.schema_migrations.statements (version 20260920195409).
