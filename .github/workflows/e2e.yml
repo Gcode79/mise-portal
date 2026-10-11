@@ -9,7 +9,7 @@
 #   edge_runtime/logflare — boots Postgres + GoTrue + PostgREST + Kong only.
 # - Genesis polyfill (from PR #37): shims auth/users/projects tables so the
 #   53 migrations apply cleanly to the blank shadow DB.
-# - Deterministic seed (supabase/seed.sql): three users, two projects.
+# - Deterministic seed (supabase/e2e-seed.sql): three users, two projects.
 # - Global setup authenticates via GoTrue API (no UI flakiness).
 # - Tests assert what FAILS: 403s, missing UI, rejected writes.
 name: E2E Auth-Matrix
@@ -19,7 +19,7 @@ on:
     paths:
       - 'tests/e2e/**'
       - 'playwright.config.js'
-      - 'supabase/seed.sql'
+      - 'supabase/e2e-seed.sql'
       - 'supabase/config.toml'
       - 'migrations/**'
       - 'src/routes/project/**'
@@ -140,7 +140,7 @@ jobs:
 
       - name: Seed test data
         run: |
-          supabase db execute --file supabase/seed.sql
+          supabase db execute --file supabase/e2e-seed.sql
           echo "✅ Shadow DB seeded for E2E"
 
       - name: Run Playwright auth-matrix
