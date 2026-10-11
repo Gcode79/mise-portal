@@ -15,6 +15,22 @@
 	let brandInk = $derived(inkForBrand(brand.brandColor));
 	let activeTab = $state('vault');
 	let previewOpen = $state(false);
+	// Tab indicator — sliding underline (250ms, research-backed)
+	/** @type {HTMLElement | null} */
+	let tabsNav = $state(null);
+	/** @type {HTMLElement | null} */
+	let tabIndicator = $state(null);
+	$effect(() => {
+		// Re-run when activeTab changes
+		activeTab;
+		if (!tabsNav || !tabIndicator) return;
+		const activeBtn = tabsNav.querySelector(`[data-tab="${activeTab}"]`);
+		if (!activeBtn) return;
+		const navRect = tabsNav.getBoundingClientRect();
+		const btnRect = activeBtn.getBoundingClientRect();
+		tabIndicator.style.left = `${btnRect.left - navRect.left}px`;
+		tabIndicator.style.width = `${btnRect.width}px`;
+	});
 	let showRevisionForm = $state(false);
 	let confirmingApprove = $state(false);
 	let confirmingUnapprove = $state(false);
@@ -328,15 +344,17 @@
 		<div class="suspended-banner">Client access is suspended — clients see a suspended wall. You keep full working access.</div>
 	{/if}
 
-	<nav class="portal-tabs" aria-label="Project sections">
+	<nav class="portal-tabs" aria-label="Project sections" bind:this={tabsNav}>
 		{#each [['vault', 'Vault'], ['bookings', 'Bookings'], ['invoices', 'Invoices'], ['contracts', 'Contracts'], ['intake', 'Intake']] as [key, label]}
 			<button
 				type="button"
 				class="portal-tab"
 				class:active={activeTab === key}
+				data-tab={key}
 				onclick={() => (activeTab = key)}
 			>{label}</button>
 		{/each}
+		<span class="tab-indicator" bind:this={tabIndicator}></span>
 	</nav>
 
 	<div hidden={activeTab !== 'vault'}>
@@ -1213,14 +1231,22 @@
 		font-weight: 600;
 		color: var(--ink-3);
 		cursor: pointer;
-		border-bottom: 2px solid transparent;
 		margin-bottom: -1px;
 		font-family: inherit;
 		transition: color var(--dur-press) var(--ease-out), border-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
 	}
 	.portal-tab:hover { color: var(--ink); }
-	.portal-tab.active { color: var(--ink); border-bottom-color: var(--brand); }
+	.portal-tab.active { color: var(--ink); }
 	.portal-tab:focus-visible { box-shadow: var(--focus-ring); outline: none; border-radius: var(--radius-control); }
+	.portal-tabs { position: relative; }
+	.tab-indicator {
+		position: absolute;
+		bottom: -1px;
+		height: 2px;
+		background: var(--brand);
+		transition: left 250ms var(--ease-out), width 250ms var(--ease-out);
+		pointer-events: none;
+	}
 	.card {
 		background: var(--surface);
 		border: 1px solid var(--border);
