@@ -69,6 +69,9 @@ jobs:
               id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
               agency_id uuid
           );
+          CREATE TABLE IF NOT EXISTS public.deliverables (
+              id uuid PRIMARY KEY DEFAULT gen_random_uuid()
+          );
           -- storage: bucket/policy targets (real tables live in Supabase Storage)
           CREATE SCHEMA storage;
           CREATE TABLE storage.buckets (id text PRIMARY KEY, name text NOT NULL, public boolean NOT NULL DEFAULT false);
