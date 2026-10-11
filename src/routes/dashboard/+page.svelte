@@ -348,14 +348,17 @@
                 <div class="stat hero">
                     <span class="stat-label">Collected</span>
                     <span class="stat-value stat-collected">{formatMoney(money.paidCents)}</span>
+                    <span class="stat-context">Total received</span>
                 </div>
                 <div class="stat">
                     <span class="stat-label">Outstanding</span>
                     <span class="stat-value">{formatMoney(money.pendingCents)}</span>
+                    <span class="stat-context">Awaiting payment</span>
                 </div>
                 <div class="stat" class:overdue={money.overdueCount > 0}>
                     <span class="stat-label"><span class="od-dot" aria-hidden="true"></span>Overdue{money.overdueCount > 0 ? ` (${money.overdueCount})` : ''}</span>
                     <span class="stat-value">{formatMoney(money.overdueCents)}</span>
+                    <span class="stat-context">{money.overdueCount > 0 ? 'Needs attention' : 'All clear'}</span>
                 </div>
                 {#if money.recoveredCents > 0}
                     <div class="stat" title="Invoices paid after Mise's automated dunning touches — money recovered by the collection ladder">

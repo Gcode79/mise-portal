@@ -297,11 +297,19 @@
             <!-- Section jump-nav. Settings is one long page; without this the
                  integrations and admin panels are only findable by scrolling.
                  Items are flag-gated the same way their panels are. -->
-            <nav class="row-gap section-jump" aria-label="Settings sections">
-                {#if data.gmail?.enabled}<a href="#gmail">Gmail</a>{/if}
-                {#if data.drive?.enabled}<a href="#drive">Google Drive</a>{/if}
-                {#if data.quickbooks?.enabled}<a href="#quickbooks">QuickBooks</a>{/if}
-                {#if data.role === 'admin'}<a href="#admin">Admin</a>{/if}
+            <nav class="settings-sidebar" aria-label="Settings sections">
+                <div class="settings-group">
+                    <span class="settings-group-label">Account</span>
+                    <a href="#billing">Membership & Billing</a>
+                    {#if data.role === 'admin'}<a href="#admin">Admin</a>{/if}
+                </div>
+                <div class="settings-group">
+                    <span class="settings-group-label">Integrations</span>
+                    {#if data.gmail?.enabled}<a href="#gmail">Gmail</a>{/if}
+                    {#if data.drive?.enabled}<a href="#drive">Google Drive</a>{/if}
+                    {#if data.quickbooks?.enabled}<a href="#quickbooks">QuickBooks</a>{/if}
+                    <a href="#zapier">Zapier</a>
+                </div>
             </nav>
         </header>
 
@@ -1915,19 +1923,5 @@
         flex-wrap: wrap;
         gap: 0.75rem;
         align-items: center;
-    }
-    .section-jump { margin-top: 1rem; }
-    .section-jump a {
-        font-size: 0.8125rem;
-        color: var(--ink-2, var(--muted));
-        text-decoration: none;
-        border: 1px solid var(--border-2, var(--border));
-        border-radius: 999px;
-        padding: 0.25rem 0.75rem;
-    }
-    .section-jump a:hover,
-    .section-jump a:focus-visible {
-        color: var(--ink);
-        border-color: var(--accent);
     }
 </style>
