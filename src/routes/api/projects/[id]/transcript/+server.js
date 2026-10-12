@@ -1,0 +1,57 @@
+// /api/projects/[id]/transcript — GET: download the message thread as CSV
+// Both sides (studio + client). The transcript is the denial-proof record:
+// every message with its sender, timestamp, and when the other side read it.
+// Edge-safe: threads are small, CSV is built as a plain string (no PDFs on Workers).
+
+import { error } from '@sveltejs/kit';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { loadProjectForUser } from '$lib/vault.js';
+import { getTranscript, buildTranscriptCsv, transcriptFilename } from '$lib/messages.js';
+
+/** @type {import('./$types').RequestHandler} */
+export async function GET({ params, locals }) {
+	const admin = getAdminClient();
+
+	if (!locals.user?.id) {
+		throw error(401, 'Authentication required.');
+	}
+
+	// Project access check (studio or client)
+	let project;
+	try {
+		const result = await loadProjectForUser(admin, locals.user, params.id);
+		project = result.project;
+	} catch {
+		throw error(403, 'Access denied.');
+	}
+
+	try {
+		const rows = await getTranscript(admin, params.id);
+
+		// Sender emails: server-side only (the studio already knows the client email)
+		const senderIds = [...new Set(rows.map((r) => r.sender_id))];
+		/** @type {Record<string, string>} */
+		const emails = {};
+		for (const sid of senderIds) {
+			try {
+				const { data } = await admin.auth.admin.getUserById(sid);
+				emails[sid] = data?.user?.email ?? '';
+			} catch {
+				emails[sid] = '';
+			}
+		}
+		const withEmails = rows.map((r) => ({ ...r, sender_email: emails[r.sender_id] ?? '' }));
+
+		const csv = buildTranscriptCsv(withEmails);
+		const filename = transcriptFilename(project?.project_name ?? 'project');
+
+		return new Response(csv, {
+			headers: {
+				'Content-Type': 'text/csv; charset=utf-8',
+				'Content-Disposition': `attachment; filename="${filename}"`
+			}
+		});
+	} catch (e) {
+		throw error(500, /** @type {Error} */ (e).message);
+	}
+}

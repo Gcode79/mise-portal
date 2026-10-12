@@ -1,0 +1,48 @@
+// /api/projects/[id]/messages/read — POST: record read receipts
+// Body: { up_to: <ISO timestamp> }
+// Records one receipt per message from the OTHER side at or before up_to.
+// Idempotent: re-reads are no-ops. Both roles (studio + client).
+
+import { json, error } from '@sveltejs/kit';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { loadProjectForUser } from '$lib/vault.js';
+import { recordThreadRead } from '$lib/messages.js';
+
+/** @type {import('./$types').RequestHandler} */
+export async function POST({ params, request, locals }) {
+	const admin = getAdminClient();
+
+	if (!locals.user?.id) {
+		throw error(401, 'Authentication required.');
+	}
+
+	// Project access check (studio or client)
+	try {
+		await loadProjectForUser(admin, locals.user, params.id);
+	} catch {
+		throw error(403, 'Access denied.');
+	}
+
+	let body;
+	try {
+		body = await request.json();
+	} catch {
+		throw error(400, 'Invalid JSON body.');
+	}
+
+	const upTo = body?.up_to;
+	if (!upTo || isNaN(Date.parse(upTo))) {
+		throw error(400, 'up_to timestamp is required.');
+	}
+
+	try {
+		const recorded = await recordThreadRead(admin, {
+			projectId: params.id,
+			readerId: locals.user.id,
+			upTo
+		});
+		return json({ recorded });
+	} catch (e) {
+		throw error(500, /** @type {Error} */ (e).message);
+	}
+}
