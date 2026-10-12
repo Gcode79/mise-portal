@@ -112,7 +112,7 @@ export const load = async ({ params, cookies, locals }) => {
 	// only serves verified members, so this branch means the id does not
 	// exist rather than that it belongs to someone else.
 	if (!project) {
-		return { project: null, deliverable: null, vaultFiles: [], milestones: [], error: 'Project not found.' };
+		throw error(404, 'Project not found.');
 	}
 
 	// Archived projects are read-only history — not payable, not browsable.
@@ -127,17 +127,7 @@ export const load = async ({ params, cookies, locals }) => {
 	// entitlement itself so a policy regression cannot expose other tenants.
 	const access = await canAccessProject(supabase, locals.user, project);
 	if (!access.allowed) {
-		// Render in-portal (not a bare error page) and name the signed-in
-		// identity: the usual cause is the client signing in with a different
-		// address than the studio has on file. The expected address is never
-		// revealed here — that stays the studio's to share.
-		return {
-			project: null,
-			deliverable: null,
-			vaultFiles: [],
-			milestones: [],
-			error: `You're signed in as ${locals.user?.email ?? 'an unknown address'}, but this project was shared with a different email address. Ask your studio which email they have on file, or sign in with that address.`
-		};
+		throw error(403, 'Access denied.');
 	}
 
 	// Suspended client leg: the studio keeps working, but a client-leg caller
