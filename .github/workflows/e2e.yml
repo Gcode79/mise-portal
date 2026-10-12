@@ -184,7 +184,12 @@ jobs:
           fi
 
       - name: Run Playwright auth-matrix
-        run: npx playwright test
+        run: |
+          echo "Env check (lengths only):"
+          echo "PUBLIC_SUPABASE_URL length: ${#PUBLIC_SUPABASE_URL}"
+          echo "SUPABASE_SERVICE_ROLE_KEY length: ${#SUPABASE_SERVICE_ROLE_KEY}"
+          echo "SUPABASE_URL length: ${#SUPABASE_URL}"
+          npx playwright test
         env:
           PUBLIC_SUPABASE_URL: ${{ env.PUBLIC_SUPABASE_URL }}
           PUBLIC_SUPABASE_ANON_KEY: ${{ env.PUBLIC_SUPABASE_ANON_KEY }}
