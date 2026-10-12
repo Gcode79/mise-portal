@@ -229,6 +229,11 @@
 					"@type": "Question",
 					"name": "Do my clients need accounts?",
 					"acceptedAnswer": { "@type": "Answer", "text": "No. They get a single link per project — no signup, no password. They view, approve, and pay from that link." }
+				},
+				{
+					"@type": "Question",
+					"name": "What if a client disputes an agreement or payment?",
+					"acceptedAnswer": { "@type": "Answer", "text": "Every approval, revision, contract signature, and payment lives in one thread per project — not scattered across email. When a dispute comes up, your record is right there." }
 				}
 			]
 		}
@@ -390,6 +395,10 @@
 				<h3>What if a client won't pay?</h3>
 				<p>That's the point. The vault holds their files until payment clears. No more sending finals and hoping.</p>
 			</div>
+			<div class="obj" use:reveal={{ delay: 360 }}>
+				<h3>What if a client disputes what was agreed?</h3>
+				<p>Approvals, revision requests, contracts, and payments all live in one thread per project — not scattered across email and texts. When a client says "I never approved that," the record is right there. Contract signatures are tamper-evident.</p>
+			</div>
 		</div>
 	</div>
 </section>
@@ -452,6 +461,7 @@
 					{:else}
 						<li>Custom domain — on the roadmap</li>
 					{/if}
+					<li>Legal transcript export — on the roadmap</li>
 					<li>2% when clients pay — $0 when they don’t</li>
 				</ul>
 				{#if data.whitelabelLive}
@@ -509,6 +519,10 @@
 			<div class="faq-item">
 				<h3>Do my clients need accounts?</h3>
 				<p>No. They get a single link per project — no signup, no password. They view, approve, and pay from that link.</p>
+			</div>
+			<div class="faq-item">
+				<h3>What if a client disputes an agreement or payment?</h3>
+				<p>Every approval, revision, contract signature, and payment lives in one thread per project — not scattered across email. When a dispute comes up, your record is right there.</p>
 			</div>
 		</div>
 	</div>
