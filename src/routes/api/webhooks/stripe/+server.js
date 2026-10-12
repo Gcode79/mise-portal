@@ -128,7 +128,7 @@ export const POST = async ({ request }) => {
 						// Returning user: activate + promote to agency (never demote an admin).
 						// Derive subscription_status from the live Stripe subscription
 						// instead of hardcoding 'active' — a trialing/$0 checkout
-						// (e.g. a 14-day trial) must read as trialing, not active.
+						// (e.g. a 7-day trial) must read as trialing, not active.
 						let subscriptionStatus = 'active';
 						if (session.subscription) {
 							try {

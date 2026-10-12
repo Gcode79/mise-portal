@@ -132,7 +132,7 @@ export const actions = {
 					consent_at: new Date().toISOString()
 				},
 				subscription_data: {
-					trial_period_days: 14,
+					trial_period_days: 7,
 					metadata: { plan: planKey, email, ...(refCode ? { ref_code: refCode } : {}) }
 				}
 			});
