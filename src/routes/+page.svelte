@@ -207,8 +207,23 @@
 				},
 				{
 					"@type": "Question",
-					"name": "Can I cancel anytime?",
-					"acceptedAnswer": { "@type": "Answer", "text": "Yes. Monthly billing, no annual lock-in, no cancellation fees. Your data exports with you." }
+					"name": "How does the 7-day free trial work?",
+					"acceptedAnswer": { "@type": "Answer", "text": "You get full access for 7 days. A card is required upfront, but you're not charged until the trial ends — cancel anytime during the trial from Settings → Manage billing and you pay nothing." }
+				},
+				{
+					"@type": "Question",
+					"name": "How do I cancel my subscription?",
+					"acceptedAnswer": { "@type": "Answer", "text": "Go to Settings → Manage billing to open your billing portal, and cancel there. Your subscription stays active until the end of the billing period. No fees, no lock-in, no phone call required." }
+				},
+				{
+					"@type": "Question",
+					"name": "What happens to my work if I cancel?",
+					"acceptedAnswer": { "@type": "Answer", "text": "Nothing is deleted. Your portal becomes read-only — no new projects, uploads, or invoices — but your clients keep full access to their portals and everything you've already released." }
+				},
+				{
+					"@type": "Question",
+					"name": "Where do I update my payment method or change plans?",
+					"acceptedAnswer": { "@type": "Answer", "text": "Settings → Manage billing. The same billing portal handles payment methods, plan changes, and your invoice history." }
 				},
 				{
 					"@type": "Question",
@@ -476,8 +491,20 @@
 				<p>Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 when clients don't pay.</p>
 			</div>
 			<div class="faq-item">
-				<h3>Can I cancel anytime?</h3>
-				<p>Yes. Monthly billing, no annual lock-in, no cancellation fees. Your data exports with you.</p>
+				<h3>How does the 7-day free trial work?</h3>
+				<p>You get full access for 7 days. A card is required upfront, but you're not charged until the trial ends — cancel anytime during the trial from Settings → Manage billing and you pay nothing.</p>
+			</div>
+			<div class="faq-item">
+				<h3>How do I cancel my subscription?</h3>
+				<p>Go to Settings → Manage billing to open your billing portal, and cancel there. Your subscription stays active until the end of the billing period. No fees, no lock-in, no phone call required.</p>
+			</div>
+			<div class="faq-item">
+				<h3>What happens to my work if I cancel?</h3>
+				<p>Nothing is deleted. Your portal becomes read-only — no new projects, uploads, or invoices — but your clients keep full access to their portals and everything you've already released.</p>
+			</div>
+			<div class="faq-item">
+				<h3>Where do I update my payment method or change plans?</h3>
+				<p>Settings → Manage billing. The same billing portal handles payment methods, plan changes, and your invoice history.</p>
 			</div>
 			<div class="faq-item">
 				<h3>Do my clients need accounts?</h3>
