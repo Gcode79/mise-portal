@@ -461,7 +461,6 @@
 					{:else}
 						<li>Custom domain — on the roadmap</li>
 					{/if}
-					<li>Legal transcript export — on the roadmap</li>
 					<li>2% when clients pay — $0 when they don’t</li>
 				</ul>
 				{#if data.whitelabelLive}
