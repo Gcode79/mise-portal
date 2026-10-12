@@ -185,18 +185,17 @@ jobs:
 
       - name: Run Playwright auth-matrix
         run: |
+          set -a; eval "$(supabase status -o env | sed 's/^/export /')"; set +a
+          export PUBLIC_SUPABASE_URL="$API_URL"
+          export PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_URL="$API_URL"
+          export SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export CI=true
           echo "Env check (lengths only):"
           echo "PUBLIC_SUPABASE_URL length: ${#PUBLIC_SUPABASE_URL}"
           echo "SUPABASE_SERVICE_ROLE_KEY length: ${#SUPABASE_SERVICE_ROLE_KEY}"
-          echo "SUPABASE_URL length: ${#SUPABASE_URL}"
           npx playwright test
-        env:
-          PUBLIC_SUPABASE_URL: ${{ env.PUBLIC_SUPABASE_URL }}
-          PUBLIC_SUPABASE_ANON_KEY: ${{ env.PUBLIC_SUPABASE_ANON_KEY }}
-          SUPABASE_URL: ${{ env.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ env.SUPABASE_SERVICE_ROLE_KEY }}
-          CI: true
 
       - name: Upload failure artifacts
         if: failure()
