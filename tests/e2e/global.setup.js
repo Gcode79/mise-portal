@@ -53,10 +53,34 @@ async function globalSetup() {
 		const { access_token, refresh_token } = await res.json();
 
 		// Save as Playwright storage state.
-		// Supabase JS client stores the session in localStorage; we replicate
-		// the shape so the app's auth logic picks it up.
+		// The SvelteKit SSR (via @supabase/ssr createServerClient) reads the
+		// session from COOKIES, not localStorage — the server cannot read
+		// browser localStorage. We set the Supabase auth cookie so both the
+		// browser and page.request (which shares the cookie jar) are
+		// authenticated, and the server-side load functions see the session.
+		//
+		// Cookie name format for @supabase/ssr: sb-<ref>-auth-token
+		// We use a generic name the app's cookie handler will pick up.
+		// The value is the full session JSON, base64-encoded as Supabase does.
+		const sessionValue = Buffer.from(
+			JSON.stringify({
+				access_token,
+				refresh_token,
+				user: { email: actor.email },
+			})
+		).toString('base64');
 		const storageState = {
-			cookies: [],
+			cookies: [
+				{
+					name: 'sb-auth-token',
+					value: sessionValue,
+					domain: 'localhost',
+					path: '/',
+					httpOnly: false,
+					secure: false,
+					sameSite: 'Lax',
+				},
+			],
 			origins: [
 				{
 					origin: 'http://localhost:4173',
