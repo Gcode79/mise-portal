@@ -192,6 +192,10 @@ jobs:
           export SUPABASE_ANON_KEY="$ANON_KEY"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
           export CI=true
+          # Write .env for Vite to load (webServer env inheritance is unreliable)
+          printf 'PUBLIC_SUPABASE_URL=%s\nPUBLIC_SUPABASE_ANON_KEY=%s\nSUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\nSUPABASE_SERVICE_ROLE_KEY=%s\n' \
+            "$PUBLIC_SUPABASE_URL" "$PUBLIC_SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL" "$SUPABASE_ANON_KEY" "$SUPABASE_SERVICE_ROLE_KEY" > .env
           echo "Env check (lengths only):"
           echo "PUBLIC_SUPABASE_URL length: ${#PUBLIC_SUPABASE_URL}"
           echo "SUPABASE_SERVICE_ROLE_KEY length: ${#SUPABASE_SERVICE_ROLE_KEY}"
