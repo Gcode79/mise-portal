@@ -10,6 +10,7 @@
 	import { timeAgo } from '$lib/standing.js';
 	import { invalidateAll } from '$app/navigation';
 	import { getClientActionState, getVisibleTabs } from '$lib/clientPortal.js';
+	import { onMount } from 'svelte';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
 	// brand color — white text on a light brand would be unreadable).
@@ -178,6 +179,16 @@
 		}
 	});
 
+	// Phase 31: deep-linking — a #tab hash (e.g., #invoices from the dashboard
+	// Command Center) activates that tab on load.
+	onMount(() => {
+		const hash = window.location.hash.replace('#', '');
+		const keys = visibleTabs.map((t) => t[0]);
+		if (hash && keys.includes(hash)) {
+			activeTab = hash;
+		}
+	});
+
 	// Phase 30: In-portal messaging state
 	/** @type {Array<{id: string, sender_id: string, sender_role: string, sender_name: string, body: string, created_at: string, optimistic?: boolean}>} */
 	let messages = $state([]);
@@ -208,6 +219,7 @@
 			const json = await res.json();
 			messages = json.messages ?? [];
 			hasMoreMessages = (json.messages ?? []).length >= 50;
+			markThreadRead();
 			// Scroll to bottom after initial load
 			setTimeout(scrollMessagesToBottom, 50);
 		} catch (e) {
@@ -251,10 +263,27 @@
 			);
 			if (incoming.length > 0) {
 				messages = [...messages, ...incoming];
+				markThreadRead();
 				scrollMessagesToBottom();
 			}
 		} catch {
 			// Silent: polling failures are non-fatal
+		}
+	}
+
+	/** Record read receipts for the thread (fire-and-forget — receipts are non-fatal) */
+	async function markThreadRead() {
+		if (messages.length === 0) return;
+		const latest = messages[messages.length - 1];
+		if (latest.optimistic || !latest.created_at) return;
+		try {
+			await fetch(`/api/projects/${data.project.id}/messages/read`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ up_to: latest.created_at })
+			});
+		} catch {
+			// Silent: read receipts are non-fatal
 		}
 	}
 
@@ -1382,8 +1411,13 @@
 
 	<div hidden={activeTab !== 'messages'}>
 		<section class="messages-section" aria-label="Project messages">
-			<h2 class="section-title">Messages</h2>
-			<p class="section-sub">Discuss this project with {isClientViewer ? 'your studio' : 'your client'} — no email needed.</p>
+			<div class="section-head">
+				<div>
+					<h2 class="section-title">Messages</h2>
+					<p class="section-sub">Discuss this project with {isClientViewer ? 'your studio' : 'your client'} — no email needed.</p>
+				</div>
+				<a class="btn-ghost messages-dl" href={`/api/projects/${data.project.id}/transcript`} download>Download transcript</a>
+			</div>
 
 			<div class="message-list" bind:this={messageListEl} role="log" aria-live="polite" aria-label="Message history">
 				{#if messagesLoading && messages.length === 0}
@@ -1817,6 +1851,13 @@
 	.section-head .pill {
 		flex-shrink: 0;
 		margin-top: 0.125rem;
+	}
+	.messages-dl {
+		flex-shrink: 0;
+		align-self: center;
+		text-decoration: none;
+		white-space: nowrap;
+		font-size: var(--text-sm);
 	}
 	.section-title {
 		font-size: var(--text-lg);
@@ -2382,6 +2423,11 @@
 		.project-title { font-size: var(--text-xl); }
 		.portal-tabs { overflow-x: auto; scrollbar-width: none; }
 		.portal-tabs::-webkit-scrollbar { display: none; }
+		/* Trailing-edge fade: hints the tab strip scrolls (Vault … Messages) */
+		.portal-tabs {
+			-webkit-mask-image: linear-gradient(to right, black 85%, transparent);
+			mask-image: linear-gradient(to right, black 85%, transparent);
+		}
 		.portal-tab { white-space: nowrap; flex: none; }
 		.invoice-form { flex-direction: column; align-items: stretch; }
 		.amount-input { width: 100%; }

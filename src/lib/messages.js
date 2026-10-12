@@ -115,3 +115,140 @@ export async function sendMessage(admin, { projectId, senderId, senderRole, send
 	if (error) throw new Error(`message send failed: ${error.message}`);
 	return data;
 }
+
+/**
+ * Record read receipts for a thread: one row per message from the OTHER side
+ * that the reader has seen (created_at <= upTo). Idempotent — re-reads are
+ * no-ops via the unique (message_id, reader_id) constraint.
+ * @param {any} admin - Supabase client (service_role)
+ * @param {object} opts
+ * @param {string} opts.projectId
+ * @param {string} opts.readerId
+ * @param {string} opts.upTo - ISO timestamp; receipts recorded for messages at or before this
+ * @returns {Promise<number>} New receipts recorded
+ */
+export async function recordThreadRead(admin, { projectId, readerId, upTo }) {
+	if (!upTo || isNaN(Date.parse(upTo))) return 0;
+
+	// Candidate messages: the other side's, seen by the reader
+	const { data: msgs, error: fetchError } = await admin
+		.from('project_messages')
+		.select('id')
+		.eq('project_id', projectId)
+		.neq('sender_id', readerId)
+		.lte('created_at', upTo);
+	if (fetchError) throw new Error(`read-receipt fetch failed: ${fetchError.message}`);
+	if (!msgs?.length) return 0;
+
+	const rows = msgs.map((/** @type {{ id: string }} */ m) => ({
+		message_id: m.id,
+		project_id: projectId,
+		reader_id: readerId
+	}));
+	const { data, error } = await admin
+		.from('project_message_reads')
+		.upsert(rows, { onConflict: 'message_id,reader_id', ignoreDuplicates: true })
+		.select('id');
+	if (error) throw new Error(`read-receipt write failed: ${error.message}`);
+	return data?.length ?? 0;
+}
+
+/**
+ * Fetch the full thread with read receipts for transcript export.
+ * read_at = when the OTHER side (not the sender) first opened the thread
+ * and saw the message; null if unread.
+ * @param {any} admin - Supabase client (service_role)
+ * @param {string} projectId
+ * @returns {Promise<Array<any>>} Messages, oldest first, each with read_at
+ */
+export async function getTranscript(admin, projectId) {
+	const { data: msgs, error: msgError } = await admin
+		.from('project_messages')
+		.select('id, sender_id, sender_role, sender_name, body, created_at')
+		.eq('project_id', projectId)
+		.order('created_at', { ascending: true });
+	if (msgError) throw new Error(`transcript fetch failed: ${msgError.message}`);
+	if (!msgs?.length) return [];
+
+	const { data: reads, error: readError } = await admin
+		.from('project_message_reads')
+		.select('message_id, reader_id, read_at')
+		.eq('project_id', projectId);
+	if (readError) throw new Error(`receipt fetch failed: ${readError.message}`);
+
+	const byMessage = new Map();
+	for (const r of reads ?? []) {
+		if (!byMessage.has(r.message_id)) byMessage.set(r.message_id, []);
+		byMessage.get(r.message_id).push(r);
+	}
+	return msgs.map((/** @type {{ id: string, sender_id: string, sender_role: string, sender_name: string, body: string, created_at: string }} */ m) => {
+		const receipts = (byMessage.get(m.id) ?? []).filter(
+			(/** @type {{ reader_id: string, read_at: string }} */ r) => r.reader_id !== m.sender_id
+		);
+		const readAt = receipts.length
+			? receipts.map((/** @type {{ read_at: string }} */ r) => r.read_at).sort()[0]
+			: null;
+		return { ...m, read_at: readAt };
+	});
+}
+
+/**
+ * CSV-escape one field (RFC 4180). Pure — unit tested.
+ * @param {any} value
+ * @returns {string}
+ */
+export function csvField(value) {
+	const s = String(value ?? '');
+	return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/**
+ * Build the transcript CSV. Pure — unit tested.
+ * Columns: sent_at_utc | sender_role | sender_name | sender_email | message | read_at_utc
+ * read_at_utc is when the other side saw the message (blank = unread).
+ * @param {Array<any>} rows - from getTranscript(), each with sender_email attached
+ * @returns {string} CSV text with BOM (Excel opens it correctly)
+ */
+export function buildTranscriptCsv(rows) {
+	const header = ['sent_at_utc', 'sender_role', 'sender_name', 'sender_email', 'message', 'read_at_utc'];
+	const lines = [header.join(',')];
+	for (const r of rows) {
+		lines.push(
+			[
+				csvField(r.created_at),
+				csvField(r.sender_role),
+				csvField(r.sender_name),
+				csvField(r.sender_email ?? ''),
+				csvField(r.body),
+				csvField(r.read_at ?? '')
+			].join(',')
+		);
+	}
+	return '\uFEFF' + lines.join('\r\n') + '\r\n';
+}
+
+/**
+ * Sanitize a project name into a filename slug. Pure — unit tested.
+ * @param {any} name
+ * @returns {string}
+ */
+export function transcriptSlug(name) {
+	return (
+		String(name ?? 'project')
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, '-')
+			.replace(/^-+|-+$/g, '')
+			.slice(0, 60) || 'project'
+	);
+}
+
+/**
+ * Build the transcript download filename. Pure — unit tested.
+ * @param {any} projectName
+ * @param {Date} [date]
+ * @returns {string}
+ */
+export function transcriptFilename(projectName, date = new Date()) {
+	const ymd = date.toISOString().slice(0, 10);
+	return `transcript-${transcriptSlug(projectName)}-${ymd}.csv`;
+}
