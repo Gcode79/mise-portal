@@ -8,7 +8,7 @@
 	let code = $state('');
 
 	$effect(() => {
-		if (form?.success && !form?.requireOtp) {
+		if (form?.success && !form?.requireOtp && !form?.signupLinkSent) {
 			goto(data?.next || '/dashboard');
 		}
 	});

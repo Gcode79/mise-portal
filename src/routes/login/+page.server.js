@@ -127,7 +127,12 @@ export const actions = {
 				return fail(400, { error: 'Could not create your account. Please try again.', email });
 			}
 
-			return { success: true, message: 'Check your email — click the sign-in link or enter the 6-digit code.', email, requireOtp: true };
+			// NOTE: Supabase's "Confirm signup" email template sends a link
+			// only — no 6-digit code (unlike the sign-in magic-link template).
+			// Don't promise a code the email doesn't contain. If the template
+			// is later updated to include {{ .Token }}, the ?/verify action
+			// already falls back to type:'signup' and the code card can return.
+			return { success: true, signupLinkSent: true, email, message: 'Account created — check your email and click the confirmation link to verify and sign in.' };
 		} catch (err) {
 			console.error('CreateAccount action failed:', err);
 			return fail(500, { error: 'Something went wrong. Please try again.' });
