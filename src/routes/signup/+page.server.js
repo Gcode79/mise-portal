@@ -106,7 +106,7 @@ export const actions = {
 				phone_number_collection: { enabled: false },
 				automatic_tax: { enabled: false },
 				allow_promotion_codes: false,
-				payment_method_collection: 'always',
+				payment_method_collection: 'if_required', // no card upfront: trial means $0 due today, so Stripe skips card collection
 				submit_type: 'auto',
 				integration_identifier: 'hosted_web_0001',
 				origin_context: 'web',
