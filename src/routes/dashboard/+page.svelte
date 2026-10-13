@@ -290,7 +290,7 @@
     />
     {/if}
 
-    <main class="main-content fade-in-up">
+    <main class="main-content fade-in-up" class:mirror-fluid={mirrorShell}>
         <section class="welcome-header">
             <div class="welcome-text">
                 <h1>Overview</h1>
@@ -673,6 +673,8 @@
     }
 
     .main-content { max-width: 1200px; margin: 0 auto; padding: 3rem 2rem; }
+    /* UI mirror layout principle: fluid full-width beside the shell. */
+    .main-content.mirror-fluid { max-width: none; }
     .fade-in-up { animation: fadeInUp 0.3s var(--ease-out) forwards; }
     @keyframes fadeInUp {
         from { opacity: 0; transform: translateY(16px); }

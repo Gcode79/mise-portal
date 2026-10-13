@@ -641,7 +641,7 @@
 
 <div class="portal-page" style="--brand: {brand.brandColor}; --brand-ink: {brandInk};">
 	<div class="background-mesh"></div>
-	<div class="portal-inner">
+	<div class="portal-inner" class:mirror-fluid={mirror}>
 	{#if data.error}
 		<p class="error-text">{data.error}</p>
 	{:else if data.suspended}
@@ -1708,6 +1708,9 @@
 		padding: 1.5rem;
 		position: relative;
 	}
+	/* UI mirror layout principle: fluid full-width — the workspace composes
+	   the entire viewport beside the shell; no capped column in dead margins. */
+	.portal-inner.mirror-fluid { max-width: none; }
 	.portal-header {
 		margin-bottom: 1.5rem;
 		border-bottom: 1px solid var(--border);
@@ -2755,8 +2758,8 @@
 		left: 50%;
 		top: 50%;
 		transform: translate(-50%, -50%);
-		width: min(880px, 94vw);
-		height: min(660px, 88vh);
+		width: min(1200px, 95vw);
+		height: min(880px, 92vh);
 		z-index: 9001;
 		background: var(--bg-raise);
 		border: 1px solid var(--border-2);
@@ -2852,6 +2855,19 @@
 	.mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: 0.875rem; color: var(--ink-4); }
 	@media (max-width: 900px) {
 		.mirror-metrics { grid-template-columns: repeat(2, 1fr); }
-		.mirror-panel { width: 94vw; height: 88vh; }
+		.mirror-panel { width: 95vw; height: 92vh; }
+	}
+	@media (max-width: 640px) {
+		/* Mobile: the panel is the screen — stacked full-width, no dialog. */
+		.mirror-panel {
+			left: 0;
+			top: 0;
+			transform: none;
+			width: 100%;
+			height: 100dvh;
+			border: 0;
+			border-radius: 0;
+			animation: mirrorFade 0.18s var(--ease-out);
+		}
 	}
 </style>
