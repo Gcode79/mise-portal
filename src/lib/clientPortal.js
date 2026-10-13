@@ -51,3 +51,34 @@ export function getVisibleTabs(isClient, bookings = []) {
 	tabs.push(['messages', 'Messages']);
 	return tabs;
 }
+
+/**
+ * UI mirror (Phase 1) workspace tabs. Overview is the base page; the other
+ * four are real routes (hash deep-links) presented as centered pop-out
+ * panels over it. Keys reuse the existing section keys so all section
+ * state, forms, and deep links keep working: Files = 'vault',
+ * Contracts = 'agreements'. Bookings is not a mirror tab — its section
+ * renders inside the Overview base.
+ *
+ * @returns {Array<Array<string>>} [key, label] pairs
+ */
+export function getMirrorTabs() {
+	return [
+		['overview', 'Overview'],
+		['messages', 'Messages'],
+		['invoices', 'Invoices'],
+		['vault', 'Files'],
+		['agreements', 'Contracts']
+	];
+}
+
+/** Mirror tabs that open as centered panels over the Overview base. */
+export const MIRROR_PANEL_TABS = ['messages', 'invoices', 'vault', 'agreements'];
+
+/**
+ * @param {string} key
+ * @returns {boolean} whether the mirror tab presents as a centered panel
+ */
+export function isMirrorPanelTab(key) {
+	return MIRROR_PANEL_TABS.includes(key);
+}

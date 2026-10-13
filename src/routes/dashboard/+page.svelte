@@ -5,10 +5,25 @@
     import { PLANS } from '$lib/pricing.js';
     import { studioWriteAccess, GRACE_PERIOD_DAYS } from '$lib/subscription.js';
     import NavBar from '$lib/components/NavBar.svelte';
+    import AppSidebar from '$lib/components/AppSidebar.svelte';
     import { slideover } from '$lib/slideover.svelte.js';
 
     let { data, form } = $props();
     let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices, actionItems } = $derived(data);
+
+    // UI mirror Phase 1 (flag-gated): sidebar shell replaces the top NavBar
+    // for studio roles; the sidebar search filters the project selector.
+    let mirrorShell = $derived(data.uiMirror === true && role !== 'client');
+    let searchTerm = $state('');
+    onMount(() => {
+        const q = new URLSearchParams(window.location.search).get('q');
+        if (q) searchTerm = q;
+    });
+    let visibleProjects = $derived(
+        searchTerm.trim()
+            ? projects.filter((p) => `${p.project_name ?? ''} ${p.client_email ?? ''}`.toLowerCase().includes(searchTerm.trim().toLowerCase()))
+            : projects
+    );
     // Svelte's JS transitions ignore the CSS reduced-motion kill-switch, so
     // gate their durations here: reduced motion means instant, not animated.
     const reduceMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -257,6 +272,15 @@
 <svelte:window onresize={positionSeg} />
 <div class="app-layout">
     <div class="background-mesh"></div>
+    {#if mirrorShell}
+        <AppSidebar
+            active="dashboard"
+            studioName={userProfile?.studio_name || 'Mise Portal'}
+            cardSubline={user?.email ?? ''}
+            searchValue={searchTerm}
+            onSearch={(q) => (searchTerm = q)}
+        />
+    {:else}
     <NavBar
         brandName={userProfile?.studio_name || 'Mise Portal'}
         extraLinks={role !== 'client' ? [{ href: '/dashboard/new', label: 'New project' }] : []}
@@ -264,8 +288,9 @@
         avatarUrl={userProfile?.avatar_url ?? user?.user_metadata?.avatar_url ?? user?.user_metadata?.picture ?? ''}
         isClient={role === 'client'}
     />
+    {/if}
 
-    <main class="main-content fade-in-up">
+    <main class="main-content fade-in-up" class:mirror-fluid={mirrorShell}>
         <section class="welcome-header">
             <div class="welcome-text">
                 <h1>Overview</h1>
@@ -445,7 +470,7 @@
                         {#if projects.length > 1}
                             <div class="project-seg" role="radiogroup" aria-label="Select a project" bind:this={segWrap}>
                                 <span class="seg-indicator" aria-hidden="true" bind:this={segIndicator}></span>
-                                {#each projects as p, i}
+                                {#each visibleProjects as p, i}
                                     <button
                                         type="button"
                                         role="radio"
@@ -648,6 +673,8 @@
     }
 
     .main-content { max-width: 1200px; margin: 0 auto; padding: 3rem 2rem; }
+    /* UI mirror layout principle: fluid full-width beside the shell. */
+    .main-content.mirror-fluid { max-width: none; }
     .fade-in-up { animation: fadeInUp 0.3s var(--ease-out) forwards; }
     @keyframes fadeInUp {
         from { opacity: 0; transform: translateY(16px); }

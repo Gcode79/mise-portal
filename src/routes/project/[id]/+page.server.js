@@ -27,6 +27,7 @@ import { sendEmail, portalBaseUrl, sendContractEmail, notifyStudioContractSigned
 import { getUserRole, ROLE_CLIENT } from '$lib/roles.js';
 import { isArchivedProject } from '$lib/projectGuards.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
+import { isFeatureEnabled, FLAG_UI_MIRROR } from '$lib/features.js';
 
 /**
  * Entitlement for this project is decided by canAccessProject() in
@@ -371,6 +372,8 @@ export const load = async ({ params, cookies, locals }) => {
 
 	return {
 		project,
+		// UI mirror Phase 1 (flag-gated, default off): shell + tabs + panels + pills.
+		uiMirror: await isFeatureEnabled(FLAG_UI_MIRROR),
 		clientSuspended: !!project.client_suspended,
 		deliverable: deliverable || null,
 		vaultFiles: vaultRows || [],

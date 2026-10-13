@@ -42,6 +42,7 @@
     --ink-4: rgba(250, 250, 250, 0.38);
     --color-scheme: dark;
     --accent: #7DD3FC;
+    --gold: #D4A546; /* brand gold (logo mark, endcard) — constant across themes */
     --shadow-soft: 0 0.5rem 2rem rgba(0, 0, 0, 0.5);
     --menu-bg: rgba(24, 24, 27, 0.92);
     /* Premium token layer — the site-wide feel system (set 2026-09-30).
@@ -102,6 +103,7 @@
     --ink-4: rgba(20, 22, 25, 0.38);
     --color-scheme: light;
     --accent: #0284C7;
+    --gold: #D4A546;
     --shadow-soft: 0 0.5rem 2rem rgba(20, 22, 25, 0.12);
     --menu-bg: rgba(255, 255, 255, 0.94);
     /* Type scale — max 3-4 per screen. Hierarchy via color/opacity, not size.

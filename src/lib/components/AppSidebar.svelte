@@ -1,0 +1,276 @@
+<!-- src/lib/components/AppSidebar.svelte
+     UI mirror Phase 1 — the app shell's left sidebar (governing study
+     anatomy): logo block, one search field under it, icon nav mapped to
+     real features, a lower expandable group (Notifications, Settings),
+     and the studio/user card pinned at the bottom. The shell is fixed;
+     only `active` and the contextual project links change per section.
+     Tokens only — no palette of its own. Hidden on narrow screens; the
+     page's own chrome remains the mobile path. -->
+<script>
+	import { goto } from '$app/navigation';
+
+	/**
+	 * @type {{
+	 *   active?: string,
+	 *   studioName?: string,
+	 *   cardSubline?: string,
+	 *   projectId?: string | null,
+	 *   searchValue?: string,
+	 *   onSearch?: ((term: string) => void) | null
+	 * }}
+	 */
+	let {
+		active = 'dashboard',
+		studioName = 'Mise Portal',
+		cardSubline = 'Studio',
+		projectId = null,
+		searchValue = '',
+		onSearch = null
+	} = $props();
+
+	let term = $state('');
+	$effect(() => {
+		term = searchValue;
+	});
+
+	let openGroup = $state(/** @type {string | null} */ (null));
+
+	// The sidebar is fixed; the page shifts right to meet it. Managed here so
+	// any surface that renders the shell gets the offset for free, and it is
+	// removed again when the shell unmounts (flag flip, navigation away).
+	// Breakpoint matches the sidebar's own hide rule (900px).
+	$effect(() => {
+		const mq = window.matchMedia('(max-width: 900px)');
+		const apply = () => {
+			document.body.style.paddingLeft = mq.matches ? '' : '240px';
+		};
+		apply();
+		mq.addEventListener('change', apply);
+		return () => {
+			mq.removeEventListener('change', apply);
+			document.body.style.paddingLeft = '';
+		};
+	});
+
+	/** @param {string} name */
+	function toggleGroup(name) {
+		openGroup = openGroup === name ? null : name;
+	}
+
+	/** @param {SubmitEvent} e */
+	function submitSearch(e) {
+		e.preventDefault();
+		const q = term.trim();
+		if (onSearch) onSearch(q);
+		else goto(q ? `/dashboard?q=${encodeURIComponent(q)}` : '/dashboard');
+	}
+
+	const initials = $derived(
+		studioName
+			.split(/\s+/)
+			.filter(Boolean)
+			.slice(0, 2)
+			.map((w) => w.charAt(0).toUpperCase())
+			.join('') || 'M'
+	);
+
+	const projectHref = $derived(projectId ? `/project/${projectId}` : '/dashboard');
+	const nav = $derived([
+		{ key: 'dashboard', label: 'Dashboard', href: '/dashboard', d: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
+		{ key: 'projects', label: 'Projects', href: '/dashboard', d: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z' },
+		{ key: 'messages', label: 'Messages', href: projectId ? `${projectHref}#messages` : '/dashboard', d: 'M8 12h8m-8 4h5M21 12a9 9 0 11-4.5-7.8L21 3l-1.2 4.3c.8 1.4 1.2 3 1.2 4.7z' },
+		{ key: 'contracts', label: 'Contracts', href: projectId ? `${projectHref}#agreements` : '/dashboard', d: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
+		{ key: 'invoices', label: 'Invoices', href: projectId ? `${projectHref}#invoices` : '/dashboard', d: 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2z' },
+		{ key: 'vault', label: 'Vault', href: projectId ? `${projectHref}#vault` : '/dashboard', d: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z' },
+		{ key: 'portal', label: 'Client Portal', href: projectHref, d: 'M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 015-3.87m3-1.13a4 4 0 10-4-4m4 4a4 4 0 01-4-4m4 4v.01' }
+	]);
+</script>
+
+<aside class="app-sidebar" aria-label="Studio">
+	<div class="sb-logo">
+		<span class="sb-mark" aria-hidden="true">M</span>
+		<span class="sb-wordmark">Mise Portal</span>
+	</div>
+
+	<form class="sb-search" onsubmit={submitSearch} role="search">
+		<input
+			type="search"
+			bind:value={term}
+			placeholder="Search projects…"
+			aria-label="Search projects"
+		/>
+		<button type="submit" class="sb-search-go" aria-label="Search">⌕</button>
+	</form>
+
+	<nav class="sb-nav">
+		{#each nav as item}
+			<a href={item.href} class="sb-item" class:active={active === item.key} aria-current={active === item.key ? 'page' : undefined}>
+				<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={item.d} /></svg>
+				{item.label}
+			</a>
+		{/each}
+
+		<p class="sb-label">Studio</p>
+
+		<button type="button" class="sb-item sb-group" onclick={() => toggleGroup('notifications')} aria-expanded={openGroup === 'notifications'}>
+			<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>
+			Notifications
+			<span class="sb-chev" class:open={openGroup === 'notifications'}>›</span>
+		</button>
+		{#if openGroup === 'notifications'}
+			<a href="/settings" class="sb-item sb-sub">Email notifications</a>
+		{/if}
+
+		<button type="button" class="sb-item sb-group" onclick={() => toggleGroup('settings')} aria-expanded={openGroup === 'settings'}>
+			<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.3 4.3a1.7 1.7 0 013.4 0 1.7 1.7 0 001.6 1.1l1.7-.3a1.7 1.7 0 012 2l-.8 1.5a1.7 1.7 0 000 1.6l.8 1.5a1.7 1.7 0 01-2 2l-1.7-.3a1.7 1.7 0 00-1.6 1.1 1.7 1.7 0 01-3.4 0 1.7 1.7 0 00-1.6-1.1l-1.7.3a1.7 1.7 0 01-2-2l.8-1.5a1.7 1.7 0 000-1.6L3 8.1a1.7 1.7 0 012-2l1.7.3a1.7 1.7 0 001.6-1.1z" /><circle cx="12" cy="12" r="3" /></svg>
+			Settings
+			<span class="sb-chev" class:open={openGroup === 'settings'}>›</span>
+		</button>
+		{#if openGroup === 'settings'}
+			<a href="/settings" class="sb-item sb-sub">General</a>
+			<a href="/settings/client" class="sb-item sb-sub">Client view</a>
+		{/if}
+	</nav>
+
+	<div class="sb-usercard">
+		<span class="sb-avatar" aria-hidden="true">{initials}</span>
+		<span class="sb-usertext">
+			<span class="sb-username">{studioName}</span>
+			<span class="sb-usersub">{cardSubline}</span>
+		</span>
+	</div>
+</aside>
+
+<style>
+	.app-sidebar {
+		position: fixed;
+		left: 0;
+		top: 0;
+		bottom: 0;
+		width: 240px;
+		z-index: 60;
+		background: var(--bg-soft);
+		border-right: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+	}
+	.sb-logo {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		padding: 1.25rem;
+		border-bottom: 1px solid var(--border);
+	}
+	.sb-mark {
+		width: 2rem;
+		height: 2rem;
+		border-radius: 8px;
+		background: linear-gradient(135deg, var(--gold), #a97e2f);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-family: 'Fraunces', serif;
+		font-weight: 600;
+		color: var(--bg);
+		font-size: 1.0625rem;
+		flex-shrink: 0;
+	}
+	.sb-wordmark { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+	.sb-search {
+		margin: 0.875rem 0.875rem 0.25rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-control);
+		display: flex;
+		align-items: center;
+		padding: 0 0.25rem 0 0.75rem;
+	}
+	.sb-search input {
+		flex: 1;
+		min-width: 0;
+		background: none;
+		border: 0;
+		outline: none;
+		color: var(--ink);
+		font: inherit;
+		font-size: 0.8125rem;
+		padding: 0.5rem 0;
+	}
+	.sb-search input::placeholder { color: var(--ink-4); }
+	.sb-search-go {
+		background: none;
+		border: 0;
+		color: var(--ink-4);
+		cursor: pointer;
+		font-size: 1rem;
+		padding: 0.375rem 0.5rem;
+		line-height: 1;
+	}
+	.sb-nav {
+		flex: 1;
+		padding: 0.625rem 0.75rem;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		overflow-y: auto;
+	}
+	.sb-item {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		padding: 0.5rem 0.75rem;
+		border-radius: var(--radius-control);
+		font-size: 0.875rem;
+		font-weight: 500;
+		color: var(--ink-3);
+		text-decoration: none;
+		cursor: pointer;
+		background: none;
+		border: 0;
+		font-family: inherit;
+		text-align: left;
+		width: 100%;
+	}
+	.sb-item:hover { color: var(--ink); background: var(--surface); }
+	.sb-item.active { background: var(--accent-quiet); color: var(--accent); }
+	.sb-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+	.sb-sub { padding-left: 2.5rem; font-size: 0.8125rem; }
+	.sb-chev { margin-left: auto; font-size: 0.6875rem; color: var(--ink-4); transition: transform 0.15s var(--ease-out); }
+	.sb-chev.open { transform: rotate(90deg); }
+	.sb-label {
+		font-size: 0.625rem;
+		font-weight: 700;
+		letter-spacing: 0.09em;
+		text-transform: uppercase;
+		color: var(--ink-4);
+		padding: 0.875rem 0.75rem 0.25rem;
+		margin: 0;
+	}
+	.sb-usercard {
+		border-top: 1px solid var(--border);
+		padding: 0.875rem 1rem;
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+	}
+	.sb-avatar {
+		width: 34px;
+		height: 34px;
+		border-radius: 50%;
+		background: var(--accent-quiet);
+		border: 1px solid var(--accent-line);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 0.75rem;
+		font-weight: 700;
+		color: var(--accent);
+		flex-shrink: 0;
+	}
+	.sb-usertext { display: flex; flex-direction: column; min-width: 0; }
+	.sb-username { font-size: 0.8125rem; font-weight: 600; color: var(--ink); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.sb-usersub { font-size: 0.6875rem; color: var(--ink-4); }
+	@media (max-width: 900px) {
+		.app-sidebar { display: none; }
+	}
+</style>
