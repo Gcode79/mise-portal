@@ -12,6 +12,7 @@
 	import { getClientActionState, getVisibleTabs, getMirrorTabs, isMirrorPanelTab } from '$lib/clientPortal.js';
 	import AppSidebar from '$lib/components/AppSidebar.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
+	import ActivityRail from '$lib/components/ActivityRail.svelte';
 	import { onMount } from 'svelte';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
@@ -744,6 +745,10 @@
 			cardSubline={data.project.project_name ?? 'Studio'}
 			projectId={data.project.id}
 		/>
+	{/if}
+
+	{#if mirror && data.project}
+		<ActivityRail activities={data.activities ?? []} isClient={isClientViewer} />
 	{/if}
 
 	{#if mirror && panelOpen}

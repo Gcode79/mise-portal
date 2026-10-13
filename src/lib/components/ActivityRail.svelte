@@ -1,0 +1,201 @@
+<!-- src/lib/components/ActivityRail.svelte
+     UI mirror — the Activity Timeline rail (governing study, addendum #3).
+     A FULL-HEIGHT side panel: header + collapse chevron; entries carry the
+     time in its own left column, a node on one continuous line, a bold
+     title, and a 1–2 line detail truncated with ellipsis. Dense by design
+     (~9–10 milestones visible at once); the list scrolls internally, the
+     page never scrolls for the rail. Events are project_activities rows —
+     server-written facts only; client viewers get the client-safe subset
+     (see activityFeed.js). On narrow screens the rail stacks in flow and
+     starts collapsed to a header bar. -->
+<script>
+	import { onMount } from 'svelte';
+	import { buildRailEntries } from '$lib/activityFeed.js';
+
+	/**
+	 * @type {{
+	 *   activities?: Array<any>,
+	 *   isClient?: boolean,
+	 *   title?: string
+	 * }}
+	 */
+	let { activities = [], isClient = false, title = 'Activity' } = $props();
+
+	let entries = $derived(buildRailEntries(activities, { isClient }));
+	let collapsed = $state(false);
+
+	onMount(() => {
+		if (window.matchMedia('(max-width: 1100px)').matches) collapsed = true;
+	});
+
+	// Desktop: the rail owns the right edge, so the page composes beside it
+	// (edge to edge: sidebar + content + rail). Narrow screens render the
+	// rail in flow — no body offset there.
+	$effect(() => {
+		const mq = window.matchMedia('(min-width: 1101px)');
+		const apply = () => {
+			document.body.style.paddingRight = mq.matches ? (collapsed ? '52px' : '320px') : '';
+		};
+		apply();
+		mq.addEventListener('change', apply);
+		return () => {
+			mq.removeEventListener('change', apply);
+			document.body.style.paddingRight = '';
+		};
+	});
+</script>
+
+<aside class="activity-rail" class:collapsed aria-label="Activity timeline">
+	<header class="ar-head">
+		<h2>{title}</h2>
+		<button
+			type="button"
+			class="ar-chev"
+			onclick={() => (collapsed = !collapsed)}
+			aria-expanded={!collapsed}
+			aria-label={collapsed ? 'Expand activity timeline' : 'Collapse activity timeline'}
+		>{collapsed ? '‹' : '›'}</button>
+	</header>
+
+	{#if !collapsed}
+		<div class="ar-list">
+			{#if entries.length === 0}
+				<p class="ar-empty">No activity yet.</p>
+			{:else}
+				{#each entries as e, i (e.id ?? i)}
+					<div class="ar-entry">
+						<div class="ar-time">
+							<span class="ar-day">{e.day}</span>
+							<span class="ar-clock">{e.time}</span>
+						</div>
+						<div class="ar-spine">
+							<span class="ar-dot" data-tone={e.tone} class:live={i === 0 && e.tone === 'success'}></span>
+						</div>
+						<div class="ar-body">
+							<p class="ar-title">{e.title}</p>
+							{#if e.detail}<p class="ar-detail">{e.detail}</p>{/if}
+						</div>
+					</div>
+				{/each}
+			{/if}
+		</div>
+	{/if}
+</aside>
+
+<style>
+	.activity-rail {
+		position: fixed;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		width: 320px;
+		z-index: 40;
+		background: var(--bg-soft);
+		border-left: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+	}
+	.activity-rail.collapsed { width: 52px; }
+	.ar-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding: 1.125rem 1.125rem 0.875rem;
+		border-bottom: 1px solid var(--border);
+		flex-shrink: 0;
+	}
+	/* Desktop collapsed = a slim strip: chevron only, title hidden. */
+	@media (min-width: 1101px) {
+		.activity-rail.collapsed .ar-head { justify-content: center; padding: 1.125rem 0.25rem 0.875rem; }
+		.activity-rail.collapsed .ar-head h2 { display: none; }
+	}
+	.ar-head h2 { margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
+	.ar-chev {
+		background: var(--surface-2);
+		border: 1px solid var(--border-2);
+		color: var(--ink-3);
+		width: 26px;
+		height: 26px;
+		border-radius: 7px;
+		cursor: pointer;
+		font-size: 0.875rem;
+		line-height: 1;
+		flex-shrink: 0;
+	}
+	.ar-chev:hover { color: var(--ink); }
+	.ar-list { flex: 1; overflow-y: auto; padding: 1rem 1.125rem 1.25rem; }
+	.ar-empty { margin: 0; font-size: 0.8125rem; color: var(--ink-4); }
+	.ar-entry {
+		display: grid;
+		grid-template-columns: 4.25rem 1.25rem 1fr;
+		gap: 0 0.5rem;
+		position: relative;
+		padding-bottom: 1.05rem;
+	}
+	.ar-entry:last-child { padding-bottom: 0; }
+	/* The one continuous line: runs through the spine column, stopping at
+	   the last node. */
+	.ar-entry::before {
+		content: '';
+		position: absolute;
+		left: calc(4.25rem + 0.5rem + 0.625rem - 1px);
+		top: 0.55rem;
+		bottom: -0.2rem;
+		width: 2px;
+		background: var(--border);
+	}
+	.ar-entry:last-child::before { display: none; }
+	.ar-time { display: flex; flex-direction: column; align-items: flex-end; padding-top: 0.05rem; }
+	.ar-day {
+		font-size: 0.5625rem;
+		font-weight: 700;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+		color: var(--ink-4);
+		white-space: nowrap;
+	}
+	.ar-clock { font-size: 0.6875rem; color: var(--ink-3); white-space: nowrap; margin-top: 0.125rem; }
+	.ar-spine { display: flex; justify-content: center; position: relative; z-index: 1; }
+	.ar-dot {
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		border: 3px solid var(--bg-soft);
+		background: #3f3f46;
+		margin-top: 0.15rem;
+		flex-shrink: 0;
+		box-sizing: content-box;
+	}
+	.ar-dot[data-tone='success'] { background: var(--ok); }
+	.ar-dot[data-tone='warning'] { background: var(--warn); }
+	.ar-dot[data-tone='danger'] { background: var(--err); }
+	.ar-dot[data-tone='info'] { background: var(--accent); }
+	.ar-dot.live { box-shadow: 0 0 0 3px var(--ok-quiet); }
+	.ar-body { min-width: 0; }
+	.ar-title { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--ink); line-height: 1.35; }
+	.ar-detail {
+		margin: 0.15rem 0 0;
+		font-size: 0.75rem;
+		line-height: 1.45;
+		color: var(--ink-4);
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	@media (max-width: 1100px) {
+		.activity-rail {
+			position: static;
+			width: auto;
+			height: auto;
+			max-height: 480px;
+			border-left: 0;
+			border: 1px solid var(--border);
+			border-radius: var(--radius-card);
+			margin-top: 1.375rem;
+		}
+		.activity-rail.collapsed { width: auto; max-height: none; }
+	}
+</style>
