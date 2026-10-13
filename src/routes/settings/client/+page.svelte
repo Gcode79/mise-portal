@@ -109,7 +109,7 @@
 	<title>Settings — Mise Portal</title>
 </svelte:head>
 
-<section class="settings-page">
+<section class="settings-page" class:mirror-on={data.uiMirror === true}>
 	<div class="settings-inner">
 		<header class="settings-header">
 			<p class="eyebrow">Account</p>
@@ -351,6 +351,12 @@
 		color: var(--ink);
 		padding: 2.5rem 1.25rem 5rem;
 	}
+	/* UI mirror treatment: fluid layout + the mirror display face.
+	   Flag off: none of this applies. */
+	.settings-page.mirror-on { padding: 2rem 2.5rem 4rem; }
+	.settings-page.mirror-on .settings-inner { max-width: none; }
+	.settings-page.mirror-on .settings-header h1,
+	.settings-page.mirror-on .panel h2 { font-family: 'Inter', -apple-system, sans-serif; }
 	.settings-inner {
 		max-width: 680px;
 		margin: 0 auto;
