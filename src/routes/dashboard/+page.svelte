@@ -6,6 +6,7 @@
     import { studioWriteAccess, GRACE_PERIOD_DAYS } from '$lib/subscription.js';
     import NavBar from '$lib/components/NavBar.svelte';
     import AppSidebar from '$lib/components/AppSidebar.svelte';
+    import ActivityRail from '$lib/components/ActivityRail.svelte';
     import { slideover } from '$lib/slideover.svelte.js';
 
     let { data, form } = $props();
@@ -280,6 +281,7 @@
             searchValue={searchTerm}
             onSearch={(q) => (searchTerm = q)}
         />
+        <ActivityRail activities={activities ?? []} />
     {:else}
     <NavBar
         brandName={userProfile?.studio_name || 'Mise Portal'}

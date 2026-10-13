@@ -28,7 +28,9 @@ const SUCCESS_TYPES = new Set([
 	'invoice_paid',
 	'dispute_won',
 	// Written by the resumeClient dashboard action: access restored.
-	'client_reinstated'
+	'client_reinstated',
+	// A signed agreement is forward progress (rail + dashboard feed).
+	'contract_signed'
 ]);
 
 /** Action types that are negative or destructive. Red dot. */

@@ -370,10 +370,30 @@ export const load = async ({ params, cookies, locals }) => {
 		}
 	}
 
+	// Activity rail feed (UI mirror): this project's project_activities,
+	// newest first, read through the RLS client so each viewer only sees
+	// what their membership allows. Best-effort — the rail never fails the
+	// page; an empty feed renders an honest empty state.
+	/** @type {Array<any>} */
+	let activityRows = [];
+	try {
+		const { data: acts } = await supabase
+			.from('project_activities')
+			.select('id, action_type, description, created_at')
+			.eq('project_id', project.id)
+			.order('created_at', { ascending: false })
+			.limit(30);
+		activityRows = acts || [];
+	} catch (actErr) {
+		console.error('activity feed lookup failed:', /** @type {any} */ (actErr)?.message);
+		activityRows = [];
+	}
+
 	return {
 		project,
 		// UI mirror Phase 1 (flag-gated, default off): shell + tabs + panels + pills.
 		uiMirror: await isFeatureEnabled(FLAG_UI_MIRROR),
+		activities: activityRows,
 		clientSuspended: !!project.client_suspended,
 		deliverable: deliverable || null,
 		vaultFiles: vaultRows || [],
