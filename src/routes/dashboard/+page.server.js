@@ -4,6 +4,7 @@ import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
+import { isFeatureEnabled, FLAG_UI_MIRROR } from '$lib/features.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ locals }) => {
@@ -334,7 +335,9 @@ export const load = async ({ locals }) => {
         // an empty list. `owned` is the agency/admin-owned count, which is what
         // the first-run copy is about — a client seeing someone else's project in
         // the list is not a first-run situation.
-        ownedProjectCount: role === ROLE_ADMIN || role === ROLE_AGENCY ? (projects || []).length : 0
+        ownedProjectCount: role === ROLE_ADMIN || role === ROLE_AGENCY ? (projects || []).length : 0,
+        // UI mirror Phase 1 (flag-gated, default off): sidebar shell + search.
+        uiMirror: await isFeatureEnabled(FLAG_UI_MIRROR)
     };
 };
 

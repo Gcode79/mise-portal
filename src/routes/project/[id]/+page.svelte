@@ -9,13 +9,20 @@
 	import { inkForBrand } from '$lib/contrast.js';
 	import { timeAgo } from '$lib/standing.js';
 	import { invalidateAll } from '$app/navigation';
-	import { getClientActionState, getVisibleTabs } from '$lib/clientPortal.js';
+	import { getClientActionState, getVisibleTabs, getMirrorTabs, isMirrorPanelTab } from '$lib/clientPortal.js';
+	import AppSidebar from '$lib/components/AppSidebar.svelte';
+	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { onMount } from 'svelte';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
 	// brand color — white text on a light brand would be unreadable).
 	let brandInk = $derived(inkForBrand(brand.brandColor));
-	let activeTab = $state('vault');
+	// UI mirror Phase 1 (flag-gated, default off). When on: Overview is the
+	// base page and the other workspace tabs present as centered panels.
+	const mirror = $derived(data.uiMirror === true);
+	// svelte-ignore state_referenced_locally -- intentional snapshot: the
+	// initial tab is chosen once from the flag; it does not track data.
+	let activeTab = $state(data.uiMirror === true ? 'overview' : 'vault');
 	let previewOpen = $state(false);
 	// Tab indicator — sliding underline (250ms, research-backed)
 	/** @type {HTMLElement | null} */
@@ -170,9 +177,133 @@
 		isClientViewer ? getClientActionState(data.invoices ?? [], data.contracts ?? [], data.vaultFiles ?? []) : null
 	);
 
+	// ── UI mirror Phase 1 ──────────────────────────────────────────────────
+	// Tab rule: Overview is the base page (everything in play); Messages,
+	// Invoices, Files, Contracts are centered pop-out panels over it. The
+	// tabs stay real routes — the hash IS the route (#messages etc.), so a
+	// panel is deep-linkable and the back button dismisses it. Panel
+	// presentation follows the SlideOver contract: honestly chromed,
+	// dismissal restores the exact prior state, ESC/backdrop close, and the
+	// page beneath never navigates while a panel lives.
+	let mirrorTabs = $derived(getMirrorTabs());
+	let panelOpen = $derived(mirror && isMirrorPanelTab(activeTab));
+	let panelTitle = $derived(mirrorTabs.find(([k]) => k === activeTab)?.[1] ?? '');
+	const PANEL_SUBTITLES = {
+		messages: 'Questions / feedback for this project',
+		invoices: 'Billing for this project',
+		vault: 'Project files & deliverables',
+		agreements: 'Agreements & intake for this project'
+	};
+	let panelSubtitle = $derived(PANEL_SUBTITLES[/** @type {keyof typeof PANEL_SUBTITLES} */ (activeTab)] ?? '');
+
+	/** @type {HTMLDivElement | null} */
+	let panelBodyEl = $state(null);
+	/** @type {HTMLButtonElement | null} */
+	let panelCloseBtn = $state(null);
+	/** Section elements by tab key, for the panel teleport. @type {Record<string, HTMLElement>} */
+	const sectionEls = {};
+	/** Original DOM homes of teleported sections. @type {Record<string, { parent: Node | null, next: Node | null }>} */
+	const sectionHome = {};
+
+	function closeMirrorPanel() {
+		activeTab = 'overview';
+		history.replaceState(null, '', window.location.pathname + window.location.search);
+	}
+	/** @param {string} key */
+	function openMirrorTab(key) {
+		activeTab = key;
+		const url = key === 'overview' ? window.location.pathname + window.location.search : `#${key}`;
+		history.pushState(null, '', url);
+	}
+
+	// Hash is the panel route (mirror only): load + back/forward + sidebar
+	// deep links all sync through here.
+	onMount(() => {
+		if (!mirror) return;
+		const applyHash = () => {
+			const hash = window.location.hash.replace('#', '');
+			const keys = getMirrorTabs().map(([k]) => k);
+			if (hash && keys.includes(hash)) activeTab = hash;
+			else if (!hash) activeTab = 'overview';
+		};
+		applyHash();
+		window.addEventListener('hashchange', applyHash);
+		return () => window.removeEventListener('hashchange', applyHash);
+	});
+
+	// Teleport the active section into the centered panel; restore it to its
+	// exact home on close. The section's own state, forms, and timers are
+	// untouched — only its parent changes.
+	$effect(() => {
+		if (!mirror || !panelOpen || !panelBodyEl) return;
+		const key = activeTab;
+		const el = sectionEls[key];
+		if (!el) return;
+		if (!sectionHome[key]) sectionHome[key] = { parent: el.parentNode, next: el.nextSibling };
+		panelBodyEl.appendChild(el);
+		document.documentElement.style.overflow = 'hidden';
+		panelCloseBtn?.focus();
+		return () => {
+			document.documentElement.style.overflow = '';
+			const home = sectionHome[key];
+			if (home?.parent) home.parent.insertBefore(el, home.next);
+		};
+	});
+
+	// ESC dismisses the panel (SlideOver contract rule 3).
+	$effect(() => {
+		if (!mirror || !panelOpen) return;
+		/** @param {KeyboardEvent} e */
+		const onKey = (e) => {
+			if (e.key === 'Escape') closeMirrorPanel();
+		};
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
+	});
+
+	// Overview derivations — everything in play, from data already loaded.
+	let overviewInvoices = $derived(/** @type {Array<any>} */ (data.invoices ?? []));
+	let overviewContracts = $derived(/** @type {Array<any>} */ (data.contracts ?? []));
+	let overviewVaultFiles = $derived(/** @type {Array<any>} */ (data.vaultFiles ?? []));
+	let overviewRevenueCents = $derived(
+		overviewInvoices.filter((i) => i.status === 'paid').reduce((sum, i) => sum + (i.amount_cents ?? 0), 0)
+	);
+	let overviewPendingCount = $derived(
+		overviewInvoices.filter((i) => i.status === 'sent' || i.status === 'overdue').length
+	);
+	let overviewActiveContracts = $derived(
+		overviewContracts.filter((c) => c.status === 'signed' || c.status === 'sent').length
+	);
+	let overviewRecentInvoices = $derived(overviewInvoices.slice(0, 3));
+	let overviewLockedCount = $derived(overviewVaultFiles.filter((f) => !f.released_at).length);
+	// Bookings has no mirror tab — its section joins the Overview base under
+	// the same visibility rule the old tab list used.
+	let bookingsInOverview = $derived(!isClientViewer || (data.bookings ?? []).length > 0);
+	/** @param {string} s @returns {'paid' | 'pending' | 'overdue' | 'done'} */
+	function invPillVariant(s) {
+		return s === 'paid' ? 'paid' : s === 'overdue' ? 'overdue' : s === 'sent' ? 'pending' : 'done';
+	}
+	/** @param {string} s */
+	function invPillLabel(s) {
+		return s === 'paid' ? 'Paid' : s === 'sent' ? 'Pending' : s === 'overdue' ? 'Overdue' : invoiceStatusLabel(s);
+	}
+	/** @param {number} cents */
+	function formatMoneyCents(cents) {
+		return `$${(cents / 100).toFixed(2)}`;
+	}
+
 	// Guard: if the active tab isn't in the visible list (e.g., Bookings removed
 	// for clients), fall back to Vault so the content area never goes blank.
+	// Under the mirror, valid keys are the mirror tabs (plus 'bookings', whose
+	// section lives in the Overview base) and the fallback is Overview.
 	$effect(() => {
+		if (mirror) {
+			const keys = getMirrorTabs().map((t) => t[0]);
+			if (!keys.includes(activeTab) && activeTab !== 'bookings') {
+				activeTab = 'overview';
+			}
+			return;
+		}
 		const keys = visibleTabs.map((t) => t[0]);
 		if (!keys.includes(activeTab)) {
 			activeTab = 'vault';
@@ -563,15 +694,27 @@
 	{/if}
 
 	<nav class="portal-tabs" aria-label="Project sections" bind:this={tabsNav}>
-		{#each visibleTabs as [key, label]}
-			<button
-				type="button"
-				class="portal-tab"
-				class:active={activeTab === key}
-				data-tab={key}
-				onclick={() => (activeTab = key)}
-			>{label}</button>
-		{/each}
+		{#if mirror}
+			{#each mirrorTabs as [key, label]}
+				<button
+					type="button"
+					class="portal-tab"
+					class:active={activeTab === key}
+					data-tab={key}
+					onclick={() => openMirrorTab(key)}
+				>{label}</button>
+			{/each}
+		{:else}
+			{#each visibleTabs as [key, label]}
+				<button
+					type="button"
+					class="portal-tab"
+					class:active={activeTab === key}
+					data-tab={key}
+					onclick={() => (activeTab = key)}
+				>{label}</button>
+			{/each}
+		{/if}
 		<span class="tab-indicator" bind:this={tabIndicator}></span>
 	</nav>
 
@@ -594,7 +737,74 @@
 		</div>
 	{/if}
 
-	<div hidden={activeTab !== 'vault'}>
+	{#if mirror && !isClientViewer && data.project}
+		<AppSidebar
+			active="projects"
+			studioName={brand.studioName || 'Mise Portal'}
+			cardSubline={data.project.project_name ?? 'Studio'}
+			projectId={data.project.id}
+		/>
+	{/if}
+
+	{#if mirror && panelOpen}
+		<div class="mirror-scrim" role="presentation" onclick={closeMirrorPanel}></div>
+		<div class="mirror-panel" role="dialog" aria-modal="true" aria-label={panelTitle}>
+			<header class="mirror-panel-head">
+				<div>
+					<h2>{panelTitle}</h2>
+					{#if panelSubtitle}<p>{panelSubtitle}</p>{/if}
+				</div>
+				<button type="button" class="mirror-panel-x" bind:this={panelCloseBtn} onclick={closeMirrorPanel} aria-label="Close panel">✕</button>
+			</header>
+			<div class="mirror-panel-body" bind:this={panelBodyEl}></div>
+		</div>
+	{/if}
+
+	{#if mirror && activeTab === 'overview'}
+		<div class="mirror-overview">
+			<div class="mirror-metrics">
+				<div class="mirror-metric"><p>Total Revenue</p><b>{formatMoneyCents(overviewRevenueCents)}</b></div>
+				<div class="mirror-metric"><p>Pending Invoices</p><b>{overviewPendingCount}</b></div>
+				<div class="mirror-metric"><p>Active Contracts</p><b>{overviewActiveContracts}</b></div>
+				<div class="mirror-metric"><p>Vault Files</p><b>{overviewVaultFiles.length}</b></div>
+			</div>
+			<div class="mirror-card">
+				<div class="mirror-card-h">
+					<h2>Recent Invoices</h2>
+					<button type="button" class="mirror-link" onclick={() => openMirrorTab('invoices')}>View all</button>
+				</div>
+				{#if overviewRecentInvoices.length === 0}
+					<p class="mirror-empty">No invoices yet.</p>
+				{:else}
+					{#each overviewRecentInvoices as inv}
+						<div class="mirror-row">
+							<div>
+								<p class="mirror-row-t">{inv.milestone_title || 'Invoice'}</p>
+								<p class="mirror-row-s">{formatMoneyCents(inv.amount_cents ?? 0)}</p>
+							</div>
+							<StatusPill variant={invPillVariant(inv.status)} label={invPillLabel(inv.status)} />
+						</div>
+					{/each}
+				{/if}
+			</div>
+			<div class="mirror-card">
+				<div class="mirror-card-h">
+					<h2>Vault</h2>
+					<button type="button" class="mirror-link" onclick={() => openMirrorTab('vault')}>Open files</button>
+				</div>
+				<div class="mirror-row">
+					<p class="mirror-row-t">{overviewLockedCount} locked · {overviewVaultFiles.length - overviewLockedCount} released</p>
+					{#if overviewLockedCount > 0}
+						<StatusPill variant="locked" label="Locked" />
+					{:else if overviewVaultFiles.length > 0}
+						<StatusPill variant="released" label="Released" />
+					{/if}
+				</div>
+			</div>
+		</div>
+	{/if}
+
+	<div id="section-vault" bind:this={sectionEls.vault} hidden={activeTab !== 'vault'}>
 
 	{#if data.deliverable}
 	<!-- Deliverable, invoice-row style. The preview opens as a slide-out panel. -->
@@ -743,7 +953,7 @@
 	</section>
 	</div>
 
-	<div hidden={activeTab !== 'bookings'}>
+	<div hidden={mirror ? !(bookingsInOverview && (activeTab === 'overview' || activeTab === 'bookings')) : activeTab !== 'bookings'}>
 		<section class="card">
 			<h2 class="section-title">Bookings</h2>
 			{#if data.project?.booking_url}
@@ -916,7 +1126,7 @@
 		</div>
 	{/if}
 
-	<div hidden={activeTab !== 'invoices'}>
+	<div id="section-invoices" bind:this={sectionEls.invoices} hidden={activeTab !== 'invoices'}>
 	<!--
 		Invoices. The studio issues against the project; the client pays through
 		Stripe Checkout. A verified payment flips the invoice to paid and
@@ -1093,9 +1303,13 @@
 									{/if}
 								</td>
 								<td>
-									<span class="pill {inv.status === 'paid' ? 'pill-success' : inv.status === 'overdue' ? 'pill-error' : inv.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
-										{invoiceStatusLabel(inv.status)}
-									</span>
+									{#if mirror}
+										<StatusPill variant={invPillVariant(inv.status)} label={invoiceStatusLabel(inv.status)} />
+									{:else}
+										<span class="pill {inv.status === 'paid' ? 'pill-success' : inv.status === 'overdue' ? 'pill-error' : inv.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
+											{invoiceStatusLabel(inv.status)}
+										</span>
+									{/if}
 									{#if inv.payment_state === 'pending'}
 										<span class="pill pill-warning" title="You started checkout for this invoice — no payment has been taken yet">
 											Payment pending
@@ -1149,7 +1363,7 @@
 	</section>
 	</div>
 
-	<div hidden={activeTab !== 'agreements'}>
+	<div id="section-agreements" bind:this={sectionEls.agreements} hidden={activeTab !== 'agreements'}>
 		<!--
 		Contracts. Studio drafts and sends; the client signs in the portal
 		by typing their full name. Signing stores a sha256 over the frozen
@@ -1409,7 +1623,7 @@
 	{/if}
 	</div>
 
-	<div hidden={activeTab !== 'messages'}>
+	<div id="section-messages" bind:this={sectionEls.messages} hidden={activeTab !== 'messages'}>
 		<section class="messages-section" aria-label="Project messages">
 			<div class="section-head">
 				<div>
@@ -2522,5 +2736,122 @@
 			/* Keep input visible above the mobile keyboard */
 			padding-bottom: env(safe-area-inset-bottom, 0.5rem);
 		}
+	}
+
+	/* ── UI mirror Phase 1 ───────────────────────────────────────────────
+	   Centered pop-out panels over a scrim (tab rule) + Overview base.
+	   Geometry and motion follow the preview reference and the SlideOver
+	   contract: decisive motion (220ms), still content. Tokens only. */
+	.mirror-scrim {
+		position: fixed;
+		inset: 0;
+		background: rgba(0, 0, 0, 0.55);
+		backdrop-filter: blur(2px);
+		z-index: 9000;
+		animation: mirrorFade 0.18s var(--ease-out);
+	}
+	.mirror-panel {
+		position: fixed;
+		left: 50%;
+		top: 50%;
+		transform: translate(-50%, -50%);
+		width: min(880px, 94vw);
+		height: min(660px, 88vh);
+		z-index: 9001;
+		background: var(--bg-raise);
+		border: 1px solid var(--border-2);
+		border-radius: 16px;
+		box-shadow: var(--shadow-overlay);
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+		animation: mirrorPop var(--dur-modal) var(--ease-out);
+	}
+	.mirror-panel-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 1.125rem 1.375rem;
+		border-bottom: 1px solid var(--border);
+		flex-shrink: 0;
+	}
+	.mirror-panel-head h2 { margin: 0; font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+	.mirror-panel-head p { margin: 0.1875rem 0 0; font-size: 0.75rem; color: var(--ink-4); }
+	.mirror-panel-x {
+		background: var(--surface-2);
+		border: 1px solid var(--border-2);
+		color: var(--ink-2);
+		width: 30px;
+		height: 30px;
+		border-radius: 8px;
+		cursor: pointer;
+		font-size: 0.875rem;
+		line-height: 1;
+		flex-shrink: 0;
+	}
+	.mirror-panel-x:hover { color: var(--ink); }
+	.mirror-panel-body { padding: 1.125rem 1.375rem; overflow-y: auto; flex: 1; }
+	@keyframes mirrorPop {
+		from { opacity: 0; transform: translate(-50%, -48%) scale(0.985); }
+		to { opacity: 1; transform: translate(-50%, -50%); }
+	}
+	@keyframes mirrorFade { from { opacity: 0; } to { opacity: 1; } }
+	.mirror-overview { display: flex; flex-direction: column; gap: 1.375rem; }
+	.mirror-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.875rem; }
+	.mirror-metric {
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-card);
+		padding: 1.125rem;
+	}
+	.mirror-metric p {
+		margin: 0;
+		font-size: 0.6875rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-4);
+	}
+	.mirror-metric b { display: block; font-size: 1.4375rem; margin-top: 0.5rem; letter-spacing: -0.02em; color: var(--ink); }
+	.mirror-card {
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-card);
+		overflow: hidden;
+	}
+	.mirror-card-h {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 1rem 1.25rem;
+		border-bottom: 1px solid var(--border);
+	}
+	.mirror-card-h h2 { margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
+	.mirror-link {
+		background: none;
+		border: 0;
+		padding: 0;
+		font: inherit;
+		font-size: 0.8125rem;
+		font-weight: 500;
+		color: var(--accent);
+		cursor: pointer;
+	}
+	.mirror-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.875rem 1.25rem;
+		border-bottom: 1px solid var(--border);
+	}
+	.mirror-row:last-child { border-bottom: none; }
+	.mirror-row-t { margin: 0; font-size: 0.875rem; font-weight: 500; color: var(--ink); }
+	.mirror-row-s { margin: 0.1875rem 0 0; font-size: 0.75rem; color: var(--ink-4); }
+	.mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: 0.875rem; color: var(--ink-4); }
+	@media (max-width: 900px) {
+		.mirror-metrics { grid-template-columns: repeat(2, 1fr); }
+		.mirror-panel { width: 94vw; height: 88vh; }
 	}
 </style>
