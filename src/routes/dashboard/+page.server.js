@@ -5,6 +5,7 @@ import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
 import { isFeatureEnabled, FLAG_UI_MIRROR } from '$lib/features.js';
+import { daysOverdue } from '$lib/billing.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ locals }) => {
@@ -227,13 +228,15 @@ export const load = async ({ locals }) => {
             
             for (const inv of overdueInvs || []) {
                 const proj = (projects || []).find(p => p.id === inv.project_id);
-                const daysOverdue = Math.floor((Date.now() - new Date(inv.due_at).getTime()) / 86400000);
+                // due_at can be null (invoice issued without terms) — never
+                // fabricate a day count from it (the 20739-days defect).
+                const days = daysOverdue(inv.due_at);
                 actionItems.push({
                     type: 'overdue_invoice',
-                    title: `Invoice overdue ${daysOverdue} days`,
+                    title: days !== null && days > 0 ? `Invoice overdue ${days} days` : 'Invoice overdue',
                     detail: `${proj?.project_name || 'Project'} — $${((inv.amount_cents || 0) / 100).toFixed(2)}`,
                     projectId: inv.project_id,
-                    priority: daysOverdue > 14 ? 'high' : 'medium'
+                    priority: days !== null && days > 14 ? 'high' : 'medium'
                 });
             }
             
@@ -320,6 +323,44 @@ export const load = async ({ locals }) => {
         }
     }
 
+    // UI mirror Overview composition (convergence #1): when the flag is on,
+    // the studio dashboard leads with metric tiles + Recent Invoices +
+    // Vault Files cards (preview v3.3). Best-effort, admin client scoped to
+    // the tenant's own project ids — same pattern as the money glance.
+    const uiMirrorEnabled = await isFeatureEnabled(FLAG_UI_MIRROR);
+    /** @type {any[]} */
+    let mirrorRecentInvoices = [];
+    /** @type {any[]} */
+    let mirrorRecentFiles = [];
+    if (uiMirrorEnabled && (role === ROLE_AGENCY || role === ROLE_ADMIN) && (projects || []).length > 0) {
+        try {
+            const projectIds = (projects || []).map((p) => p.id);
+            /** @type {Object.<string, string>} */
+            const projectNames = {};
+            for (const p of (projects || [])) projectNames[p.id] = p.project_name;
+            const admin = getAdminClient();
+            const { data: recentInvs } = await admin
+                .from('invoices')
+                .select('id, project_id, amount_cents, status, due_at, paid_at, created_at')
+                .in('project_id', projectIds)
+                .order('created_at', { ascending: false })
+                .limit(4);
+            mirrorRecentInvoices = (recentInvs || []).map((/** @type {any} */ inv) => ({ ...inv, project_name: projectNames[inv.project_id] || 'Project' }));
+            const { data: recentFiles } = await admin
+                .from('project_files')
+                .select('id, project_id, file_name, released_at, created_at')
+                .in('project_id', projectIds)
+                .is('deleted_at', null)
+                .order('created_at', { ascending: false })
+                .limit(4);
+            mirrorRecentFiles = (recentFiles || []).map((/** @type {any} */ f) => ({ ...f, project_name: projectNames[f.project_id] || 'Project' }));
+        } catch (e) {
+            console.error('dashboard mirror overview failed:', e);
+            mirrorRecentInvoices = [];
+            mirrorRecentFiles = [];
+        }
+    }
+
     return {
         user,
         role,
@@ -331,13 +372,15 @@ export const load = async ({ locals }) => {
         actionItems,
         archivedProjects,
         outstandingInvoices,
+        mirrorRecentInvoices,
+        mirrorRecentFiles,
         // Agencies with nothing to show get a guided first-run state instead of
         // an empty list. `owned` is the agency/admin-owned count, which is what
         // the first-run copy is about — a client seeing someone else's project in
         // the list is not a first-run situation.
         ownedProjectCount: role === ROLE_ADMIN || role === ROLE_AGENCY ? (projects || []).length : 0,
         // UI mirror Phase 1 (flag-gated, default off): sidebar shell + search.
-        uiMirror: await isFeatureEnabled(FLAG_UI_MIRROR)
+        uiMirror: uiMirrorEnabled
     };
 };
 

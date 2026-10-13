@@ -7,10 +7,11 @@
     import NavBar from '$lib/components/NavBar.svelte';
     import AppSidebar from '$lib/components/AppSidebar.svelte';
     import ActivityRail from '$lib/components/ActivityRail.svelte';
+    import StatusPill from '$lib/components/StatusPill.svelte';
     import { slideover } from '$lib/slideover.svelte.js';
 
     let { data, form } = $props();
-    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices, actionItems } = $derived(data);
+    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices, actionItems, mirrorRecentInvoices, mirrorRecentFiles } = $derived(data);
 
     // UI mirror Phase 1 (flag-gated): sidebar shell replaces the top NavBar
     // for studio roles; the sidebar search filters the project selector.
@@ -32,6 +33,14 @@
     let isAgency = $derived(role === 'admin' || role === 'agency');
     /** @param {number} cents */
     const formatMoney = (cents) => `$${((cents || 0) / 100).toFixed(2)}`;
+    // Mirror Overview helpers (convergence #1) — same pill language as the
+    // project workspace so the product tells one story.
+    /** @param {string} s @returns {'paid' | 'pending' | 'overdue' | 'done'} */
+    const mirrorInvVariant = (s) => (s === 'paid' ? 'paid' : s === 'overdue' ? 'overdue' : s === 'sent' ? 'pending' : 'done');
+    /** @param {string} s */
+    const mirrorInvLabel = (s) => (s === 'paid' ? 'Paid' : s === 'sent' ? 'Pending' : s === 'overdue' ? 'Overdue' : s);
+    /** @param {string | null | undefined} iso */
+    const mirrorShortDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
     // First run: an agency or admin account that owns no projects yet. The
     // settings cards still render — only the workspace card is replaced.
     let isFirstRun = $derived(isAgency && (ownedProjectCount ?? 0) === 0);
@@ -293,6 +302,64 @@
     {/if}
 
     <main class="main-content fade-in-up" class:mirror-fluid={mirrorShell}>
+        {#if mirrorShell && money}
+            <!-- Convergence #1: the dashboard center composes like the
+                 preview Overview — metric tiles, Recent Invoices, Vault
+                 Files as the primary composition. Everything the legacy
+                 dashboard showed remains below (additive). -->
+            <section class="mirror-overview" aria-label="Studio overview">
+                <div class="mirror-tiles">
+                    <div class="mirror-tile"><p>Collected</p><strong>{formatMoney(money.paidCents)}</strong></div>
+                    <div class="mirror-tile"><p>Outstanding</p><strong>{formatMoney(money.pendingCents + money.overdueCents)}</strong></div>
+                    <div class="mirror-tile"><p>Overdue</p><strong>{money.overdueCount}</strong></div>
+                    <div class="mirror-tile"><p>Recovered by Mise</p><strong>{formatMoney(money.recoveredCents)}</strong></div>
+                </div>
+                <div class="mirror-card">
+                    <div class="mirror-card-h"><h2>Recent Invoices</h2></div>
+                    {#if (mirrorRecentInvoices ?? []).length === 0}
+                        <p class="mirror-empty">No invoices yet.</p>
+                    {:else}
+                        {#each mirrorRecentInvoices as inv (inv.id)}
+                            <div class="mirror-row">
+                                <div>
+                                    <p class="mirror-row-t">{inv.project_name}</p>
+                                    <p class="mirror-row-s">{#if inv.status === 'paid' && inv.paid_at}Paid {mirrorShortDate(inv.paid_at)}{:else if inv.due_at}Due {mirrorShortDate(inv.due_at)}{:else}Issued {mirrorShortDate(inv.created_at)}{/if}</p>
+                                </div>
+                                <div class="mirror-row-r">
+                                    <span class="mirror-amt">{formatMoney(inv.amount_cents)}</span>
+                                    <StatusPill variant={mirrorInvVariant(inv.status)} label={mirrorInvLabel(inv.status)} />
+                                </div>
+                            </div>
+                        {/each}
+                    {/if}
+                </div>
+                <div class="mirror-card">
+                    <div class="mirror-card-h"><h2>Vault Files</h2></div>
+                    {#if (mirrorRecentFiles ?? []).length === 0}
+                        <p class="mirror-empty">No files yet.</p>
+                    {:else}
+                        {#each mirrorRecentFiles as f (f.id)}
+                            <div class="mirror-row">
+                                <div class="mirror-file">
+                                    <span class="mirror-fic" class:open={!!f.released_at} aria-hidden="true">
+                                        {#if f.released_at}
+                                            <svg width="19" height="19" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>
+                                        {:else}
+                                            <svg width="19" height="19" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                                        {/if}
+                                    </span>
+                                    <div>
+                                        <p class="mirror-row-t">{f.file_name}</p>
+                                        <p class="mirror-row-s">{f.project_name} · {#if f.released_at}<span class="mirror-rel">Released</span>{:else}Locked{/if}</p>
+                                    </div>
+                                </div>
+                                <StatusPill variant={f.released_at ? 'released' : 'locked'} label={f.released_at ? 'Released' : 'Locked'} />
+                            </div>
+                        {/each}
+                    {/if}
+                </div>
+            </section>
+        {/if}
         <section class="welcome-header">
             <div class="welcome-text">
                 <h1>Overview</h1>
@@ -677,6 +744,33 @@
     .main-content { max-width: 1200px; margin: 0 auto; padding: 3rem 2rem; }
     /* UI mirror layout principle: fluid full-width beside the shell. */
     .main-content.mirror-fluid { max-width: none; }
+    /* Convergence #3 (preview shell): viewport-height composition — the
+       main column scrolls internally at rail/sidebar widths; the page
+       itself does not scroll. */
+    @media (min-width: 1101px) {
+        .main-content.mirror-fluid { height: 100dvh; overflow-y: auto; box-sizing: border-box; }
+    }
+    /* Convergence #1: preview Overview composition (tiles + cards + rows). */
+    .mirror-overview { display: flex; flex-direction: column; gap: 1.375rem; margin-bottom: 2rem; }
+    .mirror-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.875rem; }
+    .mirror-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1.125rem; }
+    .mirror-tile p { margin: 0; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); }
+    .mirror-tile strong { display: block; font-size: 1.4375rem; margin-top: 0.5rem; letter-spacing: -0.02em; color: var(--ink); }
+    .mirror-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+    .mirror-card-h { padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); }
+    .mirror-card-h h2 { margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
+    .mirror-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1.25rem; border-bottom: 1px solid var(--border); }
+    .mirror-row:last-child { border-bottom: none; }
+    .mirror-row-t { margin: 0; font-size: 0.875rem; font-weight: 500; color: var(--ink); }
+    .mirror-row-s { margin: 0.1875rem 0 0; font-size: 0.75rem; color: var(--ink-4); }
+    .mirror-row-r { display: flex; align-items: center; gap: 0.875rem; }
+    .mirror-amt { font-size: 0.875rem; font-weight: 600; color: var(--ink); white-space: nowrap; }
+    .mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: 0.875rem; color: var(--ink-4); }
+    .mirror-file { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+    .mirror-fic { width: 38px; height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--border); }
+    .mirror-fic.open { background: var(--ok-quiet); color: var(--ok); border-color: rgba(74, 222, 128, 0.25); }
+    .mirror-rel { color: var(--ok); }
+    @media (max-width: 900px) { .mirror-tiles { grid-template-columns: repeat(2, 1fr); } }
     .fade-in-up { animation: fadeInUp 0.3s var(--ease-out) forwards; }
     @keyframes fadeInUp {
         from { opacity: 0; transform: translateY(16px); }

@@ -797,14 +797,28 @@
 					<h2>Vault</h2>
 					<button type="button" class="mirror-link" onclick={() => openMirrorTab('vault')}>Open files</button>
 				</div>
-				<div class="mirror-row">
-					<p class="mirror-row-t">{overviewLockedCount} locked · {overviewVaultFiles.length - overviewLockedCount} released</p>
-					{#if overviewLockedCount > 0}
-						<StatusPill variant="locked" label="Locked" />
-					{:else if overviewVaultFiles.length > 0}
-						<StatusPill variant="released" label="Released" />
-					{/if}
-				</div>
+				{#if overviewVaultFiles.length === 0}
+					<p class="mirror-empty">No files yet.</p>
+				{:else}
+					{#each overviewVaultFiles.slice(0, 4) as f (f.id)}
+						<div class="mirror-row">
+							<div class="mirror-file">
+								<span class="mirror-fic" class:open={!!f.released_at} aria-hidden="true">
+									{#if f.released_at}
+										<svg width="19" height="19" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>
+									{:else}
+										<svg width="19" height="19" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+									{/if}
+								</span>
+								<div>
+									<p class="mirror-row-t">{f.file_name}</p>
+									<p class="mirror-row-s">{#if f.released_at}<span class="mirror-rel">Released</span> · {new Date(f.released_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}{:else}Locked — releases when its invoice is paid{/if}</p>
+								</div>
+							</div>
+							<StatusPill variant={f.released_at ? 'released' : 'locked'} label={f.released_at ? 'Released' : 'Locked'} />
+						</div>
+					{/each}
+				{/if}
 			</div>
 		</div>
 	{/if}
@@ -1716,6 +1730,13 @@
 	/* UI mirror layout principle: fluid full-width — the workspace composes
 	   the entire viewport beside the shell; no capped column in dead margins. */
 	.portal-inner.mirror-fluid { max-width: none; }
+	/* Convergence #3 (preview shell): at rail/sidebar widths the page is
+	   viewport-height — the content column scrolls internally, the fixed
+	   sidebar and rail stay full-height. Below 1101px the layout stacks
+	   and the page scrolls normally (the preview does the same ≤900px). */
+	@media (min-width: 1101px) {
+		.portal-inner.mirror-fluid { height: 100dvh; overflow-y: auto; box-sizing: border-box; }
+	}
 	.portal-header {
 		margin-bottom: 1.5rem;
 		border-bottom: 1px solid var(--border);
@@ -2763,8 +2784,9 @@
 		left: 50%;
 		top: 50%;
 		transform: translate(-50%, -50%);
-		width: min(1200px, 95vw);
-		height: min(880px, 92vh);
+		/* Preview v3.3 acceptance size (convergence #6). */
+		width: min(1180px, 96vw);
+		height: min(780px, 90vh);
 		z-index: 9001;
 		background: var(--bg-raise);
 		border: 1px solid var(--border-2);
@@ -2858,21 +2880,36 @@
 	.mirror-row-t { margin: 0; font-size: 0.875rem; font-weight: 500; color: var(--ink); }
 	.mirror-row-s { margin: 0.1875rem 0 0; font-size: 0.75rem; color: var(--ink-4); }
 	.mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: 0.875rem; color: var(--ink-4); }
+	/* Vault file rows (preview v3.3): lock-state icon tile + name + state line. */
+	.mirror-file { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+	.mirror-fic {
+		width: 38px;
+		height: 38px;
+		border-radius: 9px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		background: var(--surface-2);
+		color: var(--ink-3);
+		border: 1px solid var(--border);
+	}
+	.mirror-fic.open { background: var(--ok-quiet); color: var(--ok); border-color: rgba(74, 222, 128, 0.25); }
+	.mirror-rel { color: var(--ok); }
 	@media (max-width: 900px) {
 		.mirror-metrics { grid-template-columns: repeat(2, 1fr); }
-		.mirror-panel { width: 95vw; height: 92vh; }
+		/* Preview v3.3 small-screen panel: still a centered dialog. */
+		.mirror-panel { width: 94vw; height: 88vh; }
 	}
 	@media (max-width: 640px) {
-		/* Mobile: the panel is the screen — stacked full-width, no dialog. */
-		.mirror-panel {
-			left: 0;
-			top: 0;
-			transform: none;
-			width: 100%;
-			height: 100dvh;
-			border: 0;
-			border-radius: 0;
-			animation: mirrorFade 0.18s var(--ease-out);
+		/* Convergence #5: compact mirror tabs + a right-edge fade that
+		   signals the row scrolls, so all five tabs are reachable and
+		   read as reachable at phone width. Mirror-only (legacy tabs
+		   keep their sizing). */
+		.portal-inner.mirror-fluid .portal-tab { padding: 0.55rem 0.6rem; font-size: 0.8125rem; }
+		.portal-inner.mirror-fluid .portal-tabs {
+			mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+			-webkit-mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
 		}
 	}
 </style>

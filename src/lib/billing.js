@@ -135,3 +135,21 @@ export function canTransitionInvoice(from, to) {
 	};
 	return (allowed[from] ?? []).includes(to);
 }
+
+/**
+ * Whole days between an invoice's due date and now — or null when the
+ * due date is missing or unparseable. An invoice can legitimately carry
+ * no due date (issued without terms); callers must render "overdue"
+ * WITHOUT a day count in that case. (2026-10-13 defect: a null due_at
+ * fell through `new Date(null)` = epoch 0 and the dashboard announced
+ * "Invoice overdue 20739 days".) Future due dates clamp to 0.
+ * @param {string | null | undefined} dueAt ISO date/timestamp
+ * @param {number} [nowMs] injectable for tests
+ * @returns {number | null}
+ */
+export function daysOverdue(dueAt, nowMs = Date.now()) {
+	if (!dueAt) return null;
+	const dueMs = new Date(dueAt).getTime();
+	if (!Number.isFinite(dueMs)) return null;
+	return Math.max(0, Math.floor((nowMs - dueMs) / 86400000));
+}
