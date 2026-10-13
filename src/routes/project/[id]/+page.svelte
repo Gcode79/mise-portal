@@ -765,7 +765,7 @@
 		</div>
 	{/if}
 
-	{#if mirror && activeTab === 'overview'}
+	{#if mirror && (activeTab === 'overview' || panelOpen)}
 		<div class="mirror-overview">
 			<div class="mirror-metrics">
 				<div class="mirror-metric"><p>Total Revenue</p><b>{formatMoneyCents(overviewRevenueCents)}</b></div>
@@ -2763,8 +2763,9 @@
 		left: 50%;
 		top: 50%;
 		transform: translate(-50%, -50%);
-		width: min(1200px, 95vw);
-		height: min(880px, 92vh);
+		/* Preview v3.3 acceptance size (convergence #6). */
+		width: min(1180px, 96vw);
+		height: min(780px, 90vh);
 		z-index: 9001;
 		background: var(--bg-raise);
 		border: 1px solid var(--border-2);
@@ -2860,10 +2861,21 @@
 	.mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: 0.875rem; color: var(--ink-4); }
 	@media (max-width: 900px) {
 		.mirror-metrics { grid-template-columns: repeat(2, 1fr); }
-		.mirror-panel { width: 95vw; height: 92vh; }
+		/* Preview v3.3 small-screen panel: still a centered dialog. */
+		.mirror-panel { width: 94vw; height: 88vh; }
 	}
 	@media (max-width: 640px) {
-		/* Mobile: the panel is the screen — stacked full-width, no dialog. */
+		/* Tab behavior (preview v3.3): compact mirror tabs + a right-edge
+		   fade that signals the row scrolls, so all five tabs are
+		   reachable and read as reachable at phone width. Mirror-only
+		   (legacy tabs keep their sizing). */
+		.portal-inner.mirror-fluid .portal-tab { padding: 0.55rem 0.6rem; font-size: 0.8125rem; }
+		.portal-inner.mirror-fluid .portal-tabs {
+			mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+			-webkit-mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+		}
+		/* Mobile: the pop-out panel is full-screen — same behavior, the
+		   panel IS the screen. */
 		.mirror-panel {
 			left: 0;
 			top: 0;
