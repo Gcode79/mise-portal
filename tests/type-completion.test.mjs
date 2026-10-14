@@ -85,6 +85,6 @@ describe('AC-6 — the workspace row anchor cannot compute UA blue', () => {
 	});
 	it('the global base rule makes UA-blue impossible for any anchor (no lingering text links)', () => {
 		const layout = readFileSync(new URL('../src/routes/+layout.svelte', import.meta.url), 'utf8');
-		assert.match(layout, /:global\(a\) \{\s*color: inherit;\s*\}/);
+		assert.match(layout, /:global\(a\) \{\s*color: inherit;\s*text-decoration: inherit;\s*\}/);
 	});
 });

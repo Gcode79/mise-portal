@@ -26,6 +26,7 @@
        and inherits its context's color unless a class says otherwise. */
     :global(a) {
         color: inherit;
+        text-decoration: inherit;
     }
     :global(::-webkit-scrollbar) { width: 10px; height: 10px; }
     :global(::-webkit-scrollbar-track) { background: var(--bg); }
