@@ -64,10 +64,7 @@
 			{:else}
 				{#each entries as e, i (e.id ?? i)}
 					<div class="ar-entry">
-						<div class="ar-time">
-							<span class="ar-day">{e.day}</span>
-							<span class="ar-clock">{e.time}</span>
-						</div>
+						<div class="ar-time">{e.day === 'Today' ? e.time : e.day}</div>
 						<div class="ar-spine">
 							<span class="ar-dot" data-tone={e.tone} class:live={i === 0 && e.tone === 'success'}></span>
 						</div>
@@ -101,8 +98,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
-		padding: 1.125rem 1.125rem 0.875rem;
-		border-bottom: 1px solid var(--border);
+		padding: 1.125rem 1.25rem 1rem;
 		flex-shrink: 0;
 	}
 	/* Desktop collapsed = a slim strip: chevron only, title hidden. */
@@ -124,46 +120,45 @@
 		flex-shrink: 0;
 	}
 	.ar-chev:hover { color: var(--ink); }
-	.ar-list { flex: 1; overflow-y: auto; padding: 1rem 1.125rem 1.25rem; }
+	.ar-list { flex: 1; overflow-y: auto; padding: 0.25rem 1.25rem 1.25rem; }
 	.ar-empty { margin: 0; font-size: 0.8125rem; color: var(--ink-4); }
+	/* Preview v3.3 density (R1): 48px time + 24px spine grid, 7px
+	   vertical rhythm, one continuous green-tinted line at the
+	   preview's exact 59px offset, 11px nodes, single-line time. */
 	.ar-entry {
 		display: grid;
-		grid-template-columns: 4.25rem 1.25rem 1fr;
-		gap: 0 0.5rem;
+		grid-template-columns: 3rem 1.5rem 1fr;
+		gap: 0;
 		position: relative;
-		padding-bottom: 1.05rem;
+		padding: 0.4375rem 0;
 	}
-	.ar-entry:last-child { padding-bottom: 0; }
 	/* The one continuous line: runs through the spine column, stopping at
 	   the last node. */
 	.ar-entry::before {
 		content: '';
 		position: absolute;
-		left: calc(4.25rem + 0.5rem + 0.625rem - 1px);
+		left: calc(3rem + 0.75rem - 1px);
 		top: 0.55rem;
 		bottom: -0.2rem;
 		width: 2px;
-		background: var(--border);
+		background: rgba(74, 222, 128, 0.28);
 	}
 	.ar-entry:last-child::before { display: none; }
-	.ar-time { display: flex; flex-direction: column; align-items: flex-end; padding-top: 0.05rem; }
-	.ar-day {
-		font-size: 0.5625rem;
-		font-weight: 700;
-		letter-spacing: 0.07em;
-		text-transform: uppercase;
+	.ar-time {
+		font-size: 0.6875rem;
 		color: var(--ink-4);
+		text-align: right;
 		white-space: nowrap;
+		padding-top: 0.0625rem;
 	}
-	.ar-clock { font-size: 0.6875rem; color: var(--ink-3); white-space: nowrap; margin-top: 0.125rem; }
 	.ar-spine { display: flex; justify-content: center; position: relative; z-index: 1; }
 	.ar-dot {
-		width: 12px;
-		height: 12px;
+		width: 11px;
+		height: 11px;
 		border-radius: 50%;
-		border: 3px solid var(--bg-soft);
+		border: 2px solid var(--bg-soft);
 		background: #3f3f46;
-		margin-top: 0.15rem;
+		margin-top: 0.125rem;
 		flex-shrink: 0;
 		box-sizing: content-box;
 	}
