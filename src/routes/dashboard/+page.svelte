@@ -457,35 +457,12 @@
             </div>
         {/if}
 
-        {#if isAgency && money}
-            <section class="money-strip" aria-label="Client money overview">
-                <div class="stat hero">
-                    <span class="stat-label">Collected</span>
-                    <span class="stat-value stat-collected">{formatMoney(money.paidCents)}</span>
-                    <span class="stat-context">Total received</span>
-                </div>
-                <div class="stat">
-                    <span class="stat-label">Outstanding</span>
-                    <span class="stat-value">{formatMoney(money.pendingCents)}</span>
-                    <span class="stat-context">Awaiting payment</span>
-                </div>
-                <div class="stat" class:overdue={money.overdueCount > 0}>
-                    <span class="stat-label"><span class="od-dot" aria-hidden="true"></span>Overdue{money.overdueCount > 0 ? ` (${money.overdueCount})` : ''}</span>
-                    <span class="stat-value">{formatMoney(money.overdueCents)}</span>
-                    <span class="stat-context">{money.overdueCount > 0 ? 'Needs attention' : 'All clear'}</span>
-                </div>
-                {#if money.recoveredCents > 0}
-                    <div class="stat" title="Invoices paid after Mise's automated dunning touches — money recovered by the collection ladder">
-                        <span class="stat-label">Recovered by Mise</span>
-                        <span class="stat-value stat-collected">{formatMoney(money.recoveredCents)}</span>
-                    </div>
-                {/if}
-            </section>
-            {#if money.overdueCount > 0}
-                <p class="strip-note">Overdue invoices get automatic reminders — check a project for details.</p>
-            {/if}
-        {/if}
-
+        <!-- AC-2: the legacy money strip is retired — the mirror zone above
+             carries the single money story (Outstanding = pending +
+             overdue). The strip's narrower pending-only figure
+             contradicted it on the same page. The actions row
+             (Manage billing / Export taxes / plan badge) lives in
+             the welcome header and is untouched. -->
         {#if isAgency && actionItems && actionItems.length > 0}
             <section class="action-inbox" aria-label="Action required">
                 <h2 class="section-title">Action required</h2>
@@ -904,19 +881,6 @@
     .onboard-dismiss { background: none; border: none; color: var(--ink-3); font-size: 0.75rem; font-weight: 500; cursor: pointer; padding: 0.25rem 0.5rem; flex: none; border-radius: 4px; transition: color 0.15s var(--ease-out); }
     .onboard-dismiss:hover { color: var(--ink); text-decoration: underline; }
     .onboard-dismiss:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-    /* Client-money strip: KPI stat blocks across the top. Collected is the
-       hero — size equals importance. */
-    .money-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 0.75rem; }
-    .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.25rem; }
-    .stat.hero { grid-column: span 2; }
-    .stat-label { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-3); display: inline-flex; align-items: center; }
-    .stat-value { font-size: 1.75rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
-    .stat.hero .stat-value { font-size: 2.25rem; }
-    .od-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--err); flex: none; margin-right: 0.375rem; }
-    .stat.overdue .stat-label, .stat.overdue .stat-value { color: var(--err); }
-    .stat-collected { color: var(--ok); }
-    .strip-note { font-size: 0.75rem; color: var(--ink-3); margin: 0 0 1.5rem; }
-    @media (max-width: 640px) { .stat.hero { grid-column: span 1; } }
     /* Archived projects. */
     .archived-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
     .archived-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
