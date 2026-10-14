@@ -4,7 +4,7 @@
 // Locking model: an upload lands LOCKED (released_at = null). The owning studio
 // can always see its own originals. The client sees a manifest row and a locked
 // badge, and the byte route refuses them until the studio releases the file.
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import {
 	canAccessProject,
@@ -50,6 +50,14 @@ async function requireVaultManager(client, locals, projectId) {
 export const load = async ({ params, locals }) => {
 	const client = locals.supabase;
 	if (!locals.user) throw error(401, 'Not signed in.');
+
+	// AC-5 RETIREMENT (2026-10-14): the vault is a panel now, not a
+	// page — the storage meter, upload, Drive import, and manual
+	// release are homed in /project/[id]'s Files panel, which this
+	// redirect opens directly. The byte routes (/f, /preview) are
+	// separate routes and are NOT redirected; the actions below stay
+	// in place (no data path deleted).
+	if (params.projectId) throw redirect(303, `/project/${params.projectId}#vault`);
 
 	const { project } = await loadProjectForUser(client, locals.user, params.projectId);
 

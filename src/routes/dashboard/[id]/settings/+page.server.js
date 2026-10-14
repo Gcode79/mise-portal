@@ -5,6 +5,12 @@ import { validateProjectDeletion } from '$lib/projectDeletion.js';
 import { sweepStorageCleanup } from '$lib/storageCleanup.js';
 
 export const load = async ({ params, locals: { supabase, user } }) => {
+    // P2 RETIREMENT (2026-10-14): project settings live on /project/[id]
+    // (the Project management card — Edit/Delete/Suspend/Archive, homed
+    // by P1 with identical gates). The actions below stay in place (no
+    // data path deleted); the page itself is a redirect now.
+    throw redirect(303, `/project/${params.id}`);
+
     const role = await getUserRole(supabase, user);
 
     const { data: project } = await supabase.from('projects').select('*').eq('id', params.id).single();

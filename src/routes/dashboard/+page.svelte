@@ -747,6 +747,17 @@
 </div>
 
 <style>
+    /* Action required list (deploy-#8 observation): the markup always
+       carried .action-list/.action-item classes but no styles, so the
+       list rendered UA bullet markers. Mirror row treatment: no
+       bullets, hairline-separated rows, high priority accented. */
+    .action-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .action-item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
+    .action-item:last-child { border-bottom: none; }
+    .action-item.priority-high { border-left: 3px solid var(--err); padding-left: 0.75rem; }
+    .action-content { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
+    .action-title { font-weight: 600; color: var(--ink); font-size: 0.9375rem; }
+    .action-detail { color: var(--ink-3); font-size: 0.8125rem; }
     .app-layout { min-height: 100vh; position: relative; overflow: hidden; }
 
     .background-mesh {

@@ -22,6 +22,13 @@ const isOwner = async (locals, project) => {
 export const load = async ({ params, locals }) => {
     const { id } = params;
 
+    // P2 RETIREMENT (2026-10-14): this view is retired — every function
+    // it owned (milestones, invoice resend/void, the vault file
+    // lifecycle, upload) is homed on /project/[id], whose load enforces
+    // access. The actions below stay in place (no data path deleted);
+    // the page itself is a redirect now.
+    if (id) throw redirect(303, `/project/${id}`);
+
     const { data: project, error: projectError } = await locals.supabase
         .from('projects')
         .select('*')
