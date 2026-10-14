@@ -87,4 +87,11 @@ describe('AC-6 — the workspace row anchor cannot compute UA blue', () => {
 		const layout = readFileSync(new URL('../src/routes/+layout.svelte', import.meta.url), 'utf8');
 		assert.match(layout, /:global\(a\) \{\s*color: inherit;\s*text-decoration: inherit;\s*\}/);
 	});
+	it('the legal pages declare their own in-body link treatment (the global rule’s one designed casualty, PR-A2 amendment)', () => {
+		for (const f of ['../src/routes/privacy/+page.svelte', '../src/routes/terms/+page.svelte']) {
+			const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+			assert.match(src, /\.legal-wrap p a \{ color: var\(--accent\); text-decoration: none; transition: filter var\(--dur-pop\) var\(--ease-out\); \}/, f);
+			assert.match(src, /\.legal-wrap p a:hover \{ filter: brightness\(1\.2\); \}/, f);
+		}
+	});
 });
