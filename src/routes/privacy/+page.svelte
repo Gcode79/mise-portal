@@ -144,6 +144,12 @@
     }
     .back-link:hover { filter: brightness(1.2); }
     .back-link:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+    /* In-body legal links (the mailto anchors): since the global rule
+       (PR-A2) makes anchors inherit color AND decoration, these declare
+       their own treatment at the component level — the pages' own
+       .back-link affordance: accent, no underline, hover brightness. */
+    .legal-wrap p a { color: var(--accent); text-decoration: none; transition: filter var(--dur-pop) var(--ease-out); }
+    .legal-wrap p a:hover { filter: brightness(1.2); }
     .eyebrow {
         text-transform: uppercase;
         letter-spacing: 0.14em;
