@@ -2985,7 +2985,20 @@
 		flex-shrink: 0;
 	}
 	.mirror-panel-x:hover { color: var(--ink); }
-	.mirror-panel-body { padding: 1.125rem 1.375rem; overflow-y: auto; flex: 1; }
+	.mirror-panel-body { padding: 1.125rem 1.375rem; overflow-y: auto; flex: 1; display: flex; flex-direction: column; }
+	/* Messages fill (demo ~3.6s, In-Portal Messaging): the panel interior
+	   is a flex column — the messages section stretches to the body's
+	   full width and height, the thread flexes and scrolls internally,
+	   and the composer pins to the bottom edge behind a separating top
+	   border. Panel context only: the section's own legacy rules
+	   (max-width: 720px, thread capped at 60dvh) still govern the
+	   in-page rendering, where they belong. (:global because the
+	   section is reparented into the panel at runtime via appendChild.) */
+	:global(.mirror-panel-body > #section-messages) { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+	:global(.mirror-panel-body .messages-section) { max-width: none; width: 100%; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+	:global(.mirror-panel-body .messages-section .section-head) { flex-shrink: 0; }
+	:global(.mirror-panel-body .message-list) { flex: 1; max-height: none; min-height: 0; margin-bottom: 0; }
+	:global(.mirror-panel-body .message-form) { flex-shrink: 0; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 	@keyframes mirrorPop {
 		from { opacity: 0; transform: translate(-50%, -48%) scale(0.985); }
 		to { opacity: 1; transform: translate(-50%, -50%); }
