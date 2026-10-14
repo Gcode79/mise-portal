@@ -28,7 +28,7 @@ describe('C1 — invite landing', () => {
 	});
 	it('the pre-auth payload still reveals nothing beyond name + brand (privacy contract intact)', () => {
 		const ret = inviteServer.slice(inviteServer.indexOf('return {\n\t\tvalid: true'));
-		assert.doesNotMatch(ret, /amount|file|member|invoice/i);
+		assert.doesNotMatch(ret, /amount|file|member|invoice|email/i);
 	});
 	it('mirror rules: Inter heading + brand eyebrow/button, legacy serif stays as the flag-off base', () => {
 		assert.match(invitePage, /font-family: Georgia, 'Times New Roman', serif;/);
@@ -53,13 +53,26 @@ describe('C1 — certificate of completion', () => {
 	it('gains a screen-only way back to the project', () => {
 		assert.match(certPage, /\{#if data\.uiMirror\}[\s\S]*?class="cert-nav no-print"[\s\S]*?Back to project/);
 	});
-	it('status pills join the shared StatusPill language under the mirror; legacy pills remain flag-off', () => {
+	it('status pills join the shared StatusPill language on screen under the mirror; legacy pills remain flag-off AND in print', () => {
 		assert.match(certPage, /import StatusPill from '\$lib\/components\/StatusPill\.svelte'/);
-		assert.match(certPage, /<StatusPill variant="paid" label="Signed" \/>/);
+		assert.match(certPage, /<span class="pill-screen"><StatusPill variant="paid" label="Signed" \/><\/span>/);
 		assert.match(certPage, /<StatusPill variant="overdue" label="Verification failed" \/>/);
 		assert.match(certPage, /<span class="pill pill-success">Signed<\/span>/);
+		// Print twins: legacy pill markup rides along (hidden on screen)
+		assert.match(certPage, /<span class="pill-print pill pill-success">Signed<\/span>/);
+		assert.match(certPage, /\.cert \.pill-print \{ display: none; \}/);
 	});
-	it('print strips the card chrome — the paper document prints as before', () => {
-		assert.match(certPage, /@media print \{[\s\S]*?\.cert\.mirror-on \{ background: transparent; border: none; box-shadow: none; border-radius: 0; \}/);
+	it('print restores the legacy paper — resets target .cert.mirror-on itself, padding included, and the print block wins the cascade', () => {
+		// The first submission failed exactly here: a plain .cert print
+		// reset (0,1,0) loses to the .cert.mirror-on card rule (0,2,0),
+		// and a print block placed BEFORE the card rule loses on order.
+		// These assertions are built to fail on that stylesheet.
+		const printIdx = certPage.indexOf('@media print');
+		const cardIdx = certPage.indexOf('.cert.mirror-on {');
+		assert.ok(printIdx > cardIdx, 'the @media print block must come after the .cert.mirror-on screen rule');
+		const printBlock = certPage.slice(printIdx);
+		assert.match(printBlock, /\.cert\.mirror-on \{ padding: 0; background: transparent; border: none; box-shadow: none; border-radius: 0; \}/);
+		assert.match(printBlock, /\.cert \.pill-screen \{ display: none; \}/);
+		assert.match(printBlock, /\.cert \.pill-print \{ display: inline; \}/);
 	});
 });

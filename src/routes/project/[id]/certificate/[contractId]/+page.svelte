@@ -35,15 +35,15 @@
 		<h2>Document</h2>
 		<dl>
 			<div><dt>Title</dt><dd>{data.contract.title}</dd></div>
-			<div><dt>Status</dt><dd>{#if data.uiMirror}<StatusPill variant="paid" label="Signed" />{:else}<span class="pill pill-success">Signed</span>{/if}</dd></div>
+			<div><dt>Status</dt><dd>{#if data.uiMirror}<span class="pill-screen"><StatusPill variant="paid" label="Signed" /></span><span class="pill-print pill pill-success">Signed</span>{:else}<span class="pill pill-success">Signed</span>{/if}</dd></div>
 			<div><dt>Signed by</dt><dd>{data.contract.signer_name} ({data.contract.signer_email})</dd></div>
 			<div><dt>Signed at</dt><dd>{fmtDate(data.contract.signed_at)}</dd></div>
 			<div><dt>Document hash</dt><dd><code>{data.contract.signature_hash}</code></dd></div>
 			<div><dt>Integrity</dt><dd>
 				{#if data.verification.valid}
-					{#if data.uiMirror}<StatusPill variant="paid" label="Verified — document unmodified since signing" />{:else}<span class="pill pill-success">Verified — document unmodified since signing</span>{/if}
+					{#if data.uiMirror}<span class="pill-screen"><StatusPill variant="paid" label="Verified — document unmodified since signing" /></span><span class="pill-print pill pill-success">Verified — document unmodified since signing</span>{:else}<span class="pill pill-success">Verified — document unmodified since signing</span>{/if}
 				{:else}
-					{#if data.uiMirror}<StatusPill variant="overdue" label="Verification failed" />{:else}<span class="pill pill-error">Verification failed</span>{/if}
+					{#if data.uiMirror}<span class="pill-screen"><StatusPill variant="overdue" label="Verification failed" /></span><span class="pill-print pill pill-error">Verification failed</span>{:else}<span class="pill pill-error">Verification failed</span>{/if}
 				{/if}
 			</dd></div>
 		</dl>
@@ -111,16 +111,10 @@
 	.event-meta { font-size: var(--text-sm); color: var(--ink-3); margin-top: 0.25rem; }
 	.cert-footer { border-top: 1px solid var(--border); padding-top: 1.5rem; text-align: center; }
 	.cert-footer .muted { color: var(--ink-3); font-size: var(--text-sm); }
-	@media print {
-		.no-print { display: none; }
-		.cert { margin: 0; padding: 0; }
-		.cert.mirror-on { background: transparent; border: none; box-shadow: none; border-radius: 0; }
-	}
-
 	/* C1 (ui_mirror): the certificate presents as the product's paper —
 	   the same surface/border/radius card language as the mirror cards,
-	   with a way back to the project. Print strips the card chrome
-	   (above) so the paper document prints exactly as before. */
+	   with a way back to the project. The print block at the END of this
+	   stylesheet restores the legacy paper exactly (see below). */
 	.cert.mirror-on {
 		background: var(--surface);
 		border: 1px solid var(--border);
@@ -131,4 +125,20 @@
 	.cert-nav { max-width: 720px; margin: 1.5rem auto 0; padding: 0 2rem; }
 	.cert-back { color: var(--ink-3); text-decoration: none; font-size: var(--text-sm); font-family: var(--font-sans); }
 	.cert-back:hover { color: var(--ink); }
+	/* The print twin of each mirror pill: hidden on screen, shown in
+	   print so the paper document renders the legacy pills. */
+	.cert .pill-print { display: none; }
+
+	/* Print: the legacy document, exactly. This block comes LAST and its
+	   resets target .cert.mirror-on itself (specificity 0,2,0 — a plain
+	   .cert reset loses to the card rule, the defect QC caught on the
+	   first C1 submission: padding survived and the card chrome
+	   overrode the transparent resets by source order). */
+	@media print {
+		.no-print { display: none; }
+		.cert { margin: 0; padding: 0; }
+		.cert.mirror-on { padding: 0; background: transparent; border: none; box-shadow: none; border-radius: 0; }
+		.cert .pill-screen { display: none; }
+		.cert .pill-print { display: inline; }
+	}
 </style>
