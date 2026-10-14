@@ -299,7 +299,9 @@
 		overviewContracts.filter((c) => c.status === 'signed' || c.status === 'sent').length
 	);
 	let overviewRecentInvoices = $derived(overviewInvoices.slice(0, 3));
-	let overviewLockedCount = $derived(overviewVaultFiles.filter((f) => !f.released_at).length);
+	// V1: the Overview Vault card lists real file rows (newest first as
+	// loaded), not a locked/released summary count.
+	let overviewVaultPreview = $derived(overviewVaultFiles.slice(0, 4));
 	// Bookings has no mirror tab — its section joins the Overview base under
 	// the same visibility rule the old tab list used.
 	let bookingsInOverview = $derived(!isClientViewer || (data.bookings ?? []).length > 0);
@@ -826,14 +828,28 @@
 					<h2>Vault</h2>
 					<button type="button" class="mirror-link" onclick={() => openMirrorTab('vault')}>Open files</button>
 				</div>
-				<div class="mirror-row">
-					<p class="mirror-row-t">{overviewLockedCount} locked · {overviewVaultFiles.length - overviewLockedCount} released</p>
-					{#if overviewLockedCount > 0}
-						<StatusPill variant="locked" label="Locked" />
-					{:else if overviewVaultFiles.length > 0}
-						<StatusPill variant="released" label="Released" />
-					{/if}
-				</div>
+				{#if overviewVaultFiles.length === 0}
+					<p class="mirror-empty">No files yet.</p>
+				{:else}
+					{#each overviewVaultPreview as f (f.id)}
+						<button type="button" class="mirror-row mirror-file-row" onclick={() => openMirrorTab('vault')}>
+							<span class="mirror-file">
+								<span class="mirror-fic" class:open={!!f.released_at} aria-hidden="true">
+									{#if f.released_at}
+										<svg width="19" height="19" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>
+									{:else}
+										<svg width="19" height="19" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+									{/if}
+								</span>
+								<span>
+									<span class="mirror-row-t">{f.file_name}</span>
+									<span class="mirror-row-s">{formatFileSize(f.file_size)}</span>
+								</span>
+							</span>
+							<StatusPill variant={f.released_at ? 'released' : 'locked'} label={f.released_at ? 'Released' : 'Locked'} />
+						</button>
+					{/each}
+				{/if}
 			</div>
 		</div>
 	{/if}
@@ -2890,6 +2906,15 @@
 	.mirror-row-t { margin: 0; font-size: 0.875rem; font-weight: 500; color: var(--ink); }
 	.mirror-row-s { margin: 0.1875rem 0 0; font-size: 0.75rem; color: var(--ink-4); }
 	.mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: 0.875rem; color: var(--ink-4); }
+	/* V1: Overview Vault rows — the whole row is the drill-in (opens the
+	   vault panel); lock icon + per-file pill carry the state. Values
+	   match the dashboard Overview's Vault card (D1) exactly. */
+	.mirror-file-row { width: 100%; background: none; border-top: none; border-left: none; border-right: none; font: inherit; text-align: left; cursor: pointer; }
+	.mirror-file-row:hover { background: rgba(255, 255, 255, 0.03); }
+	.mirror-file { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+	.mirror-fic { width: 34px; height: 34px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 9px; color: var(--ink-3); background: rgba(255, 255, 255, 0.03); }
+	.mirror-fic.open { color: var(--gold); }
+	.mirror-file-row .mirror-row-t, .mirror-file-row .mirror-row-s { display: block; }
 	@media (max-width: 900px) {
 		.mirror-metrics { grid-template-columns: repeat(2, 1fr); }
 		.mirror-panel { width: 94vw; height: 88vh; }
