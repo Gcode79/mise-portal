@@ -487,10 +487,10 @@
             {@const ob = /** @type {Record<string, any>} */ (onboarding)[activeProject.id]}
             {@const steps = [
                 { done: ob.hasProject, label: 'Create a project', cta: null },
-                { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: `/dashboard/${activeProject.id}#files` },
-                { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: `/dashboard/${activeProject.id}#invites` },
-                { done: ob.hasInvoice, label: 'Issue an invoice', hint: 'Milestones need a price before they can be invoiced.', cta: 'Create invoice', href: `/dashboard/${activeProject.id}#roadmap` },
-                { done: ob.hasPayment, label: 'Get paid', cta: 'Open project', href: `/dashboard/${activeProject.id}` },
+                { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: mirrorShell ? `/project/${activeProject.id}#vault` : `/dashboard/${activeProject.id}#files` },
+                { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: mirrorShell ? `/project/${activeProject.id}#invites` : `/dashboard/${activeProject.id}#invites` },
+                { done: ob.hasInvoice, label: 'Issue an invoice', hint: 'Milestones need a price before they can be invoiced.', cta: 'Create invoice', href: mirrorShell ? `/project/${activeProject.id}#invoices` : `/dashboard/${activeProject.id}#roadmap` },
+                { done: ob.hasPayment, label: 'Get paid', cta: 'Open project', href: mirrorShell ? `/project/${activeProject.id}` : `/dashboard/${activeProject.id}` },
             ]}
             {@const doneCount = steps.filter((s) => s.done).length}
             {@const nextStep = steps.find((s) => !s.done)}
@@ -518,7 +518,11 @@
                                 <span class="step-hint">{step.hint}</span>
                             {/if}
                             {#if !step.done && step === nextStep && step.cta}
-                                <a href={step.href} class="step-cta" use:slideover={{ title: activeProject.project_name ?? 'Project', subtitle: step.label }}>{step.cta} &rarr;</a>
+                                {#if mirrorShell}
+                                    <a href={step.href} class="step-cta">{step.cta} &rarr;</a>
+                                {:else}
+                                    <a href={step.href} class="step-cta" use:slideover={{ title: activeProject.project_name ?? 'Project', subtitle: step.label }}>{step.cta} &rarr;</a>
+                                {/if}
                             {/if}
                         </li>
                     {/each}
@@ -558,6 +562,18 @@
                             </div>
                         {/if}
                         <div class="workspace-featured">
+                        {#if mirrorShell}
+                            <a class="workspace-info p1-open" href={`/project/${activeProject.id}`}>
+                                <div class="workspace-name">{activeProject.project_name}</div>
+                                <div class="workspace-meta">
+                                    <span class="meta-item">
+                                        <span class="meta-dot active"></span>
+                                        {activeProject.status}
+                                    </span>
+                                    <span class="meta-item">Deployed {formatDate(activeProject.created_at)}</span>
+                                </div>
+                            </a>
+                        {:else}
                         <div class="workspace-info">
                             <div class="workspace-name">{activeProject.project_name}</div>
                             <div class="workspace-meta">
@@ -577,6 +593,7 @@
                                 Open Project <span class="arrow">&rarr;</span>
                             </a>
                         </div>
+                        {/if}
                         </div>
                     {:else if isFirstRun}
                         <div class="first-run">
@@ -938,6 +955,11 @@
     .workspace-info { margin-bottom: 1.5rem; }
     .workspace-featured { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
     .workspace-featured .workspace-info { margin-bottom: 0; }
+    /* P1: under the mirror the featured project itself is the entry —
+       the whole info block is the link (the separate Open Project link
+       and its slide-over are gone). */
+    .workspace-info.p1-open { display: block; text-decoration: none; color: inherit; cursor: pointer; }
+    .workspace-info.p1-open:hover .workspace-name { color: var(--sky); }
     .workspace-featured .quick-nav { margin-top: 0; flex: none; }
     @media (max-width: 640px) { .workspace-featured { flex-direction: column; align-items: flex-start; } }
     .workspace-name { font-size: 1.25rem; font-weight: 600; color: var(--ink); margin-bottom: 0.5rem; letter-spacing: -0.01em; }
