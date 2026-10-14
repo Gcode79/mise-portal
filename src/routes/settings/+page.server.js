@@ -46,11 +46,102 @@ export const load = async ({ locals }) => {
 	}
 	requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY], 'Workspace settings are for agency accounts.');
 
-	const { data: userRecord } = await locals.supabase
+	// PERF-1: every read below is independent (user row by email, branding
+	// rows, Connect state, usage, the four integration statuses, the
+	// mirror flag) — launch them all now; the sequential code below
+	// awaits the pre-launched promises in its original order, so error
+	// handling and composition are unchanged while the round-trips
+	// overlap instead of stacking.
+	const userRecordP = locals.supabase
 		.from('users')
 		.select('subscription_status, stripe_customer_id, plan, is_founding, founding_take_rate_bps, take_rate_bps')
 		.eq('email', user.email)
 		.single();
+	const brandP = getAdminClient()
+		.from('users')
+		.select('studio_name, hide_mise_branding, pref_media_lightbox, avatar_url')
+		.eq('id', user.id)
+		.maybeSingle();
+	const projP = getAdminClient()
+		.from('projects')
+		.select('brand_color, logo_url')
+		.eq('agency_id', user.id)
+		.order('created_at', { ascending: false })
+		.limit(1)
+		.maybeSingle();
+	const connectP = getConnectState(getAdminClient(), user.email);
+	let uiMirror = false;
+	const uiMirrorTask = (async () => { uiMirror = await isFeatureEnabled(FLAG_UI_MIRROR); })();
+	const driveTask = (async () => {
+			if (!(await isFeatureEnabled(FLAG_DRIVE_IMPORT))) return { enabled: false, connected: false };
+			const { env } = serverEnv();
+			const configured = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+			if (!configured) return { enabled: true, connected: false, configured: false };
+			const conn = await getConnection(getAdminClient(), user.id);
+			return {
+				enabled: true,
+				configured: true,
+				connected: !!conn,
+				email: conn?.google_account_email ?? null,
+				name: conn?.google_account_name ?? null
+			};
+	})();
+	const gmailTask = (async () => {
+			if (!(await isFeatureEnabled(FLAG_GMAIL_SEND))) return { enabled: false, connected: false };
+			const { env } = serverEnv();
+			const configured = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+			if (!configured) return { enabled: true, connected: false, configured: false };
+			const conn = await getConnection(getAdminClient(), user.id, GMAIL_TABLE);
+			return {
+				enabled: true,
+				configured: true,
+				connected: !!conn,
+				email: conn?.google_account_email ?? null,
+				name: conn?.google_account_name ?? null
+			};
+	})();
+	const quickbooksTask = (async () => {
+			if (!(await isFeatureEnabled(FLAG_QUICKBOOKS_SYNC))) return { enabled: false, connected: false };
+			const { env } = serverEnv();
+			const configured = !!(env.INTUIT_CLIENT_ID && env.INTUIT_CLIENT_SECRET);
+			if (!configured) return { enabled: true, connected: false, configured: false };
+			const conn = await getQboConnection(getAdminClient(), user.id);
+			return {
+				enabled: true,
+				configured: true,
+				connected: !!conn,
+				companyName: conn?.company_name ?? null,
+				environment: conn?.environment ?? null
+			};
+	})();
+	const zapierTask = (async () => {
+			if (!(await isFeatureEnabled(FLAG_ZAPIER_API))) return { enabled: false, connected: false };
+			const admin = getAdminClient();
+			const { data: conn } = await admin
+				.from('zapier_connections')
+				.select('scopes, studio_email, created_at, revoked_at')
+				.eq('agency_id', user.id)
+				.maybeSingle();
+			// Zapier supplies client_id on connect; settings needs one to offer a
+			// direct "Connect" link before the app is published.
+			const { data: client } = await admin
+				.from('zapier_clients')
+				.select('client_id, display_name')
+				.eq('active', true)
+				.limit(1)
+				.maybeSingle();
+			return {
+				enabled: true,
+				connected: !!conn && !conn.revoked_at,
+				revoked: !!conn?.revoked_at,
+				scopes: conn?.scopes ?? null,
+				connectedAt: conn?.created_at ?? null,
+				clientId: client?.client_id ?? null,
+				clientName: client?.display_name ?? null
+			};
+	})();
+
+	const { data: userRecord } = await userRecordP;
 
 	// Studio identity for the branding section. Best-effort: before migration
 	// 011 is applied these columns do not exist, so a failed select leaves
@@ -59,11 +150,7 @@ export const load = async ({ locals }) => {
 	let avatarUrl = null;
 	let avatarIsUpload = false;
 	try {
-		const { data: brandRow, error: brandErr } = await getAdminClient()
-			.from('users')
-			.select('studio_name, hide_mise_branding, pref_media_lightbox, avatar_url')
-			.eq('id', user.id)
-			.maybeSingle();
+		const { data: brandRow, error: brandErr } = await brandP;
 		if (!brandErr && brandRow) {
 			branding = {
 				studioName: brandRow.studio_name ?? '',
@@ -94,13 +181,7 @@ export const load = async ({ locals }) => {
 	// carries the current values. Best-effort: a failed read leaves the
 	// form on its defaults rather than failing the page.
 	try {
-		const { data: projRow } = await getAdminClient()
-			.from('projects')
-			.select('brand_color, logo_url')
-			.eq('agency_id', user.id)
-			.order('created_at', { ascending: false })
-			.limit(1)
-			.maybeSingle();
+		const { data: projRow } = await projP;
 		if (projRow) {
 			branding.brandColor = projRow.brand_color ?? null;
 			branding.logoUrl = projRow.logo_url ?? null;
@@ -111,35 +192,37 @@ export const load = async ({ locals }) => {
 
 	/** @type {string | null} */
 	let currentPlan = userRecord?.plan ?? null;
-	let subscription = null;
+	/** @type {any} */ let subscription = null;
 
-	// Billing is optional here: if Stripe is not configured, skip the lookup and
-	// leave `subscription` null rather than failing the whole settings page.
-	if (userRecord?.stripe_customer_id && env.STRIPE_SECRET_KEY) {
-		try {
-			const stripe = new Stripe(env.STRIPE_SECRET_KEY);
-			const subs = await stripe.subscriptions.list({
-				customer: userRecord.stripe_customer_id,
-				limit: 1
-			});
-			if (subs.data.length > 0) {
-				subscription = subs.data[0];
-				currentPlan =
-					subscription.metadata?.plan ??
-					planKeyFromPriceId(subscription.items.data[0]?.price?.id) ??
-					currentPlan;
+	const subscriptionTask = (async () => {
+		// Billing is optional here: if Stripe is not configured, skip the lookup and
+		// leave `subscription` null rather than failing the whole settings page.
+		if (userRecord?.stripe_customer_id && env.STRIPE_SECRET_KEY) {
+			try {
+				const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+				const subs = await stripe.subscriptions.list({
+					customer: userRecord.stripe_customer_id,
+					limit: 1
+				});
+				if (subs.data.length > 0) {
+					subscription = subs.data[0];
+					currentPlan =
+						subscription.metadata?.plan ??
+						planKeyFromPriceId(subscription.items.data[0]?.price?.id) ??
+						currentPlan;
+				}
+			} catch (err) {
+				console.error('Stripe subscription lookup failed:', err);
 			}
-		} catch (err) {
-			console.error('Stripe subscription lookup failed:', err);
 		}
-	}
+	})();
 
 	// Connect state: whether the studio can accept client payments yet.
 	// Best-effort — a lookup failure leaves the card in the unconnected state
 	// rather than failing the whole settings page.
 	let connectState = { onboarded: false, accountId: null };
 	try {
-		const row = await getConnectState(getAdminClient(), user.email);
+		const row = await connectP;
 		if (row) {
 			connectState = {
 				onboarded: row.stripe_connect_onboarded === true,
@@ -153,33 +236,42 @@ export const load = async ({ locals }) => {
 	// Usage: active clients (distinct client emails across the agency's
 	// projects) and vault storage used. Best-effort — a failure leaves the
 	// usage section empty rather than failing the whole settings page.
-	let usage = { clients: 0, storageBytes: 0 };
-	try {
-		const admin = getAdminClient();
-		const { data: projects } = await admin
-			.from('projects')
-			.select('id, client_email')
-			.eq('agency_id', user.id);
-		const emails = new Set(
-			(projects ?? [])
-				.map(/** @param {{ client_email: any }} p */ (p) => (p.client_email || '').toLowerCase().trim())
-				.filter(Boolean)
-		);
-		let storageBytes = 0;
-		const projectIds = (projects ?? []).map(/** @param {{ id: any }} p */ (p) => p.id);
-		if (projectIds.length > 0) {
-			// soft-delete: intentional — trashed files still occupy storage bytes
-			// until permanent delete, so they count toward usage.
-			const { data: files } = await admin
-				.from('project_files')
-				.select('file_size')
-				.in('project_id', projectIds);
-			for (const f of files ?? []) storageBytes += f.file_size ?? 0;
+	/** @type {{ clients: number, storageBytes: number }} */ let usage = { clients: 0, storageBytes: 0 };
+	const usageTask = (async () => {
+		usage = { clients: 0, storageBytes: 0 };
+		try {
+			const admin = getAdminClient();
+			const { data: projects } = await admin
+				.from('projects')
+				.select('id, client_email')
+				.eq('agency_id', user.id);
+			const emails = new Set(
+				(projects ?? [])
+					.map(/** @param {{ client_email: any }} p */ (p) => (p.client_email || '').toLowerCase().trim())
+					.filter(Boolean)
+			);
+			let storageBytes = 0;
+			const projectIds = (projects ?? []).map(/** @param {{ id: any }} p */ (p) => p.id);
+			if (projectIds.length > 0) {
+				// soft-delete: intentional — trashed files still occupy storage bytes
+				// until permanent delete, so they count toward usage.
+				const { data: files } = await admin
+					.from('project_files')
+					.select('file_size')
+					.in('project_id', projectIds);
+				for (const f of files ?? []) storageBytes += f.file_size ?? 0;
+			}
+			usage = { clients: emails.size, storageBytes };
+		} catch (err) {
+			console.error('settings usage lookup failed:', err);
 		}
-		usage = { clients: emails.size, storageBytes };
-	} catch (err) {
-		console.error('settings usage lookup failed:', err);
-	}
+	})();
+
+	await Promise.all([subscriptionTask, usageTask, uiMirrorTask, driveTask, gmailTask, quickbooksTask, zapierTask]);
+	const drive = await driveTask;
+	const gmail = await gmailTask;
+	const quickbooks = await quickbooksTask;
+	const zapier = await zapierTask;
 
 	const planDef = currentPlan ? PLANS[/** @type {keyof typeof PLANS} */ (currentPlan)] : null;
 	const membership = {
@@ -208,83 +300,19 @@ export const load = async ({ locals }) => {
 		user,
 		role,
 		// UI mirror: the settings surface joins the shell when the flag is on.
-		uiMirror: await isFeatureEnabled(FLAG_UI_MIRROR),
+		uiMirror,
 		plans: PLANS,
 		planOrder: PLAN_ORDER,
-		drive: await (async () => {
-			if (!(await isFeatureEnabled(FLAG_DRIVE_IMPORT))) return { enabled: false, connected: false };
-			const { env } = serverEnv();
-			const configured = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
-			if (!configured) return { enabled: true, connected: false, configured: false };
-			const conn = await getConnection(getAdminClient(), user.id);
-			return {
-				enabled: true,
-				configured: true,
-				connected: !!conn,
-				email: conn?.google_account_email ?? null,
-				name: conn?.google_account_name ?? null
-			};
-		})(),
+		drive,
 		// Gmail sending status. Same posture as Drive: only the account email is
 		// ever rendered; the tokens behind it never leave the server.
-		gmail: await (async () => {
-			if (!(await isFeatureEnabled(FLAG_GMAIL_SEND))) return { enabled: false, connected: false };
-			const { env } = serverEnv();
-			const configured = !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
-			if (!configured) return { enabled: true, connected: false, configured: false };
-			const conn = await getConnection(getAdminClient(), user.id, GMAIL_TABLE);
-			return {
-				enabled: true,
-				configured: true,
-				connected: !!conn,
-				email: conn?.google_account_email ?? null,
-				name: conn?.google_account_name ?? null
-			};
-		})(),
+		gmail,
 		// QuickBooks connection status. Realm id and tokens stay server-side;
 		// only the company name and environment are safe to render.
-		quickbooks: await (async () => {
-			if (!(await isFeatureEnabled(FLAG_QUICKBOOKS_SYNC))) return { enabled: false, connected: false };
-			const { env } = serverEnv();
-			const configured = !!(env.INTUIT_CLIENT_ID && env.INTUIT_CLIENT_SECRET);
-			if (!configured) return { enabled: true, connected: false, configured: false };
-			const conn = await getQboConnection(getAdminClient(), user.id);
-			return {
-				enabled: true,
-				configured: true,
-				connected: !!conn,
-				companyName: conn?.company_name ?? null,
-				environment: conn?.environment ?? null
-			};
-		})(),
+		quickbooks,
 		// Zapier connection status. Only the studio email and scopes are safe to
 		// render; the bearer token is hashed at rest and never leaves the server.
-		zapier: await (async () => {
-			if (!(await isFeatureEnabled(FLAG_ZAPIER_API))) return { enabled: false, connected: false };
-			const admin = getAdminClient();
-			const { data: conn } = await admin
-				.from('zapier_connections')
-				.select('scopes, studio_email, created_at, revoked_at')
-				.eq('agency_id', user.id)
-				.maybeSingle();
-			// Zapier supplies client_id on connect; settings needs one to offer a
-			// direct "Connect" link before the app is published.
-			const { data: client } = await admin
-				.from('zapier_clients')
-				.select('client_id, display_name')
-				.eq('active', true)
-				.limit(1)
-				.maybeSingle();
-			return {
-				enabled: true,
-				connected: !!conn && !conn.revoked_at,
-				revoked: !!conn?.revoked_at,
-				scopes: conn?.scopes ?? null,
-				connectedAt: conn?.created_at ?? null,
-				clientId: client?.client_id ?? null,
-				clientName: client?.display_name ?? null
-			};
-		})(),
+		zapier,
 		// Which plans can actually be selected in the change-plan panel.
 		// White-Label is waitlist-only (product decision 2026-09-30) and
 		// never selectable here, even if its price env var exists.
@@ -380,7 +408,7 @@ async function getPlanChangeContext(locals, requestedPlan) {
 	}
 	const stripe = new Stripe(env.STRIPE_SECRET_KEY);
 
-	let subscription = null;
+	/** @type {any} */ let subscription = null;
 	try {
 		const subs = await stripe.subscriptions.list({ customer: customerId, limit: 1 });
 		subscription = subs.data[0] ?? null;

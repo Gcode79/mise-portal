@@ -17,7 +17,7 @@ const clientServer = readFileSync('src/routes/settings/client/+page.server.js', 
 describe('settings surfaces join the UI mirror', () => {
 	it('studio settings server returns the flag', () => {
 		assert.match(studioServer, /FLAG_UI_MIRROR/);
-		assert.match(studioServer, /uiMirror: await isFeatureEnabled\(FLAG_UI_MIRROR\)/);
+		assert.match(studioServer, /uiMirror = await isFeatureEnabled\(FLAG_UI_MIRROR\)/);
 		assert.doesNotMatch(studioServer, /sidebarProjects/);
 	});
 	it('studio settings mounts AppSidebar only when the flag is on', () => {
