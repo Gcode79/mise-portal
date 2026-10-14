@@ -5,6 +5,7 @@ import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
 import { isFeatureEnabled, FLAG_UI_MIRROR } from '$lib/features.js';
+import { daysOverdue } from '$lib/billing.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ locals }) => {
@@ -227,13 +228,16 @@ export const load = async ({ locals }) => {
             
             for (const inv of overdueInvs || []) {
                 const proj = (projects || []).find(p => p.id === inv.project_id);
-                const daysOverdue = Math.floor((Date.now() - new Date(inv.due_at).getTime()) / 86400000);
+                // due_at can be null ("due on receipt") — never fabricate
+                // a day count from it (defect D2: epoch math printed
+                // "Invoice overdue 20739 days" on the studio dashboard).
+                const days = daysOverdue(inv.due_at);
                 actionItems.push({
                     type: 'overdue_invoice',
-                    title: `Invoice overdue ${daysOverdue} days`,
+                    title: days !== null && days > 0 ? `Invoice overdue ${days} days` : 'Invoice overdue',
                     detail: `${proj?.project_name || 'Project'} — $${((inv.amount_cents || 0) / 100).toFixed(2)}`,
                     projectId: inv.project_id,
-                    priority: daysOverdue > 14 ? 'high' : 'medium'
+                    priority: days !== null && days > 14 ? 'high' : 'medium'
                 });
             }
             
