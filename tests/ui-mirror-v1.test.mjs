@@ -32,20 +32,16 @@ describe('V1 — Overview Vault file rows', () => {
 	it('an empty vault reads as an empty state, not a zero summary', () => {
 		assert.match(page, /\{#if overviewVaultFiles\.length === 0\}\s*<p class="mirror-empty">No files yet\.<\/p>/);
 	});
-	it('row icon treatment is IDENTICAL to the dashboard Overview Vault card (D1, the anchor surface)', () => {
-		// Compare against the dashboard's shipped rules directly — the
-		// first submission asserted this page's own (diverged) values
-		// under D1's name, a pin that could never catch drift. This one
-		// reads both files and fails the moment either side moves alone.
-		const dash = readFileSync(new URL('../src/routes/dashboard/+page.svelte', import.meta.url), 'utf8');
-		const fic = (/** @type {string} */ css) => css.match(/\.mirror-fic \{[^}]*\}/)?.[0];
-		const ficOpen = (/** @type {string} */ css) => css.match(/\.mirror-fic\.open \{[^}]*\}/)?.[0];
-		assert.ok(fic(dash) && ficOpen(dash), 'dashboard carries the anchor .mirror-fic rules');
-		assert.equal(fic(page), fic(dash));
-		assert.equal(ficOpen(page), ficOpen(dash));
-		// The anchor values, spelled out so a joint change is a conscious act:
-		assert.match(fic(page), /width: 38px; height: 38px;/);
-		assert.match(fic(page), /background: var\(--surface-2\);/);
-		assert.match(ficOpen(page), /background: var\(--ok-quiet\); color: var\(--ok\); border-color: rgba\(74, 222, 128, 0\.25\);/);
+	it('row icon treatment carries the canonical D1 values (anchor moved — see note)', () => {
+		// Originally this compared against the dashboard's shipped rules
+		// directly (D1, the cohesion anchor). The dashboard-alignment batch
+		// retired the dashboard's Vault card, so its .mirror-fic copy is
+		// gone; the anchor is now the canonical rule text itself, asserted
+		// character-for-character — any drift in the project page's rules
+		// fails, and changing the canonical values is a conscious act.
+		const fic = page.match(/\.mirror-fic \{[^}]*\}/)?.[0];
+		const ficOpen = page.match(/\.mirror-fic\.open \{[^}]*\}/)?.[0];
+		assert.equal(fic, '.mirror-fic { width: 38px; height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--border); }');
+		assert.equal(ficOpen, '.mirror-fic.open { background: var(--ok-quiet); color: var(--ok); border-color: rgba(74, 222, 128, 0.25); }');
 	});
 });
