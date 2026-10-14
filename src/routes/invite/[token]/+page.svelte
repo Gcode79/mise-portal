@@ -1,14 +1,18 @@
 <script>
+    import { inkForBrand } from '$lib/contrast.js';
     let { data, form } = $props();
     // White-label: client-facing title carries the studio name, never Mise.
     const brandSuffix = $derived(data.whiteLabel && data.studioName ? data.studioName : 'Mise Portal');
+    // C1: readable text color on the brand accent (same helper the
+    // portal header uses) — only consulted by the mirror rules.
+    const brandInk = $derived(data.brandColor ? inkForBrand(data.brandColor) : null);
 </script>
 
 <svelte:head>
     <title>{data.valid ? `${data.projectName} — ${brandSuffix}` : `This link isn't valid — ${brandSuffix}`}</title>
 </svelte:head>
 
-<section class="invite-page">
+<section class="invite-page" class:mirror-on={data.uiMirror} style={data.brandColor ? `--brand: ${data.brandColor}; --brand-ink: ${brandInk}` : undefined}>
     <div class="invite-card">
         {#if !data.valid}
             <p class="eyebrow">Invite</p>
@@ -149,5 +153,21 @@
         background: var(--err-quiet);
         border: 1px solid var(--err-line);
         color: var(--err);
+    }
+
+    /* C1 (ui_mirror): the landing speaks the client portal's language —
+       Inter headings (the legacy serif is the seam), and the project's
+       brand color carries the eyebrow + primary action, exactly as the
+       portal behind this page does. Flag-off: rules never apply. */
+    .invite-page.mirror-on h1 {
+        font-family: 'Inter', -apple-system, sans-serif;
+        letter-spacing: -0.03em;
+    }
+    .invite-page.mirror-on .eyebrow {
+        color: var(--brand, var(--accent));
+    }
+    .invite-page.mirror-on .btn {
+        background: var(--brand, var(--accent));
+        color: var(--brand-ink, #06121f);
     }
 </style>
