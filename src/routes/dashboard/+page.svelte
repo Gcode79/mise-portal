@@ -764,6 +764,14 @@
     @media (min-width: 1101px) {
         .main-content.mirror-fluid { height: 100dvh; overflow-y: auto; box-sizing: border-box; }
     }
+    /* IF-4 (audit #2): below the shell breakpoint the Activity rail
+       un-fixes into an in-flow card that precedes <main> in the DOM.
+       As a flex column the shell lets the rail's own order (99 in
+       ActivityRail) drop it after the primary content. Desktop
+       geometry is untouched — this block exists only <=1100px. */
+    @media (max-width: 1100px) {
+        .app-layout { display: flex; flex-direction: column; }
+    }
     /* Convergence #1: preview Overview composition (tiles + cards + rows). */
     .mirror-overview { display: flex; flex-direction: column; gap: 1.375rem; margin-bottom: 2rem; }
     .mirror-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
@@ -805,6 +813,13 @@
     .da-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .da-row-date { font-size: 0.75rem; color: var(--ink-4); white-space: nowrap; }
     @media (max-width: 900px) { .da-stats, .da-insights { grid-template-columns: repeat(2, 1fr); } }
+    /* IF-5 (audit #2): all five tabs fit at 390/360 — the desktop
+       1.375rem gaps alone overflow a phone once content padding is
+       counted. Mobile-only tightening; desktop row unchanged. */
+    @media (max-width: 640px) {
+        .da-tabs { gap: 0.75rem; }
+        .da-tab { font-size: 0.8125rem; }
+    }
     .fade-in-up { animation: fadeInUp 0.3s var(--ease-out) forwards; }
     @keyframes fadeInUp {
         from { opacity: 0; transform: translateY(16px); }
