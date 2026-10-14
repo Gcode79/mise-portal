@@ -7,6 +7,7 @@
 import { redirect } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getInviteByToken, acceptInvite, isInviteUsable } from '$lib/invites.js';
+import { isFeatureEnabled, FLAG_UI_MIRROR } from '$lib/features.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ params, locals }) => {
@@ -24,7 +25,7 @@ export const load = async ({ params, locals }) => {
 
 	const { data: project } = await admin
 		.from('projects')
-		.select('id, project_name, agency_id')
+		.select('id, project_name, agency_id, brand_color')
 		.eq('id', invite.project_id)
 		.maybeSingle();
 
@@ -53,6 +54,11 @@ export const load = async ({ params, locals }) => {
 		signedIn: !!locals.user,
 		whiteLabel,
 		studioName,
+		// C1: the project's brand color + the mirror flag, so the landing
+		// can speak the client portal's visual language (brand accent,
+		// Inter headings) when the mirror is on.
+		brandColor: project.brand_color || null,
+		uiMirror: await isFeatureEnabled(FLAG_UI_MIRROR),
 		loginHref: `/login?redirect=${encodeURIComponent(`/invite/${params.token}`)}`
 	};
 };
