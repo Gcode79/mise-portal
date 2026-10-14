@@ -864,7 +864,7 @@
 	{#if mirror && activeTab === 'overview'}
 		<div class="mirror-overview">
 			<div class="mirror-metrics">
-				<div class="mirror-metric"><p>Total Revenue</p><b>{formatMoneyCents(overviewRevenueCents)}</b></div>
+				<div class="mirror-metric"><p>{isClientViewer ? 'Paid to date' : 'Total Revenue'}</p><b>{formatMoneyCents(overviewRevenueCents)}</b></div>
 				<div class="mirror-metric"><p>Pending Invoices</p><b>{overviewPendingCount}</b></div>
 				<div class="mirror-metric"><p>Active Contracts</p><b>{overviewActiveContracts}</b></div>
 				<div class="mirror-metric"><p>Vault Files</p><b>{overviewVaultFiles.length}</b></div>

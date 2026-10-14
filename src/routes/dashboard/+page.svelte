@@ -376,10 +376,16 @@
                         {/if}
                     </div>
                 {/if}
-                <div class="status-badge {isActive ? 'active' : 'inactive'}">
-                    <span class="badge-dot"></span>
-                    {isActive ? `Active${planName ? ` — ${planName}` : ''}` : 'Not subscribed'}
-                </div>
+                {#if role !== 'client'}
+                    <!-- CLIENT-4: subscription state describes the STUDIO's
+                         account. A client is a guest of that subscription —
+                         the badge (esp. "Not subscribed") is suppressed for
+                         client-role accounts. Studio/owner roles unchanged. -->
+                    <div class="status-badge {isActive ? 'active' : 'inactive'}">
+                        <span class="badge-dot"></span>
+                        {isActive ? `Active${planName ? ` — ${planName}` : ''}` : 'Not subscribed'}
+                    </div>
+                {/if}
             </div>
         </section>
 
