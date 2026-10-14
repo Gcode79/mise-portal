@@ -314,8 +314,8 @@
                 </div>
                 <div class="settings-group">
                     <span class="settings-group-label">Integrations</span>
-                    {#if data.gmail?.enabled}<a href="#gmail">Gmail</a>{/if}
                     {#if data.drive?.enabled}<a href="#drive">Google Drive</a>{/if}
+                    {#if data.gmail?.enabled}<a href="#gmail">Gmail</a>{/if}
                     {#if data.quickbooks?.enabled}<a href="#quickbooks">QuickBooks</a>{/if}
                     <a href="#zapier">Zapier</a>
                 </div>
@@ -804,159 +804,172 @@
             </section>
         {/if}
 
+        <!-- Integrations — one uniform anatomy for every entry (PR-D):
+             brand-mark tile, name, one-line job, status chip + account,
+             primary action (Connect/Disconnect, existing handlers), and
+             a permissions line whose verbs are pinned to the OAuth
+             scopes the connect route actually requests. -->
+        <!-- Google Drive (behind drive_import flag) -->
+        {#if data.drive?.enabled}
+            <section class="panel int-panel" id="drive" aria-label="Google Drive">
+                <div class="int-head">
+                    <span class="int-mark" style="--int-brand: #34A853" aria-hidden="true">D</span>
+                    <div class="int-id">
+                        <h2>Google Drive</h2>
+                        <p class="int-job">Import files and folders from Drive into any project vault.</p>
+                    </div>
+                    {#if data.drive.configured}
+                        <div class="int-status">
+                            <span class="int-chip" class:on={data.drive.connected}>{data.drive.connected ? 'Connected' : 'Not connected'}</span>
+                            {#if data.drive.connected && data.drive.email}<span class="int-account">{data.drive.email}</span>{/if}
+                        </div>
+                    {/if}
+                </div>
+                {#if !data.drive.configured}
+                    <p class="panel-lede">Google Drive is not configured on this deployment.</p>
+                {:else if data.drive.connected}
+                    <div class="int-actions">
+                        <button type="button" class="btn-ghost" onclick={disconnectDrive} disabled={driveBusy}>
+                            {driveBusy ? 'Disconnecting…' : 'Disconnect'}
+                        </button>
+                    </div>
+                {:else}
+                    <div class="int-actions">
+                        <a class="btn btn-primary" href="/api/drive/connect" data-sveltekit-reload>
+                            {driveBusy ? 'Connecting…' : 'Connect'}
+                        </a>
+                    </div>
+                {/if}
+                <p class="int-perms">Mise can read files you pick in Drive and copy them into project vaults. It can't change, delete, or share anything in your Drive.</p>
+                {#if driveError}<p class="error" role="alert">{driveError}</p>{/if}
+            </section>
+        {/if}
+
+        <!-- Gmail sending (behind gmail_send flag) -->
+        {#if data.gmail?.enabled}
+            <section class="panel int-panel" id="gmail" aria-label="Gmail sending">
+                <div class="int-head">
+                    <span class="int-mark" style="--int-brand: #EA4335" aria-hidden="true">M</span>
+                    <div class="int-id">
+                        <h2>Send from your Gmail</h2>
+                        <p class="int-job">Client email — invoices, payment notices, vault releases — goes out from your own address.</p>
+                    </div>
+                    {#if data.gmail.configured}
+                        <div class="int-status">
+                            <span class="int-chip" class:on={data.gmail.connected}>{data.gmail.connected ? 'Connected' : 'Not connected'}</span>
+                            {#if data.gmail.connected && data.gmail.email}<span class="int-account">{data.gmail.email}</span>{/if}
+                        </div>
+                    {/if}
+                </div>
+                {#if !data.gmail.configured}
+                    <p class="panel-lede">Google is not configured on this deployment.</p>
+                {:else if data.gmail.connected}
+                    <div class="int-actions">
+                        <button type="button" class="btn-ghost" onclick={disconnectGmail} disabled={gmailBusy}>
+                            {gmailBusy ? 'Working…' : 'Disconnect'}
+                        </button>
+                        <button type="button" class="btn-ghost" onclick={sendGmailTest} disabled={gmailBusy}>
+                            {gmailBusy ? 'Sending…' : 'Send a test email'}
+                        </button>
+                    </div>
+                {:else}
+                    <div class="int-actions">
+                        <a class="btn btn-primary" href="/api/gmail/connect" data-sveltekit-reload>Connect</a>
+                    </div>
+                {/if}
+                <p class="int-perms">Mise can send email from your address. It can't read, search, change, or delete anything in your mailbox.</p>
+                {#if gmailNote}<p class="ok" role="status">{gmailNote}</p>{/if}
+                {#if gmailError}<p class="error" role="alert">{gmailError}</p>{/if}
+            </section>
+        {/if}
+
+        <!-- QuickBooks (behind quickbooks_sync flag) -->
+        {#if data.quickbooks?.enabled}
+            <section class="panel int-panel" id="quickbooks" aria-label="QuickBooks">
+                <div class="int-head">
+                    <span class="int-mark" style="--int-brand: #2CA01C" aria-hidden="true">Q</span>
+                    <div class="int-id">
+                        <h2>QuickBooks</h2>
+                        <p class="int-job">Every invoice you issue, mark paid, or void is mirrored to QuickBooks — no double entry.</p>
+                    </div>
+                    {#if data.quickbooks.configured}
+                        <div class="int-status">
+                            <span class="int-chip" class:on={data.quickbooks.connected}>{data.quickbooks.connected ? 'Connected' : 'Not connected'}</span>
+                            {#if data.quickbooks.connected && data.quickbooks.companyName}<span class="int-account">{data.quickbooks.companyName}{#if data.quickbooks.environment} ({data.quickbooks.environment}){/if}</span>{/if}
+                        </div>
+                    {/if}
+                </div>
+                {#if !data.quickbooks.configured}
+                    <p class="panel-lede">QuickBooks is not configured on this deployment.</p>
+                {:else if data.quickbooks.connected}
+                    <div class="int-actions">
+                        <button type="button" class="btn-ghost" onclick={disconnectQuickbooks} disabled={qboBusy}>
+                            {qboBusy ? 'Working…' : 'Disconnect'}
+                        </button>
+                    </div>
+                {:else}
+                    <div class="int-actions">
+                        <a class="btn btn-primary" href="/api/quickbooks/connect" data-sveltekit-reload>Connect</a>
+                    </div>
+                {/if}
+                <p class="int-perms">Mise can read and update accounting data in QuickBooks — it mirrors each invoice you issue, mark paid, or void, matched to the right client. It can't move money or pay bills.</p>
+                {#if qboNote}<p class="ok" role="status">{qboNote}</p>{/if}
+                {#if qboError}<p class="error" role="alert">{qboError}</p>{/if}
+            </section>
+        {/if}
+
         <!-- Zapier (behind zapier_api flag) -->
         {#if data.zapier?.enabled}
-            <section class="panel" id="zapier" aria-label="Zapier">
-                <p class="eyebrow">Automation</p>
-                <h2>Zapier</h2>
+            <section class="panel int-panel" id="zapier" aria-label="Zapier">
+                <div class="int-head">
+                    <span class="int-mark" style="--int-brand: #FF4A00" aria-hidden="true">Z</span>
+                    <div class="int-id">
+                        <h2>Zapier</h2>
+                        <p class="int-job">Automate Mise across 9,000+ apps — when an invoice is paid, a vault is released, or a project is created.</p>
+                    </div>
+                    <div class="int-status">
+                        <span class="int-chip" class:on={data.zapier.connected}>{data.zapier.connected ? 'Connected' : 'Not connected'}</span>
+                        {#if data.zapier.connected && data.zapier.connectedAt}<span class="int-account">since {new Date(data.zapier.connectedAt).toLocaleDateString()}</span>{/if}
+                    </div>
+                </div>
                 {#if data.zapier.connected}
-                    <p class="panel-lede">
-                        Connected with <strong>{data.zapier.scopes}</strong> access{#if data.zapier.connectedAt},
-                        since {new Date(data.zapier.connectedAt).toLocaleDateString()}{/if}.
-                        Zaps can read your projects and invoices, and create new ones.
-                    </p>
-                    <button type="button" class="btn-ghost" onclick={disconnectZapier} disabled={zapierBusy}>
-                        {zapierBusy ? 'Working…' : 'Disconnect Zapier'}
-                    </button>
+                    <div class="int-actions">
+                        <button type="button" class="btn-ghost" onclick={disconnectZapier} disabled={zapierBusy}>
+                            {zapierBusy ? 'Working…' : 'Disconnect'}
+                        </button>
+                    </div>
                 {:else if data.zapier.revoked}
                     <p class="panel-lede">
                         Zapier was disconnected. Existing Zaps will stop running until it is
                         connected again.
                     </p>
                 {:else}
-                    <p class="panel-lede">
-                        Automate Mise across 9,000+ apps — when an invoice is paid, when a
-                        vault is released, or when a project is created. Connecting always
-                        starts on Zapier, which sends you back here to approve access.
-                    </p>
-                    <a
-                        class="btn-primary"
-                        href="https://zapier.com/apps"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        Connect on Zapier
-                    </a>
+                    <div class="int-actions">
+                        <a class="btn btn-primary" href="https://zapier.com/apps" target="_blank" rel="noopener noreferrer">
+                            Connect on Zapier
+                        </a>
+                    </div>
                 {/if}
+                <p class="int-perms">Zapier can read your projects and invoices in Mise, and create new projects and invoices from your Zaps. It can't delete anything in Mise.</p>
                 {#if zapierNote}<p class="ok" role="status">{zapierNote}</p>{/if}
                 {#if zapierError}<p class="error" role="alert">{zapierError}</p>{/if}
             </section>
         {/if}
 
-        <!-- QuickBooks (behind quickbooks_sync flag) -->
-        {#if data.quickbooks?.enabled}
-            <section class="panel" id="quickbooks" aria-label="QuickBooks">
-                <p class="eyebrow">Accounting</p>
-                <h2>QuickBooks</h2>
-                {#if !data.quickbooks.configured}
-                    <p class="panel-lede">QuickBooks is not configured on this deployment.</p>
-                {:else if data.quickbooks.connected}
-                    <p class="panel-lede">
-                        {#if data.quickbooks.companyName}
-                            Connected to <strong>{data.quickbooks.companyName}</strong>{#if data.quickbooks.environment}&nbsp;({data.quickbooks.environment}){/if}.
-                        {:else}
-                            Connected{#if data.quickbooks.environment}&nbsp;to your {data.quickbooks.environment} company{/if}.
-                        {/if}
-                        Invoices you issue and void are mirrored there automatically.
-                    </p>
-                    <button
-                        type="button"
-                        class="btn-ghost"
-                        onclick={disconnectQuickbooks}
-                        disabled={qboBusy}
-                    >
-                        {qboBusy ? 'Working…' : 'Disconnect QuickBooks'}
-                    </button>
-                {:else}
-                    <p class="panel-lede">
-                        Connect QuickBooks Online once and Mise pushes each invoice as it is
-                        issued, paid, or voided — no double entry.
-                    </p>
-                    <a class="btn-primary" href="/api/quickbooks/connect" data-sveltekit-reload>
-                        Connect QuickBooks
-                    </a>
-                {/if}
-                {#if qboNote}<p class="ok" role="status">{qboNote}</p>{/if}
-                {#if qboError}<p class="error" role="alert">{qboError}</p>{/if}
-            </section>
-        {/if}
-
-        <!-- Gmail sending (behind gmail_send flag) -->
-        {#if data.gmail?.enabled}
-            <section class="panel" id="gmail" aria-label="Gmail sending">
-                <p class="eyebrow">Email</p>
-                <h2>Send from your Gmail</h2>
-                {#if !data.gmail.configured}
-                    <p class="panel-lede">Google is not configured on this deployment.</p>
-                {:else if data.gmail.connected}
-                    <p class="panel-lede">
-                        Invoices, payment notices, and vault releases go out from
-                        <strong>{data.gmail.email}</strong> instead of a Mise system address.
-                        We requested send-only access — Mise can never read or delete mail in your mailbox.
-                    </p>
-                    <div class="row-gap">
-                        <button
-                            type="button"
-                            class="btn-ghost"
-                            onclick={sendGmailTest}
-                            disabled={gmailBusy}
-                        >
-                            {gmailBusy ? 'Sending…' : 'Send a test email'}
-                        </button>
-                        <button
-                            type="button"
-                            class="btn-ghost"
-                            onclick={disconnectGmail}
-                            disabled={gmailBusy}
-                        >
-                            {gmailBusy ? 'Working…' : 'Disconnect'}
-                        </button>
+        <!-- Request an integration — same anatomy, no connection to make.
+             Quiet mailto per the long-tail pattern (research section 8). -->
+        {#if data.drive?.enabled || data.gmail?.enabled || data.quickbooks?.enabled || data.zapier?.enabled}
+            <section class="panel int-panel" id="integration-request" aria-label="Request an integration">
+                <div class="int-head">
+                    <span class="int-mark int-mark-req" aria-hidden="true">+</span>
+                    <div class="int-id">
+                        <h2>Request an integration</h2>
+                        <p class="int-job">Don't see the tool you run your studio on?</p>
                     </div>
-                {:else}
-                    <p class="panel-lede">
-                        Connect Gmail once and your client emails go out from your own
-                        address — clients see your name, not a Mise system mailbox.
-                    </p>
-                    <a class="btn-primary" href="/api/gmail/connect" data-sveltekit-reload>
-                        Connect Gmail
-                    </a>
-                {/if}
-                {#if gmailNote}<p class="ok" role="status">{gmailNote}</p>{/if}
-                {#if gmailError}<p class="error" role="alert">{gmailError}</p>{/if}
-            </section>
-        {/if}
-
-        <!-- Google Drive (behind drive_import flag) -->
-        {#if data.drive?.enabled}
-            <section class="panel" id="drive" aria-label="Google Drive">
-                <p class="eyebrow">Files</p>
-                <h2>Google Drive</h2>
-                {#if !data.drive.configured}
-                    <p class="panel-lede">Google Drive is not configured on this deployment.</p>
-                {:else if data.drive.connected}
-                    <p class="panel-lede">
-                        Connected{#if data.drive.name}&nbsp;as <strong>{data.drive.name}</strong>{/if}{#if data.drive.email}&nbsp;&lt;{data.drive.email}&gt;{/if}.
-                        Import straight from Drive into any client vault — no download and re-upload.
-                    </p>
-                    <button
-                        type="button"
-                        class="btn-ghost"
-                        onclick={disconnectDrive}
-                        disabled={driveBusy}
-                    >
-                        {driveBusy ? 'Disconnecting…' : 'Disconnect Drive'}
-                    </button>
-                {:else}
-                    <p class="panel-lede">
-                        Connect once, then import files and folders straight from Drive into
-                        a client vault. We request read-only access — we can never change or
-                        delete anything in your Drive.
-                    </p>
-                    <a class="btn-primary" href="/api/drive/connect" data-sveltekit-reload>
-                        {driveBusy ? 'Connecting…' : 'Connect Google Drive'}
-                    </a>
-                {/if}
-                {#if driveError}<p class="error" role="alert">{driveError}</p>{/if}
+                </div>
+                <div class="int-actions">
+                    <a class="btn-ghost" href="mailto:support@miseportal.com?subject=Integration%20request">Request it</a>
+                </div>
             </section>
         {/if}
 
@@ -1388,6 +1401,33 @@
         letter-spacing: -0.015em;
         color: var(--ink);
         margin: 0 0 0.5rem;
+    }
+
+    /* Integrations — the uniform entry anatomy (PR-D). Every entry:
+       mark tile, name + one-line job, status, actions, permissions. */
+    .int-head { display: flex; align-items: flex-start; gap: 0.875rem; }
+    .int-mark {
+        flex: none; width: 2.5rem; height: 2.5rem; border-radius: 0.625rem;
+        background: var(--int-brand, var(--surface-3)); color: #fff;
+        display: grid; place-items: center;
+        font-size: 1.0625rem; font-weight: 700; letter-spacing: 0;
+    }
+    .int-mark-req { background: var(--surface-3); color: var(--ink); font-weight: 600; }
+    .int-id { flex: 1; min-width: 0; }
+    .int-id h2 { margin: 0; }
+    .int-job { margin: 0.25rem 0 0; font-size: 0.875rem; line-height: 1.5; color: var(--ink-3); }
+    .int-status { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0.3125rem; }
+    .int-chip {
+        font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase;
+        color: var(--ink-3); border: 1px solid var(--border-2); border-radius: 999px;
+        padding: 0.25rem 0.625rem; white-space: nowrap;
+    }
+    .int-chip.on { color: var(--ok); border-color: var(--ok); }
+    .int-account { font-size: 0.75rem; color: var(--ink-4); white-space: nowrap; }
+    .int-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+    .int-perms {
+        margin: 1rem 0 0; padding-top: 0.875rem; border-top: 1px solid var(--border);
+        font-size: 0.8125rem; line-height: 1.55; color: var(--ink-3);
     }
 
     .panel-lede {
