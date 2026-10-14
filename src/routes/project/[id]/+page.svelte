@@ -2912,8 +2912,8 @@
 	.mirror-file-row { width: 100%; background: none; border-top: none; border-left: none; border-right: none; font: inherit; text-align: left; cursor: pointer; }
 	.mirror-file-row:hover { background: rgba(255, 255, 255, 0.03); }
 	.mirror-file { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-	.mirror-fic { width: 34px; height: 34px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 9px; color: var(--ink-3); background: rgba(255, 255, 255, 0.03); }
-	.mirror-fic.open { color: var(--gold); }
+	.mirror-fic { width: 38px; height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--border); }
+	.mirror-fic.open { background: var(--ok-quiet); color: var(--ok); border-color: rgba(74, 222, 128, 0.25); }
 	.mirror-file-row .mirror-row-t, .mirror-file-row .mirror-row-s { display: block; }
 	@media (max-width: 900px) {
 		.mirror-metrics { grid-template-columns: repeat(2, 1fr); }

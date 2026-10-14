@@ -8,6 +8,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 
 const page = await readFile(new URL('../src/routes/project/[id]/+page.svelte', import.meta.url), 'utf8');
 
@@ -31,8 +32,20 @@ describe('V1 — Overview Vault file rows', () => {
 	it('an empty vault reads as an empty state, not a zero summary', () => {
 		assert.match(page, /\{#if overviewVaultFiles\.length === 0\}\s*<p class="mirror-empty">No files yet\.<\/p>/);
 	});
-	it('row icon treatment matches the dashboard Overview Vault card (D1 values)', () => {
-		assert.match(page, /\.mirror-fic \{ width: 34px; height: 34px;/);
-		assert.match(page, /\.mirror-fic\.open \{ color: var\(--gold\); \}/);
+	it('row icon treatment is IDENTICAL to the dashboard Overview Vault card (D1, the anchor surface)', () => {
+		// Compare against the dashboard's shipped rules directly — the
+		// first submission asserted this page's own (diverged) values
+		// under D1's name, a pin that could never catch drift. This one
+		// reads both files and fails the moment either side moves alone.
+		const dash = readFileSync(new URL('../src/routes/dashboard/+page.svelte', import.meta.url), 'utf8');
+		const fic = (/** @type {string} */ css) => css.match(/\.mirror-fic \{[^}]*\}/)?.[0];
+		const ficOpen = (/** @type {string} */ css) => css.match(/\.mirror-fic\.open \{[^}]*\}/)?.[0];
+		assert.ok(fic(dash) && ficOpen(dash), 'dashboard carries the anchor .mirror-fic rules');
+		assert.equal(fic(page), fic(dash));
+		assert.equal(ficOpen(page), ficOpen(dash));
+		// The anchor values, spelled out so a joint change is a conscious act:
+		assert.match(fic(page), /width: 38px; height: 38px;/);
+		assert.match(fic(page), /background: var\(--surface-2\);/);
+		assert.match(ficOpen(page), /background: var\(--ok-quiet\); color: var\(--ok\); border-color: rgba\(74, 222, 128, 0\.25\);/);
 	});
 });
