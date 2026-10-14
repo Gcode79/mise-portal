@@ -46,4 +46,9 @@ describe('R1 — rail density = preview v3.3', () => {
 		assert.match(rail, /document\.body\.style\.paddingRight/);
 		assert.doesNotMatch(rail, /document\.body\.style\.overflow/);
 	});
+	it('the header carries NO rule line (QC overrule): the preview separates its timeline header by spacing alone', () => {
+		const head = rail.match(/\.ar-head \{([\s\S]*?)\}/)?.[1] ?? '';
+		assert.ok(head.length > 0, 'ar-head rule present');
+		assert.doesNotMatch(head, /border-bottom/);
+	});
 });

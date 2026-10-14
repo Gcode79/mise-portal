@@ -99,7 +99,6 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 		padding: 1.125rem 1.25rem 1rem;
-		border-bottom: 1px solid var(--border);
 		flex-shrink: 0;
 	}
 	/* Desktop collapsed = a slim strip: chevron only, title hidden. */
