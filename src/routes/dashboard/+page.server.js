@@ -233,6 +233,7 @@ export const load = async ({ locals }) => {
                 // "Invoice overdue 20739 days" on the studio dashboard).
                 const days = daysOverdue(inv.due_at);
                 actionItems.push({
+                    id: `inv-${inv.id}`,
                     type: 'overdue_invoice',
                     title: days !== null && days > 0 ? `Invoice overdue ${days} days` : 'Invoice overdue',
                     detail: `${proj?.project_name || 'Project'} — $${((inv.amount_cents || 0) / 100).toFixed(2)}`,
@@ -253,6 +254,7 @@ export const load = async ({ locals }) => {
             for (const c of sentContracts || []) {
                 const proj = (projects || []).find(p => p.id === c.project_id);
                 actionItems.push({
+                    id: `contract-${c.id}`,
                     type: 'unsigned_contract',
                     title: 'Contract awaiting signature',
                     detail: `${proj?.project_name || 'Project'} — ${c.title}`,

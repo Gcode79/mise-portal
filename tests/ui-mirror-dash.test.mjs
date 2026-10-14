@@ -59,3 +59,38 @@ describe('NEW-1 — the sidebar has real destinations', () => {
 		assert.match(sidebar, /label: 'Client Portal', href: projectHref/);
 	});
 });
+
+describe('PR #75 — production-shape regressions', () => {
+	it('the server emits a unique id per action item (both generators)', () => {
+		assert.match(dashServer, /id: `inv-\$\{inv\.id\}`,\s*type: 'overdue_invoice'/);
+		assert.match(dashServer, /id: `contract-\$\{c\.id\}`,\s*type: 'unsigned_contract'/);
+	});
+	it('the insight cards key on item.id — never on project+title', () => {
+		assert.match(dash, /\{#each actionItems\.slice\(0, 4\) as item \(item\.id\)\}/);
+		assert.doesNotMatch(dash, /item\.projectId \+ item\.title/);
+	});
+	it('fixture: two overdue invoices, SAME project and SAME title, still key uniquely', () => {
+		// The production shape that killed hydration on deploy #5: one
+		// project, two overdue invoices whose titles coincide (both
+		// "Invoice overdue" — null due dates), plus two sent contracts
+		// whose title is constant by construction.
+		const items = [
+			{ id: 'inv-a1', type: 'overdue_invoice', title: 'Invoice overdue', projectId: 'p1' },
+			{ id: 'inv-a2', type: 'overdue_invoice', title: 'Invoice overdue', projectId: 'p1' },
+			{ id: 'contract-b1', type: 'unsigned_contract', title: 'Contract awaiting signature', projectId: 'p1' },
+			{ id: 'contract-b2', type: 'unsigned_contract', title: 'Contract awaiting signature', projectId: 'p1' }
+		];
+		const keys = items.map((i) => i.id);
+		assert.equal(new Set(keys).size, keys.length, 'every insight key is unique on production-shaped data');
+		// The old key (projectId + title) collapses this fixture to 2:
+		const oldKeys = items.map((i) => i.projectId + i.title);
+		assert.ok(new Set(oldKeys).size < oldKeys.length, 'the old key demonstrably duplicates on this fixture');
+	});
+	it('theme.css defines --sky in BOTH the dark root and the light block', async () => {
+		const theme = await readFile(new URL('../src/lib/theme.css', import.meta.url), 'utf8');
+		const lightAt = theme.indexOf("[data-theme='light']");
+		assert.ok(lightAt > 0, 'light block present');
+		assert.match(theme.slice(0, lightAt), /--sky: #7DD3FC;/);
+		assert.match(theme.slice(lightAt), /--sky: #7DD3FC;/);
+	});
+});
