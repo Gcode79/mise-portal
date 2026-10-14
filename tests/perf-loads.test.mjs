@@ -16,10 +16,10 @@ const legacy = readFileSync(new URL('../src/routes/dashboard/[id]/+page.server.j
 const appHtml = readFileSync(new URL('../src/app.html', import.meta.url), 'utf8');
 
 describe('PERF-1 — load waterfalls collapsed', () => {
-	it('project load settles its thirteen section tasks together', () => {
+	it('project load settles its section tasks together (fifteen since PR-C added trash + usage)', () => {
 		assert.match(
 			project,
-			/await Promise\.all\(\[deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, uiMirrorTask\]\)/
+			/await Promise\.all\(\[deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, uiMirrorTask, trashTask, usageTask\]\)/
 		);
 	});
 

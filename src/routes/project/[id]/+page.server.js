@@ -2,8 +2,8 @@
 import { fail, error, redirect } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { canAccessProject, canManageVault, isClientSuspended, loadProjectForUser } from '$lib/vault.js';
-import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices, annotateInvoicePaymentStates } from '$lib/invoices.js';
+import { canAccessProject, canManageVault, isClientSuspended, loadProjectForUser, sniffContent, vaultCapForPlan, studioUsage, formatBytes } from '$lib/vault.js';
+import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices, annotateInvoicePaymentStates, resendInvoice as resendInvoiceLib, voidInvoice as voidInvoiceLib } from '$lib/invoices.js';
 import { createRetainer, pauseRetainer, resumeRetainer, cancelRetainer } from '$lib/retainers.js';
 import {
 	createContract,
@@ -27,10 +27,11 @@ import { sendEmail, portalBaseUrl, sendContractEmail, notifyStudioContractSigned
 import { getUserRole, ROLE_CLIENT, ROLE_AGENCY, ROLE_ADMIN } from '$lib/roles.js';
 import { isArchivedProject } from '$lib/projectGuards.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
-import { isFeatureEnabled, FLAG_UI_MIRROR } from '$lib/features.js';
+import { isFeatureEnabled, FLAG_UI_MIRROR, FLAG_DRIVE_IMPORT } from '$lib/features.js';
 import { listInvites } from '$lib/invites.js';
 import { validateProjectDeletion } from '$lib/projectDeletion.js';
 import { sweepStorageCleanup } from '$lib/storageCleanup.js';
+import { releaseVaultFile } from '$lib/vaultRelease.js';
 
 /**
  * Entitlement for this project is decided by canAccessProject() in
@@ -178,6 +179,9 @@ export const load = async ({ params, cookies, locals }) => {
 	/** @type {string[]} */ let failedInvoiceIds = [];
 	/** @type {any} */ let retainerRow = null;
 	/** @type {any[]} */ let contractRows = [];
+	/** @type {any[]} */ let trashedRows = [];
+	/** @type {any} */ let usageObj = null;
+	let driveState = { enabled: false, connected: false };
 	/** @type {any[]} */ let intakeQuestions = [];
 	/** @type {any[]} */ let intakeResponses = [];
 	/** @type {any} */ let intakeAnswers = {};
@@ -243,7 +247,7 @@ export const load = async ({ params, cookies, locals }) => {
 		{
 			const withAmt = await getAdminClient()
 				.from('project_milestones')
-				.select('id, title, amount_cents, paid_at, status')
+				.select('id, title, amount_cents, paid_at, status, due_date')
 				.eq('project_id', project.id)
 				.order('created_at', { ascending: true });
 			if (withAmt.error && /amount_cents|paid_at/i.test(withAmt.error.message || '')) {
@@ -252,7 +256,7 @@ export const load = async ({ params, cookies, locals }) => {
 					.select('id, title, status')
 					.eq('project_id', project.id)
 					.order('created_at', { ascending: true });
-				milestoneRows = (data || []).map(/** @param {any} r */ (r) => ({ ...r, amount_cents: null, paid_at: null }));
+				milestoneRows = (data || []).map(/** @param {any} r */ (r) => ({ ...r, amount_cents: null, paid_at: null, due_date: null }));
 			} else if (withAmt.error) {
 				console.error('project milestones load failed:', withAmt.error);
 			} else {
@@ -430,6 +434,53 @@ export const load = async ({ params, cookies, locals }) => {
 			activityRows = [];
 		}
 	})();
+	const trashTask = (async () => {
+		// P2: the vault trash list, homed from the legacy project view.
+		// Read server-side for every viewer; the RETURN below only exposes
+		// it to the owner (canManageProject), matching the legacy gate.
+		trashedRows = [];
+		try {
+			const { data } = await getAdminClient()
+				.from('project_files')
+				.select('id, file_name, file_size, file_path, deleted_at')
+				.eq('project_id', project.id)
+				.not('deleted_at', 'is', null)
+				.order('deleted_at', { ascending: false });
+			trashedRows = data || [];
+		} catch (e) {
+			console.error('trash load failed:', e);
+		}
+	})();
+	const usageTask = (async () => {
+		// AC-5: the vault page's storage meter, homed into the Files panel.
+		// Same computation as /vault/[projectId]: the agency's plan sets
+		// the cap; usage is the studio-wide aggregate (trash included).
+		usageObj = null;
+		try {
+			const { data: agency } = project.agency_id
+				? await admin.from('users').select('plan').eq('id', project.agency_id).maybeSingle()
+				: { data: null };
+			const plan = agency?.plan ?? 'solo';
+			const cap = vaultCapForPlan(plan);
+			const used = await studioUsage(admin, project.agency_id);
+			usageObj = { used, cap, plan, usedLabel: formatBytes(used), capLabel: formatBytes(cap) };
+		} catch (e) {
+			console.error('vault usage load failed:', e);
+		}
+		// Drive picker availability, same rule as the vault page: shown
+		// to vault managers behind the drive_import flag.
+		driveState = { enabled: false, connected: false };
+		if (canManageVault(access) && (await isFeatureEnabled(FLAG_DRIVE_IMPORT))) {
+			let conn = null;
+			try {
+				const { getConnection } = await import('$lib/googleDrive.js');
+				conn = locals.user ? await getConnection(admin, locals.user.id) : null;
+			} catch (e) {
+				console.error('drive connection check failed:', /** @type {any} */ (e)?.message);
+			}
+			driveState = { enabled: true, connected: !!conn };
+		}
+	})();
 	const ownerTask = (async () => {
 		// P1: the project-management surface homed from the legacy project
 		// view (dashboard/[id]) — owner-gated exactly like that view: its
@@ -448,12 +499,20 @@ export const load = async ({ params, cookies, locals }) => {
 	})();
 	const uiMirrorTask = (async () => { uiMirror = await isFeatureEnabled(FLAG_UI_MIRROR); })();
 
-	await Promise.all([deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, uiMirrorTask]);
+	await Promise.all([deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, uiMirrorTask, trashTask, usageTask]);
 
 	return {
 		project,
 		canManageProject,
 		projectInvites,
+		// P2 + AC-5 homes: trash (owner-only), the vault storage meter
+		// (studio seats only — it exposes the studio's plan + totals),
+		// Drive picker state, and the live-invoice milestone set the
+		// milestone editor's guards present in the UI.
+		trashedFiles: canManageProject ? trashedRows : [],
+		usage: canIssue ? usageObj : null,
+		drive: driveState,
+		liveInvoiceMilestoneIds: [...new Set((invoiceRows || []).filter(/** @param {any} i */ (i) => i.milestone_id && (i.status === 'sent' || i.status === 'overdue')).map(/** @param {any} i */ (i) => i.milestone_id))],
 		// UI mirror Phase 1 (flag-gated, default off): shell + tabs + panels + pills.
 		uiMirror,
 		activities: activityRows,
@@ -563,6 +622,21 @@ async function p1IsOwner(supabase, user, project) {
 	if (role === ROLE_ADMIN) return true;
 	if (role !== ROLE_AGENCY) return false;
 	return project?.agency_id === user?.id;
+}
+
+/**
+ * P2: the milestone actions' subscription gate, factored out of the
+ * legacy bodies (identical check in all three): a studio past grace
+ * can't add/edit milestones or reassign files.
+ * @param {any} supabase @param {any} locals
+ */
+async function p2SubscriptionGate(supabase, locals) {
+	const role = await getUserRole(supabase, locals.user);
+	const profile = await loadSubscriptionProfile(supabase, /** @type {any} */ (locals.user).id);
+	return requireStudioWriteAccess(
+		{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+		fail
+	);
 }
 
 export const actions = {
@@ -1429,6 +1503,559 @@ export const actions = {
 			const message = err instanceof Error ? err.message : 'Could not submit answers.';
 			console.error('submit intake failed:', message);
 			return fail(400, { error: message, intakeForm: true });
+		}
+	},
+
+	// ── P2: legacy-only management functions homed from dashboard/[id]
+	// and vault/[projectId] ──────────────────────────────────────────
+	// Ports, not rewrites: the guard semantics, messages, activity
+	// records, and lib delegates are the legacy ones; only the gate
+	// idiom follows this file's P1 pattern (loadProjectForUser +
+	// p1IsOwner, or canManageVault for the vault-page functions).
+
+	addMilestone: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		const blocked = await p2SubscriptionGate(supabase, locals);
+		if (blocked) return blocked;
+
+		const formData = await request.formData();
+		const title = (formData.get('title') || '').toString().trim();
+		const dueDateRaw = (formData.get('due_date') || '').toString().trim();
+		const amountRaw = (formData.get('amount') || '').toString().trim();
+
+		if (!title) return fail(400, { error: 'Title is required' });
+
+		let amountCents = null;
+		if (amountRaw) {
+			const dollars = Number(amountRaw);
+			if (!Number.isFinite(dollars) || dollars <= 0) {
+				return fail(400, { error: 'Milestone amount must be greater than zero.' });
+			}
+			amountCents = Math.round(dollars * 100);
+		}
+
+		// Tier cap (Solo 3 / Studio 10 / White-Label unlimited) is enforced
+		// atomically inside create_project_milestone(): the project row is
+		// locked first, so concurrent inserts serialize instead of both
+		// passing a count check. Cap breaches raise MILESTONE_CAP_EXCEEDED.
+		const admin = getAdminClient();
+		const { error: rpcError } = await admin.rpc('create_project_milestone', {
+			p_project_id: params.id,
+			p_title: title,
+			p_amount_cents: amountCents,
+			p_due_date: dueDateRaw || null
+		});
+
+		if (rpcError) {
+			if (rpcError.message && rpcError.message.includes('MILESTONE_CAP_EXCEEDED')) {
+				return fail(400, { error: 'Your plan has reached its milestone limit for this project. Upgrade for more.' });
+			}
+			console.error('addMilestone failed:', rpcError);
+			return fail(500, { error: 'Failed to add milestone' });
+		}
+
+		await admin.from('project_activities').insert({
+			project_id: params.id,
+			action_type: 'add_milestone',
+			description:
+				'Added roadmap milestone: ' + title +
+				(amountCents ? ` ($${(amountCents / 100).toFixed(2)})` : '')
+		});
+
+		return { success: true };
+	},
+
+	// Explicit file -> milestone assignment. The studio assigns; nothing is
+	// inferred. A file on a milestone releases ONLY via that milestone's paid
+	// invoice - a general invoice never touches it.
+	assignFileMilestone: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		const blocked = await p2SubscriptionGate(supabase, locals);
+		if (blocked) return blocked;
+
+		const formData = await request.formData();
+		const fileId = (formData.get('file_id') || '').toString();
+		const milestoneRaw = (formData.get('milestone_id') || '').toString().trim();
+		if (!fileId) return fail(400, { error: 'File is required.' });
+
+		const admin = getAdminClient();
+
+		const { data: file, error: fileError } = await admin
+			.from('project_files')
+			.select('id, released_at')
+			.eq('id', fileId)
+			.eq('project_id', params.id)
+			.is('deleted_at', null)
+			.maybeSingle();
+		if (fileError) {
+			console.error('assignFileMilestone file lookup failed:', fileError);
+			return fail(500, { error: 'Could not verify the file. Try again.' });
+		}
+		if (!file) return fail(404, { error: 'File not found on this project.' });
+		if (file.released_at) {
+			return fail(400, { error: 'Released files cannot be reassigned to a milestone.' });
+		}
+
+		let milestoneId = null;
+		let milestoneTitle = null;
+		if (milestoneRaw) {
+			const { data: ms, error: msError } = await admin
+				.from('project_milestones')
+				.select('id, title, paid_at')
+				.eq('id', milestoneRaw)
+				.eq('project_id', params.id)
+				.maybeSingle();
+			if (msError) {
+				console.error('assignFileMilestone milestone lookup failed:', msError);
+				return fail(500, { error: 'Could not verify the milestone. Try again.' });
+			}
+			if (!ms) return fail(400, { error: 'Milestone not found on this project.' });
+			if (ms.paid_at) return fail(400, { error: 'Cannot assign files to an already-paid milestone.' });
+			milestoneId = ms.id;
+			milestoneTitle = ms.title;
+		}
+
+		const { error: assignError } = await admin
+			.from('project_files')
+			.update({ milestone_id: milestoneId })
+			.eq('id', fileId)
+			.eq('project_id', params.id)
+			.is('deleted_at', null);
+
+		if (assignError) return fail(500, { error: 'Failed to assign milestone.' });
+
+		{
+			const { error: actError } = await admin.from('project_activities').insert({
+				project_id: params.id,
+				action_type: 'update_milestone',
+				description: milestoneId
+					? `Assigned a file to milestone "${milestoneTitle}".`
+					: 'Removed a file from its milestone.'
+			});
+			if (actError) console.error('assignFileMilestone activity log failed:', actError);
+		}
+
+		return { success: true };
+	},
+
+	updateMilestone: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		const blocked = await p2SubscriptionGate(supabase, locals);
+		if (blocked) return blocked;
+
+		const formData = await request.formData();
+		const milestoneId = (formData.get('milestone_id') || '').toString();
+		const status = (formData.get('status') || '').toString();
+		const amountRaw = (formData.get('amount') || '').toString().trim();
+
+		if (!milestoneId) return fail(400, { error: 'Milestone is required.' });
+
+		const admin = getAdminClient();
+		const { data: ms, error: msError } = await admin
+			.from('project_milestones')
+			.select('id, title, amount_cents, paid_at')
+			.eq('id', milestoneId)
+			.eq('project_id', params.id)
+			.maybeSingle();
+		if (msError || !ms) return fail(404, { error: 'Milestone not found on this project.' });
+
+		const patch = {};
+		if (status && ['pending', 'in_progress', 'completed'].includes(status)) {
+			patch.status = status;
+		}
+		if (formData.has('amount')) {
+			let nextCents = null;
+			if (amountRaw) {
+				const dollars = Number(amountRaw);
+				if (!Number.isFinite(dollars) || dollars <= 0) {
+					return fail(400, { error: 'Milestone amount must be greater than zero.' });
+				}
+				nextCents = Math.round(dollars * 100);
+			}
+			if (nextCents !== ms.amount_cents) {
+				// The amount is locked once money has moved: the invoice was
+				// issued for exactly this number, so changing it would orphan
+				// the invoice/milestone link.
+				if (ms.paid_at) {
+					return fail(400, { error: 'A paid milestone’s amount cannot be changed.' });
+				}
+				const { data: liveInv, error: liveInvError } = await admin
+					.from('invoices')
+					.select('id')
+					.eq('milestone_id', milestoneId)
+					.in('status', ['sent', 'overdue'])
+					.limit(1)
+					.maybeSingle();
+				if (liveInvError) {
+					console.error('updateMilestone live-invoice lookup failed:', liveInvError);
+					return fail(500, { error: 'Could not verify the milestone’s invoices. Try again.' });
+				}
+				if (liveInv) {
+					return fail(400, { error: 'Void the milestone’s invoice before changing its amount.' });
+				}
+				patch.amount_cents = nextCents;
+			}
+		}
+
+		if (Object.keys(patch).length === 0) return { success: true };
+
+		const { error: updError } = await admin
+			.from('project_milestones')
+			.update(patch)
+			.eq('id', milestoneId)
+			.eq('project_id', params.id);
+
+		if (updError) return fail(500, { error: 'Failed to update milestone' });
+
+		const changes = [];
+		if (patch.status) changes.push(`status to ${patch.status}`);
+		if ('amount_cents' in patch) {
+			changes.push(
+				patch.amount_cents
+					? `amount to $${(patch.amount_cents / 100).toFixed(2)}`
+					: 'amount cleared'
+			);
+		}
+		{
+			const { error: actError } = await admin.from('project_activities').insert({
+				project_id: params.id,
+				action_type: 'update_milestone',
+				description: `Updated milestone "${ms.title}" (${changes.join(', ')})`
+			});
+			if (actError) console.error('updateMilestone activity log failed:', actError);
+		}
+
+		return { success: true };
+	},
+
+	// Soft delete: the file moves to trash (deleted_at set) instead of being
+	// destroyed. The studio can restore it or permanently delete it from
+	// the trash section. Idempotent: deleting an already-trashed file is a
+	// no-op success, never an error.
+	deleteFile: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+
+		const formData = await request.formData();
+		const fileId = formData.get('file_id');
+
+		if (!fileId) return fail(400, { error: 'Missing file identifier' });
+
+		const admin = getAdminClient();
+		const { data: file, error: lookupError } = await admin
+			.from('project_files')
+			.select('id, file_name, deleted_at')
+			.eq('id', fileId)
+			.eq('project_id', params.id)
+			.maybeSingle();
+
+		if (lookupError) {
+			console.error('Trash lookup failed:', lookupError);
+			return fail(500, { error: 'Could not move file to trash.' });
+		}
+		if (!file) return fail(404, { error: 'File not found on this project.' });
+		if (file.deleted_at) return { success: true, trashed: true };
+
+		const { error: trashError } = await admin
+			.from('project_files')
+			.update({ deleted_at: new Date().toISOString() })
+			.eq('id', fileId)
+			.eq('project_id', params.id)
+			.is('deleted_at', null);
+
+		if (trashError) {
+			console.error('Trash update failed:', trashError);
+			return fail(500, { error: 'Could not move file to trash.' });
+		}
+
+		await admin.from('project_activities').insert({
+			project_id: params.id,
+			action_type: 'delete_file',
+			description: `Moved "${file.file_name}" to trash`
+		});
+
+		return { success: true, trashed: true };
+	},
+
+	// Restore a trashed file back to the vault.
+	restoreFile: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+
+		const formData = await request.formData();
+		const fileId = formData.get('file_id');
+
+		if (!fileId) return fail(400, { error: 'Missing file identifier' });
+
+		const admin = getAdminClient();
+		const { data: file, error: lookupError } = await admin
+			.from('project_files')
+			.select('id, file_name, deleted_at')
+			.eq('id', fileId)
+			.eq('project_id', params.id)
+			.maybeSingle();
+
+		if (lookupError) {
+			console.error('Restore lookup failed:', lookupError);
+			return fail(500, { error: 'Could not restore file.' });
+		}
+		if (!file) return fail(404, { error: 'File not found on this project.' });
+		if (!file.deleted_at) return fail(400, { error: 'That file is not in trash.' });
+
+		const { error: restoreError } = await admin
+			.from('project_files')
+			.update({ deleted_at: null })
+			.eq('id', fileId)
+			.eq('project_id', params.id)
+			.not('deleted_at', 'is', null);
+
+		if (restoreError) {
+			console.error('Restore update failed:', restoreError);
+			return fail(500, { error: 'Could not restore file.' });
+		}
+
+		await admin.from('project_activities').insert({
+			project_id: params.id,
+			action_type: 'restore_file',
+			description: `Restored "${file.file_name}" from trash`
+		});
+
+		return { success: true, restored: true };
+	},
+
+	// Permanent delete: only from trash, never directly. This is the one
+	// irreversible step — storage bytes are removed first, then the row.
+	// Requiring trash-first kills the misclick-to-destroy path entirely.
+	permanentDeleteFile: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+
+		const formData = await request.formData();
+		const fileId = formData.get('file_id');
+
+		if (!fileId) return fail(400, { error: 'Missing file identifier' });
+
+		const admin = getAdminClient();
+		const { data: file, error: lookupError } = await admin
+			.from('project_files')
+			.select('id, file_name, file_path, deleted_at')
+			.eq('id', fileId)
+			.eq('project_id', params.id)
+			.maybeSingle();
+
+		if (lookupError) {
+			console.error('Permanent delete lookup failed:', lookupError);
+			return fail(500, { error: 'Could not delete file.' });
+		}
+		if (!file) return fail(404, { error: 'File not found on this project.' });
+		if (!file.deleted_at) {
+			return fail(400, { error: 'Move the file to trash first — permanent delete is only available from trash.' });
+		}
+
+		const { error: storageError } = await admin.storage
+			.from('workspace_files')
+			.remove([file.file_path]);
+
+		if (storageError) {
+			console.error('Storage Deletion Error:', storageError);
+			return fail(500, { error: 'Failed to remove file from vault.' });
+		}
+
+		const { error: dbError } = await admin
+			.from('project_files')
+			.delete()
+			.eq('id', fileId)
+			.not('deleted_at', 'is', null);
+
+		if (dbError) {
+			console.error('Database Deletion Error:', dbError);
+			return fail(500, { error: 'File removed, but metadata cleanup failed.' });
+		}
+
+		await admin.from('project_activities').insert({
+			project_id: params.id,
+			action_type: 'delete_file',
+			description: `Permanently deleted "${file.file_name}"`
+		});
+
+		return { success: true, deleted: true };
+	},
+
+	resendInvoice: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+
+		const formData = await request.formData();
+		const invoiceId = (formData.get('invoice_id') || '').toString();
+		if (!invoiceId) return fail(400, { error: 'Invoice is required.' });
+
+		try {
+			await resendInvoiceLib({ admin: getAdminClient(), invoiceId, projectId: params.id });
+			return { success: true, resent: true };
+		} catch (e) {
+			console.error('resendInvoice failed:', e);
+			return fail(400, { error: e instanceof Error ? e.message : 'Could not re-send the invoice.' });
+		}
+	},
+
+	voidInvoice: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+
+		const formData = await request.formData();
+		const invoiceId = (formData.get('invoice_id') || '').toString();
+		if (!invoiceId) return fail(400, { error: 'Invoice is required.' });
+
+		try {
+			await voidInvoiceLib({ admin: getAdminClient(), invoiceId, projectId: params.id });
+			return { success: true, voided: true };
+		} catch (e) {
+			console.error('voidInvoice failed:', e);
+			return fail(400, { error: e instanceof Error ? e.message : 'Could not void the invoice.' });
+		}
+	},
+
+	// Vault upload, homed from /vault/[projectId] (AC-5): same gate
+	// (canManageVault), same subscription gate, same cap pre-check,
+	// same sniff + UUID object key + locked landing.
+	uploadFile: async ({ request, params, cookies, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Not signed in.', uploadFailed: true });
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project) return fail(404, { error: 'Project not found.', uploadFailed: true });
+		const access = await canAccessProject(supabase, locals.user, project);
+		if (!access.allowed || !canManageVault(access)) return fail(403, { error: 'Only the owning studio can manage the vault.', uploadFailed: true });
+
+		const blocked = await p2SubscriptionGate(supabase, locals);
+		if (blocked) return blocked;
+
+		const formData = await request.formData();
+		const file = formData.get('file');
+
+		// No extension or MIME allowlist. Every format is accepted; the lock is
+		// on access, never on type.
+		if (!(file instanceof File) || file.size === 0) {
+			return fail(400, { error: 'Choose a file to upload.', uploadFailed: true });
+		}
+
+		const admin = getAdminClient();
+
+		// Enforce the studio-wide cap BEFORE writing bytes. The
+		// trg_storage_cap trigger (migration 015) is the atomic backstop;
+		// this pre-check gives the friendly message without a wasted upload.
+		const { data: agency } = project.agency_id
+			? await admin.from('users').select('plan').eq('id', project.agency_id).maybeSingle()
+			: { data: null };
+		const cap = vaultCapForPlan(agency?.plan ?? 'solo');
+		const used = await studioUsage(admin, project.agency_id);
+
+		if (used + file.size > cap) {
+			return fail(413, {
+				error: `Storage full. This upload is ${formatBytes(file.size)}, which would exceed your ${formatBytes(cap)} ${agency?.plan ?? 'solo'} studio cap (${formatBytes(used)} already used across all projects).`,
+				uploadFailed: true
+			});
+		}
+
+		// Sniff the real bytes. The extension and the browser's Content-Type
+		// are attacker-controlled and are never trusted.
+		const head = new Uint8Array(await file.slice(0, 512).arrayBuffer());
+		const { contentType, previewKind } = sniffContent(head);
+
+		// Unpredictable object key: the path is a random UUID, so a stored
+		// file is not reachable by guessing a name.
+		const safeName = file.name.replace(/[^\w.\-]+/g, '_').slice(0, 120);
+		const objectPath = `${project.id}/vault/${crypto.randomUUID()}-${safeName}`;
+
+		const { error: upErr } = await admin.storage
+			.from('workspace_files')
+			.upload(objectPath, file, { contentType, upsert: false });
+		if (upErr) {
+			console.error('vault upload failed:', upErr);
+			return fail(500, { error: 'Upload failed. Please try again.', uploadFailed: true });
+		}
+
+		const { data: row, error: insErr } = await admin
+			.from('project_files')
+			.insert({
+				project_id: project.id,
+				file_name: file.name,
+				file_size: file.size,
+				file_path: objectPath,
+				uploaded_by: locals.user.id,
+				content_type: contentType,
+				preview_kind: previewKind,
+				is_vault: true,
+				released_at: null
+			})
+			.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at')
+			.single();
+
+		if (insErr) {
+			// Do not leave an orphaned object behind if the row failed.
+			await admin.storage.from('workspace_files').remove([objectPath]);
+			console.error('vault row insert failed:', insErr);
+			// The trg_storage_cap trigger is the atomic backstop behind the
+			// pre-check above; a concurrent upload may have filled the cap
+			// between the check and this insert.
+			if (/STORAGE_CAP_EXCEEDED/.test(insErr.message || '')) {
+				return fail(413, { error: 'Storage full — your studio cap was reached. Upgrade your plan for more space.', uploadFailed: true });
+			}
+			return fail(500, { error: 'Upload could not be recorded. Please try again.', uploadFailed: true });
+		}
+
+		await admin.from('project_activities').insert({
+			project_id: project.id,
+			action_type: 'vault_upload',
+			description: `Uploaded ${file.name} (${formatBytes(file.size)}) to the vault — locked until released`
+		});
+
+		return { success: true, uploaded: true, file: row };
+	},
+
+	// Manual release, homed from /vault/[projectId]'s ?/release: the
+	// single release path ($lib/vaultRelease.js) — guarded update,
+	// activity trail, and client email live there, shared with the
+	// payment webhook so the triggers can never drift apart.
+	releaseFile: async ({ request, params, cookies, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Not signed in.' });
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project) return fail(404, { error: 'Project not found.' });
+		const access = await canAccessProject(supabase, locals.user, project);
+		if (!access.allowed || !canManageVault(access)) return fail(403, { error: 'Only the owning studio can manage the vault.' });
+
+		const formData = await request.formData();
+		const fileId = formData.get('file_id');
+		if (!fileId || typeof fileId !== 'string') {
+			return fail(400, { error: 'Missing file id.' });
+		}
+
+		try {
+			const { released, fileName } = await releaseVaultFile({
+				project,
+				fileId,
+				releasedBy: locals.user.id
+			});
+			if (!released) return fail(400, { error: 'That file is already released.' });
+			return { success: true, releasedId: fileId, fileName };
+		} catch (err) {
+			const message = err instanceof Error ? err.message : 'Could not release that file.';
+			console.error('vault release failed:', message);
+			if (message === 'File not found in this vault.') {
+				return fail(404, { error: message });
+			}
+			return fail(500, { error: 'Could not release that file.' });
 		}
 	}
 };

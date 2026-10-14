@@ -48,6 +48,156 @@
 	let showCreateForm = $state(false);
 	let showIntakeForm = $state(false);
 	let openContractId = $state(null);
+
+	// ── P2/AC-5: vault upload + Drive import, homed from /vault/[projectId].
+	let fvUploading = $state(false);
+	let fvProgress = $state(0);
+	/** @type {HTMLInputElement | null} */
+	let fvFileInput = $state(null);
+	let fvUploadError = $state('');
+	let driveOpen = $state(false);
+	let driveFolder = $state('root');
+	let /** @type {any[]} */ driveItems = $state([]);
+	let drivePicking = $state(false);
+	let driveImporting = $state(false);
+	/** @type {string[]} */
+	let driveQueue = $state([]);
+	/** @type {{id: string, name: string}[]} */
+	let driveTrail = $state([]);
+	/** @type {string | null} */
+	let driveNextPage = $state(null);
+	let driveDone = $state(0);
+	let driveError = $state('');
+	let /** @type {any[]} */ driveSkipped = $state([]);
+
+	/** @param {any[]} items @param {number} index */
+	function buildTrail(items, index) {
+		return items.slice(0, index + 1).map((i) => ({ id: i.id, name: i.name }));
+	}
+
+	/** @param {string} folderId @param {string|null} pageToken @param {{id: string, name: string}[]|null} trail */
+	async function openFolder(folderId = 'root', pageToken = null, trail = null) {
+		drivePicking = true;
+		driveError = '';
+		try {
+			const res = await fetch('/api/drive/list', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ folderId, pageToken })
+			});
+			if (res.status === 409) {
+				driveError = 'Connect Google Drive in settings first.';
+				driveItems = [];
+				return;
+			}
+			if (!res.ok) throw new Error(`list failed (${res.status})`);
+			const body = await res.json();
+			driveFolder = folderId;
+			if (trail) driveTrail = trail;
+			driveItems = pageToken ? [...driveItems, ...body.items] : body.items;
+			driveNextPage = body.nextPageToken;
+		} catch {
+			driveError = 'Could not read your Drive. Try again.';
+		} finally {
+			drivePicking = false;
+		}
+	}
+
+	/** @param {any} item @param {boolean} on */
+	function toggleSelect(item, on) {
+		const id = item.id;
+		driveQueue = on
+			? driveQueue.includes(id)
+				? driveQueue
+				: [...driveQueue, id]
+			: driveQueue.filter((x) => x !== id);
+	}
+
+	async function importSelected() {
+		if (driveQueue.length === 0) return;
+		driveImporting = true;
+		driveError = '';
+		driveDone = 0;
+		/** @type {any[]} */
+		const skipped = [];
+		try {
+			for (const fileId of driveQueue) {
+				const item = driveItems.find((i) => i.id === fileId);
+				const res = await fetch('/api/drive/import', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						projectId: data.project.id,
+						fileId,
+						isFolder: item?.isFolder === true
+					})
+				});
+				if (!res.ok) {
+					const body = await res.json().catch(() => ({}));
+					skipped.push({ name: item?.name ?? 'File', reason: body?.message ?? 'Import failed.' });
+				} else {
+					const body = await res.json();
+					skipped.push(...(body.skipped ?? []));
+				}
+				driveDone += 1;
+			}
+			driveSkipped = skipped;
+			driveQueue = [];
+			await invalidateAll();
+			if (skipped.length === 0) {
+				driveOpen = false;
+			}
+		} catch {
+			driveError = 'Import stopped. Try again.';
+		} finally {
+			driveImporting = false;
+		}
+	}
+
+	// fetch() cannot report upload progress, so the upload uses XHR.
+	/** @param {File} file @returns {Promise<void>} */
+	function fvUploadWithProgress(file) {
+		return new Promise((resolve, reject) => {
+			const fd = new FormData();
+			fd.append('file', file);
+			const xhr = new XMLHttpRequest();
+			xhr.open('POST', `?/uploadFile`);
+			xhr.upload.onprogress = (e) => {
+				if (e.lengthComputable) fvProgress = Math.round((e.loaded / e.total) * 100);
+			};
+			xhr.onload = () => {
+				fvProgress = 100;
+				resolve();
+			};
+			xhr.onerror = () => reject(new Error('network'));
+			xhr.send(fd);
+		});
+	}
+
+	/** @param {Event} e */
+	async function fvOnPick(e) {
+		const input = /** @type {HTMLInputElement} */ (e.target);
+		const file = input.files?.[0];
+		if (!file) return;
+		fvUploading = true;
+		fvProgress = 0;
+		fvUploadError = '';
+		try {
+			await fvUploadWithProgress(file);
+			await invalidateAll();
+		} catch {
+			fvUploadError = 'Upload failed. Check your connection and try again.';
+		} finally {
+			fvUploading = false;
+			fvProgress = 0;
+			if (fvFileInput) fvFileInput.value = '';
+		}
+	}
+
+	/** @param {string} kind @param {string} type @returns {string} */
+	const fvIconFor = (kind, type) =>
+		kind === 'image' ? 'IMG' : kind === 'pdf' ? 'PDF' : kind === 'video' ? 'VID'
+		: kind === 'audio' ? 'AUD' : ((type || 'FILE').split('/').pop() || 'FILE').toUpperCase().slice(0, 4);
 	let confirmingApprove = $state(false);
 	let confirmingUnapprove = $state(false);
 	// Signature pad state
@@ -986,6 +1136,49 @@
 						{/if}
 					</div>
 				</div>
+				<div class="mirror-card">
+					<div class="mirror-card-h"><h2>Milestones</h2></div>
+					<div class="p1-body">
+						{#if (data.milestones ?? []).length === 0}
+							<p class="p1-lede">No milestones yet. Add the first one — files assigned to a milestone unlock when its invoice is paid.</p>
+						{:else}
+							<ul class="p2-ms-list">
+								{#each data.milestones as m (m.id)}
+									{@const mFiles = (data.vaultFiles ?? []).filter((/** @type {any} */ f) => f.milestone_id === m.id).length}
+									<li class="p2-ms-row">
+										<div class="p2-ms-main">
+											<strong>{m.title}</strong>
+											<span class="p2-ms-meta">
+												{#if m.amount_cents}<span class="tnum">${(m.amount_cents / 100).toFixed(2)}</span>{/if}
+												{#if m.due_date}<span>Due {new Date(m.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>{/if}
+												<span>{mFiles} file{mFiles === 1 ? '' : 's'} in vault</span>
+												{#if m.paid_at}<span class="pill pill-success">Paid</span>{:else}<span class="pill pill-neutral">Unpaid</span>{/if}
+												{#if (data.liveInvoiceMilestoneIds ?? []).includes(m.id)}<span class="pill pill-info">Invoice sent</span>{/if}
+											</span>
+										</div>
+										<form method="POST" action="?/updateMilestone" class="p2-ms-form">
+											<input type="hidden" name="milestone_id" value={m.id} />
+											<select name="status" value={m.status} aria-label="Status for {m.title}" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
+												<option value="pending">Pending</option>
+												<option value="in_progress">In Progress</option>
+												<option value="completed">Completed</option>
+											</select>
+											{#if !m.paid_at}
+												<input type="number" name="amount" step="0.01" min="0" value={m.amount_cents ? m.amount_cents / 100 : ''} placeholder="$ amount" aria-label="Amount for {m.title}" onchange={(e) => e.currentTarget.form?.requestSubmit()} />
+											{/if}
+										</form>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						<form method="POST" action="?/addMilestone" class="p2-ms-add">
+							<input type="text" name="title" required placeholder="Add milestone..." aria-label="New milestone title" />
+							<input type="date" name="due_date" aria-label="Due date (optional)" />
+							<input type="number" name="amount" step="0.01" min="0" placeholder="$ amount (optional)" aria-label="Amount (optional)" />
+							<button type="submit" class="p1-btn p1-primary">Add</button>
+						</form>
+					</div>
+				</div>
 			{/if}
 		</div>
 	{/if}
@@ -1047,6 +1240,99 @@
 		<p class="section-sub">
 			Finals unlock when your studio releases them.{(data.vaultFiles ?? []).length > 0 ? ` · ${(data.vaultFiles ?? []).length} file${(data.vaultFiles ?? []).length === 1 ? '' : 's'}` : ''}
 		</p>
+
+		{#if data.usage}
+			<div class="fv-usage">
+				<div class="fv-usage-row tnum">
+					<span>{data.usage.usedLabel} of {data.usage.capLabel} used across all projects</span>
+					<span class="fv-plan">{data.usage.plan}</span>
+				</div>
+				<div class="fv-bar"><div class="fv-fill" style="width:{Math.min(100, Math.round((data.usage.used / data.usage.cap) * 100))}%"></div></div>
+			</div>
+		{/if}
+
+		{#if data.canIssueInvoice}
+			<div class="fv-tools">
+				<label class="btn-dark btn-sm" for="fv-file">{fvUploading ? `Uploading… ${fvProgress}%` : 'Upload to vault'}</label>
+				<input id="fv-file" type="file" bind:this={fvFileInput} onchange={fvOnPick} disabled={fvUploading} style="display:none" />
+				{#if data.drive?.enabled}
+					{#if data.drive.connected}
+						<button type="button" class="btn-ghost btn-sm" onclick={() => { driveOpen = !driveOpen; if (driveOpen && driveItems.length === 0) openFolder('root'); }}>
+							{driveOpen ? 'Close Drive picker' : 'Import from Google Drive'}
+						</button>
+					{:else}
+						<a class="btn-ghost btn-sm" href="/settings#drive">Connect Google Drive in settings</a>
+					{/if}
+				{/if}
+			</div>
+			<p class="muted-sm">Any format. Files are locked on upload and only you can see them until released.</p>
+			{#if fvUploading}
+				<div class="fv-bar"><div class="fv-fill" style="width:{fvProgress}%"></div></div>
+			{/if}
+			{#if fvUploadError}<p class="form-error" role="alert">{fvUploadError}</p>{/if}
+			{#if form?.uploadFailed && form?.error}<p class="form-error" role="alert">{form.error}</p>{/if}
+			{#if driveOpen}
+				<div class="fv-drive-panel">
+					{#if drivePicking && driveItems.length === 0}
+						<p class="muted-sm">Loading your Drive…</p>
+					{/if}
+					{#if driveTrail.length > 0}
+						<nav class="fv-drive-crumbs" aria-label="Drive folder path">
+							<button type="button" onclick={() => { driveTrail = []; openFolder('root'); }}>My Drive</button>
+							{#each driveTrail as crumb, i (crumb.id)}
+								<span class="sep">/</span>
+								<button type="button" onclick={() => openFolder(crumb.id, null, driveTrail.slice(0, i))}>{crumb.name}</button>
+							{/each}
+						</nav>
+					{/if}
+					<ul class="fv-drive-list">
+						{#each driveItems as item (item.id)}
+							<li>
+								{#if item.isFolder}
+									<button type="button" class="fv-drive-row" onclick={() => openFolder(item.id, null, [...buildTrail(driveItems, driveItems.indexOf(item)), item])}>
+										<span class="fv-icon">DIR</span>
+										<span class="name">{item.name}</span>
+									</button>
+								{:else}
+									<label class="fv-drive-row" class:disabled={!item.importable}>
+										<input
+											type="checkbox"
+											checked={driveQueue.includes(item.id)}
+											disabled={!item.importable || driveImporting}
+											onchange={(e) => toggleSelect(item, e.currentTarget.checked)}
+										/>
+										<span class="fv-icon">{fvIconFor('manifest', item.mimeType)}</span>
+										<span class="name">{item.name}</span>
+										<span class="sub tnum">{formatFileSize(item.size)}</span>
+									</label>
+									{#if item.blockedReason}<p class="muted-sm fv-block">{item.blockedReason}</p>{/if}
+								{/if}
+							</li>
+						{/each}
+					</ul>
+					{#if driveNextPage}
+						<button type="button" class="btn-ghost btn-sm" onclick={() => openFolder(driveFolder, driveNextPage)}>Load more</button>
+					{/if}
+					{#if driveError}<p class="form-error" role="alert">{driveError}</p>{/if}
+					{#if driveImporting || driveDone > 0}
+						<div class="fv-bar">
+							<div class="fv-fill" style="width:{driveQueue.length ? Math.round((driveDone / (driveDone + driveQueue.length)) * 100) : 100}%"></div>
+						</div>
+						<p class="muted-sm">Imported {driveDone} of {driveDone + driveQueue.length}…</p>
+					{/if}
+					{#if driveSkipped.length > 0}
+						<ul class="fv-drive-skipped">
+							{#each driveSkipped as sk, i (i)}
+								<li><strong>{sk.name}</strong> — {sk.reason}</li>
+							{/each}
+						</ul>
+					{/if}
+					<button type="button" class="btn-dark btn-sm" onclick={importSelected} disabled={driveQueue.length === 0 || driveImporting}>
+						{driveImporting ? 'Importing…' : `Import ${driveQueue.length || ''} selected`}
+					</button>
+				</div>
+			{/if}
+		{/if}
 
 		{#if (data.milestones ?? []).length > 0}
 			<ul class="milestone-strip">
@@ -1132,11 +1418,65 @@
 								</button>
 							{/if}
 						{/if}
+						{#if data.canIssueInvoice || data.canManageProject}
+							<span class="fv-row-actions">
+								{#if data.canIssueInvoice && !f.released_at}
+									<form method="POST" action="?/releaseFile" onsubmit={(e) => { if (!confirm(`Release "${f.file_name}" to the client? This is permanent — the client can download it immediately.`)) e.preventDefault(); }}>
+										<input type="hidden" name="file_id" value={f.id} />
+										<button type="submit" class="btn-dark btn-sm">Mark paid &amp; release</button>
+									</form>
+								{/if}
+								{#if data.canManageProject}
+									{#if !f.released_at && (data.milestones ?? []).length > 0}
+										<form method="POST" action="?/assignFileMilestone">
+											<input type="hidden" name="file_id" value={f.id} />
+											<select name="milestone_id" value={f.milestone_id ?? ''} aria-label="Milestone for {f.file_name}" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
+												<option value="">No milestone</option>
+												{#each data.milestones as m (m.id)}
+													<option value={m.id} disabled={!!m.paid_at}>{m.title}{m.paid_at ? ' (paid)' : ''}</option>
+												{/each}
+											</select>
+										</form>
+									{/if}
+									<form method="POST" action="?/deleteFile" onsubmit={(e) => { if (!confirm(`Move "${f.file_name}" to trash? It will disappear from the vault for everyone, but you can restore it from Trash.`)) e.preventDefault(); }}>
+										<input type="hidden" name="file_id" value={f.id} />
+										<button type="submit" class="btn-ghost btn-sm danger">Trash</button>
+									</form>
+								{/if}
+							</span>
+						{/if}
 					</li>
 				{/each}
 			</ul>
 		{/if}
 	</section>
+
+	{#if data.canManageProject && (data.trashedFiles ?? []).length > 0}
+		<section class="fv-trash">
+			<h2 class="section-title">Trash ({(data.trashedFiles ?? []).length})</h2>
+			<p class="section-sub">Trashed files are hidden from everyone, including clients. Restore them, or delete them forever. Files in trash still count toward your storage until permanently deleted.</p>
+			<ul class="file-list">
+				{#each data.trashedFiles as tf (tf.id)}
+					<li class="file-row">
+						<span class="file-meta">
+							<span class="file-name">{tf.file_name}</span>
+							<span class="file-type">Deleted {tf.deleted_at ? new Date(tf.deleted_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''} · {formatFileSize(tf.file_size)}</span>
+						</span>
+						<span class="fv-row-actions">
+							<form method="POST" action="?/restoreFile">
+								<input type="hidden" name="file_id" value={tf.id} />
+								<button type="submit" class="btn-ghost btn-sm">Restore</button>
+							</form>
+							<form method="POST" action="?/permanentDeleteFile" onsubmit={(e) => { if (!confirm(`Permanently delete "${tf.file_name}"? This destroys the file and cannot be undone.`)) e.preventDefault(); }}>
+								<input type="hidden" name="file_id" value={tf.id} />
+								<button type="submit" class="btn-ghost btn-sm danger">Delete forever</button>
+							</form>
+						</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 	</div>
 
 	<div hidden={mirror ? !(bookingsInOverview && (activeTab === 'overview' || activeTab === 'bookings')) : activeTab !== 'bookings'}>
@@ -1466,6 +1806,8 @@
 		{#if (data.invoices ?? []).length === 0}
 			<p class="muted-sm">No invoices yet. Issue your first invoice above to start getting paid.</p>
 		{:else}
+			{#if form?.resent}<p class="form-success">Invoice email re-sent.</p>{/if}
+			{#if form?.voided}<p class="form-success">Invoice voided.</p>{/if}
 			<div class="table-wrap">
 				<table class="data-table">
 					<thead>
@@ -1535,6 +1877,18 @@
 												onclick={() => startCheckout(inv.id)}
 											>{checkingOut === inv.id ? 'Starting checkout…' : inv.payment_state === 'pending' ? 'Resume payment' : 'Pay now'}</button>
 										{/if}
+									{/if}
+									{#if data.canIssueInvoice && (inv.status === 'sent' || inv.status === 'overdue')}
+										<span class="inv-studio-actions">
+											<form method="POST" action="?/resendInvoice">
+												<input type="hidden" name="invoice_id" value={inv.id} />
+												<button type="submit" class="btn-ghost btn-sm">Re-send</button>
+											</form>
+											<form method="POST" action="?/voidInvoice" onsubmit={(e) => { if (!confirm(`Void the $${(inv.amount_cents / 100).toFixed(2)} invoice? It can no longer be paid. The client will be notified.`)) e.preventDefault(); }}>
+												<input type="hidden" name="invoice_id" value={inv.id} />
+												<button type="submit" class="btn-ghost btn-sm danger">Void</button>
+											</form>
+										</span>
 									{/if}
 								</td>
 							</tr>
@@ -3158,6 +3512,47 @@
 	.p1-error { margin: 0; font-size: 0.8125rem; color: var(--err); }
 	.p1-new { display: flex; gap: 0.5rem; }
 	.p1-new input { flex: 1; font: inherit; font-size: 0.8125rem; color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.5rem 0.65rem; }
+	/* P2 + AC-5 homes: milestones card, vault meter/tools/trash/Drive
+	   picker in the Files panel, studio invoice actions. */
+	.p2-ms-list { list-style: none; margin: 0 0 0.75rem; padding: 0; display: flex; flex-direction: column; }
+	.p2-ms-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 0.625rem 0; border-bottom: 1px solid var(--border); }
+	.p2-ms-row:last-child { border-bottom: none; }
+	.p2-ms-main { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+	.p2-ms-meta { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.8125rem; color: var(--ink-3); }
+	.p2-ms-form { display: flex; gap: 0.5rem; align-items: center; }
+	.p2-ms-form select, .p2-ms-form input { font: inherit; font-size: 0.8125rem; padding: 0.375rem 0.5rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
+	.p2-ms-form input[type='number'] { width: 7rem; }
+	.p2-ms-add { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+	.p2-ms-add input { font: inherit; font-size: 0.875rem; padding: 0.5rem 0.625rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
+	.p2-ms-add input[type='text'] { flex: 1; min-width: 10rem; }
+	.p2-ms-add input[type='number'] { width: 9rem; }
+	.fv-usage { border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); background: var(--surface); padding: 1rem; margin: 0 0 1rem; }
+	.fv-usage-row { display: flex; justify-content: space-between; font-size: 0.8125rem; color: var(--ink-2); margin-bottom: 0.5rem; }
+	.fv-plan { text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
+	.fv-bar { background: var(--surface-3); border-radius: var(--radius-control); height: 6px; overflow: hidden; }
+	.fv-fill { background: var(--ink-2); height: 100%; transition: width var(--dur-press) var(--ease-out); }
+	.fv-tools { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.5rem; }
+	.fv-tools label { cursor: pointer; }
+	.fv-row-actions { display: inline-flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-left: auto; }
+	.fv-row-actions form { display: inline-flex; }
+	.fv-row-actions select { font: inherit; font-size: 0.8125rem; padding: 0.375rem 0.5rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
+	.fv-trash { margin-top: 1.5rem; }
+	.fv-drive-panel { margin: 0.75rem 0 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2); }
+	.fv-drive-list { list-style: none; margin: 0.5rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; max-height: 22rem; overflow-y: auto; }
+	.fv-drive-row { display: flex; align-items: center; gap: 0.625rem; width: 100%; padding: 0.5rem 0.625rem; border-radius: 6px; background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+	.fv-drive-row:hover { background: var(--surface-3); }
+	.fv-drive-row.disabled { opacity: 0.5; cursor: not-allowed; }
+	.fv-drive-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.fv-drive-row .sub { color: var(--ink-3); font-size: 0.8125rem; }
+	.fv-icon { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.375rem 0.5rem; font-size: 0.6875rem; font-weight: 700; color: var(--ink-2); }
+	.fv-drive-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; margin-bottom: 0.5rem; }
+	.fv-drive-crumbs button { background: none; border: none; color: var(--accent-strong); cursor: pointer; font: inherit; padding: 0; }
+	.fv-drive-crumbs .sep { color: var(--ink-3); }
+	.fv-drive-skipped { list-style: none; margin: 0.75rem 0; padding: 0.75rem; border-radius: 6px; background: var(--surface-3); font-size: 0.8125rem; display: flex; flex-direction: column; gap: 0.25rem; }
+	.fv-block { margin: 0 0 0.5rem 1.75rem; }
+	.inv-studio-actions { display: inline-flex; gap: 0.5rem; flex-wrap: wrap; }
+	.inv-studio-actions form { display: inline-flex; }
+
 	.p1-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 	.p1-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; border-top: 1px solid var(--border); font-size: 0.8125rem; color: var(--ink-2); }
 	.p1-row:first-child { border-top: 0; }
