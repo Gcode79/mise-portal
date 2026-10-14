@@ -251,6 +251,29 @@
 		};
 	});
 
+	// Scroll restoration (SlideOver contract: dismissal restores the exact
+	// prior state). Opening a panel unmounts the Overview base, which
+	// collapses the page height and clamps window scroll to the top; the
+	// position is captured when the first panel opens and restored after
+	// the closing flush settles. Tab-to-tab swaps keep the panel open, so
+	// the capture is taken only once per panel session.
+	const mirrorScroll = { saved: false, y: 0 };
+	// Capture BEFORE the DOM updates: the moment a panel opens, the
+	// Overview base unmounts and the page's scroll position is clamped
+	// away, so a post-update read would only ever see the top.
+	$effect.pre(() => {
+		if (mirror && panelOpen && !mirrorScroll.saved) {
+			mirrorScroll.y = window.scrollY;
+			mirrorScroll.saved = true;
+		}
+	});
+	$effect(() => {
+		if (!mirror || panelOpen || !mirrorScroll.saved) return;
+		mirrorScroll.saved = false;
+		const y = mirrorScroll.y;
+		requestAnimationFrame(() => window.scrollTo(0, y));
+	});
+
 	// ESC dismisses the panel (SlideOver contract rule 3).
 	$effect(() => {
 		if (!mirror || !panelOpen) return;
@@ -331,8 +354,6 @@
 	let messageError = $state('');
 	/** @type {HTMLElement | null} */
 	let messageListEl = $state(null);
-	/** @type {ReturnType<typeof setInterval> | null} */
-	let pollTimer = $state(null);
 
 	/** Scroll message list to bottom */
 	function scrollMessagesToBottom() {
@@ -466,23 +487,31 @@
 		}
 	}
 
-	// Load messages and start polling when the tab becomes active
+	// Load messages when the tab becomes active; poll while it stays
+	// active. Two separate effects, and the poll handle lives in the
+	// polling effect's closure — never in reactive state. The previous
+	// single effect read AND wrote `pollTimer` ($state) in its body and
+	// its cleanup, so every run retriggered itself until Svelte threw
+	// effect_update_depth_exceeded; the aborted flush wedged the whole
+	// tab system the moment the Messages panel opened (close/switch
+	// writes never reached the DOM). The load attempt is also latched
+	// per activation so a failing messages API cannot spin a retry
+	// loop against itself.
+	let messagesLoadLatched = false;
 	$effect(() => {
-		if (activeTab === 'messages' && messages.length === 0 && !messagesLoading) {
+		if (activeTab !== 'messages') {
+			messagesLoadLatched = false;
+			return;
+		}
+		if (!messagesLoadLatched && messages.length === 0 && !messagesLoading) {
+			messagesLoadLatched = true;
 			loadMessages();
 		}
-		if (activeTab === 'messages' && !pollTimer) {
-			pollTimer = setInterval(pollMessages, 15000);
-		} else if (activeTab !== 'messages' && pollTimer) {
-			clearInterval(pollTimer);
-			pollTimer = null;
-		}
-		return () => {
-			if (pollTimer) {
-				clearInterval(pollTimer);
-				pollTimer = null;
-			}
-		};
+	});
+	$effect(() => {
+		if (activeTab !== 'messages') return;
+		const id = setInterval(pollMessages, 15000);
+		return () => clearInterval(id);
 	});
 
 
@@ -2651,6 +2680,9 @@
 			mask-image: linear-gradient(to right, black 85%, transparent);
 		}
 		.portal-tab { white-space: nowrap; flex: none; }
+		/* UI mirror: compact tabs so all five workspace tabs fit the row
+		   at phone width (no clipped Files / offscreen Contracts). */
+		.portal-inner.mirror-fluid .portal-tab { padding: 0.5rem 0.45rem; font-size: 0.75rem; }
 		.invoice-form { flex-direction: column; align-items: stretch; }
 		.amount-input { width: 100%; }
 		.invoice-form .input { width: 100%; box-sizing: border-box; }
@@ -2763,8 +2795,8 @@
 		left: 50%;
 		top: 50%;
 		transform: translate(-50%, -50%);
-		width: min(1200px, 95vw);
-		height: min(880px, 92vh);
+		width: min(1180px, 96vw);
+		height: min(780px, 90vh);
 		z-index: 9001;
 		background: var(--bg-raise);
 		border: 1px solid var(--border-2);
@@ -2860,7 +2892,7 @@
 	.mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: 0.875rem; color: var(--ink-4); }
 	@media (max-width: 900px) {
 		.mirror-metrics { grid-template-columns: repeat(2, 1fr); }
-		.mirror-panel { width: 95vw; height: 92vh; }
+		.mirror-panel { width: 94vw; height: 88vh; }
 	}
 	@media (max-width: 640px) {
 		/* Mobile: the panel is the screen — stacked full-width, no dialog. */
