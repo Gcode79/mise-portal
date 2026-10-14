@@ -63,17 +63,22 @@ export async function logSignatureEvent(admin, {
 }
 
 /**
- * Get the audit history for a project (for the Certificate).
+ * Get the audit history for a project (for the Certificate). When a
+ * document hash is given, the history is scoped to that document —
+ * a certificate shows its own contract's events, never the whole
+ * project's.
  * @param {any} admin
  * @param {string} projectId
+ * @param {string} [documentHash]
  * @returns {Promise<Array<any>>}
  */
-export async function getSignatureEvents(admin, projectId) {
-	const { data, error } = await admin
+export async function getSignatureEvents(admin, projectId, documentHash) {
+	let query = admin
 		.from('signature_audit_log')
 		.select('*')
-		.eq('project_id', projectId)
-		.order('created_at', { ascending: true });
+		.eq('project_id', projectId);
+	if (documentHash) query = query.eq('document_hash', documentHash);
+	const { data, error } = await query.order('created_at', { ascending: true });
 	if (error) {
 		if (/signature_audit_log/i.test(error.message)) return [];
 		throw new Error(`audit history failed: ${error.message}`);
@@ -87,7 +92,17 @@ export async function getSignatureEvents(admin, projectId) {
  * @param {{ id: string, body: string, signerName: string, signerEmail: string, signedAt: string }} params
  */
 export function canonicalSigningString({ id, body, signerName, signerEmail, signedAt }) {
-	return ['mise-contract-v1', id, body, signerName, signerEmail, signedAt].join('\n');
+	// signed_at is a timestamptz. At signing time the value hashed is a
+	// JS ISO string ("2026-10-10T14:26:00.123Z"); Postgres returns the
+	// stored value reformatted ("2026-10-10T14:26:00.123+00:00"), so a
+	// verbatim re-hash at verify time could NEVER match — every real
+	// certificate reported VERIFICATION FAILED. Normalize through one
+	// shared step so both sides hash the identical string. An
+	// unparseable value falls back to verbatim (verification then
+	// fails closed, as before, rather than throwing).
+	const parsed = new Date(signedAt);
+	const when = Number.isNaN(parsed.getTime()) ? signedAt : parsed.toISOString();
+	return ['mise-contract-v1', id, body, signerName, signerEmail, when].join('\n');
 }
 
 /**

@@ -4,7 +4,7 @@
 
 import { error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { getSignatureEvents, logSignatureEvent } from '$lib/contracts.js';
+import { getSignatureEvents } from '$lib/contracts.js';
 import { loadProjectForUser } from '$lib/vault.js';
 import { generateExecutedPdf } from '$lib/contractPdf.js';
 
@@ -23,9 +23,10 @@ export async function GET({ params, locals, request }) {
 		throw error(404, 'Document not found.');
 	}
 
-	try {
-		await loadProjectForUser(admin, locals.user, params.id);
-	} catch {
+	// Access check on the USER-scoped client with the result checked —
+	// the admin-client version of this gate never denied anyone (PR #76).
+	const { project } = await loadProjectForUser(locals.supabase, locals.user, params.id);
+	if (!project) {
 		throw error(403, 'Access denied.');
 	}
 
@@ -33,7 +34,7 @@ export async function GET({ params, locals, request }) {
 		throw error(400, 'PDF is only available for signed contracts.');
 	}
 
-	const events = await getSignatureEvents(admin, params.id);
+	const events = await getSignatureEvents(admin, params.id, contract.signature_hash);
 	const pdfBytes = await generateExecutedPdf(contract, events);
 
 	// Upload to vault bucket as [title-slug]_executed.pdf
@@ -52,19 +53,8 @@ export async function GET({ params, locals, request }) {
 		throw error(500, `PDF upload failed: ${uploadError.message}`);
 	}
 
-	// Log download (non-blocking)
-	try {
-		await logSignatureEvent(admin, {
-			projectId: params.id,
-			userId: locals.user?.id ?? '',
-			ipAddress: request.headers.get('cf-connecting-ip') ?? null,
-			userAgent: request.headers.get('user-agent'),
-			documentHash: contract.signature_hash
-		});
-	} catch {
-		// Non-critical
-	}
-
+	// Downloads are not signature events — no audit-log write here
+	// (see the certificate loader note, PR #76).
 	return new Response(/** @type {BodyInit} */ (pdfBytes), {
 		headers: {
 			'Content-Type': 'application/pdf',

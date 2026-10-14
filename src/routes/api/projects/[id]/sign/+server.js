@@ -16,12 +16,12 @@ export async function POST({ params, request, locals }) {
 		throw error(401, 'Authentication required.');
 	}
 
-	// Must have project access (client or studio)
-	let project;
-	try {
-		const result = await loadProjectForUser(admin, locals.user, params.id);
-		project = result.project;
-	} catch {
+	// Must have project access (client or studio). USER-scoped client,
+	// result checked — the admin-client version never denied anyone,
+	// and the certificate route prints the signer email this gate's
+	// backstop (signContract's email match) relies on staying unknown.
+	const { project } = await loadProjectForUser(locals.supabase, locals.user, params.id);
+	if (!project) {
 		throw error(403, 'Access denied.');
 	}
 

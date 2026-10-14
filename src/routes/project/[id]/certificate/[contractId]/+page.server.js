@@ -24,10 +24,13 @@ export async function load({ params, locals, request }) {
 		throw error(404, 'Certificate not found.');
 	}
 
-	// Access check: must have project access (studio or client)
-	try {
-		await loadProjectForUser(admin, locals.user, params.id);
-	} catch {
+	// Access check: must have project access (studio or client).
+	// loadProjectForUser is an RLS test — it must run on the USER-scoped
+	// client and its result must be checked. Passing the admin client
+	// made this gate decorative: any signed-in account could read any
+	// project's certificate (security batch, PR #76).
+	const { project } = await loadProjectForUser(locals.supabase, locals.user, params.id);
+	if (!project) {
 		throw error(403, 'Access denied.');
 	}
 
@@ -36,26 +39,17 @@ export async function load({ params, locals, request }) {
 		throw error(400, 'Certificate is only available for signed contracts.');
 	}
 
-	// Audit history for this project (chronological)
-	const events = await getSignatureEvents(admin, params.id);
+	// Audit history for THIS contract (chronological) — scoped to the
+	// contract's own document hash, not every event on the project.
+	const events = await getSignatureEvents(admin, params.id, contract.signature_hash);
 
 	// Verify document integrity
 	const verification = verifyContract(contract);
 
-	// Log the download event (non-blocking)
-	try {
-		const { logSignatureEvent } = await import('$lib/contracts.js');
-		await logSignatureEvent(admin, {
-			projectId: params.id,
-			userId: locals.user?.id ?? '',
-			ipAddress: request.headers.get('cf-connecting-ip') ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
-			userAgent: request.headers.get('user-agent'),
-			documentHash: contract.signature_hash
-		});
-	} catch {
-		// Non-critical: certificate still renders
-	}
-
+	// NOTE: a certificate VIEW is not a signature event. Views are no
+	// longer written to signature_audit_log (the log has no event-type
+	// column, so views rendered as fabricated "Signature recorded"
+	// rows in this certificate's history). PR #76.
 	return {
 		contract,
 		events,

@@ -70,14 +70,21 @@ describe('CF-Connecting-IP extraction', () => {
 		assert.ok(/ip\s*=\s*null/.test(contracts), 'signContract must accept ip parameter');
 	});
 
-	it('certificate route uses CF-Connecting-IP', () => {
+	it('certificate route does NOT capture IPs or log views (PR #76 — superseded)', () => {
+		// This pin used to require the certificate route to read
+		// cf-connecting-ip — that capture existed only to feed the
+		// view-logging that fabricated "Signature recorded" audit rows
+		// on every certificate view. PR #76 removed the logging; the
+		// pin now holds the corrected behavior. (The SIGN endpoint's
+		// CF-Connecting-IP pin above is untouched — a signing is a real
+		// signature event.)
 		const cert = readFileSync(
 			join(__dirname, '../src/routes/project/[id]/certificate/[contractId]/+page.server.js'),
 			'utf8'
 		);
 		assert.ok(
-			cert.includes('cf-connecting-ip'),
-			'Certificate route must use CF-Connecting-IP'
+			!cert.includes('logSignatureEvent') && !cert.includes('cf-connecting-ip'),
+			'Certificate route must not log views or capture viewer IPs'
 		);
 	});
 });
