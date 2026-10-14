@@ -86,7 +86,7 @@
 <style>
 	.signup-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 5.5rem 2rem 2rem; }
 	.signup-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 2.5rem; width: 100%; max-width: 560px; }
-	.signup-title { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 0.5rem; color: var(--ink); text-align: center; }
+	.signup-title { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 0.5rem; color: var(--ink); text-align: center; }
 	.signup-subtitle { color: var(--ink-3); margin: 0 0 1.5rem; font-size: 0.9375rem; line-height: 1.5; text-align: center; }
 	.signup-form { display: flex; flex-direction: column; gap: 1rem; }
 	.plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }

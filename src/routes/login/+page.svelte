@@ -84,7 +84,7 @@
 
     .login-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 2.5rem; width: 100%; max-width: 420px; }
 
-    .login-title { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 1.5rem; color: var(--ink); text-align: center; }
+    .login-title { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 1.5rem; color: var(--ink); text-align: center; }
     .login-subtitle { color: var(--ink-3); margin: 0 0 1rem; font-size: 0.9375rem; line-height: 1.5; text-align: center; }
     .login-subtitle strong { color: var(--ink); font-weight: 600; }
 

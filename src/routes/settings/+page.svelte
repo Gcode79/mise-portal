@@ -1082,8 +1082,8 @@
     }
 
     .settings-header h1 {
-        font-family: Georgia, 'Times New Roman', serif;
-        font-size: 2.25rem;
+        font-family: 'Inter', sans-serif;
+        font-size: 1.5rem;
         font-weight: 700;
         letter-spacing: -0.025em;
         color: var(--ink);
@@ -1190,6 +1190,9 @@
         min-width: 240px;
     }
 
+    .btn-ghost { padding: 0.5rem 1.5rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); color: var(--ink-2); font-weight: 500; background: transparent; cursor: pointer; font-family: inherit; text-decoration: none; display: inline-block; }
+    .settings-sidebar a { color: var(--ink-2); text-decoration: none; }
+    .settings-sidebar a:hover { color: var(--ink); }
     .btn-secondary {
         background: var(--surface-2);
         border: 1px solid var(--border-2);
