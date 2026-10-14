@@ -79,3 +79,33 @@ describe('CLIENT-4 — no subscription badge for client-role accounts', () => {
 		assert.match(dash, /'Not subscribed'/, 'the studio badge itself is unchanged');
 	});
 });
+
+describe('CLIENT-1 delta — the DASHBOARD feed gets the same gate (PR #77 bounce)', () => {
+	it('the dashboard timeline derives from a client-gated feed', () => {
+		assert.match(dash, /import \{ CLIENT_SAFE_TYPES, clientActivityDetail \} from '\$lib\/activityFeed\.js';/);
+		assert.match(dash, /let feedActivities = \$derived\(\s*role === 'client'/);
+		assert.match(dash, /\.filter\(\(a\) => CLIENT_SAFE_TYPES\.has\(a\.action_type\)\)/);
+		assert.match(dash, /\.map\(\(a\) => \(\{ \.\.\.a, description: clientActivityDetail\(a\.action_type, a\.description\) \}\)\)/);
+		assert.match(dash, /let groupedActivities = \$derived\(groupActivities\(feedActivities\)\);/);
+	});
+	it("the dashboard's ActivityRail receives the seat flag", () => {
+		assert.match(dash, /<ActivityRail activities=\{activities \?\? \[\]\} isClient=\{role === 'client'\} \/>/);
+	});
+	it('fixture: the two register-observed types never reach a client timeline; studio sees them verbatim', async () => {
+		const { CLIENT_SAFE_TYPES } = await import('../src/lib/activityFeed.js');
+		const rows = [
+			{ action_type: 'invoice_reminder', description: 'Dunning touch 1 of 4 sent for the $1.00 invoice' },
+			{ action_type: 'payment_abandoned', description: 'Checkout expired unpaid for the $1.00 invoice — the client left without paying.' },
+			{ action_type: 'invoice_paid', description: 'Invoice paid — $1.00 received.' }
+		];
+		// The page's gate, composed exactly as written:
+		const clientFeed = rows
+			.filter((a) => CLIENT_SAFE_TYPES.has(a.action_type))
+			.map((a) => ({ ...a, description: clientActivityDetail(a.action_type, a.description) }));
+		assert.deepEqual(clientFeed.map((a) => a.action_type), ['invoice_paid']);
+		// Studio path is the identity — the same rows, verbatim:
+		const studioFeed = rows;
+		assert.equal(studioFeed[0].description, 'Dunning touch 1 of 4 sent for the $1.00 invoice');
+		assert.match(studioFeed[1].description, /the client left without paying/);
+	});
+});

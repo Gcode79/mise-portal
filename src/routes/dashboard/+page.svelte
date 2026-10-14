@@ -8,6 +8,7 @@
     import AppSidebar from '$lib/components/AppSidebar.svelte';
     import ActivityRail from '$lib/components/ActivityRail.svelte';
     import StatusPill from '$lib/components/StatusPill.svelte';
+    import { CLIENT_SAFE_TYPES, clientActivityDetail } from '$lib/activityFeed.js';
     import { slideover } from '$lib/slideover.svelte.js';
 
     let { data, form } = $props();
@@ -203,7 +204,19 @@
         }
         return groups;
     }
-    let groupedActivities = $derived(groupActivities(activities));
+    // CLIENT-1 (dashboard path): this page's activity feed renders the
+    // same project_activities rows the project page's rail gates. For a
+    // client-role account the timeline gets the identical treatment —
+    // restricted to CLIENT_SAFE_TYPES, details neutralized — so no
+    // surface tells the client the studio's story. Studio: verbatim.
+    let feedActivities = $derived(
+        role === 'client'
+            ? (activities ?? [])
+                  .filter((a) => CLIENT_SAFE_TYPES.has(a.action_type))
+                  .map((a) => ({ ...a, description: clientActivityDetail(a.action_type, a.description) }))
+            : (activities ?? [])
+    );
+    let groupedActivities = $derived(groupActivities(feedActivities));
 
     // Studio tools modal: full keyboard support — initial focus lands in the
     // dialog, Tab cycles inside it, Escape closes, focus returns to the
@@ -283,7 +296,7 @@
             searchValue={searchTerm}
             onSearch={(q) => (searchTerm = q)}
         />
-        <ActivityRail activities={activities ?? []} />
+        <ActivityRail activities={activities ?? []} isClient={role === 'client'} />
     {:else}
     <NavBar
         brandName={userProfile?.studio_name || 'Mise Portal'}
@@ -640,7 +653,7 @@
                     <h2>Recent Activity</h2>
                 </div>
                 <div class="card-body">
-                    {#if activities.length > 0}
+                    {#if groupedActivities.length > 0}
                         <div class="timeline">
                             {#each groupedActivities as group}
                                 <div class="timeline-band">{group.label}</div>
