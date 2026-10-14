@@ -114,6 +114,32 @@ export function activityTimeParts(iso, now = new Date()) {
 }
 
 /**
+ * Client-seat voice for an activity detail (CLIENT-1). The stored
+ * descriptions are written for the STUDIO — they narrate the client
+ * in the third person and use studio vocabulary ("Dunning touch 1 of
+ * 4 sent for the $1.00 invoice", "Checkout expired unpaid for the
+ * $1.00 invoice — the client left without paying"). The studio seat
+ * keeps that copy verbatim; a client viewer gets the same FACT with
+ * neutral framing. Applied at render (buildRailEntries, isClient) —
+ * the stored record is never rewritten.
+ * @param {string | null | undefined} actionType
+ * @param {unknown} description
+ * @returns {string}
+ */
+export function clientActivityDetail(actionType, description) {
+	const text = typeof description === 'string' ? description : '';
+	if (!text) return '';
+	const amount = text.match(/\$[\d,]+(?:\.\d{2})?/)?.[0];
+	if (actionType === 'invoice_reminder') {
+		return amount ? `Payment reminder sent for the ${amount} invoice.` : 'Payment reminder sent.';
+	}
+	if (actionType === 'payment_abandoned') {
+		return amount ? `Checkout expired unpaid for the ${amount} invoice.` : 'Checkout expired unpaid.';
+	}
+	return text;
+}
+
+/**
  * Map raw project_activities rows to rail entries, newest first.
  * @param {Array<any>} rows
  * @param {{ isClient?: boolean, limit?: number, now?: Date }} [opts]
@@ -126,10 +152,11 @@ export function buildRailEntries(rows, opts = {}) {
 		.slice(0, limit)
 		.map((r) => {
 			const { time, day } = activityTimeParts(r.created_at, now);
+			const rawDetail = typeof r.description === 'string' ? r.description : '';
 			return {
 				id: r.id,
 				title: activityTitle(r.action_type),
-				detail: typeof r.description === 'string' ? r.description : '',
+				detail: isClient ? clientActivityDetail(r.action_type, rawDetail) : rawDetail,
 				time,
 				day,
 				tone: activityDotTone(r.action_type)
