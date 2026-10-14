@@ -119,3 +119,39 @@ describe('verifyContract', () => {
 		assert.equal(verifyContract({}), false);
 	});
 });
+
+describe('verifyContract — the Postgres round-trip (PR #76)', () => {
+	it('a hash signed with an ISO-Z timestamp verifies against the Postgres-formatted signed_at', () => {
+		// signContract hashes signedAt = new Date().toISOString() ("...Z")
+		// and stores that string into a timestamptz column. Postgres hands
+		// it back as "2026-10-10T14:26:00.123+00:00". Before the fix,
+		// verifyContract re-hashed the DB string verbatim and could NEVER
+		// match — every genuine certificate declared VERIFICATION FAILED.
+		const signedAtIsoZ = '2026-10-10T14:26:00.123Z';
+		const hash = computeSignatureHash({ ...BASE, signedAt: signedAtIsoZ });
+		const fromDb = {
+			id: BASE.id,
+			body: BASE.body,
+			status: CONTRACT_SIGNED,
+			signer_name: BASE.signerName,
+			signer_email: BASE.signerEmail,
+			signed_at: '2026-10-10T14:26:00.123+00:00',
+			signature_hash: hash
+		};
+		assert.equal(verifyContract(fromDb), true);
+	});
+	it('still fails closed on tampering and on unparseable timestamps', () => {
+		const hash = computeSignatureHash({ ...BASE, signedAt: '2026-10-10T14:26:00.123Z' });
+		const fromDb = {
+			id: BASE.id,
+			body: BASE.body + ' (edited)',
+			status: CONTRACT_SIGNED,
+			signer_name: BASE.signerName,
+			signer_email: BASE.signerEmail,
+			signed_at: '2026-10-10T14:26:00.123+00:00',
+			signature_hash: hash
+		};
+		assert.equal(verifyContract(fromDb), false);
+		assert.equal(verifyContract({ ...fromDb, body: BASE.body, signed_at: 'not-a-date' }), false);
+	});
+});

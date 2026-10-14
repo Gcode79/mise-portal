@@ -421,7 +421,13 @@ export const load = async ({ params, cookies, locals }) => {
 		vaultRole: access.role,
 		invoices: invoiceRows || [],
 		retainer: retainerRow,
-		contracts: contractRows,
+		// CERT-3 (PR #76): the contracts panel's "Verified" pill used to
+		// render for any status === 'signed' — it asserted the status
+		// column, never the hash — while the certificate page computed
+		// the real check and could say FAILED about the same document.
+		// Both surfaces now tell the same story from the same function:
+		// each row carries its verifyContract() result.
+		contracts: contractRows.map((/** @type {any} */ c) => ({ ...c, verified: verifyContract(c) })),
 		intakeQuestions,
 		intakeResponses,
 		intakeAnswers,

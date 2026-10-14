@@ -16,12 +16,11 @@ export async function GET({ params, locals }) {
 		throw error(401, 'Authentication required.');
 	}
 
-	// Project access check (studio or client)
-	let project;
-	try {
-		const result = await loadProjectForUser(admin, locals.user, params.id);
-		project = result.project;
-	} catch {
+	// Project access check (studio or client) — USER-scoped client,
+	// result checked (the admin-client version never denied anyone;
+	// PR #76).
+	const { project } = await loadProjectForUser(locals.supabase, locals.user, params.id);
+	if (!project) {
 		throw error(403, 'Access denied.');
 	}
 
