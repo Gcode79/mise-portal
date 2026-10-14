@@ -2,12 +2,14 @@
     import '$lib/theme.css';
     import { initTheme } from '$lib/theme.js';
     import SlideOver from '$lib/components/SlideOver.svelte';
+    import NavProgress from '$lib/components/NavProgress.svelte';
     import { onMount } from 'svelte';
     let { children } = $props();
     onMount(() => initTheme());
 </script>
 
 {@render children()}
+<NavProgress />
 <SlideOver />
 
 <style>
