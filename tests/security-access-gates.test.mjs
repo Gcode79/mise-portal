@@ -33,14 +33,28 @@ describe('access gates — the fixed routes (PR #76)', () => {
 		});
 	}
 	it('no route anywhere still feeds the admin client to the gate', async () => {
-		const { execFile } = await import('node:child_process');
-		const out = await new Promise((resolve) => {
-			execFile('grep', ['-rn', 'loadProjectForUser(admin', 'src/', '--include=*.js'], (err, stdout) => {
-				// grep exits 1 when nothing matches — that is the pass case.
-				resolve(err && err.code !== 1 ? `grep failed: ${err.message}` : stdout.trim());
-			});
-		});
-		assert.equal(out, '');
+		// Pure Node fs walk — NO external binaries. The first version of
+		// this pin spawned the Unix `grep` binary and died with ENOENT on
+		// Joshua's Windows machine, stopping deploy #6 at its test gate
+		// (634/635). Tests must run identically on the deploy machine.
+		const { readdirSync, readFileSync } = await import('node:fs');
+		const { join } = await import('node:path');
+		const { fileURLToPath } = await import('node:url');
+		const srcRoot = fileURLToPath(new URL('../src', import.meta.url));
+		/** @type {string[]} */
+		const offenders = [];
+		/** @param {string} dir */
+		function walk(dir) {
+			for (const entry of readdirSync(dir, { withFileTypes: true })) {
+				const p = join(dir, entry.name);
+				if (entry.isDirectory()) walk(p);
+				else if (entry.name.endsWith('.js') && /loadProjectForUser\(\s*admin/.test(readFileSync(p, 'utf8'))) {
+					offenders.push(p);
+				}
+			}
+		}
+		walk(srcRoot);
+		assert.equal(offenders.length, 0, `admin client still feeds the RLS gate at: ${offenders.join(', ')}`);
 	});
 });
 
