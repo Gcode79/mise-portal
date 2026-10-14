@@ -11,8 +11,12 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const SRC = new URL('../src/', import.meta.url).pathname;
+// fileURLToPath, never URL.pathname: on Windows .pathname yields
+// /C:/... and path.join() then doubles the drive (C:\C:\...) — the
+// deploy-#9 gate failure. fileURLToPath is correct on both platforms.
+const SRC = fileURLToPath(new URL('../src/', import.meta.url));
 
 function walk(dir, out = []) {
 	for (const name of readdirSync(dir)) {
