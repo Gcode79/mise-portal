@@ -186,6 +186,12 @@
 	}
 	@media (max-width: 1100px) {
 		.activity-rail {
+			/* IF-4: at this breakpoint the page shells become flex
+			   columns; order 99 puts the rail AFTER the primary
+			   content instead of ahead of it (its DOM position
+			   precedes the main column). Desktop's fixed rail
+			   never sees this rule. */
+			order: 99;
 			position: static;
 			width: auto;
 			height: auto;

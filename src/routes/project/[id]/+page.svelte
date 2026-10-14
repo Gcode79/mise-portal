@@ -2822,6 +2822,14 @@
 	}
 	.amount-input { width: 10rem; }
 
+	/* IF-4 (audit #2): below the shell breakpoint the Activity rail
+	   un-fixes into an in-flow card that sits between the tab row and
+	   the stat cards in the DOM. As a flex column the shell lets the
+	   rail's own order (99 in ActivityRail) drop it after the primary
+	   content. Desktop geometry is untouched — <=1100px only. */
+	@media (max-width: 1100px) {
+		.portal-inner { display: flex; flex-direction: column; }
+	}
 	/* Mobile: stack the portal chrome, keep tabs reachable. */
 	@media (max-width: 640px) {
 		.portal-inner { padding: 1rem; }
@@ -2835,8 +2843,13 @@
 		}
 		.portal-tab { white-space: nowrap; flex: none; }
 		/* UI mirror: compact tabs so all five workspace tabs fit the row
-		   at phone width (no clipped Files / offscreen Contracts). */
-		.portal-inner.mirror-fluid .portal-tab { padding: 0.5rem 0.45rem; font-size: 0.75rem; }
+		   at phone width (no clipped Files / offscreen Contracts).
+		   IF-5 (audit #2): the first compaction still overflowed by
+		   ~30px at 390 — tighter inline padding + a 2px gap close it,
+		   and the scroll-hint fade comes off the mirror row (a fade
+		   over a row that fits reads as a defect, not a hint). */
+		.portal-inner.mirror-fluid .portal-tabs { gap: 0.125rem; -webkit-mask-image: none; mask-image: none; }
+		.portal-inner.mirror-fluid .portal-tab { padding: 0.5rem 0.35rem; font-size: 0.75rem; }
 		.invoice-form { flex-direction: column; align-items: stretch; }
 		.amount-input { width: 100%; }
 		.invoice-form .input { width: 100%; box-sizing: border-box; }
