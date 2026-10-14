@@ -1588,7 +1588,7 @@
 							{#if c.status === 'signed'}
 								<p class="muted-sm">
 									Signed by {c.signer_name} on {new Date(c.signed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-									<span class="pill pill-success">Verified</span>
+									{#if c.verified}<span class="pill pill-success">Verified</span>{:else}<span class="pill pill-error">Verification failed</span>{/if}
 									<a href="/project/{data.project.id}/certificate/{c.id}" class="cert-link">View certificate</a>
 								</p>
 								{#if c.signature_image && String(c.signature_image).startsWith('data:image/png;base64,')}

@@ -40,7 +40,7 @@
 			<div><dt>Signed at</dt><dd>{fmtDate(data.contract.signed_at)}</dd></div>
 			<div><dt>Document hash</dt><dd><code>{data.contract.signature_hash}</code></dd></div>
 			<div><dt>Integrity</dt><dd>
-				{#if data.verification.valid}
+				{#if data.verification}
 					{#if data.uiMirror}<span class="pill-screen"><StatusPill variant="paid" label="Verified — document unmodified since signing" /></span><span class="pill-print pill pill-success">Verified — document unmodified since signing</span>{:else}<span class="pill pill-success">Verified — document unmodified since signing</span>{/if}
 				{:else}
 					{#if data.uiMirror}<span class="pill-screen"><StatusPill variant="overdue" label="Verification failed" /></span><span class="pill-print pill pill-error">Verification failed</span>{:else}<span class="pill pill-error">Verification failed</span>{/if}

@@ -64,3 +64,19 @@ describe('certificate integrity (PR #76)', () => {
 		assert.match(lib, /if \(documentHash\) query = query\.eq\('document_hash', documentHash\);/);
 	});
 });
+
+describe('CERT-3 — both surfaces tell the same verification story (PR #76)', () => {
+	it('the project load attaches verifyContract() to every contract row', async () => {
+		const src = await read('src/routes/project/[id]/+page.server.js');
+		assert.match(src, /contracts: contractRows\.map\(\(\/\*\* @type \{any\} \*\/ c\) => \(\{ \.\.\.c, verified: verifyContract\(c\) \}\)\)/);
+	});
+	it('the panel pill is gated on the computed result, in both directions', async () => {
+		const page = await read('src/routes/project/[id]/+page.svelte');
+		assert.match(page, /\{#if c\.verified\}<span class="pill pill-success">Verified<\/span>\{:else\}<span class="pill pill-error">Verification failed<\/span>\{\/if\}/);
+	});
+	it('the certificate page reads the boolean verifyContract returns (not a .valid property)', async () => {
+		const page = await read('src/routes/project/[id]/certificate/[contractId]/+page.svelte');
+		assert.match(page, /\{#if data\.verification\}/);
+		assert.doesNotMatch(page, /data\.verification\.valid/);
+	});
+});
