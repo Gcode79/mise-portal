@@ -1,0 +1,90 @@
+// Type completion (audit #2: VH-5, VH-2 reopened, VH-6, VH-8, AC-6).
+// The pairing law is Fraunces + Inter. Pass #1 declared "zero
+// Georgia" from rendered states while FIVE first-position Georgia
+// rules hid in states the census never opens (invite error page,
+// settings billing panel, the client seat's settings). Hence the
+// source-level pin: it walks src with Node fs (Windows-clean, no
+// shelling out) and fails if Georgia is the FIRST family of any
+// font-family stack. Georgia in fallback position (Fraunces,
+// Georgia, serif — the legal pages) stays legal, as it should.
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const SRC = new URL('../src/', import.meta.url).pathname;
+
+function walk(dir, out = []) {
+	for (const name of readdirSync(dir)) {
+		const p = join(dir, name);
+		if (statSync(p).isDirectory()) walk(p, out);
+		else if (/\.(svelte|css)$/.test(name)) out.push(p);
+	}
+	return out;
+}
+
+function firstFamilies(source) {
+	const firsts = [];
+	for (const m of source.matchAll(/font-family\s*:\s*([^;]+);/g)) {
+		const first = m[1].split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+		firsts.push(first);
+	}
+	return firsts;
+}
+
+const homepage = readFileSync(new URL('../src/routes/+page.svelte', import.meta.url), 'utf8');
+const settings = readFileSync(new URL('../src/routes/settings/+page.svelte', import.meta.url), 'utf8');
+const settingsClient = readFileSync(new URL('../src/routes/settings/client/+page.svelte', import.meta.url), 'utf8');
+const invite = readFileSync(new URL('../src/routes/invite/[token]/+page.svelte', import.meta.url), 'utf8');
+const dashNew = readFileSync(new URL('../src/routes/dashboard/new/+page.svelte', import.meta.url), 'utf8');
+const dash = readFileSync(new URL('../src/routes/dashboard/+page.svelte', import.meta.url), 'utf8');
+
+describe('VH-5 — no first-position Georgia anywhere in src', () => {
+	it('the walk finds the source files (sanity)', () => {
+		assert.ok(walk(SRC).length > 25);
+	});
+	it('Georgia is never the first family of a stack', () => {
+		for (const file of walk(SRC)) {
+			for (const first of firstFamilies(readFileSync(file, 'utf8'))) {
+				assert.notEqual(first.toLowerCase(), 'georgia', `${file}: first-position Georgia`);
+			}
+		}
+	});
+	it('the five converted rules are on the unified scale', () => {
+		assert.match(invite, /h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: 1\.5rem;/);
+		assert.match(settings, /\.plan-name \{\s*font-family: 'Inter', sans-serif;\s*font-size: 1\.25rem;\s*font-weight: 600;/);
+		assert.match(settings, /\.panel h2 \{\s*font-family: 'Inter', sans-serif;/);
+		assert.match(settingsClient, /\.settings-header h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: 1\.5rem;/);
+		assert.match(settingsClient, /\.panel h2 \{\s*font-family: 'Inter', sans-serif;/);
+	});
+});
+
+describe('VH-2 reopened — the section kickers are the fixed elements', () => {
+	it('.kicker carries #0369A1 (the .eyebrow step, applied to the finding’s own class)', () => {
+		assert.match(homepage, /\.kicker \{[^}]*color: #0369A1;/);
+	});
+});
+
+describe('VH-6 — settings mobile title no longer inverts', () => {
+	it('no .settings-header h1 rule sets 1.75rem anywhere in settings', () => {
+		assert.doesNotMatch(settings, /\.settings-header h1 \{\s*font-size: 1\.75rem/);
+	});
+});
+
+describe('VH-8 — create-project page has an H1', () => {
+	it('the title is an h1, styled by the h1 rule', () => {
+		assert.match(dashNew, /<h1>New project<\/h1>/);
+		assert.doesNotMatch(dashNew, /<h2>New project<\/h2>/);
+		assert.match(dashNew, /h1 \{ font-size: 1\.5rem;/);
+	});
+});
+
+describe('AC-6 — the workspace row anchor cannot compute UA blue', () => {
+	it('.da-row declares color: inherit', () => {
+		assert.match(dash, /\.da-row \{[^}]*color: inherit;/);
+	});
+	it('the global base rule makes UA-blue impossible for any anchor (no lingering text links)', () => {
+		const layout = readFileSync(new URL('../src/routes/+layout.svelte', import.meta.url), 'utf8');
+		assert.match(layout, /:global\(a\) \{\s*color: inherit;\s*\}/);
+	});
+});

@@ -79,8 +79,8 @@
     }
 
     h1 {
-        font-family: Georgia, 'Times New Roman', serif;
-        font-size: 1.75rem;
+        font-family: 'Inter', sans-serif;
+        font-size: 1.5rem;
         font-weight: 700;
         letter-spacing: -0.02em;
         color: var(--ink);

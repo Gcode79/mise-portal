@@ -21,6 +21,12 @@
         -webkit-font-smoothing: antialiased;
         overflow-x: hidden;
     }
+    /* NO LINGERING TEXT LINKS (Joshua, 2026-10-14): no anchor may fall
+       back to the UA default blue — every link is a designed element
+       and inherits its context's color unless a class says otherwise. */
+    :global(a) {
+        color: inherit;
+    }
     :global(::-webkit-scrollbar) { width: 10px; height: 10px; }
     :global(::-webkit-scrollbar-track) { background: var(--bg); }
     :global(::-webkit-scrollbar-thumb) { background: var(--border-2); border-radius: 6px; border: 2px solid var(--bg); }

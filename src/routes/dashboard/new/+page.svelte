@@ -16,7 +16,7 @@
             <a href="/dashboard" class="back-link">Back to dashboard</a>
         </div>
 
-        <h2>New project</h2>
+        <h1>New project</h1>
         <p class="subtitle">
             A project is a private workspace for one client. They'll see only their own
             files and approvals.
@@ -111,7 +111,7 @@
     .back-link:hover { color: var(--ink); }
     .back-link:focus-visible { box-shadow: var(--focus-ring); outline: none; border-radius: var(--radius-control); }
 
-    h2 { font-size: 1.5rem; margin: 0 0 0.375rem 0; color: var(--ink); letter-spacing: -0.02em; }
+    h1 { font-size: 1.5rem; margin: 0 0 0.375rem 0; color: var(--ink); letter-spacing: -0.02em; }
     .subtitle { font-size: 0.875rem; color: var(--ink-3); margin: 0 0 2rem 0; line-height: 1.6; }
 
     .project-form { display: flex; flex-direction: column; gap: 1.25rem; }

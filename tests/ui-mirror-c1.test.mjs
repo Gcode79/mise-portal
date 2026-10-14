@@ -30,8 +30,9 @@ describe('C1 — invite landing', () => {
 		const ret = inviteServer.slice(inviteServer.indexOf('return {\n\t\tvalid: true'));
 		assert.doesNotMatch(ret, /amount|file|member|invoice|email/i);
 	});
-	it('mirror rules: Inter heading + brand eyebrow/button, legacy serif stays as the flag-off base', () => {
-		assert.match(invitePage, /font-family: Georgia, 'Times New Roman', serif;/);
+	it('mirror rules: Inter heading + brand eyebrow/button; the base is Inter too (audit #2 VH-5 retired the flag-off serif — the invalid-link state renders the base rule)', () => {
+		assert.match(invitePage, /h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: 1\.5rem;/);
+		assert.doesNotMatch(invitePage, /font-family: Georgia, 'Times New Roman', serif;/);
 		assert.match(invitePage, /\.invite-page\.mirror-on h1 \{\s*font-family: 'Inter', -apple-system, sans-serif;/);
 		assert.match(invitePage, /\.invite-page\.mirror-on \.eyebrow \{\s*color: var\(--brand, var\(--accent\)\);/);
 		assert.match(invitePage, /\.invite-page\.mirror-on \.btn \{\s*background: var\(--brand, var\(--accent\)\);/);

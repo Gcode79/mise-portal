@@ -845,7 +845,7 @@
 
 	/* Story */
 	.story { padding: 2rem 0 1rem; }
-	.kicker { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: var(--cyan); margin-bottom: 1rem; }
+	.kicker { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: #0369A1; margin-bottom: 1rem; }
 	h2 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(1.9rem, 4vw, 2.8rem); letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 1rem; }
 	.story-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 1.75rem 0; }
 	.story-card { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 1.5rem; }

@@ -374,8 +374,8 @@
 		font-family: 'Inter', sans-serif;
 	}
 	.settings-header h1 {
-		font-family: Georgia, 'Times New Roman', serif;
-		font-size: 2rem;
+		font-family: 'Inter', sans-serif;
+		font-size: 1.5rem;
 		font-weight: 700;
 		letter-spacing: -0.025em;
 		margin: 0 0 0.25rem;
@@ -391,7 +391,7 @@
 		padding: 1.5rem;
 	}
 	.panel h2 {
-		font-family: Georgia, 'Times New Roman', serif;
+		font-family: 'Inter', sans-serif;
 		font-size: 1.25rem;
 		margin: 0 0 0.5rem;
 	}
