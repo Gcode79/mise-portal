@@ -603,7 +603,7 @@
                                                 </select>
                                             </form>
                                         {:else if file.milestone_id}
-                                            {@const fms = milestones.find((m) => m.id === file.milestone_id)}
+                                            {@const fms = milestones.find((/** @type {any} */ m) => m.id === file.milestone_id)}
                                             {#if fms}<span class="file-milestone-tag">{fms.title}</span>{/if}
                                         {/if}
                                         {#if !file.lockedForClient}

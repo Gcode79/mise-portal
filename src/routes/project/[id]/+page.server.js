@@ -158,264 +158,307 @@ export const load = async ({ params, cookies, locals }) => {
 		};
 	}
 
-	// The deliverables RLS policy has the same missing member leg as projects,
-	// so a magic-invite member's user-scoped read would silently return no
-	// rows. Entitlement was already decided by canAccessProject() above, so
-	// the member fallback reads through the admin client scoped to this
-	// project id — same scoping, no wider access.
-	const { data: deliverable } = await (viaMemberFallback ? getAdminClient() : supabase)
-		.from('deliverables')
-		.select('*')
-		.eq('project_id', project.id)
-		// In this MVP, we grab the most recent pending deliverable
-		.eq('status', 'pending_approval')
-		.order('created_at', { ascending: false })
-		.limit(1)
-		.single();
+	// PERF-1: everything below the entitlement gates is mutually
+	// independent — each block needs only the project row, the access
+	// verdict, or the caller's identity, never another block's result
+	// (the one exception chains explicitly: the failed-payment match
+	// awaits the invoices task). They used to run as ~14 sequential
+	// round-trips; they now launch together and settle together. Every
+	// block's body is unchanged, fallbacks included.
+	let deliverableRow = null;
+	let canIssue = false;
+	let connectOnboarded = false;
+	let canManageProject = false;
+	let uiMirror = false;
+	/** @type {any[]} */ let vaultRows = [];
+	/** @type {any[]} */ let milestoneRows = [];
+	/** @type {any[]} */ let invoiceRows = [];
+	/** @type {string | null} */ let studioName = null;
+	let whiteLabel = false;
+	/** @type {string[]} */ let failedInvoiceIds = [];
+	/** @type {any} */ let retainerRow = null;
+	/** @type {any[]} */ let contractRows = [];
+	/** @type {any[]} */ let intakeQuestions = [];
+	/** @type {any[]} */ let intakeResponses = [];
+	/** @type {any} */ let intakeAnswers = {};
+	/** @type {any[]} */ let activityRows = [];
+	/** @type {import('$lib/invites.js').InviteRow[]} */ let projectInvites = [];
+	const admin = getAdminClient();
 
-	// Vault entries for this project. METADATA ONLY - never the bytes, never a
-	// URL. A locked file is listed so the client can see it is coming, but the
-	// byte route at /vault/[projectId]/f/[fileId] refuses them until released.
-	// The admin client is used here because the studio (not the client) needs to
-	// see locked rows too, which the per-user RLS policy would otherwise hide.
-	// milestone_id only exists once migration 014 is applied — fall back to
-	// the pre-014 select rather than breaking the portal.
-	let vaultRows = [];
-	{
-		const withMs = await getAdminClient()
-			.from('project_files')
-			.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at, milestone_id')
+	const deliverableTask = (async () => {
+		// The deliverables RLS policy has the same missing member leg as projects,
+		// so a magic-invite member's user-scoped read would silently return no
+		// rows. Entitlement was already decided by canAccessProject() above, so
+		// the member fallback reads through the admin client scoped to this
+		// project id — same scoping, no wider access.
+		const { data: deliverable } = await (viaMemberFallback ? getAdminClient() : supabase)
+			.from('deliverables')
+			.select('*')
 			.eq('project_id', project.id)
-			.eq('is_vault', true)
-			.is('deleted_at', null)
-			.order('created_at', { ascending: false });
-		if (withMs.error && /milestone_id/i.test(withMs.error.message || '')) {
-			const { data } = await getAdminClient()
+			// In this MVP, we grab the most recent pending deliverable
+			.eq('status', 'pending_approval')
+			.order('created_at', { ascending: false })
+			.limit(1)
+			.single();
+			deliverableRow = deliverable;
+	})();
+	const vaultTask = (async () => {
+		// Vault entries for this project. METADATA ONLY - never the bytes, never a
+		// URL. A locked file is listed so the client can see it is coming, but the
+		// byte route at /vault/[projectId]/f/[fileId] refuses them until released.
+		// The admin client is used here because the studio (not the client) needs to
+		// see locked rows too, which the per-user RLS policy would otherwise hide.
+		// milestone_id only exists once migration 014 is applied — fall back to
+		// the pre-014 select rather than breaking the portal.
+		vaultRows = [];
+		{
+			const withMs = await getAdminClient()
 				.from('project_files')
-				.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at')
+				.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at, milestone_id')
 				.eq('project_id', project.id)
 				.eq('is_vault', true)
 				.is('deleted_at', null)
 				.order('created_at', { ascending: false });
-			vaultRows = (data || []).map(/** @param {any} r */ (r) => ({ ...r, milestone_id: null }));
-		} else if (withMs.error) {
-			console.error('project vault files load failed:', withMs.error);
-		} else {
-			vaultRows = withMs.data || [];
+			if (withMs.error && /milestone_id/i.test(withMs.error.message || '')) {
+				const { data } = await getAdminClient()
+					.from('project_files')
+					.select('id, file_name, file_size, content_type, preview_kind, released_at, created_at')
+					.eq('project_id', project.id)
+					.eq('is_vault', true)
+					.is('deleted_at', null)
+					.order('created_at', { ascending: false });
+				vaultRows = (data || []).map(/** @param {any} r */ (r) => ({ ...r, milestone_id: null }));
+			} else if (withMs.error) {
+				console.error('project vault files load failed:', withMs.error);
+			} else {
+				vaultRows = withMs.data || [];
+			}
 		}
-	}
-
-	// Milestones the client can see: title, amount, and paid state. The client
-	// needs to know which milestone gates which files. amount_cents/paid_at
-	// only exist once migration 014 is applied — same fallback as above.
-	let milestoneRows = [];
-	{
-		const withAmt = await getAdminClient()
-			.from('project_milestones')
-			.select('id, title, amount_cents, paid_at, status')
-			.eq('project_id', project.id)
-			.order('created_at', { ascending: true });
-		if (withAmt.error && /amount_cents|paid_at/i.test(withAmt.error.message || '')) {
-			const { data } = await getAdminClient()
+	})();
+	const milestonesTask = (async () => {
+		// Milestones the client can see: title, amount, and paid state. The client
+		// needs to know which milestone gates which files. amount_cents/paid_at
+		// only exist once migration 014 is applied — same fallback as above.
+		milestoneRows = [];
+		{
+			const withAmt = await getAdminClient()
 				.from('project_milestones')
-				.select('id, title, status')
+				.select('id, title, amount_cents, paid_at, status')
 				.eq('project_id', project.id)
 				.order('created_at', { ascending: true });
-			milestoneRows = (data || []).map(/** @param {any} r */ (r) => ({ ...r, amount_cents: null, paid_at: null }));
-		} else if (withAmt.error) {
-			console.error('project milestones load failed:', withAmt.error);
-		} else {
-			milestoneRows = withAmt.data || [];
+			if (withAmt.error && /amount_cents|paid_at/i.test(withAmt.error.message || '')) {
+				const { data } = await getAdminClient()
+					.from('project_milestones')
+					.select('id, title, status')
+					.eq('project_id', project.id)
+					.order('created_at', { ascending: true });
+				milestoneRows = (data || []).map(/** @param {any} r */ (r) => ({ ...r, amount_cents: null, paid_at: null }));
+			} else if (withAmt.error) {
+				console.error('project milestones load failed:', withAmt.error);
+			} else {
+				milestoneRows = withAmt.data || [];
+			}
 		}
-	}
-
-	// It's okay if there's no pending deliverable; the UI handles it.
-	// Invoices for this project (metadata only). Served via the admin client
-	// like the vault rows; entitlement was already checked above.
-	//
-	// Milestone columns only exist once migration 014 is applied, so a
-	// schema-error falls back to the pre-014 select instead of breaking
-	// the portal.
-	const admin = getAdminClient();
-	let invoiceRows = [];
-	{
-		const withMs = await admin
-			.from('invoices')
-			.select('id, amount_cents, currency, status, due_at, sent_at, paid_at, created_at, stripe_checkout_session_id, milestone_id, project_milestones(title)')
-			.eq('project_id', project.id)
-			.order('created_at', { ascending: false });
-		if (withMs.error && /milestone_id|project_milestones/i.test(withMs.error.message || '')) {
-			const { data } = await admin
+	})();
+	const invoicesTask = (async () => {
+		// It's okay if there's no pending deliverable; the UI handles it.
+		// Invoices for this project (metadata only). Served via the admin client
+		// like the vault rows; entitlement was already checked above.
+		//
+		// Milestone columns only exist once migration 014 is applied, so a
+		// schema-error falls back to the pre-014 select instead of breaking
+		// the portal.
+		invoiceRows = [];
+		{
+			const withMs = await admin
 				.from('invoices')
-				.select('id, amount_cents, currency, status, due_at, sent_at, paid_at, created_at, stripe_checkout_session_id')
+				.select('id, amount_cents, currency, status, due_at, sent_at, paid_at, created_at, stripe_checkout_session_id, milestone_id, project_milestones(title)')
 				.eq('project_id', project.id)
 				.order('created_at', { ascending: false });
-			invoiceRows = (data || []).map(/** @param {any} r */ (r) => ({ ...r, milestone_id: null, milestone_title: null }));
-		} else if (withMs.error) {
-			console.error('project invoice load failed:', withMs.error);
-		} else {
-			invoiceRows = (withMs.data || []).map(/** @param {any} r */ (r) => ({
-				...r,
-				milestone_title: r.project_milestones?.title ?? null
-			}));
-		}
-	}
-	// Live checkout state: an invoice with an open Stripe session shows
-	// "Payment pending" (+ Resume) instead of a bare "Pay now", so a client
-	// who went to Stripe and came back never thinks the payment vanished.
-	// Fail-closed inside: rows stay unannotated on any Stripe/config error.
-	await annotateInvoicePaymentStates(invoiceRows);
-
-	// The studio's Connect state gates the "issue invoice" form.
-	const canIssue = canManageVault(access);
-	let connectOnboarded = false;
-	if (canIssue && project.agency_id) {
-		const agency = await getInvoiceAgency(admin, project.agency_id);
-		connectOnboarded = agency?.stripe_connect_onboarded === true;
-	}
-
-	// Studio branding for the client portal. Best-effort: before migration
-	// 011 these columns do not exist, so a failed select falls back to
-	// neutral branding rather than failing the page.
-	let studioName = null;
-	let whiteLabel = false;
-	try {
-		const { data: agencyRow, error: agencyErr } = await admin
-			.from('users')
-			.select('studio_name, hide_mise_branding, plan')
-			.eq('id', project.agency_id)
-			.maybeSingle();
-		if (!agencyErr && agencyRow) {
-			studioName = agencyRow.studio_name ?? null;
-			// The toggle only takes effect on the White-Label plan — enforced
-			// here, not just in the settings UI.
-			whiteLabel = agencyRow.hide_mise_branding === true && agencyRow.plan === 'whitelabel';
-		}
-	} catch (err) {
-		console.error('agency branding lookup failed:', err);
-	}
-
-	// "Last payment attempt failed" — scoped to the SPECIFIC invoice. The
-	// webhook RPC writes only the first 8 chars of the invoice id into the
-	// activity description, so match live (sent/overdue) invoices against
-	// recent failure activities by that prefix. A failure on an invoice that
-	// is now paid or voided must never keep nagging the client.
-	let failedInvoiceIds = [];
-	{
-		const admin = getAdminClient();
-		const { data: failRows } = await admin
-			.from('project_activities')
-			.select('description')
-			.eq('project_id', project.id)
-			.eq('action_type', 'invoice_payment_failed')
-			.order('created_at', { ascending: false })
-			.limit(20);
-		failedInvoiceIds = matchFailedLiveInvoices(
-			(invoiceRows || []).filter(/** @param {any} i */ (i) => i.status === 'sent' || i.status === 'overdue').map(/** @param {any} i */ (i) => i.id),
-			(failRows || []).map(/** @param {any} r */ (r) => r.description || '')
-		);
-	}
-
-	// Retainer for this project (studio management). Retainers has RLS enabled
-	// with no user-facing policies, so this reads via the admin client. The
-	// newest non-cancelled row is the live one; cancelled rows are history.
-	let retainerRow = null;
-	{
-		const admin = getAdminClient();
-		const { data: retRow, error: retError } = await admin
-			.from('retainers')
-			.select('id, amount_cents, currency, cadence, description, status, next_run_at, last_run_at, last_error, created_at, cancelled_at')
-			.eq('project_id', project.id)
-			.neq('status', 'cancelled')
-			.order('created_at', { ascending: false })
-			.limit(1)
-			.maybeSingle();
-		if (retError) {
-			console.error('retainer lookup failed:', retError.message);
-		} else {
-			retainerRow = retRow ?? null;
-		}
-	}
-
-	// Contracts for this project. Same posture as retainers: RLS enabled with
-	// no user-facing policies, read via the admin client. The listing is
-	// fail-open (empty section) pre-migration-028 rather than 500ing the page.
-	let contractRows = [];
-	{
-		try {
-			contractRows = await listContracts(getAdminClient(), project.id);
-		} catch (contractError) {
-			console.error('contract lookup failed:', /** @type {any} */ (contractError).message);
-			contractRows = [];
-		}
-	}
-
-	// Intake questionnaire. Questions are visible to both legs; the studio
-	// additionally sees grouped responses, the client sees only their own
-	// answers. Fail-open pre-migration-029.
-	let intakeQuestions = [];
-	let intakeResponses = [];
-	let intakeAnswers = {};
-	{
-		try {
-			const admin = getAdminClient();
-			intakeQuestions = await listIntakeQuestions(admin, project.id);
-			if (canManageVault(access)) {
-				intakeResponses = await listIntakeResponses(admin, project.id);
-			} else if (locals.user?.email) {
-				intakeAnswers = await getRespondentAnswers(admin, project.id, locals.user.email);
+			if (withMs.error && /milestone_id|project_milestones/i.test(withMs.error.message || '')) {
+				const { data } = await admin
+					.from('invoices')
+					.select('id, amount_cents, currency, status, due_at, sent_at, paid_at, created_at, stripe_checkout_session_id')
+					.eq('project_id', project.id)
+					.order('created_at', { ascending: false });
+				invoiceRows = (data || []).map(/** @param {any} r */ (r) => ({ ...r, milestone_id: null, milestone_title: null }));
+			} else if (withMs.error) {
+				console.error('project invoice load failed:', withMs.error);
+			} else {
+				invoiceRows = (withMs.data || []).map(/** @param {any} r */ (r) => ({
+					...r,
+					milestone_title: r.project_milestones?.title ?? null
+				}));
 			}
-		} catch (intakeError) {
-			console.error('intake lookup failed:', /** @type {any} */ (intakeError).message);
-			intakeQuestions = [];
-			intakeResponses = [];
-			intakeAnswers = {};
 		}
-	}
-
-	// Activity rail feed (UI mirror): this project's project_activities,
-	// newest first, read through the RLS client so each viewer only sees
-	// what their membership allows. Best-effort — the rail never fails the
-	// page; an empty feed renders an honest empty state.
-	/** @type {Array<any>} */
-	let activityRows = [];
-	try {
-		const { data: acts } = await supabase
-			.from('project_activities')
-			.select('id, action_type, description, created_at')
-			.eq('project_id', project.id)
-			.order('created_at', { ascending: false })
-			.limit(30);
-		activityRows = acts || [];
-	} catch (actErr) {
-		console.error('activity feed lookup failed:', /** @type {any} */ (actErr)?.message);
-		activityRows = [];
-	}
-
-	// P1: the project-management surface homed from the legacy project
-	// view (dashboard/[id]) — owner-gated exactly like that view: its
-	// invites list loads only for the owner, and the management actions
-	// below re-check the same gate server-side.
-	const canManageProject = await p1IsOwner(supabase, locals.user, project);
-	/** @type {import('$lib/invites.js').InviteRow[]} */
-	let projectInvites = [];
-	if (canManageProject) {
+		// Live checkout state: an invoice with an open Stripe session shows
+		// "Payment pending" (+ Resume) instead of a bare "Pay now", so a client
+		// who went to Stripe and came back never thinks the payment vanished.
+		// Fail-closed inside: rows stay unannotated on any Stripe/config error.
+		await annotateInvoicePaymentStates(invoiceRows);
+	})();
+	const connectTask = (async () => {
+		// The studio's Connect state gates the "issue invoice" form.
+		canIssue = canManageVault(access);
+		if (canIssue && project.agency_id) {
+			const agency = await getInvoiceAgency(admin, project.agency_id);
+			connectOnboarded = agency?.stripe_connect_onboarded === true;
+		}
+	})();
+	const brandingTask = (async () => {
+		// Studio branding for the client portal. Best-effort: before migration
+		// 011 these columns do not exist, so a failed select falls back to
+		// neutral branding rather than failing the page.
+		studioName = null;
+		whiteLabel = false;
 		try {
-			projectInvites = await listInvites(getAdminClient(), project.id);
-		} catch (e) {
-			console.error('invites load failed:', e);
+			const { data: agencyRow, error: agencyErr } = await admin
+				.from('users')
+				.select('studio_name, hide_mise_branding, plan')
+				.eq('id', project.agency_id)
+				.maybeSingle();
+			if (!agencyErr && agencyRow) {
+				studioName = agencyRow.studio_name ?? null;
+				// The toggle only takes effect on the White-Label plan — enforced
+				// here, not just in the settings UI.
+				whiteLabel = agencyRow.hide_mise_branding === true && agencyRow.plan === 'whitelabel';
+			}
+		} catch (err) {
+			console.error('agency branding lookup failed:', err);
 		}
-	}
+	})();
+	const failedTask = (async () => {
+		await invoicesTask;
+		// "Last payment attempt failed" — scoped to the SPECIFIC invoice. The
+		// webhook RPC writes only the first 8 chars of the invoice id into the
+		// activity description, so match live (sent/overdue) invoices against
+		// recent failure activities by that prefix. A failure on an invoice that
+		// is now paid or voided must never keep nagging the client.
+		failedInvoiceIds = [];
+		{
+			const admin = getAdminClient();
+			const { data: failRows } = await admin
+				.from('project_activities')
+				.select('description')
+				.eq('project_id', project.id)
+				.eq('action_type', 'invoice_payment_failed')
+				.order('created_at', { ascending: false })
+				.limit(20);
+			failedInvoiceIds = matchFailedLiveInvoices(
+				(invoiceRows || []).filter(/** @param {any} i */ (i) => i.status === 'sent' || i.status === 'overdue').map(/** @param {any} i */ (i) => i.id),
+				(failRows || []).map(/** @param {any} r */ (r) => r.description || '')
+			);
+		}
+	})();
+	const retainerTask = (async () => {
+		// Retainer for this project (studio management). Retainers has RLS enabled
+		// with no user-facing policies, so this reads via the admin client. The
+		// newest non-cancelled row is the live one; cancelled rows are history.
+		retainerRow = null;
+		{
+			const admin = getAdminClient();
+			const { data: retRow, error: retError } = await admin
+				.from('retainers')
+				.select('id, amount_cents, currency, cadence, description, status, next_run_at, last_run_at, last_error, created_at, cancelled_at')
+				.eq('project_id', project.id)
+				.neq('status', 'cancelled')
+				.order('created_at', { ascending: false })
+				.limit(1)
+				.maybeSingle();
+			if (retError) {
+				console.error('retainer lookup failed:', retError.message);
+			} else {
+				retainerRow = retRow ?? null;
+			}
+		}
+	})();
+	const contractsTask = (async () => {
+		// Contracts for this project. Same posture as retainers: RLS enabled with
+		// no user-facing policies, read via the admin client. The listing is
+		// fail-open (empty section) pre-migration-028 rather than 500ing the page.
+		contractRows = [];
+		{
+			try {
+				contractRows = await listContracts(getAdminClient(), project.id);
+			} catch (contractError) {
+				console.error('contract lookup failed:', /** @type {any} */ (contractError).message);
+				contractRows = [];
+			}
+		}
+	})();
+	const intakeTask = (async () => {
+		// Intake questionnaire. Questions are visible to both legs; the studio
+		// additionally sees grouped responses, the client sees only their own
+		// answers. Fail-open pre-migration-029.
+		intakeQuestions = [];
+		intakeResponses = [];
+		intakeAnswers = {};
+		{
+			try {
+				const admin = getAdminClient();
+				intakeQuestions = await listIntakeQuestions(admin, project.id);
+				if (canManageVault(access)) {
+					intakeResponses = await listIntakeResponses(admin, project.id);
+				} else if (locals.user?.email) {
+					intakeAnswers = await getRespondentAnswers(admin, project.id, locals.user.email);
+				}
+			} catch (intakeError) {
+				console.error('intake lookup failed:', /** @type {any} */ (intakeError).message);
+				intakeQuestions = [];
+				intakeResponses = [];
+				intakeAnswers = {};
+			}
+		}
+	})();
+	const activitiesTask = (async () => {
+		// Activity rail feed (UI mirror): this project's project_activities,
+		// newest first, read through the RLS client so each viewer only sees
+		// what their membership allows. Best-effort — the rail never fails the
+		// page; an empty feed renders an honest empty state.
+		/** @type {Array<any>} */
+		activityRows = [];
+		try {
+			const { data: acts } = await supabase
+				.from('project_activities')
+				.select('id, action_type, description, created_at')
+				.eq('project_id', project.id)
+				.order('created_at', { ascending: false })
+				.limit(30);
+			activityRows = acts || [];
+		} catch (actErr) {
+			console.error('activity feed lookup failed:', /** @type {any} */ (actErr)?.message);
+			activityRows = [];
+		}
+	})();
+	const ownerTask = (async () => {
+		// P1: the project-management surface homed from the legacy project
+		// view (dashboard/[id]) — owner-gated exactly like that view: its
+		// invites list loads only for the owner, and the management actions
+		// below re-check the same gate server-side.
+		canManageProject = await p1IsOwner(supabase, locals.user, project);
+		/** @type {import('$lib/invites.js').InviteRow[]} */
+		projectInvites = [];
+		if (canManageProject) {
+			try {
+				projectInvites = await listInvites(getAdminClient(), project.id);
+			} catch (e) {
+				console.error('invites load failed:', e);
+			}
+		}
+	})();
+	const uiMirrorTask = (async () => { uiMirror = await isFeatureEnabled(FLAG_UI_MIRROR); })();
+
+	await Promise.all([deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, uiMirrorTask]);
 
 	return {
 		project,
 		canManageProject,
 		projectInvites,
 		// UI mirror Phase 1 (flag-gated, default off): shell + tabs + panels + pills.
-		uiMirror: await isFeatureEnabled(FLAG_UI_MIRROR),
+		uiMirror,
 		activities: activityRows,
 		clientSuspended: !!project.client_suspended,
-		deliverable: deliverable || null,
+		deliverable: deliverableRow || null,
 		vaultFiles: vaultRows || [],
 		milestones: milestoneRows || [],
 		vaultRole: access.role,

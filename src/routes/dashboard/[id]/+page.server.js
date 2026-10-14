@@ -59,146 +59,173 @@ export const load = async ({ params, locals }) => {
         throw redirect(303, archivedTarget);
     }
 
-    const { data: files, error: filesError } = await locals.supabase
-        .from('project_files')
-        .select('*')
-        .eq('project_id', id)
-        .is('deleted_at', null)
-        .order('created_at', { ascending: false });
-
-    if (filesError) {
-        console.error('Files load error:', filesError);
-    }
-
-    // Trash: soft-deleted files, owner-only. Bytes still exist in storage
-    // until permanent delete, so these still count toward the storage cap.
-    /** @type {any[]} */
-    let trashedFiles = [];
-    if (owner) {
-        const { data: trash, error: trashError } = await locals.supabase
-            .from('project_files')
-            .select('id, file_name, file_size, file_path, deleted_at')
-            .eq('project_id', id)
-            .not('deleted_at', 'is', null)
-            .order('deleted_at', { ascending: false });
-        if (trashError) {
-            console.error('Trash load error:', trashError);
-        } else {
-            trashedFiles = trash || [];
-        }
-    }
-
-    // Premium touch: every file name opens an instant preview. The bucket is
-    // private, so mint a short-lived inline signed URL per file here — the
-    // lightbox opens with zero additional round-trips when clicked.
-    const admin = getAdminClient();
-    const filesWithPreview = await Promise.all(
-        (files || []).map(async (f) => {
-            let previewUrl = null;
-            // Lock-bypass fix: a client must never receive a bearer signed
-            // URL to an unreleased original. Locked files get no previewUrl
-            // on the client leg — clients open locked files through
-            // /vault/[projectId]/preview/[fileId], which enforces the lock
-            // and transform caps. Owners are unaffected.
-            const lockedForClient = isClient && !f.released_at;
-            if (f.file_path && !lockedForClient) {
-                try {
-                    const { data: signed } = await admin.storage
-                        .from('workspace_files')
-                        .createSignedUrl(f.file_path, 3600);
-                    previewUrl = signed?.signedUrl ?? null;
-                } catch (err) {
-                    console.error('preview URL failed for', f.id, err);
-                }
-            }
-            return { ...f, previewUrl, lockedForClient };
-        })
-    );
-
-    const { data: milestones, error: milestonesError } = await locals.supabase
-        .from('project_milestones')
-        .select('*')
-        .eq('project_id', id)
-        .order('created_at', { ascending: true });
-
-    if (milestonesError) {
-        console.error('Milestones load error:', milestonesError);
-    }
-
-    // Milestones carrying a live (sent/overdue) invoice must not offer the
-    // "Invoice $X" button again — the issueInvoice action would reject it
-    // server-side, so offering it is a dead end. Read via the admin client:
-    // invoices has RLS enabled with no user-facing SELECT policies, so a
-    // user-scoped read silently returns nothing here.
-    /** @type {any[]} */
-    let liveInvoiceMilestoneIds = [];
-    {
-        const { data: liveInvs, error: liveInvError } = await getAdminClient()
-            .from('invoices')
-            .select('milestone_id')
-            .eq('project_id', id)
-            .in('status', ['sent', 'overdue'])
-            .not('milestone_id', 'is', null);
-        if (liveInvError) {
-            console.error('live invoice lookup failed:', liveInvError);
-        } else {
-            liveInvoiceMilestoneIds = [...new Set((liveInvs || []).map(/** @param {any} r */ (r) => r.milestone_id))];
-        }
-    }
-
-    // Invoices for this project (history + per-invoice actions). Invoices
-    // has RLS enabled with no user-facing SELECT policies, so this reads
-    // through the admin client scoped to this project id.
-    let invoices = [];
+    // PERF-1 (light touch — this view retires with P2): the section
+    // reads below the access gates are mutually independent; they
+    // launch together. The return's prop loaders start now too.
+    /** @type {any[]} */ let filesWithPreview = [];
+    /** @type {any} */ let milestonesData = null;
+    /** @type {any} */ let activitiesData = null;
+    /** @type {any[]} */ let trashedFiles = [];
+    /** @type {any[]} */ let liveInvoiceMilestoneIds = [];
+    /** @type {any[]} */ let invoices = [];
     let connectOnboarded = false;
-    {
+    const mediaLightboxP = loadMediaLightboxPref(project?.agency_id);
+    const studioNameP = loadStudioName(project?.agency_id);
+    const avatarUrlP = loadAvatarUrl(locals.user);
+    const invitesP = owner ? loadInvites(id) : Promise.resolve([]);
+    const membersP = owner ? loadMembers(id) : Promise.resolve([]);
+
+    const filesTask = (async () => {
+        const { data: files, error: filesError } = await locals.supabase
+            .from('project_files')
+            .select('*')
+            .eq('project_id', id)
+            .is('deleted_at', null)
+            .order('created_at', { ascending: false });
+
+        if (filesError) {
+            console.error('Files load error:', filesError);
+        }
+
+        // Premium touch: every file name opens an instant preview. The bucket is
+        // private, so mint a short-lived inline signed URL per file here — the
+        // lightbox opens with zero additional round-trips when clicked.
         const admin = getAdminClient();
-        const { data: invs, error: invError } = await admin
-            .from('invoices')
-            .select('id, amount_cents, currency, status, due_at, sent_at, paid_at, milestone_id')
+        filesWithPreview = await Promise.all(
+            (files || []).map(async (f) => {
+                let previewUrl = null;
+                // Lock-bypass fix: a client must never receive a bearer signed
+                // URL to an unreleased original. Locked files get no previewUrl
+                // on the client leg — clients open locked files through
+                // /vault/[projectId]/preview/[fileId], which enforces the lock
+                // and transform caps. Owners are unaffected.
+                const lockedForClient = isClient && !f.released_at;
+                if (f.file_path && !lockedForClient) {
+                    try {
+                        const { data: signed } = await admin.storage
+                            .from('workspace_files')
+                            .createSignedUrl(f.file_path, 3600);
+                        previewUrl = signed?.signedUrl ?? null;
+                    } catch (err) {
+                        console.error('preview URL failed for', f.id, err);
+                    }
+                }
+                return { ...f, previewUrl, lockedForClient };
+            })
+        );
+    })();
+    const trashTask = (async () => {
+        // Trash: soft-deleted files, owner-only. Bytes still exist in storage
+        // until permanent delete, so these still count toward the storage cap.
+        /** @type {any[]} */
+        trashedFiles = [];
+        if (owner) {
+            const { data: trash, error: trashError } = await locals.supabase
+                .from('project_files')
+                .select('id, file_name, file_size, file_path, deleted_at')
+                .eq('project_id', id)
+                .not('deleted_at', 'is', null)
+                .order('deleted_at', { ascending: false });
+            if (trashError) {
+                console.error('Trash load error:', trashError);
+            } else {
+                trashedFiles = trash || [];
+            }
+        }
+    })();
+    const milestonesTask = (async () => {
+        const { data: milestones, error: milestonesError } = await locals.supabase
+            .from('project_milestones')
+            .select('*')
+            .eq('project_id', id)
+            .order('created_at', { ascending: true });
+
+        if (milestonesError) {
+            console.error('Milestones load error:', milestonesError);
+        }
+        milestonesData = milestones;
+    })();
+    const liveInvTask = (async () => {
+        // Milestones carrying a live (sent/overdue) invoice must not offer the
+        // "Invoice $X" button again — the issueInvoice action would reject it
+        // server-side, so offering it is a dead end. Read via the admin client:
+        // invoices has RLS enabled with no user-facing SELECT policies, so a
+        // user-scoped read silently returns nothing here.
+        /** @type {any[]} */
+        liveInvoiceMilestoneIds = [];
+        {
+            const { data: liveInvs, error: liveInvError } = await getAdminClient()
+                .from('invoices')
+                .select('milestone_id')
+                .eq('project_id', id)
+                .in('status', ['sent', 'overdue'])
+                .not('milestone_id', 'is', null);
+            if (liveInvError) {
+                console.error('live invoice lookup failed:', liveInvError);
+            } else {
+                liveInvoiceMilestoneIds = [...new Set((liveInvs || []).map(/** @param {any} r */ (r) => r.milestone_id))];
+            }
+        }
+    })();
+    const invoicesTask = (async () => {
+        // Invoices for this project (history + per-invoice actions). Invoices
+        // has RLS enabled with no user-facing SELECT policies, so this reads
+        // through the admin client scoped to this project id.
+        invoices = [];
+        connectOnboarded = false;
+        {
+            const admin = getAdminClient();
+            const { data: invs, error: invError } = await admin
+                .from('invoices')
+                .select('id, amount_cents, currency, status, due_at, sent_at, paid_at, milestone_id')
+                .eq('project_id', id)
+                .order('created_at', { ascending: false });
+            if (invError) {
+                console.error('project invoices lookup failed:', invError);
+            } else {
+                invoices = invs || [];
+            }
+            if (project?.agency_id) {
+                const { data: agency } = await admin
+                    .from('users')
+                    .select('stripe_connect_onboarded')
+                    .eq('id', project.agency_id)
+                    .maybeSingle();
+                connectOnboarded = agency?.stripe_connect_onboarded === true;
+            }
+        }
+    })();
+    const activitiesTask = (async () => {
+        const { data: activities, error: activitiesError } = await locals.supabase
+            .from('project_activities')
+            .select('*')
             .eq('project_id', id)
             .order('created_at', { ascending: false });
-        if (invError) {
-            console.error('project invoices lookup failed:', invError);
-        } else {
-            invoices = invs || [];
-        }
-        if (project?.agency_id) {
-            const { data: agency } = await admin
-                .from('users')
-                .select('stripe_connect_onboarded')
-                .eq('id', project.agency_id)
-                .maybeSingle();
-            connectOnboarded = agency?.stripe_connect_onboarded === true;
-        }
-    }
 
-    const { data: activities, error: activitiesError } = await locals.supabase
-        .from('project_activities')
-        .select('*')
-        .eq('project_id', id)
-        .order('created_at', { ascending: false });
+        if (activitiesError) {
+            console.error('Activities load error:', activitiesError);
+        }
+        activitiesData = activities;
+    })();
 
-    if (activitiesError) {
-        console.error('Activities load error:', activitiesError);
-    }
+    await Promise.all([filesTask, trashTask, milestonesTask, liveInvTask, invoicesTask, activitiesTask]);
 
     return {
         project,
         files: filesWithPreview,
         trashedFiles,
-        milestones: milestones || [],
+        milestones: milestonesData || [],
         invoices,
         connectOnboarded,
-        activities: activities || [],
+        activities: activitiesData || [],
         user: locals.user,
         role,
         liveInvoiceMilestoneIds,
-        mediaLightbox: await loadMediaLightboxPref(project?.agency_id),
-        studioName: await loadStudioName(project?.agency_id),
-        avatarUrl: await loadAvatarUrl(locals.user),
-        invites: owner ? await loadInvites(id) : [],
-        members: owner ? await loadMembers(id) : []
+        mediaLightbox: await mediaLightboxP,
+        studioName: await studioNameP,
+        avatarUrl: await avatarUrlP,
+        invites: await invitesP,
+        members: await membersP
     };
 };
 

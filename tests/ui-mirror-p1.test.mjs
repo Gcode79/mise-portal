@@ -70,7 +70,7 @@ describe('P1 — the legacy actions, homed on the project page (server)', () => 
 		assert.match(server, /admin\.rpc\('delete_project', \{/);
 	});
 	it('the load serves the management surface owner-only (invites included)', () => {
-		assert.match(server, /const canManageProject = await p1IsOwner\(supabase, locals\.user, project\);/);
+		assert.match(server, /canManageProject = await p1IsOwner\(supabase, locals\.user, project\);/);
 		assert.match(server, /canManageProject,\s*projectInvites,/);
 		assert.match(server, /projectInvites = await listInvites\(getAdminClient\(\), project\.id\);/);
 	});
