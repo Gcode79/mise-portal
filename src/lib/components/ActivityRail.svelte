@@ -29,18 +29,22 @@
 	});
 
 	// Desktop: the rail owns the right edge, so the page composes beside it
-	// (edge to edge: sidebar + content + rail). Narrow screens render the
-	// rail in flow — no body offset there.
+	// (edge to edge: sidebar + content + rail) and the PAGE does not scroll —
+	// the content column scrolls internally (H1, demo shell: viewport
+	// height, overflow hidden). Narrow screens render the rail in flow —
+	// no body offset, no scroll lock there.
 	$effect(() => {
 		const mq = window.matchMedia('(min-width: 1101px)');
 		const apply = () => {
 			document.body.style.paddingRight = mq.matches ? (collapsed ? '52px' : '320px') : '';
+			document.body.style.overflow = mq.matches ? 'hidden' : '';
 		};
 		apply();
 		mq.addEventListener('change', apply);
 		return () => {
 			mq.removeEventListener('change', apply);
 			document.body.style.paddingRight = '';
+			document.body.style.overflow = '';
 		};
 	});
 </script>

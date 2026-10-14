@@ -1761,6 +1761,13 @@
 	/* UI mirror layout principle: fluid full-width — the workspace composes
 	   the entire viewport beside the shell; no capped column in dead margins. */
 	.portal-inner.mirror-fluid { max-width: none; }
+	/* H1 (demo shell): at desktop widths the mirrored workspace is
+	   viewport-height — the column scrolls internally while the page
+	   itself never scrolls (the rail's effect locks body overflow at
+	   the same breakpoint). Below it, natural page scroll. */
+	@media (min-width: 1101px) {
+		.portal-inner.mirror-fluid { height: 100dvh; overflow-y: auto; box-sizing: border-box; }
+	}
 	.portal-header {
 		margin-bottom: 1.5rem;
 		border-bottom: 1px solid var(--border);

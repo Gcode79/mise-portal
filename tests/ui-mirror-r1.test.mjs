@@ -41,10 +41,9 @@ describe('R1 — rail density = preview v3.3', () => {
 		assert.match(rail, /\.ar-list \{ flex: 1; overflow-y: auto; padding: 0\.25rem 1\.25rem 1\.25rem; \}/);
 		assert.match(rail, /padding: 1\.125rem 1\.25rem 1rem;/);
 	});
-	it('behavior untouched: collapse, tones, live node, body offset — and NO scroll lock (that is H1)', () => {
+	it('behavior untouched: collapse, tones, live node, body offset (the body-overflow scroll lock arrived later, as H1 — see ui-mirror-h1.test)', () => {
 		assert.match(rail, /data-tone=\{e\.tone\} class:live=\{i === 0 && e\.tone === 'success'\}/);
 		assert.match(rail, /document\.body\.style\.paddingRight/);
-		assert.doesNotMatch(rail, /document\.body\.style\.overflow/);
 	});
 	it('the header carries NO rule line (QC overrule): the preview separates its timeline header by spacing alone', () => {
 		const head = rail.match(/\.ar-head \{([\s\S]*?)\}/)?.[1] ?? '';
