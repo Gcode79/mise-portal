@@ -1128,9 +1128,9 @@
     }
 
     .plan-name {
-        font-family: Georgia, 'Times New Roman', serif;
-        font-size: 1.75rem;
-        font-weight: 700;
+        font-family: 'Inter', sans-serif;
+        font-size: 1.25rem;
+        font-weight: 600;
         letter-spacing: -0.02em;
         color: var(--ink);
         margin: 0;
@@ -1395,7 +1395,7 @@
     }
 
     .panel h2 {
-        font-family: Georgia, 'Times New Roman', serif;
+        font-family: 'Inter', sans-serif;
         font-size: 1.25rem;
         font-weight: 600;
         letter-spacing: -0.015em;
@@ -1945,10 +1945,6 @@
     @media (max-width: 640px) {
         .settings-page {
             padding: 1.5rem 1rem 4rem;
-        }
-
-        .settings-header h1 {
-            font-size: 1.75rem;
         }
 
         .membership-main,
