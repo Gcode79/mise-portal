@@ -11,7 +11,7 @@
     import { slideover } from '$lib/slideover.svelte.js';
 
     let { data, form } = $props();
-    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices, actionItems, mirrorRecentInvoices, mirrorRecentFiles } = $derived(data);
+    let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices, actionItems } = $derived(data);
 
     // UI mirror Phase 1 (flag-gated): sidebar shell replaces the top NavBar
     // for studio roles; the sidebar search filters the project selector.
@@ -33,14 +33,6 @@
     let isAgency = $derived(role === 'admin' || role === 'agency');
     /** @param {number} cents */
     const formatMoney = (cents) => `$${((cents || 0) / 100).toFixed(2)}`;
-    // Mirror Overview helpers (convergence #1) — same pill language as the
-    // project workspace so the product tells one story.
-    /** @param {string} s @returns {'paid' | 'pending' | 'overdue' | 'done'} */
-    const mirrorInvVariant = (s) => (s === 'paid' ? 'paid' : s === 'overdue' ? 'overdue' : s === 'sent' ? 'pending' : 'done');
-    /** @param {string} s */
-    const mirrorInvLabel = (s) => (s === 'paid' ? 'Paid' : s === 'sent' ? 'Pending' : s === 'overdue' ? 'Overdue' : s);
-    /** @param {string | null | undefined} iso */
-    const mirrorShortDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
     // First run: an agency or admin account that owns no projects yet. The
     // settings cards still render — only the workspace card is replaced.
     let isFirstRun = $derived(isAgency && (ownedProjectCount ?? 0) === 0);
@@ -285,6 +277,7 @@
     {#if mirrorShell}
         <AppSidebar
             active="dashboard"
+            projectId={activeProject?.id}
             studioName={userProfile?.studio_name || 'Mise Portal'}
             cardSubline={user?.email ?? ''}
             searchValue={searchTerm}
@@ -303,58 +296,66 @@
 
     <main class="main-content fade-in-up" class:mirror-fluid={mirrorShell}>
         {#if mirrorShell && money}
-            <!-- Convergence #1: the dashboard center composes like the
-                 preview Overview — metric tiles, Recent Invoices, Vault
-                 Files as the primary composition. Everything the legacy
-                 dashboard showed remains below (additive). -->
+            <!-- Dashboard alignment (demo spec surface 1, transposed):
+                 the dashboard is the portal's Projects tab — workspace
+                 title + tab row, a stat row with a solid hero card
+                 (Collected), insight cards (our action items), and the
+                 Project Workspace list. The tab row and the sidebar act
+                 on the featured project (P1 entry model). D1's Recent
+                 Invoices / Vault Files cards retire from this zone —
+                 their composition lives on the project Overview (D1/V1);
+                 the legacy dashboard below is untouched. -->
             <section class="mirror-overview" aria-label="Studio overview">
-                <div class="mirror-tiles">
-                    <div class="mirror-tile"><p>Collected</p><strong>{formatMoney(money.paidCents)}</strong></div>
-                    <div class="mirror-tile"><p>Outstanding</p><strong>{formatMoney(money.pendingCents + money.overdueCents)}</strong></div>
-                    <div class="mirror-tile"><p>Overdue</p><strong>{money.overdueCount}</strong></div>
-                    <div class="mirror-tile"><p>Recovered by Mise</p><strong>{formatMoney(money.recoveredCents)}</strong></div>
+                <div class="da-head">
+                    <h1 class="da-title">{userProfile?.studio_name || 'Mise Portal'}</h1>
+                    <nav class="da-tabs" aria-label="Workspace">
+                        <span class="da-tab active" aria-current="page">Projects</span>
+                        {#if activeProject}
+                            <a class="da-tab" href={`/project/${activeProject.id}#messages`}>Messages</a>
+                            <a class="da-tab" href={`/project/${activeProject.id}#invoices`}>Invoices</a>
+                            <a class="da-tab" href={`/project/${activeProject.id}#vault`}>Files</a>
+                            <a class="da-tab" href={`/project/${activeProject.id}#agreements`}>Contracts</a>
+                        {/if}
+                    </nav>
                 </div>
-                <div class="mirror-card">
-                    <div class="mirror-card-h"><h2>Recent Invoices</h2></div>
-                    {#if (mirrorRecentInvoices ?? []).length === 0}
-                        <p class="mirror-empty">No invoices yet.</p>
-                    {:else}
-                        {#each mirrorRecentInvoices as inv (inv.id)}
-                            <div class="mirror-row">
-                                <div>
-                                    <p class="mirror-row-t">{inv.project_name}</p>
-                                    <p class="mirror-row-s">{#if inv.status === 'paid' && inv.paid_at}Paid {mirrorShortDate(inv.paid_at)}{:else if inv.due_at}Due {mirrorShortDate(inv.due_at)}{:else}Issued {mirrorShortDate(inv.created_at)}{/if}</p>
-                                </div>
-                                <div class="mirror-row-r">
-                                    <span class="mirror-amt">{formatMoney(inv.amount_cents)}</span>
-                                    <StatusPill variant={mirrorInvVariant(inv.status)} label={mirrorInvLabel(inv.status)} />
-                                </div>
+                <div class="da-stats">
+                    <div class="da-stat hero"><strong>{formatMoney(money.paidCents)}</strong><p>Collected</p></div>
+                    <div class="da-stat"><strong>{formatMoney(money.pendingCents + money.overdueCents)}</strong><p>Outstanding</p></div>
+                    <div class="da-stat"><strong class:da-bad={money.overdueCount > 0}>{money.overdueCount}</strong><p>Overdue</p></div>
+                    <div class="da-stat"><strong>{formatMoney(money.recoveredCents)}</strong><p>Recovered by Mise</p></div>
+                </div>
+                {#if actionItems && actionItems.length > 0}
+                    <div class="da-insights">
+                        {#each actionItems.slice(0, 4) as item (item.projectId + item.title)}
+                            <div class="da-insight" class:da-high={item.priority === 'high'}>
+                                <p class="da-insight-t">{item.title}</p>
+                                <p class="da-insight-s">{item.detail}</p>
+                                <a class="da-outline" href={`/project/${item.projectId}`}>Review</a>
                             </div>
                         {/each}
-                    {/if}
-                </div>
+                    </div>
+                {/if}
                 <div class="mirror-card">
-                    <div class="mirror-card-h"><h2>Vault Files</h2></div>
-                    {#if (mirrorRecentFiles ?? []).length === 0}
-                        <p class="mirror-empty">No files yet.</p>
+                    <div class="mirror-card-h da-card-h">
+                        <h2>Project Workspace</h2>
+                        <a class="da-new" href="/dashboard/new">+ New project</a>
+                    </div>
+                    <div class="da-search">
+                        <input type="search" bind:value={searchTerm} placeholder="Search projects" aria-label="Search projects" />
+                    </div>
+                    {#if visibleProjects.length === 0}
+                        <p class="mirror-empty">{projects.length === 0 ? 'No projects yet.' : 'No projects match your search.'}</p>
                     {:else}
-                        {#each mirrorRecentFiles as f (f.id)}
-                            <div class="mirror-row">
-                                <div class="mirror-file">
-                                    <span class="mirror-fic" class:open={!!f.released_at} aria-hidden="true">
-                                        {#if f.released_at}
-                                            <svg width="19" height="19" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>
-                                        {:else}
-                                            <svg width="19" height="19" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                                        {/if}
-                                    </span>
-                                    <div>
-                                        <p class="mirror-row-t">{f.file_name}</p>
-                                        <p class="mirror-row-s">{f.project_name} · {#if f.released_at}<span class="mirror-rel">Released</span>{:else}Locked{/if}</p>
-                                    </div>
-                                </div>
-                                <StatusPill variant={f.released_at ? 'released' : 'locked'} label={f.released_at ? 'Released' : 'Locked'} />
-                            </div>
+                        {#each visibleProjects as p (p.id)}
+                            <a class="da-row" href={`/project/${p.id}`}>
+                                <span class="da-chip" aria-hidden="true">{(p.project_name ?? 'P').slice(0, 1).toUpperCase()}</span>
+                                <span class="da-row-main">
+                                    <span class="mirror-row-t">{p.project_name}</span>
+                                    <span class="mirror-row-s">{p.client_email ?? ''}</span>
+                                </span>
+                                <StatusPill variant={p.status === 'active' ? 'done' : 'neutral'} label={p.status} />
+                                <span class="da-row-date">{formatDate(p.created_at)}</span>
+                            </a>
                         {/each}
                     {/if}
                 </div>
@@ -769,25 +770,45 @@
     }
     /* Convergence #1: preview Overview composition (tiles + cards + rows). */
     .mirror-overview { display: flex; flex-direction: column; gap: 1.375rem; margin-bottom: 2rem; }
-    .mirror-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.875rem; }
-    .mirror-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1.125rem; }
-    .mirror-tile p { margin: 0; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); }
-    .mirror-tile strong { display: block; font-size: 1.4375rem; margin-top: 0.5rem; letter-spacing: -0.02em; color: var(--ink); }
     .mirror-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
     .mirror-card-h { padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); }
     .mirror-card-h h2 { margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
-    .mirror-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1.25rem; border-bottom: 1px solid var(--border); }
-    .mirror-row:last-child { border-bottom: none; }
     .mirror-row-t { margin: 0; font-size: 0.875rem; font-weight: 500; color: var(--ink); }
     .mirror-row-s { margin: 0.1875rem 0 0; font-size: 0.75rem; color: var(--ink-4); }
-    .mirror-row-r { display: flex; align-items: center; gap: 0.875rem; }
-    .mirror-amt { font-size: 0.875rem; font-weight: 600; color: var(--ink); white-space: nowrap; }
     .mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: 0.875rem; color: var(--ink-4); }
-    .mirror-file { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-    .mirror-fic { width: 38px; height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--border); }
-    .mirror-fic.open { background: var(--ok-quiet); color: var(--ok); border-color: rgba(74, 222, 128, 0.25); }
-    .mirror-rel { color: var(--ok); }
-    @media (max-width: 900px) { .mirror-tiles { grid-template-columns: repeat(2, 1fr); } }
+    /* Dashboard alignment (demo surface 1 transposed). */
+    .da-head { display: flex; flex-direction: column; gap: 0.625rem; }
+    .da-title { margin: 0; font-size: 1.625rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+    .da-tabs { display: flex; gap: 1.375rem; border-bottom: 1px solid var(--border); }
+    .da-tab { padding: 0.4375rem 0; font-size: 0.875rem; font-weight: 500; color: var(--ink-3); text-decoration: none; }
+    a.da-tab:hover { color: var(--ink); }
+    .da-tab.active { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--sky); margin-bottom: -1px; }
+    .da-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.875rem; }
+    .da-stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1.125rem; }
+    .da-stat strong { display: block; font-size: 1.4375rem; letter-spacing: -0.02em; color: var(--ink); }
+    .da-stat strong.da-bad { color: var(--err); }
+    .da-stat p { margin: 0.375rem 0 0; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); }
+    .da-stat.hero { background: var(--ok); border-color: var(--ok); }
+    .da-stat.hero strong { color: #0A0A0E; }
+    .da-stat.hero p { color: rgba(10, 10, 14, 0.66); }
+    .da-insights { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.875rem; }
+    .da-insight { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1rem 1.125rem; display: flex; flex-direction: column; gap: 0.375rem; align-items: flex-start; }
+    .da-insight.da-high { border-color: var(--err-line); }
+    .da-insight-t { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--ink); }
+    .da-insight-s { margin: 0; font-size: 0.75rem; color: var(--ink-4); flex: 1; }
+    .da-outline { font-size: 0.75rem; font-weight: 600; color: var(--ink); text-decoration: none; border: 1px solid var(--border-2); border-radius: var(--radius-control); padding: 0.3125rem 0.75rem; }
+    .da-outline:hover { border-color: var(--ink-4); }
+    .da-card-h { display: flex; align-items: center; justify-content: space-between; }
+    .da-new { font-size: 0.8125rem; font-weight: 600; color: #0A0A0E; background: var(--ok); border-radius: var(--radius-control); padding: 0.375rem 0.8125rem; text-decoration: none; }
+    .da-search { padding: 0.875rem 1.25rem; border-bottom: 1px solid var(--border); }
+    .da-search input { width: 100%; font: inherit; font-size: 0.875rem; color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.5rem 0.75rem; }
+    .da-row { display: flex; align-items: center; gap: 0.875rem; padding: 0.8125rem 1.25rem; border-bottom: 1px solid var(--border); text-decoration: none; }
+    .da-row:last-child { border-bottom: none; }
+    .da-row:hover { background: var(--surface-2); }
+    .da-chip { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; }
+    .da-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .da-row-date { font-size: 0.75rem; color: var(--ink-4); white-space: nowrap; }
+    @media (max-width: 900px) { .da-stats, .da-insights { grid-template-columns: repeat(2, 1fr); } }
     .fade-in-up { animation: fadeInUp 0.3s var(--ease-out) forwards; }
     @keyframes fadeInUp {
         from { opacity: 0; transform: translateY(16px); }
