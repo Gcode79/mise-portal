@@ -302,6 +302,71 @@
 	// V1: the Overview Vault card lists real file rows (newest first as
 	// loaded), not a locked/released summary count.
 	let overviewVaultPreview = $derived(overviewVaultFiles.slice(0, 4));
+
+	// ── P1: project management + client invites (owner-only, mirror) ────
+	// Homed from the legacy project view (dashboard/[id]) when project
+	// entry stopped routing through it. Actions post to this page's own
+	// server actions (same names/semantics as the legacy view's).
+	/** @type {import('$lib/invites.js').InviteRow[]} */
+	let p1Invites = $derived(data.projectInvites ?? []);
+	let p1InviteUrl = $state('');
+	let p1InviteBusy = $state(false);
+	let p1InviteError = $state('');
+	let p1Copied = $state(false);
+	let p1EditOpen = $state(false);
+
+	/** @param {any} inv */
+	function p1InviteStatus(inv) {
+		if (inv.revoked_at) return 'revoked';
+		if (new Date(inv.expires_at) <= new Date()) return 'expired';
+		if ((inv.uses ?? 0) >= (inv.max_uses ?? 0)) return 'used up';
+		return 'active';
+	}
+
+	async function p1CreateInvite() {
+		p1InviteBusy = true;
+		p1InviteError = '';
+		p1InviteUrl = '';
+		p1Copied = false;
+		try {
+			const res = await fetch(`/api/projects/${data.project.id}/invites`, { method: 'POST' });
+			const body = await res.json().catch(() => null);
+			if (!res.ok) throw new Error(body?.message || 'Could not create invite.');
+			p1InviteUrl = body.url;
+			p1Invites = [
+				{
+					id: body.invite.id,
+					project_id: data.project.id,
+					expires_at: body.invite.expires_at,
+					revoked_at: null,
+					max_uses: body.invite.max_uses,
+					uses: body.invite.uses,
+					created_at: new Date().toISOString()
+				},
+				...p1Invites
+			];
+		} catch (e) {
+			p1InviteError = e instanceof Error ? e.message : 'Could not create invite.';
+		} finally {
+			p1InviteBusy = false;
+		}
+	}
+
+	async function p1CopyInvite() {
+		try {
+			await navigator.clipboard.writeText(p1InviteUrl);
+			p1Copied = true;
+		} catch { /* clipboard unavailable — the field is selectable */ }
+	}
+
+	/** @param {string} inviteId */
+	async function p1RevokeInvite(inviteId) {
+		if (!confirm('Revoke this invite link? It will stop working immediately.')) return;
+		const res = await fetch(`/api/projects/${data.project.id}/invites/${inviteId}`, { method: 'DELETE' });
+		if (res.ok) {
+			p1Invites = p1Invites.map((i) => (i.id === inviteId ? { ...i, revoked_at: new Date().toISOString() } : i));
+		}
+	}
 	// Bookings has no mirror tab — its section joins the Overview base under
 	// the same visibility rule the old tab list used.
 	let bookingsInOverview = $derived(!isClientViewer || (data.bookings ?? []).length > 0);
@@ -851,6 +916,72 @@
 					{/each}
 				{/if}
 			</div>
+			{#if data.canManageProject}
+				<div class="mirror-card">
+					<div class="mirror-card-h"><h2>Project management</h2></div>
+					<div class="p1-body">
+						<div class="p1-actions">
+							<button type="button" class="p1-btn" onclick={() => (p1EditOpen = !p1EditOpen)} aria-expanded={p1EditOpen}>Edit Project</button>
+							{#if data.clientSuspended}
+								<form method="POST" action="?/resumeClient" onsubmit={(e) => { if (!confirm('Reinstate client access to this project?')) e.preventDefault(); }}>
+									<button type="submit" class="p1-btn">Resume client</button>
+								</form>
+							{:else}
+								<form method="POST" action="?/suspendClient" onsubmit={(e) => { if (!confirm('Suspend client access? You keep full working access — the client will see a suspended wall until you reinstate them.')) e.preventDefault(); }}>
+									<button type="submit" class="p1-btn">Suspend client</button>
+								</form>
+							{/if}
+							<form method="POST" action="?/archiveProject" onsubmit={(e) => { if (!confirm('Archive this project? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
+								<button type="submit" class="p1-btn p1-danger">Archive Project</button>
+							</form>
+						</div>
+						{#if p1EditOpen}
+							<form method="POST" action="?/updateProject" class="p1-form">
+								<label>Project name<input type="text" name="project_name" value={data.project.project_name} required /></label>
+								<label>Client email<input type="email" name="client_email" value={data.project.client_email || ''} /></label>
+								<label>Brand color<input type="color" name="brand_color" value={data.project.brand_color || '#171717'} /></label>
+								<label>Logo URL<input type="url" name="logo_url" value={data.project.logo_url || ''} /></label>
+								<label>Booking URL<input type="url" name="booking_url" value={data.project.booking_url || ''} placeholder="https://…" /></label>
+								<button type="submit" class="p1-btn p1-primary">Save changes</button>
+							</form>
+							<form method="POST" action="?/deleteProject" class="p1-form p1-delete" onsubmit={(e) => { if (!confirm('Delete this project permanently? This cannot be undone.')) e.preventDefault(); }}>
+								<label>Type the project name to delete it<input type="text" name="confirm_name" placeholder={data.project.project_name} /></label>
+								<button type="submit" class="p1-btn p1-danger">Delete Project</button>
+							</form>
+						{/if}
+						{#if form?.error}<p class="p1-error">{form.error}</p>{/if}
+					</div>
+				</div>
+				<div class="mirror-card" id="invites">
+					<div class="mirror-card-h">
+						<h2>Client invites</h2>
+						<button type="button" class="mirror-link" onclick={p1CreateInvite} disabled={p1InviteBusy}>{p1InviteBusy ? 'Creating…' : 'New invite link'}</button>
+					</div>
+					<div class="p1-body">
+						<p class="p1-lede">Share a link — no email needed. The client signs in and joins this project. Links expire after 14 days and allow up to 5 joins.</p>
+						{#if p1InviteError}<p class="p1-error">{p1InviteError}</p>{/if}
+						{#if p1InviteUrl}
+							<div class="p1-new">
+								<input type="text" readonly value={p1InviteUrl} onclick={(e) => e.currentTarget.select()} />
+								<button type="button" class="p1-btn" onclick={p1CopyInvite}>{p1Copied ? 'Copied ✓' : 'Copy'}</button>
+							</div>
+							<p class="p1-note">Copy it now — the full link is never shown again.</p>
+						{/if}
+						{#if p1Invites.filter((i) => !i.revoked_at).length > 0}
+							<ul class="p1-list">
+								{#each p1Invites.filter((i) => !i.revoked_at) as inv (inv.id)}
+									<li class="p1-row">
+										<span>{inv.uses}/{inv.max_uses} joins · expires {inv.expires_at ? new Date(inv.expires_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''} · {p1InviteStatus(inv)}</span>
+										{#if p1InviteStatus(inv) === 'active'}
+											<button type="button" class="mirror-link p1-revoke" onclick={() => p1RevokeInvite(inv.id)}>Revoke</button>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</div>
+				</div>
+			{/if}
 		</div>
 	{/if}
 
@@ -2891,6 +3022,27 @@
 		border-bottom: 1px solid var(--border);
 	}
 	.mirror-card-h h2 { margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
+	/* P1: management + invites cards (mirror Overview, owner-only). */
+	.p1-body { padding: 1rem 1.25rem 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+	.p1-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+	.p1-actions form { margin: 0; }
+	.p1-btn { font: inherit; font-size: 0.8125rem; font-weight: 500; color: var(--ink); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.45rem 0.9rem; cursor: pointer; }
+	.p1-btn:hover { border-color: var(--ink-4); }
+	.p1-btn.p1-primary { background: var(--gold); border-color: var(--gold); color: #171717; font-weight: 600; }
+	.p1-btn.p1-danger { color: var(--err); }
+	.p1-btn:disabled { opacity: 0.6; cursor: default; }
+	.p1-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; align-items: end; border-top: 1px solid var(--border); padding-top: 1rem; }
+	.p1-form label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.75rem; font-weight: 600; color: var(--ink-3); }
+	.p1-form input { font: inherit; font-size: 0.875rem; color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.5rem 0.65rem; }
+	.p1-form input[type="color"] { padding: 0.2rem; height: 2.4rem; }
+	.p1-lede, .p1-note { margin: 0; font-size: 0.8125rem; color: var(--ink-3); }
+	.p1-error { margin: 0; font-size: 0.8125rem; color: var(--err); }
+	.p1-new { display: flex; gap: 0.5rem; }
+	.p1-new input { flex: 1; font: inherit; font-size: 0.8125rem; color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.5rem 0.65rem; }
+	.p1-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+	.p1-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; border-top: 1px solid var(--border); font-size: 0.8125rem; color: var(--ink-2); }
+	.p1-row:first-child { border-top: 0; }
+	.p1-revoke { color: var(--err); }
 	.mirror-link {
 		background: none;
 		border: 0;

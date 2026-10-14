@@ -1,5 +1,5 @@
 // src/routes/project/[id]/+page.server.js
-import { fail, error } from '@sveltejs/kit';
+import { fail, error, redirect } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, canManageVault, isClientSuspended, loadProjectForUser } from '$lib/vault.js';
@@ -24,10 +24,13 @@ import {
 } from '$lib/intake.js';
 import { getConnectState } from '$lib/connect.js';
 import { sendEmail, portalBaseUrl, sendContractEmail, notifyStudioContractSigned, notifyStudioIntakeSubmitted } from '$lib/email.js';
-import { getUserRole, ROLE_CLIENT } from '$lib/roles.js';
+import { getUserRole, ROLE_CLIENT, ROLE_AGENCY, ROLE_ADMIN } from '$lib/roles.js';
 import { isArchivedProject } from '$lib/projectGuards.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
 import { isFeatureEnabled, FLAG_UI_MIRROR } from '$lib/features.js';
+import { listInvites } from '$lib/invites.js';
+import { validateProjectDeletion } from '$lib/projectDeletion.js';
+import { sweepStorageCleanup } from '$lib/storageCleanup.js';
 
 /**
  * Entitlement for this project is decided by canAccessProject() in
@@ -389,8 +392,25 @@ export const load = async ({ params, cookies, locals }) => {
 		activityRows = [];
 	}
 
+	// P1: the project-management surface homed from the legacy project
+	// view (dashboard/[id]) — owner-gated exactly like that view: its
+	// invites list loads only for the owner, and the management actions
+	// below re-check the same gate server-side.
+	const canManageProject = await p1IsOwner(supabase, locals.user, project);
+	/** @type {import('$lib/invites.js').InviteRow[]} */
+	let projectInvites = [];
+	if (canManageProject) {
+		try {
+			projectInvites = await listInvites(getAdminClient(), project.id);
+		} catch (e) {
+			console.error('invites load failed:', e);
+		}
+	}
+
 	return {
 		project,
+		canManageProject,
+		projectInvites,
 		// UI mirror Phase 1 (flag-gated, default off): shell + tabs + panels + pills.
 		uiMirror: await isFeatureEnabled(FLAG_UI_MIRROR),
 		activities: activityRows,
@@ -483,7 +503,144 @@ async function requireStudioManage({ params, cookies, locals }, noun) {
 	return { project, agency, admin };
 }
 
+/**
+ * P1: the legacy project view's owner gate, verbatim semantics
+ * (dashboard/[id]'s isOwner): admin always; agency only for their own
+ * projects. Gates the management load above and every P1 action below.
+ * @param {any} supabase @param {any} user @param {any} project
+ */
+async function p1IsOwner(supabase, user, project) {
+	const role = await getUserRole(supabase, user);
+	if (role === ROLE_ADMIN) return true;
+	if (role !== ROLE_AGENCY) return false;
+	return project?.agency_id === user?.id;
+}
+
 export const actions = {
+	// ── P1: management actions homed from the legacy project view ──────
+	// Semantics mirror dashboard/[id] and its settings route (same gate,
+	// same writes, same activity records). Only the landing targets
+	// differ: the user is already on the project page, so update/suspend
+	// stay here; archive/delete leave for the dashboard, as before.
+	archiveProject: async ({ params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		const { error: upErr } = await supabase.from('projects').update({ is_archived: true }).eq('id', params.id);
+		if (upErr) return fail(500, { error: upErr.message });
+		throw redirect(303, '/dashboard');
+	},
+
+	suspendClient: async ({ params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		const { error: upErr } = await supabase.from('projects').update({ client_suspended: true }).eq('id', params.id);
+		if (upErr) return fail(500, { error: upErr.message });
+		// Every important state change leaves a record — no silent failures.
+		const { error: actError } = await getAdminClient().from('project_activities').insert({
+			project_id: params.id,
+			action_type: 'client_suspended',
+			description: `Client access suspended for ${project.project_name ?? 'the project'} — the studio keeps working, the client sees a suspended wall.`
+		});
+		if (actError) console.error('suspend activity log failed:', actError);
+		return { success: true, clientSuspended: true };
+	},
+
+	resumeClient: async ({ params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		const { error: upErr } = await supabase.from('projects').update({ client_suspended: false }).eq('id', params.id);
+		if (upErr) return fail(500, { error: upErr.message });
+		const { error: actError } = await getAdminClient().from('project_activities').insert({
+			project_id: params.id,
+			action_type: 'client_reinstated',
+			description: `Client access reinstated for ${project.project_name ?? 'the project'}.`
+		});
+		if (actError) console.error('resume activity log failed:', actError);
+		return { success: true, clientSuspended: false };
+	},
+
+	updateProject: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+
+		const formData = await request.formData();
+		const project_name = formData.get('project_name');
+		// Lowercase: client access is matched on email (auth emails are
+		// lowercase) — a mixed-case value here would silently revoke the
+		// client's portal access.
+		const client_email = (formData.get('client_email') || '').toString().trim().toLowerCase() || null;
+		const brand_color = formData.get('brand_color') || '#171717';
+		const logo_url = formData.get('logo_url') || null;
+		const booking_url = (formData.get('booking_url') || '').toString().trim() || null;
+		if (booking_url) {
+			if (booking_url.length > 500) return fail(400, { error: 'Booking link too long.' });
+			if (!/^https:\/\//i.test(booking_url)) return fail(400, { error: 'Booking link must start with https://' });
+		}
+
+		const { error: upErr } = await supabase.from('projects').update({
+			project_name, client_email, brand_color, logo_url, booking_url
+		}).eq('id', params.id);
+
+		if (upErr) {
+			if (/booking_url/i.test(upErr.message)) {
+				return fail(500, { error: 'Booking links need migration 010 applied first — nothing was saved. Apply 010, then retry.' });
+			}
+			return fail(500, { error: upErr.message });
+		}
+		throw redirect(303, `/project/${params.id}`);
+	},
+
+	deleteProject: async ({ request, params, cookies, locals }) => {
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project) return fail(404, { error: 'Project not found', deleteProject: true });
+		if (!(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized', deleteProject: true });
+
+		const formData = await request.formData();
+		const typedName = (formData.get('confirm_name') || '').toString();
+
+		// Financial guard: any paid invoice blocks deletion (admin client —
+		// invoices RLS is deny-all for user-scoped reads; see the settings
+		// route's identical guard).
+		const admin = getAdminClient();
+		const { count: paidCount, error: paidErr } = await admin
+			.from('invoices')
+			.select('id', { count: 'exact', head: true })
+			.eq('project_id', params.id)
+			.eq('status', 'paid');
+		if (paidErr) return fail(500, { error: 'Could not verify invoice history — deletion aborted.', deleteProject: true });
+
+		const guardError = validateProjectDeletion({
+			expectedName: project.project_name,
+			typedName,
+			paidInvoiceCount: paidCount ?? 0
+		});
+		if (guardError) return fail(400, { error: guardError, deleteProject: true });
+
+		// Atomic wipe (migration 031): the RPC re-verifies ownership, the
+		// typed name, and the paid-invoice guard inside one transaction.
+		const { data: queued, error: rpcErr } = await admin.rpc('delete_project', {
+			p_project_id: params.id,
+			p_actor_id: locals.user?.id ?? null,
+			p_typed_name: typedName
+		});
+		if (rpcErr) {
+			console.error('project delete: atomic wipe failed', params.id, rpcErr.message);
+			return fail(500, { error: 'Project could not be deleted — nothing was changed. Try again or contact support.', deleteProject: true });
+		}
+
+		if ((queued ?? 0) > 0) {
+			const sweep = await sweepStorageCleanup(admin, { projectId: params.id });
+			if (!sweep.ok) console.error('project delete: immediate storage sweep failed', params.id);
+		}
+
+		throw redirect(303, '/dashboard');
+	},
+
 	approve: async ({ request, params, platform, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const formData = await request.formData();
