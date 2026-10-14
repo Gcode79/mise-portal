@@ -10,7 +10,7 @@ import { softDeleteUser, canSelfDelete } from '$lib/accountDeletion.js';
 import { getConnectState } from '$lib/connect.js';
 import { takeRateBpsForAgency } from '$lib/billing.js';
 import { readAvatar } from '$lib/avatar.js';
-import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND, FLAG_QUICKBOOKS_SYNC, FLAG_ZAPIER_API } from '$lib/features.js';
+import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND, FLAG_QUICKBOOKS_SYNC, FLAG_ZAPIER_API, FLAG_UI_MIRROR } from '$lib/features.js';
 import { getConnection, GMAIL_TABLE } from '$lib/googleDrive.js';
 import { getQboConnection } from '$lib/quickbooks.js';
 
@@ -207,6 +207,8 @@ export const load = async ({ locals }) => {
 	return {
 		user,
 		role,
+		// UI mirror: the settings surface joins the shell when the flag is on.
+		uiMirror: await isFeatureEnabled(FLAG_UI_MIRROR),
 		plans: PLANS,
 		planOrder: PLAN_ORDER,
 		drive: await (async () => {

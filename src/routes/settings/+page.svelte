@@ -1,10 +1,15 @@
 <script>
     import { enhance } from '$app/forms';
-    import { invalidateAll } from '$app/navigation';
+    import { invalidateAll, goto } from '$app/navigation';
     import { formatBillingDate } from '$lib/planChange.js';
     import CustomDomainPanel from '$lib/components/CustomDomainPanel.svelte';
+    import AppSidebar from '$lib/components/AppSidebar.svelte';
 
     let { data, form } = $props();
+
+    // UI mirror: settings joins the shell (sidebar + fluid layout) when
+    // the flag is on; flag off renders exactly as before.
+    let mirrorShell = $derived(data.uiMirror === true);
 
     let isBranding = $state(false);
     let isWhiteLabel = $state(false);
@@ -274,7 +279,11 @@
     <title>Settings — Mise Portal</title>
 </svelte:head>
 
-<section class="settings-page">
+{#if mirrorShell}
+    <AppSidebar active="settings" studioName={data.branding?.studioName || 'Mise Portal'} cardSubline={data.user?.email ?? ''} onSearch={(/** @type {string} */ term) => goto('/dashboard?q=' + encodeURIComponent(term))} />
+{/if}
+
+<section class="settings-page" class:mirror-on={mirrorShell}>
     <div class="settings-inner">
         <a href="/dashboard" class="back-link">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
@@ -1043,6 +1052,16 @@
         color: var(--ink);
         padding: 2.5rem 1.25rem 5rem;
     }
+    /* UI mirror treatment: the sidebar owns the left edge (it offsets the
+       body itself), the 880px cap lifts to a fluid layout, the header
+       takes the mirror display face, and the back link steps aside — the
+       sidebar is the way back. Flag off: none of this applies. */
+    .settings-page.mirror-on { padding: 2rem 2.5rem 4rem; }
+    .settings-page.mirror-on .settings-inner { max-width: none; }
+    .settings-page.mirror-on .settings-header h1,
+    .settings-page.mirror-on .plan-name,
+    .settings-page.mirror-on .panel h2 { font-family: 'Inter', -apple-system, sans-serif; }
+    .settings-page.mirror-on .back-link { display: none; }
 
     .settings-inner {
         max-width: 880px;
