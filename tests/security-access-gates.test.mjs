@@ -37,25 +37,24 @@ describe('access gates — the fixed routes (PR #76)', () => {
 		// this pin spawned the Unix `grep` binary and died with ENOENT on
 		// Joshua's Windows machine, stopping deploy #6 at its test gate
 		// (634/635). Tests must run identically on the deploy machine.
-		const { readdir, readFile } = await import('node:fs/promises');
+		const { readdirSync, readFileSync } = await import('node:fs');
 		const { join } = await import('node:path');
 		const { fileURLToPath } = await import('node:url');
 		const srcRoot = fileURLToPath(new URL('../src', import.meta.url));
 		/** @type {string[]} */
 		const offenders = [];
 		/** @param {string} dir */
-		async function walk(dir) {
-			for (const entry of await readdir(dir, { withFileTypes: true })) {
+		function walk(dir) {
+			for (const entry of readdirSync(dir, { withFileTypes: true })) {
 				const p = join(dir, entry.name);
-				if (entry.isDirectory()) await walk(p);
-				else if (entry.name.endsWith('.js')) {
-					const text = await readFile(p, 'utf8');
-					if (text.includes('loadProjectForUser(admin')) offenders.push(p);
+				if (entry.isDirectory()) walk(p);
+				else if (entry.name.endsWith('.js') && /loadProjectForUser\(\s*admin/.test(readFileSync(p, 'utf8'))) {
+					offenders.push(p);
 				}
 			}
 		}
-		await walk(srcRoot);
-		assert.deepEqual(offenders, []);
+		walk(srcRoot);
+		assert.equal(offenders.length, 0, `admin client still feeds the RLS gate at: ${offenders.join(', ')}`);
 	});
 });
 
