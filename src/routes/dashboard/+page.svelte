@@ -326,7 +326,7 @@
                 </div>
                 {#if actionItems && actionItems.length > 0}
                     <div class="da-insights">
-                        {#each actionItems.slice(0, 4) as item (item.projectId + item.title)}
+                        {#each actionItems.slice(0, 4) as item (item.id)}
                             <div class="da-insight" class:da-high={item.priority === 'high'}>
                                 <p class="da-insight-t">{item.title}</p>
                                 <p class="da-insight-s">{item.detail}</p>
