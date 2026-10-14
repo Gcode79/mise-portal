@@ -3056,6 +3056,8 @@
 	.p1-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; border-top: 1px solid var(--border); font-size: 0.8125rem; color: var(--ink-2); }
 	.p1-row:first-child { border-top: 0; }
 	.p1-revoke { color: var(--err); }
+	.cert-link { color: var(--accent); text-decoration: none; }
+	.cert-link:hover { text-decoration: underline; }
 	.mirror-link {
 		background: none;
 		border: 0;

@@ -123,6 +123,8 @@
 		padding: 2.5rem;
 	}
 	.cert-nav { max-width: 720px; margin: 1.5rem auto 0; padding: 0 2rem; }
+	.btn-dark { padding: 0.5rem 1.25rem; background: var(--accent); color: #06121f; font-weight: 600; border-radius: var(--radius-control); border: none; cursor: pointer; font-size: var(--text-md); font-family: inherit; white-space: nowrap; text-decoration: none; display: inline-block; }
+	.btn-ghost { padding: 0.5rem 1.5rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); color: var(--ink-2); font-weight: 500; background: transparent; cursor: pointer; font-family: inherit; }
 	.cert-back { color: var(--ink-3); text-decoration: none; font-size: var(--text-sm); font-family: var(--font-sans); }
 	.cert-back:hover { color: var(--ink); }
 	/* The print twin of each mirror pill: hidden on screen, shown in

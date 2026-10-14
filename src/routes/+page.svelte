@@ -738,7 +738,7 @@
 	.hero-copy h1 { font-size: clamp(2.6rem, 4.4vw, 3.9rem); line-height: 1.05; letter-spacing: -0.025em; }
 	.hero-copy .cta-row { justify-content: flex-start; }
 	.hero::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 60% 45% at 50% 28%, rgba(99, 102, 241, 0.14), transparent 70%); pointer-events: none; }
-	.eyebrow { display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: var(--cyan); border: 1px solid rgba(125, 211, 252, 0.3); border-radius: 999px; padding: 0.45rem 1.1rem; margin-bottom: 1.75rem; }
+	.eyebrow { display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: #0369A1; border: 1px solid rgba(125, 211, 252, 0.3); border-radius: 999px; padding: 0.45rem 1.1rem; margin-bottom: 1.75rem; }
 	h1 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(2.6rem, 6vw, 4.4rem); letter-spacing: -0.02em; line-height: 1.08; margin-bottom: 1.4rem; }
 	.tagline { font-family: 'Fraunces', serif; font-style: italic; font-size: clamp(1.15rem, 2.4vw, 1.45rem); color: var(--ink); margin-bottom: 1.1rem; letter-spacing: -0.01em; }
 	.lede { font-size: 1.15rem; color: var(--muted); max-width: 640px; margin: 0 0 2.4rem; }

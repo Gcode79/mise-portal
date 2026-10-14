@@ -797,7 +797,7 @@
     .mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: 0.875rem; color: var(--ink-4); }
     /* Dashboard alignment (demo surface 1 transposed). */
     .da-head { display: flex; flex-direction: column; gap: 0.625rem; }
-    .da-title { margin: 0; font-size: 1.625rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+    .da-title { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
     .da-tabs { display: flex; gap: 1.375rem; border-bottom: 1px solid var(--border); }
     .da-tab { padding: 0.4375rem 0; font-size: 0.875rem; font-weight: 500; color: var(--ink-3); text-decoration: none; }
     a.da-tab:hover { color: var(--ink); }
@@ -839,7 +839,7 @@
         margin-bottom: 2rem; padding-bottom: 1.5rem;
         border-bottom: 1px solid var(--border);
     }
-    .welcome-header h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 0.25rem 0; color: var(--ink); }
+    .welcome-header h1 { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 0.25rem 0; color: var(--ink); }
     .welcome-subtitle { color: var(--ink-3); margin: 0; font-size: 0.9375rem; }
 
     .status-badge {
@@ -923,6 +923,8 @@
     .archived-name { font-weight: 700; color: var(--ink-2); font-size: 0.875rem; }
     .archived-meta { font-size: 0.75rem; color: var(--ink-3); }
     .archived-row form { margin-left: auto; }
+    .btn-ghost { padding: 0.5rem 1.5rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); color: var(--ink-2); font-weight: 500; background: transparent; cursor: pointer; font-family: inherit; text-decoration: none; display: inline-block; }
+    .btn-ghost.btn-sm { padding: 0.375rem 0.75rem; font-size: 0.8125rem; }
     .btn-sm-restore { font-size: 0.75rem; padding: 0.35rem 0.8rem; min-height: 32px; }
     .billing-banner-locked { background: var(--err-quiet); border-color: var(--err-line); }
     .billing-banner .btn-secondary { flex-shrink: 0; }
