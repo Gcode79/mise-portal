@@ -798,7 +798,7 @@
     .da-new { font-size: 0.8125rem; font-weight: 600; color: #0A0A0E; background: var(--ok); border-radius: var(--radius-control); padding: 0.375rem 0.8125rem; text-decoration: none; }
     .da-search { padding: 0.875rem 1.25rem; border-bottom: 1px solid var(--border); }
     .da-search input { width: 100%; font: inherit; font-size: 0.875rem; color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.5rem 0.75rem; }
-    .da-row { display: flex; align-items: center; gap: 0.875rem; padding: 0.8125rem 1.25rem; border-bottom: 1px solid var(--border); text-decoration: none; }
+    .da-row { display: flex; align-items: center; gap: 0.875rem; padding: 0.8125rem 1.25rem; border-bottom: 1px solid var(--border); text-decoration: none; color: inherit; }
     .da-row:last-child { border-bottom: none; }
     .da-row:hover { background: var(--surface-2); }
     .da-chip { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; }
