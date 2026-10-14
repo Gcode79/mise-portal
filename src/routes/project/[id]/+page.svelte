@@ -43,6 +43,11 @@
 		tabIndicator.style.width = `${btnRect.width}px`;
 	});
 	let showRevisionForm = $state(false);
+	// PR-E: creation forms live behind their actions, never as the
+	// window's face; one agreement document open at a time.
+	let showCreateForm = $state(false);
+	let showIntakeForm = $state(false);
+	let openContractId = $state(null);
 	let confirmingApprove = $state(false);
 	let confirmingUnapprove = $state(false);
 	// Signature pad state
@@ -1204,7 +1209,7 @@
 					{/if}
 				</div>
 			</div>
-			<div class="preview-foot">
+			<div class="preview-foot" class:preview-foot-float={!vaultPreview && data.deliverable?.status === 'pending_approval' && isClientViewer && !form?.revisionSent}>
 				{#if !vaultPreview && data.deliverable && data.deliverable.status === 'pending_approval' && !form?.deliverableId}
 					<!-- Approve / revise is the CLIENT's leg: the owner sees the
 					     deliverable but cannot approve their own work. The server
@@ -1248,13 +1253,6 @@
 						</p>
 						<form method="POST" action="?/approve" class="approval-form">
 							<input type="hidden" name="deliverable_id" value={data.deliverable.id} />
-							<button
-								type="button"
-								class="btn-ghost"
-								onclick={() => (showRevisionForm = true)}
-							>
-								Request Revision
-							</button>
 							{#if !confirmingApprove}
 								<button type="button" class="btn-brand" onclick={() => (confirmingApprove = true)}>
 									Approve Asset
@@ -1265,6 +1263,13 @@
 									Cancel
 								</button>
 							{/if}
+							<button
+								type="button"
+								class="btn-ghost"
+								onclick={() => (showRevisionForm = true)}
+							>
+								Request Revision
+							</button>
 						</form>
 						{#if form?.error}
 							<p class="form-error">{form.error}</p>
@@ -1553,8 +1558,15 @@
 		-->
 		{#if data.canIssueInvoice || isClientViewer}
 		<section class="retainer-section">
-			<h3 class="section-title">Contracts</h3>
-			{#if data.canIssueInvoice}
+			<div class="section-head-row">
+				<h3 class="section-title">Contracts</h3>
+				{#if data.canIssueInvoice}
+					<button type="button" class="btn-dark btn-sm" onclick={() => (showCreateForm = !showCreateForm)} aria-expanded={showCreateForm}>
+						{showCreateForm ? 'Close' : 'New contract'}
+					</button>
+				{/if}
+			</div>
+			{#if data.canIssueInvoice && showCreateForm}
 				<form method="POST" action="?/createContract" class="invoice-form">
 					<label class="field">
 						Title
@@ -1574,11 +1586,11 @@
 				{/if}
 			{/if}
 			{#if (data.contracts ?? []).length === 0}
-				<p class="muted-sm">No contracts yet. Create a draft above to get your client's signature.</p>
+				<p class="muted-sm">No contracts yet. Use New contract to draft your first agreement.</p>
 			{:else}
 				<ul class="file-list">
 					{#each data.contracts as c (c.id)}
-						<li class="file-row contract-row">
+						<li class="contract-card">
 							<div class="contract-main">
 								<strong>{c.title}</strong>
 								<span class="pill {c.status === 'signed' ? 'pill-success' : c.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
@@ -1597,10 +1609,14 @@
 							{:else if c.status === 'sent'}
 								<p class="muted-sm">Sent {new Date(c.sent_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} — awaiting signature.</p>
 							{/if}
-							<details class="contract-body">
-								<summary class="muted-sm">Read agreement</summary>
-								<pre class="contract-text">{c.body}</pre>
-							</details>
+							<button type="button" class="contract-read-toggle" aria-expanded={openContractId === c.id} onclick={() => (openContractId = openContractId === c.id ? null : c.id)}>
+								{openContractId === c.id ? 'Hide agreement' : 'Read agreement'}
+							</button>
+							{#if openContractId === c.id}
+								<div class="contract-doc">
+									<pre class="contract-text">{c.body}</pre>
+								</div>
+							{/if}
 							<div class="retainer-actions">
 								{#if data.canIssueInvoice && c.status === 'draft'}
 									<form method="POST" action="?/sendContract">
@@ -1686,8 +1702,15 @@
 		-->
 		{#if data.canIssueInvoice || isClientViewer}
 		<section class="retainer-section">
-			<h3 class="section-title">Client intake</h3>
-			{#if data.canIssueInvoice}
+			<div class="section-head-row">
+				<h3 class="section-title">Client intake</h3>
+				{#if data.canIssueInvoice}
+					<button type="button" class="btn-dark btn-sm" onclick={() => (showIntakeForm = !showIntakeForm)} aria-expanded={showIntakeForm}>
+						{showIntakeForm ? 'Close' : 'Add question'}
+					</button>
+				{/if}
+			</div>
+			{#if data.canIssueInvoice && showIntakeForm}
 				<form method="POST" action="?/addIntakeQuestion" class="invoice-form">
 					<label class="field">
 						Question
@@ -1723,7 +1746,7 @@
 			{#if (data.intakeQuestions ?? []).length === 0}
 				<p class="muted-sm">
 					{#if data.canIssueInvoice}
-						No intake questions yet. Add your first question above to start learning about your client's needs.
+						No intake questions yet. Use Add question to start learning about your client's needs.
 					{:else}
 						The studio hasn't added intake questions yet.
 					{/if}
@@ -2647,6 +2670,76 @@
 		border-radius: var(--radius-control);
 	}
 	.contract-body summary:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+	/* PR-E — Contracts window mirror (demo grammar): one surface in
+	   the panel (no nested card-on-card), contracts as paper
+	   documents, creation behind its action. */
+	#section-agreements .retainer-section {
+		background: transparent;
+		border: none;
+		box-shadow: none;
+		padding: 0;
+	}
+	.section-head-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-bottom: 1rem;
+	}
+	.section-head-row .section-title { margin: 0; }
+	.contract-card {
+		background: #fff;
+		color: #16222E;
+		border: 1px solid rgba(15, 23, 42, 0.09);
+		border-radius: var(--radius-card);
+		box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.06);
+		padding: 1.125rem 1.25rem;
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0.5rem;
+	}
+	.contract-card strong { color: #101B26; }
+	.contract-card .muted-sm { color: #5A6B7B; }
+	.contract-read-toggle {
+		align-self: flex-start;
+		background: none;
+		border: none;
+		padding: 0;
+		font: inherit;
+		font-size: 0.8125rem;
+		font-weight: 600;
+		color: #0369A1;
+		cursor: pointer;
+	}
+	.contract-doc {
+		border-top: 1px solid rgba(15, 23, 42, 0.09);
+		padding-top: 0.875rem;
+	}
+	.contract-card .contract-text {
+		background: transparent;
+		border: none;
+		padding: 0;
+		margin: 0;
+		max-height: none;
+		font-size: 0.9375rem;
+		line-height: 1.7;
+		color: #24313D;
+	}
+	/* The client action bar floats over the document's lower edge
+	   (demo Contract View grammar), replacing the inline foot row
+	   for the pending-approval client state. */
+	.preview-foot-float {
+		position: absolute;
+		left: 1rem;
+		right: 1rem;
+		bottom: 1rem;
+		border: 1px solid var(--border);
+		border-radius: 1rem;
+		box-shadow: 0 16px 40px rgba(2, 8, 23, 0.35);
+		z-index: 3;
+	}
+
 	.contract-text {
 		white-space: pre-wrap;
 		word-break: break-word;
