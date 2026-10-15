@@ -34,7 +34,7 @@ describe('landing L1 — bindings preserved (audit inventory)', () => {
 		assert.equal((home.match(/href="\/signup"/g) || []).length, 3);
 	});
 	it('hero H1 and the #pricing anchor survive', () => {
-		assert.ok(home.includes('The client portal <em class="grad">creative studios</em> deserve.'), 'hero H1 verbatim — live copy restored per the 2026-10-15 copy ruling (the mock governs composition only; the trial microline is its sole copy addition)');
+		assert.ok(home.includes('The client portal creative studios deserve.'), 'hero H1 verbatim — hero-preview2 replication (Joshua, 2026-10-15: the preview governs copy + composition; flat H1, no gradient span)');
 		assert.ok(home.includes('id="pricing"'));
 	});
 	it('CP-1: no invented previews line anywhere', () => {

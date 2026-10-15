@@ -261,13 +261,12 @@
 	<div class="hero-scrim" aria-hidden="true"></div>
 	<div class="wrap hero-wrap">
 		<div class="hero-copy">
-			<span class="eyebrow" use:reveal>EVERYTHING IN ITS PLACE</span>
-			<h1 use:reveal={{ delay: 140 }}>The client portal <em class="grad">creative studios</em> deserve.</h1>
-			<p class="tagline" use:reveal={{ delay: 210 }}>Your work. Your terms. Your vault.</p>
-			<p class="hero-sub" use:reveal={{ delay: 280 }}>Your clients review and approve the work. Final deliverables stay locked until payment clears — then release automatically. Live now — no client logins, just a magic link.</p>
+			<span class="eyebrow" use:reveal>BUILT FOR CREATIVE STUDIOS</span>
+			<h1 use:reveal={{ delay: 140 }}>The client portal creative studios deserve.</h1>
+			<p class="hero-sub" use:reveal={{ delay: 280 }}>Bookings, contracts, payments, and client files — one calm workspace, from first hello to final delivery.</p>
 			<div class="cta-row" use:reveal={{ delay: 420 }}>
 				<a class="btn hero-cta-pri" href="/signup">Get started</a>
-				<a class="btn hero-cta-sec" href="#pricing">See plans</a>
+				<a class="btn hero-cta-sec" href="#product">See how it works</a>
 			</div>
 			<p class="hero-micro" use:reveal={{ delay: 560 }}>7-day free trial · Card required upfront · Cancel anytime</p>
 		</div>
@@ -698,18 +697,17 @@
 
 	/* Hero */
 	.hero { position: relative; height: 96vh; min-height: 760px; overflow: hidden; }
-	.hero .wrap { max-width: none; padding: 0 2.5rem; }
+	.hero .wrap { max-width: none; padding: 0; }
 	.hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.15) translateX(2.5%); }
 	.hero-scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6, 8, 14, 0.78) 0%, rgba(6, 8, 14, 0.55) 34%, rgba(6, 8, 14, 0) 62%); }
-	.hero-wrap { position: relative; z-index: 2; height: 100%; display: flex; align-items: center; }
-	.hero-copy { max-width: 620px; }
-	.tagline { font-family: 'Fraunces', serif; font-style: italic; font-size: 1.3rem; color: var(--gold); margin-top: 0.9rem; }
-	.hero-sub { font-size: 1.19rem; line-height: 1.55; color: rgba(245, 242, 236, 0.88); max-width: 520px; margin-top: 1.1rem; }
+	.hero-wrap { position: relative; z-index: 2; height: 100%; }
+	.hero-copy { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); max-width: 620px; }
+	.hero-sub { font-size: 1.1875rem; line-height: 1.55; color: rgba(245, 242, 236, 0.88); max-width: 520px; margin-top: 1.5rem; }
 	.hero-micro { font-size: 0.875rem; color: rgba(245, 242, 236, 0.66); margin-top: 1.25rem; }
 	.hero-cta-pri { background: var(--cream); color: var(--coal); border-radius: 999px; padding: 0.875rem 1.75rem; font-size: 1.03rem; }
 	.hero-cta-sec { background: transparent; color: var(--cream); border: 1px solid rgba(245, 242, 236, 0.55); border-radius: 999px; padding: 0.875rem 1.75rem; font-size: 1.03rem; }
-	.hero-copy .eyebrow { margin-bottom: 1.5rem; border: none; padding: 0; border-radius: 0; color: var(--gold); letter-spacing: 0.28em; }
-	.hero-copy h1 { font-size: clamp(2.75rem, 5vw, 4rem); line-height: 1.08; letter-spacing: -0.025em; color: var(--cream); }
+	.hero-copy .eyebrow { margin-bottom: 1.5rem; border: none; padding: 0; border-radius: 0; color: var(--gold); letter-spacing: 0.28em; font-size: 0.8125rem; }
+	.hero-copy h1 { font-size: clamp(2.75rem, 5vw, 4rem); line-height: 1.08; letter-spacing: -0.025em; color: var(--cream); font-weight: 500; }
 	.hero-copy .cta-row { justify-content: flex-start; margin: 2rem 0 0; }
 	.eyebrow { display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: #0369A1; border: 1px solid rgba(125, 211, 252, 0.3); border-radius: 999px; padding: 0.45rem 1.1rem; margin-bottom: 1.75rem; }
 	h1 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(2.6rem, 6vw, 4.4rem); letter-spacing: -0.02em; line-height: 1.08; margin-bottom: 1.4rem; }
@@ -944,7 +942,8 @@
 		.foot-grid { grid-template-columns: 1fr 1fr; }
 		.hero-scrim { background: linear-gradient(90deg, rgba(6, 8, 14, 0.88) 0%, rgba(6, 8, 14, 0.72) 45%, rgba(6, 8, 14, 0.38) 85%); }
 		nav.topnav .wrap { padding: 0 1rem; }
-		.hero .wrap { padding: 0 1rem; }
+		.hero .wrap { padding: 0; }
+		.hero-copy { left: 1rem; right: 1rem; }
 		.hero-copy .cta-row { justify-content: flex-start; }
 		/* Stacked on phone: copy first, image below it — undo the desktop order. */
 		.vault-image { max-width: 100%; margin: 1.5rem auto 0.5rem; }
