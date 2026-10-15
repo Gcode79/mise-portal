@@ -31,6 +31,10 @@ describe('L4 — closing viewport + founding band', () => {
 		assert.ok(closing.includes('class="qa-list"'));
 		assert.ok(closing.includes('id="founding-watch"'), 'founding form relocated here, intact');
 	});
+	it('no COMING SOON tag on the White-Label card (removed 2026-10-15: the absolutely-positioned tag had no positioned ancestor and escaped to the page top)', () => {
+		assert.ok(!page.includes('<span class="tag">COMING SOON</span>'));
+		assert.ok(!page.includes('>COMING SOON<'), 'no rendered COMING SOON text anywhere in the page markup');
+	});
 	it('all 12 questions render in the accordion', () => {
 		assert.equal(page.split('class="qa-item"').length - 1, 12);
 		for (const q of QUESTIONS) assert.ok(page.includes(q), q);
