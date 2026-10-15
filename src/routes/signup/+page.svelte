@@ -20,7 +20,7 @@
 <PublicHeader />
 <div class="signup-page">
 	<div class="signup-card">
-		<h1 class="signup-title">Start your agency portal</h1>
+		<h1 class="signup-title">Start your studio portal</h1>
 		<p class="signup-subtitle">Pick a plan, enter your work email, and check out securely with Stripe.</p>
 
 		<form method="POST" action="?/signup" class="signup-form">

@@ -1418,6 +1418,9 @@
 								</button>
 							{/if}
 						{/if}
+						{#if f.released_at}
+							<a class="btn-ghost btn-sm" href="/vault/{data.project.id}/f/{f.id}" download>Download</a>
+						{/if}
 						{#if data.canIssueInvoice || data.canManageProject}
 							<span class="fv-row-actions">
 								{#if data.canIssueInvoice && !f.released_at}
@@ -3280,7 +3283,6 @@
 	/* Mobile: stack the portal chrome, keep tabs reachable. */
 	@media (max-width: 640px) {
 		.portal-inner { padding: 1rem; }
-		.project-title { font-size: var(--text-xl); }
 		.portal-tabs { overflow-x: auto; scrollbar-width: none; }
 		.portal-tabs::-webkit-scrollbar { display: none; }
 		/* Trailing-edge fade: hints the tab strip scrolls (Vault … Messages) */

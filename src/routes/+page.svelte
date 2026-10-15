@@ -354,7 +354,7 @@
 				</div>
 				<p class="n">03</p>
 				<h3>Get paid, then release the work</h3>
-				<p>Lock finals in the vault until the client pays. Split big projects into payment milestones — each payment unlocks the next batch automatically. No chasing, no awkward emails.</p>
+				<p>Lock finals in the vault — they release automatically when the client pays.</p>
 			</div>
 		</div>
 	</div>
@@ -418,7 +418,6 @@
 					<li>Up to 5 clients</li>
 					<li>100 GB file vault</li>
 					<li>3 payment milestones per project</li>
-					<li>1,000 client file previews</li>
 					<li>File sharing &amp; approvals</li>
 					<li>3% when clients pay — $0 when they don’t</li>
 				</ul>
@@ -434,7 +433,6 @@
 					<li>Up to 25 clients</li>
 					<li>500 GB file vault</li>
 					<li>10 payment milestones per project</li>
-					<li>2,000 client file previews</li>
 					<li>Priority support</li>
 					<li>3% when clients pay — $0 when they don’t</li>
 				</ul>
@@ -447,14 +445,13 @@
 					<span class="tag">COMING SOON</span>
 					<h3>White-Label</h3>
 				{/if}
-				<p class="for">For agencies that want it to look like theirs.</p>
+				<p class="for">For studios that want it to look like theirs.</p>
 				<p class="price"><span use:countup={{ value: 99, format: (n) => `$${n}` }}>$99</span><small>/month</small></p>
 				<ul>
 					<li>Everything in Studio</li>
 					<li>Unlimited clients</li>
 					<li>2 TB file vault</li>
 					<li>Unlimited payment milestones</li>
-					<li>4,000 client file previews</li>
 					<li>Remove Mise branding from your client portal</li>
 					{#if data.whitelabelLive}
 						<li>Custom domain for your client portal</li>
@@ -793,7 +790,7 @@
 	@keyframes vfill { from { width: 0; } to { width: 100%; } }
 	.vicon { position: relative; }
 	.vrelease { position: absolute; left: 50%; bottom: 72%; width: 0; height: 0; pointer-events: none; }
-	.vrelease i { position: absolute; left: -3px; bottom: 0; width: 6px; height: 6px; border-radius: 50%; background: #34d399; opacity: 0; }
+	.vrelease i { position: absolute; left: -3px; bottom: 0; width: 6px; height: 6px; border-radius: 50%; background: #4ade80; opacity: 0; }
 	.vault-strip[data-beat='3'] .vrelease i { animation: vrelease-rise 2.8s var(--ease-cinema) infinite; }
 	.vault-strip[data-beat='3'] .vrelease i:nth-child(2) { animation-delay: 0.25s; }
 	.vault-strip[data-beat='3'] .vrelease i:nth-child(3) { animation-delay: 0.5s; }
