@@ -106,36 +106,36 @@
     @keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 
     .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
-    .brand-mark { font-weight: 700; font-size: 1.125rem; letter-spacing: -0.01em; color: var(--ink); }
-    .back-link { font-size: 0.8125rem; color: var(--ink-3); text-decoration: none; transition: color var(--dur-press) var(--ease-out); }
+    .brand-mark { font-weight: 700; font-size: var(--text-2lg); letter-spacing: -0.01em; color: var(--ink); }
+    .back-link { font-size: var(--text-sm); color: var(--ink-3); text-decoration: none; transition: color var(--dur-press) var(--ease-out); }
     .back-link:hover { color: var(--ink); }
     .back-link:focus-visible { box-shadow: var(--focus-ring); outline: none; border-radius: var(--radius-control); }
 
-    h1 { font-size: 1.5rem; margin: 0 0 0.375rem 0; color: var(--ink); letter-spacing: -0.02em; }
-    .subtitle { font-size: 0.875rem; color: var(--ink-3); margin: 0 0 2rem 0; line-height: 1.6; }
+    h1 { font-size: var(--text-2xl); margin: 0 0 0.375rem 0; color: var(--ink); letter-spacing: -0.02em; }
+    .subtitle { font-size: var(--text-md); color: var(--ink-3); margin: 0 0 2rem 0; line-height: 1.6; }
 
     .project-form { display: flex; flex-direction: column; gap: 1.25rem; }
     .input-group { display: flex; flex-direction: column; gap: 0.5rem; }
     .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     @media (max-width: 560px) { .field-row { grid-template-columns: 1fr; } }
 
-    label { font-size: 0.8125rem; font-weight: 500; color: var(--ink); }
-    .optional { font-weight: 400; color: var(--ink-4); font-size: 0.75rem; }
-    .hint { font-size: 0.75rem; color: var(--ink-4); margin: 0; line-height: 1.5; }
+    label { font-size: var(--text-sm); font-weight: 500; color: var(--ink); }
+    .optional { font-weight: 400; color: var(--ink-4); font-size: var(--text-xs); }
+    .hint { font-size: var(--text-xs); color: var(--ink-4); margin: 0; line-height: 1.5; }
 
-    input { background: var(--bg-raise); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.6rem 1rem; font-size: 0.875rem; outline: none; transition: border-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); color: var(--ink); width: 100%; }
+    input { background: var(--bg-raise); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.6rem 1rem; font-size: var(--text-md); outline: none; transition: border-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); color: var(--ink); width: 100%; }
     input:hover:not(:disabled) { border-color: var(--border-2); }
     input:focus-visible { border-color: var(--border-2); box-shadow: var(--focus-ring); }
     input:disabled { background: var(--surface-2); color: var(--ink-4); cursor: not-allowed; }
     input[type="color"] { padding: 0.25rem; height: 2.5rem; cursor: pointer; }
 
-    .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: var(--accent); color: var(--bg); border: none; padding: 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; font-weight: 600; cursor: pointer; transition: filter var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); margin-top: 0.25rem; }
+    .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: var(--accent); color: var(--bg); border: none; padding: 0.75rem; border-radius: var(--radius-control); font-size: var(--text-md); font-weight: 600; cursor: pointer; transition: filter var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); margin-top: 0.25rem; }
     .submit-btn:hover:not(:disabled) { filter: brightness(1.08); }
     .submit-btn:active:not(:disabled) { transform: scale(0.97); }
     .submit-btn:focus-visible { box-shadow: var(--focus-ring); outline: none; }
     .submit-btn:disabled { background: var(--surface-3); color: var(--ink-4); cursor: not-allowed; }
 
-    .error-banner { background: var(--err-quiet); color: var(--err); padding: 0.75rem; border-radius: var(--radius-control); font-size: 0.875rem; border: 1px solid var(--err-line); }
+    .error-banner { background: var(--err-quiet); color: var(--err); padding: 0.75rem; border-radius: var(--radius-control); font-size: var(--text-md); border: 1px solid var(--err-line); }
 
     @keyframes spin { to { transform: rotate(360deg); } }
     .spinner { width: 14px; height: 14px; border: 2px solid var(--border-2); border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }

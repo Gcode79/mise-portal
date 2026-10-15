@@ -131,11 +131,11 @@
     }
     .nav-content { max-width: 1200px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; }
     .nav-left { display: flex; align-items: center; gap: 0.875rem; min-width: 0; }
-    .back-link { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--ink-3); text-decoration: none; font-size: 0.875rem; transition: color 0.2s; white-space: nowrap; }
+    .back-link { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--ink-3); text-decoration: none; font-size: var(--text-md); transition: color 0.2s; white-space: nowrap; }
     .back-link:hover { color: var(--ink); }
     .nav-divider { width: 1px; height: 1.25rem; background: var(--surface-3); }
     .brand-logo { width: 1.75rem; height: 1.75rem; border-radius: 0.375rem; flex-shrink: 0; }
-    .brand-mark { font-weight: 600; font-size: 1rem; letter-spacing: -0.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-mark { font-weight: 600; font-size: var(--text-lg); letter-spacing: -0.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nav-right { display: flex; align-items: center; gap: 1.25rem; }
     .theme-toggle {
         display: inline-flex; align-items: center; justify-content: center;
@@ -145,7 +145,7 @@
     }
     .theme-toggle:hover { color: var(--ink); background: var(--surface-2); border-color: var(--border); }
     .theme-toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-    .nav-link { color: var(--ink-3); text-decoration: none; font-size: 0.875rem; transition: color 0.2s; }
+    .nav-link { color: var(--ink-3); text-decoration: none; font-size: var(--text-md); transition: color 0.2s; }
     .nav-link:hover { color: var(--ink); }
 
     .account-chip-wrap { position: relative; }
@@ -155,7 +155,7 @@
         width: 2rem; height: 2rem; border-radius: 999px;
         background: linear-gradient(135deg, #3f3f46 0%, #18181b 100%);
         border: 1px solid var(--border);
-        color: #fafafa; font-size: 0.8rem; font-weight: 600;
+        color: #fafafa; font-size: var(--text-sm); font-weight: 600;
         transition: border-color 0.15s var(--ease-out), transform 0.12s var(--ease-out);
     }
     :global(html[data-theme='light']) .avatar {
@@ -186,14 +186,14 @@
     }
     @keyframes menuIn { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
     .menu-email {
-        padding: 0.5rem 0.75rem; font-size: 0.75rem; color: var(--ink-4);
+        padding: 0.5rem 0.75rem; font-size: var(--text-xs); color: var(--ink-4);
         white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         border-bottom: 1px solid var(--border); margin-bottom: 0.25rem;
     }
     .menu-item {
         display: block; width: 100%; text-align: left;
         padding: 0.55rem 0.75rem; border-radius: 0.5rem;
-        font-size: 0.875rem; color: var(--ink-2);
+        font-size: var(--text-md); color: var(--ink-2);
         text-decoration: none; background: none; border: none; cursor: pointer;
         transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out);
     }

@@ -27,13 +27,13 @@
 
 <style>
 	.wrap { max-width: 720px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
-	h1 { font-size: 1.75rem; margin: 0 0 0.5rem; }
-	.muted { color: var(--ink-3, #888); font-size: 0.9rem; }
+	h1 { font-size: var(--text-3xl); margin: 0 0 0.5rem; }
+	.muted { color: var(--ink-3, #888); font-size: var(--text-base); }
 	.err { color: #ff7a7a; }
 	.rows { display: grid; gap: 0.75rem; margin-top: 1.5rem; }
 	.row { border: 1px solid var(--border, #2a2a2a); border-radius: 10px; padding: 1.25rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
 	.btn { min-height: 44px; padding: 0.7rem 1.25rem; border-radius: 8px; border: 0; background: #fff; color: #000; font-weight: 600; cursor: pointer; }
-	.pill { font-size: 0.75rem; padding: 0.15rem 0.6rem; border-radius: 999px; margin-left: 0.5rem; letter-spacing: 0.06em; }
+	.pill { font-size: var(--text-xs); padding: 0.15rem 0.6rem; border-radius: 999px; margin-left: 0.5rem; letter-spacing: 0.06em; }
 	.pill.on { background: #12331f; color: #7dff9e; }
 	.pill.off { background: #2a2a2a; color: #bbb; }
 </style>

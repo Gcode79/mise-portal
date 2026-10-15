@@ -55,10 +55,10 @@ describe('VH-5 — no first-position Georgia anywhere in src', () => {
 		}
 	});
 	it('the five converted rules are on the unified scale', () => {
-		assert.match(invite, /h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: 1\.5rem;/);
-		assert.match(settings, /\.plan-name \{\s*font-family: 'Inter', sans-serif;\s*font-size: 1\.25rem;\s*font-weight: 600;/);
+		assert.match(invite, /h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: var\(--text-2xl\);/);
+		assert.match(settings, /\.plan-name \{\s*font-family: 'Inter', sans-serif;\s*font-size: var\(--text-xl\);\s*font-weight: 600;/);
 		assert.match(settings, /\.panel h2 \{\s*font-family: 'Inter', sans-serif;/);
-		assert.match(settingsClient, /\.settings-header h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: 1\.5rem;/);
+		assert.match(settingsClient, /\.settings-header h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: var\(--text-2xl\);/);
 		assert.match(settingsClient, /\.panel h2 \{\s*font-family: 'Inter', sans-serif;/);
 	});
 });
@@ -79,7 +79,7 @@ describe('VH-8 — create-project page has an H1', () => {
 	it('the title is an h1, styled by the h1 rule', () => {
 		assert.match(dashNew, /<h1>New project<\/h1>/);
 		assert.doesNotMatch(dashNew, /<h2>New project<\/h2>/);
-		assert.match(dashNew, /h1 \{ font-size: 1\.5rem;/);
+		assert.match(dashNew, /h1 \{ font-size: var\(--text-2xl\);/);
 	});
 });
 

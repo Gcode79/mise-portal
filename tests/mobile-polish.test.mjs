@@ -28,12 +28,12 @@ describe('IF-4 — the rail renders after the primary content on mobile', () => 
 
 describe('IF-5 — five tabs fit at phone widths', () => {
 	it('dashboard tabs tighten only inside the mobile query', () => {
-		assert.match(dash, /@media \(max-width: 640px\) \{\s*\.da-tabs \{ gap: 0\.75rem; \}\s*\.da-tab \{ font-size: 0\.8125rem; \}/);
+		assert.match(dash, /@media \(max-width: 640px\) \{\s*\.da-tabs \{ gap: 0\.75rem; \}\s*.da-tab \{ font-size: var\(--text-sm\); \}/);
 		assert.match(dash, /\.da-tabs \{ display: flex; gap: 1\.375rem;/); // desktop row unchanged
 	});
 	it('project mirror tabs tighten and drop the scroll fade', () => {
 		assert.match(proj, /\.portal-inner\.mirror-fluid \.portal-tabs \{ gap: 0\.125rem; -webkit-mask-image: none; mask-image: none; \}/);
-		assert.match(proj, /\.portal-inner\.mirror-fluid \.portal-tab \{ padding: 0\.5rem 0\.35rem; font-size: 0\.75rem; \}/);
+		assert.match(proj, /\.portal-inner\.mirror-fluid \.portal-tab \{ padding: 0\.5rem 0\.35rem; font-size: var\(--text-xs\); \}/);
 		assert.match(proj, /\.portal-tab \{\s*background: none;\s*border: none;\s*padding: 0\.625rem 1rem;/); // desktop tab unchanged
 	});
 });

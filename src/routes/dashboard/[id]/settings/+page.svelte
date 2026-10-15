@@ -130,10 +130,10 @@
     .admin-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 2.5rem; width: 100%; max-width: 500px; }
     .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
     .brand-mark { font-weight: 700; color: var(--brand-color); }
-    h2 { font-size: 1.5rem; margin: 0 0 1.5rem; color: var(--ink); }
+    h2 { font-size: var(--text-2xl); margin: 0 0 1.5rem; color: var(--ink); }
     .provision-form { display: flex; flex-direction: column; gap: 1.5rem; }
     .input-group { display: flex; flex-direction: column; gap: 0.5rem; }
-    label { font-size: 0.8125rem; font-weight: 500; color: var(--ink); }
+    label { font-size: var(--text-sm); font-weight: 500; color: var(--ink); }
     label .hint { font-weight: 400; color: var(--ink-4); }
     input { background: var(--bg-raise); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.6rem 1rem; color: var(--ink); transition: border-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); }
     input:hover { border-color: var(--border-2); }
@@ -145,7 +145,7 @@
     .error-banner { background: var(--err-quiet); color: var(--err); padding: 0.75rem; border-radius: var(--radius-control); border: 1px solid var(--err-line); }
     .danger-panel { border-color: var(--err-line); }
     .danger-mark { color: var(--err); }
-    .danger-desc { font-size: 0.875rem; color: var(--ink-3); margin: 0 0 1.25rem; line-height: 1.5; }
+    .danger-desc { font-size: var(--text-md); color: var(--ink-3); margin: 0 0 1.25rem; line-height: 1.5; }
     .danger-desc strong { color: var(--ink); }
     .delete-btn { background: transparent; color: var(--err); border: 1px solid var(--err-line); padding: 0.75rem; border-radius: var(--radius-control); cursor: pointer; transition: filter var(--dur-press) var(--ease-out), background var(--dur-press) var(--ease-out); }
     .delete-btn:hover { filter: brightness(1.1); background: var(--err-quiet); }

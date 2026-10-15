@@ -64,8 +64,8 @@
         background-clip: text;
         color: transparent;
     }
-    h1 { font-size: 1.25rem; margin: 0.75rem 0 0.5rem; letter-spacing: -0.01em; }
-    p { color: var(--ink-3); font-size: 0.9375rem; line-height: 1.6; margin: 0 0 1.75rem; }
+    h1 { font-size: var(--text-xl); margin: 0.75rem 0 0.5rem; letter-spacing: -0.01em; }
+    p { color: var(--ink-3); font-size: var(--text-base); line-height: 1.6; margin: 0 0 1.75rem; }
     .error-actions { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
     .btn-primary {
         background: var(--accent);
@@ -74,7 +74,7 @@
         border-radius: 8px;
         font-weight: 600;
         text-decoration: none;
-        font-size: 0.9375rem;
+        font-size: var(--text-base);
     }
     .btn-ghost {
         border: 1px solid var(--border-2);
@@ -82,7 +82,7 @@
         padding: 0.75rem 1.5rem;
         border-radius: 8px;
         text-decoration: none;
-        font-size: 0.9375rem;
+        font-size: var(--text-base);
     }
-    .error-foot { color: var(--ink-4); font-size: 0.8125rem; }
+    .error-foot { color: var(--ink-4); font-size: var(--text-sm); }
 </style>

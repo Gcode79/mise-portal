@@ -86,8 +86,8 @@
 <style>
 	.signup-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 5.5rem 2rem 2rem; }
 	.signup-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 2.5rem; width: 100%; max-width: 560px; }
-	.signup-title { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 0.5rem; color: var(--ink); text-align: center; }
-	.signup-subtitle { color: var(--ink-3); margin: 0 0 1.5rem; font-size: 0.9375rem; line-height: 1.5; text-align: center; }
+	.signup-title { font-size: var(--text-2xl); font-weight: 700; letter-spacing: -0.03em; margin: 0 0 0.5rem; color: var(--ink); text-align: center; }
+	.signup-subtitle { color: var(--ink-3); margin: 0 0 1.5rem; font-size: var(--text-base); line-height: 1.5; text-align: center; }
 	.signup-form { display: flex; flex-direction: column; gap: 1rem; }
 	.plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
 	.plan-card { position: relative; display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-card); cursor: pointer; transition: border-color var(--dur-press) var(--ease-out), background var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); }
@@ -96,27 +96,27 @@
 	.plan-card input { position: absolute; opacity: 0; pointer-events: none; }
 	.plan-card.disabled { opacity: 0.55; cursor: not-allowed; }
 	.plan-card.selected { border-color: var(--accent-line); background: var(--accent-quiet); }
-	.plan-name { color: var(--ink); font-weight: 600; font-size: 0.875rem; }
-	.plan-price { color: var(--ink); font-weight: 700; font-size: 1.25rem; }
-	.plan-price .per { font-weight: 400; font-size: 0.75rem; color: var(--ink-3); }
-	.plan-tagline { color: var(--ink-3); font-size: 0.75rem; line-height: 1.4; }
-	.signup-input { background: var(--bg-raise); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.75rem 1rem; color: var(--ink); font-size: 0.9375rem; outline: none; transition: border-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); width: 100%; box-sizing: border-box; }
+	.plan-name { color: var(--ink); font-weight: 600; font-size: var(--text-md); }
+	.plan-price { color: var(--ink); font-weight: 700; font-size: var(--text-xl); }
+	.plan-price .per { font-weight: 400; font-size: var(--text-xs); color: var(--ink-3); }
+	.plan-tagline { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
+	.signup-input { background: var(--bg-raise); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.75rem 1rem; color: var(--ink); font-size: var(--text-base); outline: none; transition: border-color var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); width: 100%; box-sizing: border-box; }
 	.signup-input:hover { border-color: var(--border-2); }
 	.signup-input:focus-visible { border-color: var(--accent-line); box-shadow: var(--focus-ring); }
 	.signup-input::placeholder { color: var(--ink-4); }
-	.cta-btn { background: var(--accent); color: #06121f; padding: 0.875rem 2rem; border-radius: var(--radius-control); font-weight: 600; font-size: 1rem; border: none; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out); }
+	.cta-btn { background: var(--accent); color: #06121f; padding: 0.875rem 2rem; border-radius: var(--radius-control); font-weight: 600; font-size: var(--text-lg); border: none; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), filter var(--dur-press) var(--ease-out); }
 	.cta-btn:hover { filter: brightness(1.08); transform: scale(1.02); }
 	.cta-btn:active { transform: scale(0.97); }
 	.cta-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-	.error-text { color: var(--err); font-size: 0.8125rem; margin: 0; text-align: center; }
-	.clickwrap { display: flex; align-items: flex-start; gap: 0.625rem; cursor: pointer; font-size: 0.875rem; color: var(--ink-3); line-height: 1.5; }
+	.error-text { color: var(--err); font-size: var(--text-sm); margin: 0; text-align: center; }
+	.clickwrap { display: flex; align-items: flex-start; gap: 0.625rem; cursor: pointer; font-size: var(--text-md); color: var(--ink-3); line-height: 1.5; }
 	.clickwrap input[type="checkbox"] { margin-top: 0.2rem; accent-color: var(--accent); width: 1rem; height: 1rem; flex: none; cursor: pointer; }
 	.clickwrap a { color: var(--accent); text-decoration: none; }
 	.cta-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 	.assurances { list-style: none; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 1.25rem 0 0; padding: 0; }
-	.assurances li { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--ink-3); font-size: 0.8125rem; font-weight: 500; }
+	.assurances li { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--ink-3); font-size: var(--text-sm); font-weight: 500; }
 	.assurances svg { color: var(--ok); flex: none; }
-	.fine-print { color: var(--ink-4); font-size: 0.8125rem; text-align: center; margin: 1.25rem 0 0; }
+	.fine-print { color: var(--ink-4); font-size: var(--text-sm); text-align: center; margin: 1.25rem 0 0; }
 	.fine-print a { color: var(--accent); text-decoration: none; }
 	.fine-print a:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-control); }
 	@media (max-width: 520px) { .plan-grid { grid-template-columns: 1fr; } }

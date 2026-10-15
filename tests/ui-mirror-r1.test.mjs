@@ -34,7 +34,7 @@ describe('R1 — rail density = preview v3.3', () => {
 	});
 	it('time is single-line at 11px (Today shows the clock, other days the day)', () => {
 		assert.match(rail, /<div class="ar-time">\{e\.day === 'Today' \? e\.time : e\.day\}<\/div>/);
-		assert.match(rail, /\.ar-time \{\s*font-size: 0\.6875rem;/);
+		assert.match(rail, /.ar-time \{\s*font-size: var\(--text-2xs\);/);
 		assert.doesNotMatch(rail, /ar-day|ar-clock/);
 	});
 	it('list + head padding take the denser rhythm', () => {

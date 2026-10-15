@@ -16,17 +16,17 @@ const cert = readFileSync(new URL('../src/routes/project/[id]/certificate/[contr
 
 describe('VH-1 — one page-title step: Inter 24px/700', () => {
 	it('dashboard studio title is 24px (was 26)', () => {
-		assert.match(dash, /\.da-title \{ margin: 0; font-size: 1\.5rem; font-weight: 700;/);
+		assert.match(dash, /.da-title \{ margin: 0; font-size: var\(--text-2xl\); font-weight: 700;/);
 	});
 	it("dashboard's second H1 demotes to the section step 20px/600", () => {
-		assert.match(dash, /\.welcome-header h1 \{ font-size: 1\.25rem; font-weight: 600;/);
+		assert.match(dash, /.welcome-header h1 \{ font-size: var\(--text-xl\); font-weight: 600;/);
 	});
 	it('settings title is Inter 24px/700 (was Georgia 36px)', () => {
-		assert.match(settings, /\.settings-header h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: 1\.5rem;/);
+		assert.match(settings, /\.settings-header h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: var\(--text-2xl\);/);
 	});
 	it('login and signup titles are 24px (were 28)', () => {
-		assert.match(login, /\.login-title \{ font-size: 1\.5rem; font-weight: 700;/);
-		assert.match(signup, /\.signup-title \{ font-size: 1\.5rem; font-weight: 700;/);
+		assert.match(login, /\.login-title \{ font-size: var\(--text-2xl\); font-weight: 700;/);
+		assert.match(signup, /\.signup-title \{ font-size: var\(--text-2xl\); font-weight: 700;/);
 	});
 });
 
@@ -50,7 +50,7 @@ describe('AC-3 — no anchor renders UA-default blue', () => {
 	});
 	it('dashboard defines btn-ghost (the insight-card Review anchors used an undefined class)', () => {
 		assert.match(dash, /\.btn-ghost \{[^}]*color: var\(--ink-2\);/);
-		assert.match(dash, /\.btn-ghost\.btn-sm \{ padding: 0\.375rem 0\.75rem; font-size: 0\.8125rem; \}/);
+		assert.match(dash, /.btn-ghost\.btn-sm \{ padding: 0\.375rem 0\.75rem; font-size: var\(--text-sm\); \}/);
 	});
 	it('settings defines btn-ghost and colors its sub-nav anchors', () => {
 		assert.match(settings, /\.btn-ghost \{[^}]*color: var\(--ink-2\);/);

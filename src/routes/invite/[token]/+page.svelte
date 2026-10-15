@@ -69,7 +69,7 @@
     }
 
     .eyebrow {
-        font-size: 0.6875rem;
+        font-size: var(--text-2xs);
         font-weight: 600;
         letter-spacing: 0.14em;
         text-transform: uppercase;
@@ -80,7 +80,7 @@
 
     h1 {
         font-family: 'Inter', sans-serif;
-        font-size: 1.5rem;
+        font-size: var(--text-2xl);
         font-weight: 700;
         letter-spacing: -0.02em;
         color: var(--ink);
@@ -88,7 +88,7 @@
     }
 
     .lede {
-        font-size: 0.9375rem;
+        font-size: var(--text-base);
         color: var(--ink-3);
         line-height: 1.6;
         margin: 0 0 1.5rem;
@@ -96,7 +96,7 @@
     }
 
     .fine-print {
-        font-size: 0.8125rem;
+        font-size: var(--text-sm);
         color: var(--ink-4);
         margin: 1rem 0 0;
         font-family: 'Inter', sans-serif;
@@ -108,7 +108,7 @@
         justify-content: center;
         padding: 0.625rem 1.25rem;
         border-radius: var(--radius-control);
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-weight: 500;
         font-family: 'Inter', sans-serif;
         cursor: pointer;
@@ -133,7 +133,7 @@
     }
 
     .btn-large {
-        font-size: 1rem;
+        font-size: var(--text-lg);
         font-weight: 600;
         padding: 0.875rem 2rem;
         width: 100%;
@@ -143,7 +143,7 @@
     .banner {
         padding: 0.75rem 1rem;
         border-radius: var(--radius-control);
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-family: 'Inter', sans-serif;
         margin-bottom: 1rem;
         text-align: left;

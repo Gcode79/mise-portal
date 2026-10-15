@@ -3061,7 +3061,7 @@
 		border: none;
 		padding: 0;
 		font: inherit;
-		font-size: 0.8125rem;
+		font-size: var(--text-sm);
 		font-weight: 600;
 		color: #0369A1;
 		cursor: pointer;
@@ -3076,7 +3076,7 @@
 		padding: 0;
 		margin: 0;
 		max-height: none;
-		font-size: 0.9375rem;
+		font-size: var(--text-base);
 		line-height: 1.7;
 		color: #24313D;
 	}
@@ -3296,7 +3296,7 @@
 		   and the scroll-hint fade comes off the mirror row (a fade
 		   over a row that fits reads as a defect, not a hint). */
 		.portal-inner.mirror-fluid .portal-tabs { gap: 0.125rem; -webkit-mask-image: none; mask-image: none; }
-		.portal-inner.mirror-fluid .portal-tab { padding: 0.5rem 0.35rem; font-size: 0.75rem; }
+		.portal-inner.mirror-fluid .portal-tab { padding: 0.5rem 0.35rem; font-size: var(--text-xs); }
 		.invoice-form { flex-direction: column; align-items: stretch; }
 		.amount-input { width: 100%; }
 		.invoice-form .input { width: 100%; box-sizing: border-box; }
@@ -3430,8 +3430,8 @@
 		border-bottom: 1px solid var(--border);
 		flex-shrink: 0;
 	}
-	.mirror-panel-head h2 { margin: 0; font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
-	.mirror-panel-head p { margin: 0.1875rem 0 0; font-size: 0.75rem; color: var(--ink-4); }
+	.mirror-panel-head h2 { margin: 0; font-size: var(--text-2lg); font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+	.mirror-panel-head p { margin: 0.1875rem 0 0; font-size: var(--text-xs); color: var(--ink-4); }
 	.mirror-panel-x {
 		background: var(--surface-2);
 		border: 1px solid var(--border-2);
@@ -3440,7 +3440,7 @@
 		height: 30px;
 		border-radius: 8px;
 		cursor: pointer;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		line-height: 1;
 		flex-shrink: 0;
 	}
@@ -3474,13 +3474,13 @@
 	}
 	.mirror-metric p {
 		margin: 0;
-		font-size: 0.6875rem;
+		font-size: var(--text-2xs);
 		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-4);
 	}
-	.mirror-metric b { display: block; font-size: 1.4375rem; margin-top: 0.5rem; letter-spacing: -0.02em; color: var(--ink); }
+	.mirror-metric b { display: block; font-size: var(--text-2xl); margin-top: 0.5rem; letter-spacing: -0.02em; color: var(--ink); }
 	.mirror-card {
 		background: var(--surface);
 		border: 1px solid var(--border);
@@ -3494,40 +3494,40 @@
 		padding: 1rem 1.25rem;
 		border-bottom: 1px solid var(--border);
 	}
-	.mirror-card-h h2 { margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
+	.mirror-card-h h2 { margin: 0; font-size: var(--text-base); font-weight: 600; color: var(--ink); }
 	/* P1: management + invites cards (mirror Overview, owner-only). */
 	.p1-body { padding: 1rem 1.25rem 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
 	.p1-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 	.p1-actions form { margin: 0; }
-	.p1-btn { font: inherit; font-size: 0.8125rem; font-weight: 500; color: var(--ink); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.45rem 0.9rem; cursor: pointer; }
+	.p1-btn { font: inherit; font-size: var(--text-sm); font-weight: 500; color: var(--ink); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.45rem 0.9rem; cursor: pointer; }
 	.p1-btn:hover { border-color: var(--ink-4); }
 	.p1-btn.p1-primary { background: var(--gold); border-color: var(--gold); color: #171717; font-weight: 600; }
 	.p1-btn.p1-danger { color: var(--err); }
 	.p1-btn:disabled { opacity: 0.6; cursor: default; }
 	.p1-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; align-items: end; border-top: 1px solid var(--border); padding-top: 1rem; }
-	.p1-form label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.75rem; font-weight: 600; color: var(--ink-3); }
-	.p1-form input { font: inherit; font-size: 0.875rem; color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.5rem 0.65rem; }
+	.p1-form label { display: flex; flex-direction: column; gap: 0.35rem; font-size: var(--text-xs); font-weight: 600; color: var(--ink-3); }
+	.p1-form input { font: inherit; font-size: var(--text-md); color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.5rem 0.65rem; }
 	.p1-form input[type="color"] { padding: 0.2rem; height: 2.4rem; }
-	.p1-lede, .p1-note { margin: 0; font-size: 0.8125rem; color: var(--ink-3); }
-	.p1-error { margin: 0; font-size: 0.8125rem; color: var(--err); }
+	.p1-lede, .p1-note { margin: 0; font-size: var(--text-sm); color: var(--ink-3); }
+	.p1-error { margin: 0; font-size: var(--text-sm); color: var(--err); }
 	.p1-new { display: flex; gap: 0.5rem; }
-	.p1-new input { flex: 1; font: inherit; font-size: 0.8125rem; color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.5rem 0.65rem; }
+	.p1-new input { flex: 1; font: inherit; font-size: var(--text-sm); color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.5rem 0.65rem; }
 	/* P2 + AC-5 homes: milestones card, vault meter/tools/trash/Drive
 	   picker in the Files panel, studio invoice actions. */
 	.p2-ms-list { list-style: none; margin: 0 0 0.75rem; padding: 0; display: flex; flex-direction: column; }
 	.p2-ms-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 0.625rem 0; border-bottom: 1px solid var(--border); }
 	.p2-ms-row:last-child { border-bottom: none; }
 	.p2-ms-main { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
-	.p2-ms-meta { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.8125rem; color: var(--ink-3); }
+	.p2-ms-meta { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: var(--text-sm); color: var(--ink-3); }
 	.p2-ms-form { display: flex; gap: 0.5rem; align-items: center; }
-	.p2-ms-form select, .p2-ms-form input { font: inherit; font-size: 0.8125rem; padding: 0.375rem 0.5rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
+	.p2-ms-form select, .p2-ms-form input { font: inherit; font-size: var(--text-sm); padding: 0.375rem 0.5rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
 	.p2-ms-form input[type='number'] { width: 7rem; }
 	.p2-ms-add { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-	.p2-ms-add input { font: inherit; font-size: 0.875rem; padding: 0.5rem 0.625rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
+	.p2-ms-add input { font: inherit; font-size: var(--text-md); padding: 0.5rem 0.625rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
 	.p2-ms-add input[type='text'] { flex: 1; min-width: 10rem; }
 	.p2-ms-add input[type='number'] { width: 9rem; }
 	.fv-usage { border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); background: var(--surface); padding: 1rem; margin: 0 0 1rem; }
-	.fv-usage-row { display: flex; justify-content: space-between; font-size: 0.8125rem; color: var(--ink-2); margin-bottom: 0.5rem; }
+	.fv-usage-row { display: flex; justify-content: space-between; font-size: var(--text-sm); color: var(--ink-2); margin-bottom: 0.5rem; }
 	.fv-plan { text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
 	.fv-bar { background: var(--surface-3); border-radius: var(--radius-control); height: 6px; overflow: hidden; }
 	.fv-fill { background: var(--ink-2); height: 100%; transition: width var(--dur-press) var(--ease-out); }
@@ -3535,7 +3535,7 @@
 	.fv-tools label { cursor: pointer; }
 	.fv-row-actions { display: inline-flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-left: auto; }
 	.fv-row-actions form { display: inline-flex; }
-	.fv-row-actions select { font: inherit; font-size: 0.8125rem; padding: 0.375rem 0.5rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
+	.fv-row-actions select { font: inherit; font-size: var(--text-sm); padding: 0.375rem 0.5rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
 	.fv-trash { margin-top: 1.5rem; }
 	.fv-drive-panel { margin: 0.75rem 0 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-2); }
 	.fv-drive-list { list-style: none; margin: 0.5rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; max-height: 22rem; overflow-y: auto; }
@@ -3543,18 +3543,18 @@
 	.fv-drive-row:hover { background: var(--surface-3); }
 	.fv-drive-row.disabled { opacity: 0.5; cursor: not-allowed; }
 	.fv-drive-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.fv-drive-row .sub { color: var(--ink-3); font-size: 0.8125rem; }
-	.fv-icon { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.375rem 0.5rem; font-size: 0.6875rem; font-weight: 700; color: var(--ink-2); }
+	.fv-drive-row .sub { color: var(--ink-3); font-size: var(--text-sm); }
+	.fv-icon { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.375rem 0.5rem; font-size: var(--text-2xs); font-weight: 700; color: var(--ink-2); }
 	.fv-drive-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; margin-bottom: 0.5rem; }
 	.fv-drive-crumbs button { background: none; border: none; color: var(--accent-strong); cursor: pointer; font: inherit; padding: 0; }
 	.fv-drive-crumbs .sep { color: var(--ink-3); }
-	.fv-drive-skipped { list-style: none; margin: 0.75rem 0; padding: 0.75rem; border-radius: 6px; background: var(--surface-3); font-size: 0.8125rem; display: flex; flex-direction: column; gap: 0.25rem; }
+	.fv-drive-skipped { list-style: none; margin: 0.75rem 0; padding: 0.75rem; border-radius: 6px; background: var(--surface-3); font-size: var(--text-sm); display: flex; flex-direction: column; gap: 0.25rem; }
 	.fv-block { margin: 0 0 0.5rem 1.75rem; }
 	.inv-studio-actions { display: inline-flex; gap: 0.5rem; flex-wrap: wrap; }
 	.inv-studio-actions form { display: inline-flex; }
 
 	.p1-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-	.p1-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; border-top: 1px solid var(--border); font-size: 0.8125rem; color: var(--ink-2); }
+	.p1-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; border-top: 1px solid var(--border); font-size: var(--text-sm); color: var(--ink-2); }
 	.p1-row:first-child { border-top: 0; }
 	.p1-revoke { color: var(--err); }
 	.cert-link { color: var(--accent); text-decoration: none; }
@@ -3564,7 +3564,7 @@
 		border: 0;
 		padding: 0;
 		font: inherit;
-		font-size: 0.8125rem;
+		font-size: var(--text-sm);
 		font-weight: 500;
 		color: var(--accent);
 		cursor: pointer;
@@ -3578,9 +3578,9 @@
 		border-bottom: 1px solid var(--border);
 	}
 	.mirror-row:last-child { border-bottom: none; }
-	.mirror-row-t { margin: 0; font-size: 0.875rem; font-weight: 500; color: var(--ink); }
-	.mirror-row-s { margin: 0.1875rem 0 0; font-size: 0.75rem; color: var(--ink-4); }
-	.mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: 0.875rem; color: var(--ink-4); }
+	.mirror-row-t { margin: 0; font-size: var(--text-md); font-weight: 500; color: var(--ink); }
+	.mirror-row-s { margin: 0.1875rem 0 0; font-size: var(--text-xs); color: var(--ink-4); }
+	.mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: var(--text-md); color: var(--ink-4); }
 	/* V1: Overview Vault rows — the whole row is the drill-in (opens the
 	   vault panel); lock icon + per-file pill carry the state. Values
 	   match the dashboard Overview's Vault card (D1) exactly. */

@@ -1085,7 +1085,7 @@
     }
 
     .eyebrow {
-        font-size: 0.6875rem;
+        font-size: var(--text-2xs);
         font-weight: 600;
         letter-spacing: 0.14em;
         text-transform: uppercase;
@@ -1096,7 +1096,7 @@
 
     .settings-header h1 {
         font-family: 'Inter', sans-serif;
-        font-size: 1.5rem;
+        font-size: var(--text-2xl);
         font-weight: 700;
         letter-spacing: -0.025em;
         color: var(--ink);
@@ -1104,7 +1104,7 @@
     }
 
     .lede {
-        font-size: 1rem;
+        font-size: var(--text-lg);
         color: var(--ink-3);
         margin: 0;
         font-family: 'Inter', sans-serif;
@@ -1129,7 +1129,7 @@
 
     .plan-name {
         font-family: 'Inter', sans-serif;
-        font-size: 1.25rem;
+        font-size: var(--text-xl);
         font-weight: 600;
         letter-spacing: -0.02em;
         color: var(--ink);
@@ -1137,19 +1137,19 @@
     }
 
     .plan-price {
-        font-size: 1.125rem;
+        font-size: var(--text-2lg);
         color: var(--ink-2);
         margin: 0.25rem 0 0;
         font-family: 'Inter', sans-serif;
     }
 
     .plan-price span {
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         color: var(--ink-3);
     }
 
     .plan-price.muted {
-        font-size: 0.9375rem;
+        font-size: var(--text-base);
         color: var(--ink-3);
     }
 
@@ -1163,7 +1163,7 @@
 
     .status-badge {
         border-radius: 9999px;
-        font-size: 0.75rem;
+        font-size: var(--text-xs);
         font-weight: 600;
         padding: 0.3rem 0.8rem;
         font-family: 'Inter', sans-serif;
@@ -1171,7 +1171,7 @@
 
     .founding-badge {
         border-radius: 9999px;
-        font-size: 0.75rem;
+        font-size: var(--text-xs);
         font-weight: 600;
         padding: 0.3rem 0.8rem;
         font-family: 'Inter', sans-serif;
@@ -1181,7 +1181,7 @@
 
     .take-rate,
     .renews {
-        font-size: 0.8125rem;
+        font-size: var(--text-sm);
         color: var(--ink-3);
         font-family: 'Inter', sans-serif;
     }
@@ -1232,7 +1232,7 @@
     }
 
     .plan-change-note {
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         color: var(--ink-3);
         line-height: 1.6;
         margin: 0;
@@ -1275,23 +1275,23 @@
     }
 
     .plan-option-name {
-        font-size: 0.9375rem;
+        font-size: var(--text-base);
         font-weight: 600;
         color: var(--ink);
     }
 
     .plan-option-price {
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         color: var(--ink-2);
     }
 
     .plan-option-price span {
         color: var(--ink-3);
-        font-size: 0.75rem;
+        font-size: var(--text-xs);
     }
 
     .plan-option-tag {
-        font-size: 0.6875rem;
+        font-size: var(--text-2xs);
         font-weight: 600;
         letter-spacing: 0.06em;
         text-transform: uppercase;
@@ -1300,7 +1300,7 @@
     }
 
     .plan-option-delta {
-        font-size: 0.8125rem;
+        font-size: var(--text-sm);
         color: var(--ink-3);
         margin-top: 0.25rem;
     }
@@ -1315,7 +1315,7 @@
     }
 
     .plan-option-note {
-        font-size: 0.8125rem;
+        font-size: var(--text-sm);
         color: var(--ink-3);
         margin-top: 0.25rem;
     }
@@ -1341,7 +1341,7 @@
 
     .plan-review-line {
         margin: 0;
-        font-size: 0.9375rem;
+        font-size: var(--text-base);
         color: var(--ink-2);
         line-height: 1.6;
         font-family: 'Inter', sans-serif;
@@ -1355,7 +1355,7 @@
 
     .plan-review-amount {
         margin: 0;
-        font-size: 1.25rem;
+        font-size: var(--text-xl);
         font-weight: 700;
         color: var(--ink);
         font-family: 'Inter', sans-serif;
@@ -1378,7 +1378,7 @@
     }
 
     .field-label {
-        font-size: 0.75rem;
+        font-size: var(--text-xs);
         font-weight: 600;
         letter-spacing: 0.06em;
         text-transform: uppercase;
@@ -1396,7 +1396,7 @@
 
     .panel h2 {
         font-family: 'Inter', sans-serif;
-        font-size: 1.25rem;
+        font-size: var(--text-xl);
         font-weight: 600;
         letter-spacing: -0.015em;
         color: var(--ink);
@@ -1410,28 +1410,28 @@
         flex: none; width: 2.5rem; height: 2.5rem; border-radius: 0.625rem;
         background: var(--int-brand, var(--surface-3)); color: #fff;
         display: grid; place-items: center;
-        font-size: 1.0625rem; font-weight: 700; letter-spacing: 0;
+        font-size: var(--text-2lg); font-weight: 700; letter-spacing: 0;
     }
     .int-mark-req { background: var(--surface-3); color: var(--ink); font-weight: 600; }
     .int-id { flex: 1; min-width: 0; }
     .int-id h2 { margin: 0; }
-    .int-job { margin: 0.25rem 0 0; font-size: 0.875rem; line-height: 1.5; color: var(--ink-3); }
+    .int-job { margin: 0.25rem 0 0; font-size: var(--text-md); line-height: 1.5; color: var(--ink-3); }
     .int-status { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0.3125rem; }
     .int-chip {
-        font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase;
+        font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase;
         color: var(--ink-3); border: 1px solid var(--border-2); border-radius: 999px;
         padding: 0.25rem 0.625rem; white-space: nowrap;
     }
     .int-chip.on { color: var(--ok); border-color: var(--ok); }
-    .int-account { font-size: 0.75rem; color: var(--ink-4); white-space: nowrap; }
+    .int-account { font-size: var(--text-xs); color: var(--ink-4); white-space: nowrap; }
     .int-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
     .int-perms {
         margin: 1rem 0 0; padding-top: 0.875rem; border-top: 1px solid var(--border);
-        font-size: 0.8125rem; line-height: 1.55; color: var(--ink-3);
+        font-size: var(--text-sm); line-height: 1.55; color: var(--ink-3);
     }
 
     .panel-lede {
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         color: var(--ink-3);
         line-height: 1.6;
         margin: 0 0 1.25rem;
@@ -1463,7 +1463,7 @@
         background: linear-gradient(135deg, #0ea5e9, #6366f1);
         color: var(--ink);
         font-weight: 700;
-        font-size: 1.75rem;
+        font-size: var(--text-3xl);
         font-family: 'Inter', sans-serif;
     }
 
@@ -1498,20 +1498,20 @@
     }
 
     .usage-label {
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         color: var(--ink-3);
         font-family: 'Inter', sans-serif;
     }
 
     .usage-value {
-        font-size: 0.9375rem;
+        font-size: var(--text-base);
         font-weight: 600;
         color: var(--ink);
         font-family: 'Inter', sans-serif;
     }
 
     .usage-note {
-        font-size: 0.8125rem;
+        font-size: var(--text-sm);
         color: var(--ink-4);
         margin: 0.5rem 0 0;
         font-family: 'Inter', sans-serif;
@@ -1556,7 +1556,7 @@
     }
 
     .preview-caption {
-        font-size: 0.75rem;
+        font-size: var(--text-xs);
         font-weight: 600;
         letter-spacing: 0.08em;
         text-transform: uppercase;
@@ -1589,7 +1589,7 @@
         align-items: center;
         justify-content: center;
         font-weight: 700;
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         color: var(--ink);
         font-family: 'Inter', sans-serif;
     }
@@ -1603,7 +1603,7 @@
     }
 
     .preview-name {
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-weight: 600;
         color: var(--ink);
         font-family: 'Inter', sans-serif;
@@ -1627,7 +1627,7 @@
         align-self: flex-start;
         padding: 0.5rem 1rem;
         border-radius: var(--radius-control);
-        font-size: 0.8125rem;
+        font-size: var(--text-sm);
         font-weight: 600;
         color: var(--ink);
         font-family: 'Inter', sans-serif;
@@ -1641,7 +1641,7 @@
     }
 
     label {
-        font-size: 0.8125rem;
+        font-size: var(--text-sm);
         font-weight: 500;
         color: var(--ink-3);
         font-family: 'Inter', sans-serif;
@@ -1654,7 +1654,7 @@
         border: 1px solid var(--border);
         border-radius: var(--radius-control);
         padding: 0.625rem 0.875rem;
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-family: 'Inter', sans-serif;
         color: var(--ink);
         outline: none;
@@ -1708,7 +1708,7 @@
         border: 1px solid var(--border);
         border-radius: var(--radius-control);
         padding: 0.625rem 0.875rem;
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-family: 'Inter', sans-serif;
         color: var(--ink);
         outline: none;
@@ -1741,13 +1741,13 @@
     }
 
     .info-label {
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         color: var(--ink-3);
         font-family: 'Inter', sans-serif;
     }
 
     .info-value {
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-weight: 500;
         color: var(--ink);
         font-family: 'Inter', sans-serif;
@@ -1763,7 +1763,7 @@
         border-bottom: 1px solid var(--border);
     }
     .whitelabel-form { margin-top: 1.5rem; border-top: 1px solid var(--border); padding-top: 0.5rem; }
-    .upsell-note { font-size: 0.875rem; color: var(--ink-3); margin: 1rem 0 0; }
+    .upsell-note { font-size: var(--text-md); color: var(--ink-3); margin: 1rem 0 0; }
 
     .toggle-text {
         display: flex;
@@ -1772,14 +1772,14 @@
     }
 
     .toggle-title {
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-weight: 500;
         color: var(--ink);
         font-family: 'Inter', sans-serif;
     }
 
     .toggle-desc {
-        font-size: 0.8125rem;
+        font-size: var(--text-sm);
         color: var(--ink-3);
         font-family: 'Inter', sans-serif;
         line-height: 1.4;
@@ -1805,7 +1805,7 @@
         gap: 0.5rem;
         padding: 0.625rem 1.25rem;
         border-radius: var(--radius-control);
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-weight: 500;
         font-family: 'Inter', sans-serif;
         cursor: pointer;
@@ -1839,7 +1839,7 @@
     }
 
     .btn-subscribe-cta {
-        font-size: 1rem;
+        font-size: var(--text-lg);
         font-weight: 600;
         padding: 0.875rem 2rem;
         box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
@@ -1858,7 +1858,7 @@
     .banner {
         padding: 0.75rem 1rem;
         border-radius: var(--radius-control);
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-family: 'Inter', sans-serif;
         margin-bottom: 1rem;
     }
@@ -1876,7 +1876,7 @@
     }
 
     .form-error {
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         color: var(--err);
         margin-top: 0.75rem;
         font-family: 'Inter', sans-serif;
@@ -1899,7 +1899,7 @@
         display: flex;
         flex-direction: column;
         gap: 0.375rem;
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         color: var(--ink-2);
         font-family: 'Inter', sans-serif;
     }
@@ -1909,7 +1909,7 @@
         border-radius: var(--radius-control);
         color: var(--ink);
         padding: 0.625rem 0.75rem;
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-family: 'Inter', sans-serif;
         transition: border-color var(--dur-pop) var(--ease-out), box-shadow var(--dur-pop) var(--ease-out);
     }
@@ -1925,7 +1925,7 @@
         color: var(--err);
         padding: 0.625rem 1.25rem;
         border-radius: var(--radius-control);
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-weight: 600;
         font-family: 'Inter', sans-serif;
         cursor: pointer;
@@ -1953,7 +1953,7 @@
         }
 
         .plan-name {
-            font-size: 1.5rem;
+            font-size: var(--text-2xl);
         }
     }
 
@@ -1962,7 +1962,7 @@
         align-items: center;
         gap: 0.5rem;
         margin-bottom: 1.5rem;
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-weight: 600;
         color: var(--ink-3);
         text-decoration: none;

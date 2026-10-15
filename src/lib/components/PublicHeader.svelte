@@ -55,7 +55,7 @@
         text-decoration: none;
         color: var(--ink);
         font-weight: 600;
-        font-size: 1rem;
+        font-size: var(--text-lg);
         letter-spacing: -0.01em;
     }
     .theme-toggle {
