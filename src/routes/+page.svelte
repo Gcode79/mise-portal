@@ -436,12 +436,7 @@
 				<a class="btn btn-pri" href="/signup?plan=studio">Choose Studio</a>
 			</div>
 			<div class="plan">
-				{#if data.whitelabelLive}
-					<h3>White-Label</h3>
-				{:else}
-					<span class="tag">COMING SOON</span>
-					<h3>White-Label</h3>
-				{/if}
+				<h3>White-Label</h3>
 				<p class="for">For studios that want it to look like theirs.</p>
 				<p class="price"><span use:countup={{ value: 99, format: (n) => `$${n}` }}>$99</span><small>/month</small></p>
 				<ul>
