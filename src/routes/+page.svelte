@@ -261,12 +261,13 @@
 	<div class="hero-scrim" aria-hidden="true"></div>
 	<div class="wrap hero-wrap">
 		<div class="hero-copy">
-			<span class="eyebrow" use:reveal>BUILT FOR CREATIVE STUDIOS</span>
-			<h1 use:reveal={{ delay: 140 }}>The client portal creative studios deserve.</h1>
-			<p class="hero-sub" use:reveal={{ delay: 280 }}>Bookings, contracts, payments, and client files — one calm workspace, from first hello to final delivery.</p>
+			<span class="eyebrow" use:reveal>EVERYTHING IN ITS PLACE</span>
+			<h1 use:reveal={{ delay: 140 }}>The client portal <em class="grad">creative studios</em> deserve.</h1>
+			<p class="tagline" use:reveal={{ delay: 210 }}>Your work. Your terms. Your vault.</p>
+			<p class="hero-sub" use:reveal={{ delay: 280 }}>Your clients review and approve the work. Final deliverables stay locked until payment clears — then release automatically. Live now — no client logins, just a magic link.</p>
 			<div class="cta-row" use:reveal={{ delay: 420 }}>
 				<a class="btn hero-cta-pri" href="/signup">Get started</a>
-				<a class="btn hero-cta-sec" href="#product">See how it works</a>
+				<a class="btn hero-cta-sec" href="#pricing">See plans</a>
 			</div>
 			<p class="hero-micro" use:reveal={{ delay: 560 }}>7-day free trial · Card required upfront · Cancel anytime</p>
 		</div>
@@ -702,7 +703,8 @@
 	.hero-scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6, 8, 14, 0.78) 0%, rgba(6, 8, 14, 0.55) 34%, rgba(6, 8, 14, 0) 62%); }
 	.hero-wrap { position: relative; z-index: 2; height: 100%; display: flex; align-items: center; }
 	.hero-copy { max-width: 620px; }
-	.hero-sub { font-size: 1.19rem; line-height: 1.55; color: rgba(245, 242, 236, 0.88); max-width: 520px; margin-top: 1.5rem; }
+	.tagline { font-family: 'Fraunces', serif; font-style: italic; font-size: 1.3rem; color: var(--gold); margin-top: 0.9rem; }
+	.hero-sub { font-size: 1.19rem; line-height: 1.55; color: rgba(245, 242, 236, 0.88); max-width: 520px; margin-top: 1.1rem; }
 	.hero-micro { font-size: 0.875rem; color: rgba(245, 242, 236, 0.66); margin-top: 1.25rem; }
 	.hero-cta-pri { background: var(--cream); color: var(--coal); border-radius: 999px; padding: 0.875rem 1.75rem; font-size: 1.03rem; }
 	.hero-cta-sec { background: transparent; color: var(--cream); border: 1px solid rgba(245, 242, 236, 0.55); border-radius: 999px; padding: 0.875rem 1.75rem; font-size: 1.03rem; }
