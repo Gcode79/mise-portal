@@ -34,7 +34,7 @@ describe('landing L1 — bindings preserved (audit inventory)', () => {
 		assert.equal((home.match(/href="\/signup"/g) || []).length, 3);
 	});
 	it('hero H1 and the #pricing anchor survive', () => {
-		assert.ok(home.includes('The client portal <em class="grad">creative studios</em> deserve.'), 'hero H1 verbatim incl. grad span');
+		assert.ok(home.includes('The client portal creative studios deserve.'), 'hero H1 verbatim (approved hero mock, 2026-10-15: no grad span — the overlay H1 is ungradiented cream)');
 		assert.ok(home.includes('id="pricing"'));
 	});
 	it('CP-1: no invented previews line anywhere', () => {
