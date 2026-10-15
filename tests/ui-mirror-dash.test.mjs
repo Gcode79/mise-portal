@@ -34,12 +34,14 @@ describe('dashboard alignment — composition (demo surface 1)', () => {
 		assert.match(dash, /\.da-stat\.hero \{ background: var\(--ok\); border-color: var\(--ok\); \}/);
 	});
 	it('insight cards are our action items with their real Review destination', () => {
-		assert.match(dash, /actionItems\.slice\(0, 4\)/);
+		assert.match(dash, /insightItems = actionItems\.filter\(\(i\) => i\.type !== 'overdue_invoice'\)/); // Q2-2: per-invoice cards retired from the strip (Action required owns them); insight cards carry the rest
 		assert.match(dash, /<a class="da-outline" href=\{`\/project\/\$\{item\.projectId\}`\}>Review<\/a>/);
 	});
 	it('Project Workspace: search bound to the same filter state, rows link direct (P1)', () => {
 		assert.match(dash, /<h2>Project Workspace<\/h2>/);
-		assert.match(dash, /<input type="search" bind:value=\{searchTerm\}/);
+		assert.doesNotMatch(dash, /da-search|<input type="search" bind:value=\{searchTerm\}/); // Q2-1: the sidebar search is the single home; the workspace input is removed
+		assert.match(sidebar, /placeholder="Search projects…"/);
+		assert.match(dash, /visibleProjects = \$derived\(\s*searchTerm\.trim\(\)/); // the list still filters from the sidebar-driven term (?q= seed)
 		assert.match(dash, /<a class="da-row" href=\{`\/project\/\$\{p\.id\}`\}>/);
 		assert.match(dash, /<a class="da-new" href="\/dashboard\/new">\+ New project<\/a>/);
 	});
@@ -66,7 +68,7 @@ describe('PR #75 — production-shape regressions', () => {
 		assert.match(dashServer, /id: `contract-\$\{c\.id\}`,\s*type: 'unsigned_contract'/);
 	});
 	it('the insight cards key on item.id — never on project+title', () => {
-		assert.match(dash, /\{#each actionItems\.slice\(0, 4\) as item \(item\.id\)\}/);
+		assert.match(dash, /\{#each insightItems\.slice\(0, money && money\.overdueCount > 0 \? 3 : 4\) as item \(item\.id\)\}/); // Q2-2: strip iterates the de-duplicated insight list, still keyed on item.id
 		assert.doesNotMatch(dash, /item\.projectId \+ item\.title/);
 	});
 	it('fixture: two overdue invoices, SAME project and SAME title, still key uniquely', () => {

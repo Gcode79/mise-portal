@@ -338,8 +338,16 @@
                     <div class="da-stat"><strong>{formatMoney(money.recoveredCents)}</strong><p>Recovered by Mise</p></div>
                 </div>
                 {#if actionItems && actionItems.length > 0}
+                    {@const insightItems = actionItems.filter((i) => i.type !== 'overdue_invoice')}
                     <div class="da-insights">
-                        {#each actionItems.slice(0, 4) as item (item.id)}
+                        {#if money && money.overdueCount > 0}
+                            <div class="da-insight da-high">
+                                <p class="da-insight-t">Overdue invoices</p>
+                                <p class="da-insight-s">{money.overdueCount} unpaid — {formatMoney(money.overdueCents)} outstanding</p>
+                                <a class="da-outline" href="#action-required">Review</a>
+                            </div>
+                        {/if}
+                        {#each insightItems.slice(0, money && money.overdueCount > 0 ? 3 : 4) as item (item.id)}
                             <div class="da-insight" class:da-high={item.priority === 'high'}>
                                 <p class="da-insight-t">{item.title}</p>
                                 <p class="da-insight-s">{item.detail}</p>
@@ -352,9 +360,6 @@
                     <div class="mirror-card-h da-card-h">
                         <h2>Project Workspace</h2>
                         <a class="da-new" href="/dashboard/new">+ New project</a>
-                    </div>
-                    <div class="da-search">
-                        <input type="search" bind:value={searchTerm} placeholder="Search projects" aria-label="Search projects" />
                     </div>
                     {#if visibleProjects.length === 0}
                         <p class="mirror-empty">{projects.length === 0 ? 'No projects yet.' : 'No projects match your search.'}</p>
@@ -464,7 +469,7 @@
              (Manage billing / Export taxes / plan badge) lives in
              the welcome header and is untouched. -->
         {#if isAgency && actionItems && actionItems.length > 0}
-            <section class="action-inbox" aria-label="Action required">
+            <section class="action-inbox" id="action-required" aria-label="Action required">
                 <h2 class="section-title">Action required</h2>
                 <ul class="action-list">
                     {#each actionItems as item}
@@ -815,8 +820,6 @@
     .da-outline:hover { border-color: var(--ink-4); }
     .da-card-h { display: flex; align-items: center; justify-content: space-between; }
     .da-new { font-size: 0.8125rem; font-weight: 600; color: #0A0A0E; background: var(--ok); border-radius: var(--radius-control); padding: 0.375rem 0.8125rem; text-decoration: none; }
-    .da-search { padding: 0.875rem 1.25rem; border-bottom: 1px solid var(--border); }
-    .da-search input { width: 100%; font: inherit; font-size: 0.875rem; color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.5rem 0.75rem; }
     .da-row { display: flex; align-items: center; gap: 0.875rem; padding: 0.8125rem 1.25rem; border-bottom: 1px solid var(--border); text-decoration: none; color: inherit; }
     .da-row:last-child { border-bottom: none; }
     .da-row:hover { background: var(--surface-2); }
