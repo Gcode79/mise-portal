@@ -475,13 +475,7 @@
 	</div>
 </section>
 
-<section class="switch" id="switch">
-	<div class="wrap" use:reveal>
-		<p class="kicker">SWITCHING</p>
-		<h2>Bring your mess. <em>Leave</em> with a system.</h2>
-		<p class="lede">No migration project, no export rituals. Download your files from Drive or Dropbox, drag them into your vault, and send each client a magic link — you can be running the same afternoon. Your clients install nothing; they open a link.</p>
-	</div>
-</section>
+
 
 <section class="faq" id="faq">
 	<div class="wrap" use:reveal>
@@ -589,8 +583,10 @@
 <section class="final">
 	<div class="wrap" use:reveal>
 		<img src="/images/mise-tunnel-mark.png" alt="Mise" width="72" height="72" />
-		<h2>Ready when <em>you</em> are.</h2>
-		<p class="lede" style="margin-bottom:2rem">Start today with founding pricing — lock the 3% rate for life.</p>
+		<div class="final-copy">
+			<h2>Ready when <em>you</em> are.</h2>
+			<p class="lede">Start today with founding pricing — lock the 3% rate for life.</p>
+		</div>
 		<a class="btn btn-pri" href="/signup">Get started</a>
 	</div>
 </section>
@@ -888,8 +884,6 @@
 	.fee-math p:last-child { margin-bottom: 0; }
 
 	/* Switching */
-	.switch { padding: 3rem 0; }
-	.switch .lede { max-width: 640px; }
 
 	/* Meet the vault */
 	.vault { padding: 3.5rem 0; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
@@ -906,7 +900,13 @@
 	.vault-image { width: 100%; max-width: 480px; height: auto; border-radius: 16px; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2); object-fit: cover; }
 
 	/* Who it's not for */
-	.notfor { padding: 3rem 0; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
+	.notfor { padding: 1.75rem 0; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
+	@media (min-width: 861px) {
+		.notfor .wrap { display: grid; grid-template-columns: 0.85fr 1.15fr; column-gap: 3.5rem; align-items: start; }
+		.notfor .kicker { grid-column: 1; }
+		.notfor h2 { grid-column: 1; }
+		.notfor .lede { grid-column: 2; grid-row: 1 / span 2; }
+	}
 	.notfor .lede { max-width: 660px; }
 
 	/* Founding studios */
@@ -946,8 +946,16 @@
 	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 	/* Final CTA */
-	.final { text-align: center; padding: 2.5rem 0 3.5rem; }
+	.final { text-align: center; padding: 1.75rem 0 2rem; }
 	.final img { width: 72px; height: 72px; margin-bottom: 1.5rem; }
+	.final-copy .lede { margin-left: auto; margin-right: auto; }
+	@media (min-width: 861px) {
+		.final .wrap { display: flex; align-items: center; gap: 2.5rem; text-align: left; }
+		.final img { width: 56px; height: 56px; margin-bottom: 0; flex: none; }
+		.final-copy { flex: 1; }
+		.final-copy .lede { margin-left: 0; margin-right: 0; }
+		.final .btn { flex: none; }
+	}
 
 	/* Footer */
 	footer { border-top: 1px solid rgba(125, 211, 252, 0.1); padding: 2.5rem 0 1.5rem; }
