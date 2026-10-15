@@ -22,7 +22,7 @@ describe('landing L2 — consolidation', () => {
 	});
 	it('the #product anchor survives on the stage (nav + footer link to it)', () => {
 		assert.ok(home.includes('<section class="stage" id="product">'));
-		assert.equal((home.match(/href="#product"/g) || []).length, 2, 'nav + footer — the hero CTA points at #pricing (live copy restored per the 2026-10-15 copy ruling)');
+		assert.equal((home.match(/href="#product"/g) || []).length, 3, 'nav + footer + the hero “See how it works” CTA — hero-preview2 replication (Joshua, 2026-10-15)');
 	});
 	it('stepper carries the three brief labels in order', () => {
 		const a = stage.indexOf('1. Approve Contract');
@@ -86,6 +86,6 @@ describe('landing L2 — laws', () => {
 	});
 	it('signup CTA census unchanged (3) and hero H1 verbatim', () => {
 		assert.equal((home.match(/href="\/signup"/g) || []).length, 3);
-		assert.ok(home.includes('The client portal <em class="grad">creative studios</em> deserve.'), 'hero H1 verbatim — live copy restored per the 2026-10-15 copy ruling (the mock governs composition only; the trial microline is its sole copy addition)');
+		assert.ok(home.includes('The client portal creative studios deserve.'), 'hero H1 verbatim — hero-preview2 replication (Joshua, 2026-10-15: the preview governs copy + composition; flat H1, no gradient span)');
 	});
 });
