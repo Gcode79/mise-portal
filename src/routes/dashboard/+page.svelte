@@ -320,7 +320,7 @@
                  the legacy dashboard below is untouched. -->
             <section class="mirror-overview" aria-label="Studio overview">
                 <div class="da-head">
-                    <h1 class="da-title">{userProfile?.studio_name || 'Mise Portal'}</h1>
+                    <p class="da-title">{userProfile?.studio_name || 'Mise Portal'}</p>
                     <nav class="da-tabs" aria-label="Workspace">
                         <span class="da-tab active" aria-current="page">Projects</span>
                         {#if activeProject}
@@ -819,7 +819,7 @@
     .da-outline { font-size: 0.75rem; font-weight: 600; color: var(--ink); text-decoration: none; border: 1px solid var(--border-2); border-radius: var(--radius-control); padding: 0.3125rem 0.75rem; }
     .da-outline:hover { border-color: var(--ink-4); }
     .da-card-h { display: flex; align-items: center; justify-content: space-between; }
-    .da-new { font-size: 0.8125rem; font-weight: 600; color: #0A0A0E; background: var(--ok); border-radius: var(--radius-control); padding: 0.375rem 0.8125rem; text-decoration: none; }
+    .da-new { font-size: 0.8125rem; font-weight: 600; color: #06121f; background: var(--accent); border-radius: var(--radius-control); padding: 0.375rem 0.8125rem; text-decoration: none; }
     .da-row { display: flex; align-items: center; gap: 0.875rem; padding: 0.8125rem 1.25rem; border-bottom: 1px solid var(--border); text-decoration: none; color: inherit; }
     .da-row:last-child { border-bottom: none; }
     .da-row:hover { background: var(--surface-2); }
@@ -870,8 +870,8 @@
     /* Outstanding balance (client): impossible-to-miss payment CTA. */
     .outstanding-balance {
         padding: 1.25rem 1.5rem; border-radius: 14px; margin-bottom: 1.5rem;
-        border: 1px solid rgba(99, 102, 241, 0.35);
-        background: linear-gradient(180deg, rgba(99, 102, 241, 0.10), rgba(255,255,255,0.02));
+        border: 1px solid rgba(14, 165, 233, 0.35);
+        background: linear-gradient(180deg, rgba(14, 165, 233, 0.10), rgba(255,255,255,0.02));
     }
     .outstanding-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
     .outstanding-header h2 { margin: 0 0 0.25rem; font-size: 1.125rem; font-weight: 700; color: var(--ink); }
@@ -888,12 +888,12 @@
     .outstanding-meta { font-size: 0.8125rem; color: var(--ink-3); }
     .checkout-error { color: var(--err); font-size: 0.875rem; margin: 0 0 0.75rem; }
 
-    .onboarding-drive { margin-bottom: 1.5rem; border-color: rgba(99, 102, 241, 0.28); background: linear-gradient(180deg, rgba(99, 102, 241, 0.07), rgba(255,255,255,0.015)); }
+    .onboarding-drive { margin-bottom: 1.5rem; border-color: rgba(14, 165, 233, 0.28); background: linear-gradient(180deg, rgba(14, 165, 233, 0.07), rgba(255,255,255,0.015)); }
     .onboarding-head { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-bottom: 1rem; }
     .onboarding-head h2 { margin: 0 0 0.25rem; font-size: 1rem; font-weight: 600; color: var(--ink); }
     .onboarding-head p { margin: 0; font-size: 0.8125rem; color: var(--ink-3); }
     .onboarding-bar { flex: 1; max-width: 280px; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
-    .onboarding-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #7DD3FC, #6366F1); transition: width 0.4s ease; }
+    .onboarding-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #7DD3FC, #0EA5E9); transition: width 0.4s ease; }
     .onboarding-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .onboarding-steps li { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0.25rem; border-bottom: 1px solid var(--border); }
     .onboarding-steps li:last-child { border-bottom: none; }
@@ -901,8 +901,8 @@
     .onboarding-steps li.done .step-check { background: var(--ok); border-color: var(--ok); color: #06121f; }
     .onboarding-steps li.done .step-label { color: var(--ink-3); text-decoration: line-through; }
     .step-label { font-size: 0.875rem; color: var(--ink-2); flex: 1; }
-    .onboarding-steps li.next { background: linear-gradient(90deg, rgba(99, 102, 241, 0.08), transparent); }
-    .onboarding-steps li.next .step-check { border-color: #6366F1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }
+    .onboarding-steps li.next { background: linear-gradient(90deg, rgba(14, 165, 233, 0.08), transparent); }
+    .onboarding-steps li.next .step-check { border-color: #0EA5E9; box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.2); }
     .step-cta { font-size: 0.8125rem; font-weight: 600; color: var(--accent); text-decoration: none; white-space: nowrap; transition: color 0.15s var(--ease-out); }
     .step-cta:hover { color: var(--ink); }
     .step-cta:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
@@ -1001,7 +1001,7 @@
     .workspace-meta { display: flex; flex-direction: column; gap: 0.375rem; }
     .meta-item { font-size: 0.8125rem; color: var(--ink-3); display: flex; align-items: center; gap: 0.375rem; }
     .meta-dot { width: 6px; height: 6px; border-radius: 50%; }
-    .meta-dot.active { background: var(--ok); box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
+    .meta-dot.active { background: var(--ok); box-shadow: 0 0 8px rgba(74, 222, 128, 0.4); }
 
     .quick-nav { margin-top: auto; }
     .quick-nav-link { font-size: 0.875rem; font-weight: 500; color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 0.25rem; transition: color 0.15s var(--ease-out); border-radius: 4px; }
@@ -1143,7 +1143,7 @@
     .timeline-item { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.625rem 0; border-bottom: 1px solid var(--border); }
     .timeline-band + .timeline-item { padding-top: 0.25rem; }
     .timeline-item:last-child { border-bottom: none; }
-    .timeline-marker { width: 8px; height: 8px; border-radius: 50%; background: #6366F1; margin-top: 0.375rem; flex-shrink: 0; }
+    .timeline-marker { width: 8px; height: 8px; border-radius: 50%; background: #0EA5E9; margin-top: 0.375rem; flex-shrink: 0; }
     .timeline-content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
     .timeline-desc { font-size: 0.8125rem; color: var(--ink); margin: 0; line-height: 1.5; }
     .timeline-time { font-size: 0.75rem; color: var(--ink-4); font-family: var(--font-mono); cursor: default; }
