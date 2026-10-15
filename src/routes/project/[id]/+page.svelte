@@ -1030,7 +1030,12 @@
 					<button type="button" class="mirror-link" onclick={() => openMirrorTab('invoices')}>View all</button>
 				</div>
 				{#if overviewRecentInvoices.length === 0}
-					<p class="mirror-empty">No invoices yet.</p>
+					<div class="mirror-empty-row">
+						<p class="mirror-empty">No invoices yet.</p>
+						{#if data.canIssueInvoice}
+							<button type="button" class="btn-brand btn-sm" onclick={() => openMirrorTab('invoices')}>Issue invoice</button>
+						{/if}
+					</div>
 				{:else}
 					{#each overviewRecentInvoices as inv}
 						<div class="mirror-row">
@@ -1049,7 +1054,12 @@
 					<button type="button" class="mirror-link" onclick={() => openMirrorTab('vault')}>Open files</button>
 				</div>
 				{#if overviewVaultFiles.length === 0}
-					<p class="mirror-empty">No files yet.</p>
+					<div class="mirror-empty-row">
+						<p class="mirror-empty">No files yet.</p>
+						{#if data.canManageProject}
+							<button type="button" class="btn-brand btn-sm" onclick={() => openMirrorTab('vault')}>Upload to vault</button>
+						{/if}
+					</div>
 				{:else}
 					{#each overviewVaultPreview as f (f.id)}
 						<button type="button" class="mirror-row mirror-file-row" onclick={() => openMirrorTab('vault')}>
@@ -3583,6 +3593,8 @@
 	.mirror-row-t { margin: 0; font-size: 0.875rem; font-weight: 500; color: var(--ink); }
 	.mirror-row-s { margin: 0.1875rem 0 0; font-size: 0.75rem; color: var(--ink-4); }
 	.mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: 0.875rem; color: var(--ink-4); }
+	.mirror-empty-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-right: 1.25rem; }
+	.mirror-empty-row .mirror-empty { padding-right: 0; }
 	/* V1: Overview Vault rows — the whole row is the drill-in (opens the
 	   vault panel); lock icon + per-file pill carry the state. Values
 	   match the dashboard Overview's Vault card (D1) exactly. */
