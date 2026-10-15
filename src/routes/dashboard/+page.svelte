@@ -320,7 +320,7 @@
                  the legacy dashboard below is untouched. -->
             <section class="mirror-overview" aria-label="Studio overview">
                 <div class="da-head">
-                    <h1 class="da-title">{userProfile?.studio_name || 'Mise Portal'}</h1>
+                    <p class="da-title">{userProfile?.studio_name || 'Mise Portal'}</p>
                     <nav class="da-tabs" aria-label="Workspace">
                         <span class="da-tab active" aria-current="page">Projects</span>
                         {#if activeProject}

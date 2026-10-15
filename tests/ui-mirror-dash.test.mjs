@@ -19,7 +19,7 @@ const sidebar = await readFile(new URL('../src/lib/components/AppSidebar.svelte'
 
 describe('dashboard alignment — composition (demo surface 1)', () => {
 	it('title + tab row: Projects active, the rest act on the featured project', () => {
-		assert.match(dash, /<h1 class="da-title">\{userProfile\?\.studio_name \|\| 'Mise Portal'\}<\/h1>/);
+		assert.match(dash, /<p class="da-title">\{userProfile\?\.studio_name \|\| 'Mise Portal'\}<\/p>/); // VH-3 (audit #4): wordmark demoted from h1 — Overview is the page's single H1
 		assert.match(dash, /<span class="da-tab active" aria-current="page">Projects<\/span>/);
 		for (const [hash, label] of [['#messages', 'Messages'], ['#invoices', 'Invoices'], ['#vault', 'Files'], ['#agreements', 'Contracts']]) {
 			assert.match(dash, new RegExp(`href=\{\`/project/\\$\\{activeProject\\.id\\}${hash}\`\\}>${label}<`), `${label} tab targets the featured project's ${hash} panel`);
