@@ -1527,7 +1527,7 @@
     .meter-fill {
         height: 100%;
         border-radius: var(--radius-control);
-        background: linear-gradient(90deg, #7DD3FC, #6366F1);
+        background: linear-gradient(90deg, #7DD3FC, #0EA5E9);
         transition: width var(--dur-modal) var(--ease-out);
     }
 
