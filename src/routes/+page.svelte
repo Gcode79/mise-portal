@@ -68,6 +68,33 @@
 		const vids = /** @type {HTMLVideoElement[]} */ (
 			Array.from(document.querySelectorAll('video[data-vault-video]'))
 		);
+		// Loop window (hero): a video carrying data-loop-start plays its
+		// window on a loop — for the hero, the vault OPENING: measured on
+		// the loop asset, the leaves first separate at 3.0s and the open
+		// hold ends at 8.2s (the doors slam at ~8.25s). Playback starts at
+		// the first-parting beat and wraps back to it, so every cycle shows
+		// the doors parting and the sealed face never rests on screen.
+		vids
+			.filter((v) => v.dataset.loopStart)
+			.forEach((v) => {
+				const start = parseFloat(v.dataset.loopStart || '0');
+				const end = parseFloat(v.dataset.loopEnd || '0');
+				const pin = () => {
+					if (v.currentTime < start - 0.05 || (end > start && v.currentTime >= end)) {
+						v.currentTime = start;
+					}
+				};
+				v.addEventListener('loadedmetadata', pin);
+				v.addEventListener('timeupdate', pin);
+				if (typeof v.requestVideoFrameCallback === 'function') {
+					const tick = () => {
+						pin();
+						v.requestVideoFrameCallback(tick);
+					};
+					v.requestVideoFrameCallback(tick);
+				}
+				if (v.readyState >= 1) pin();
+			});
 		/** @type {IntersectionObserver | null} */
 		let vio = null;
 		if (reduceMotion) {
@@ -255,7 +282,7 @@
 </nav>
 
 <header class="hero">
-	<video class="hero-bg" muted loop playsinline autoplay preload="metadata" poster="/images/mise-vault-paid-first.webp" aria-label="The Mise vault — final files stay sealed until your client pays, then the doors open" data-vault-video>
+	<video class="hero-bg" muted loop playsinline autoplay preload="metadata" poster="/images/mise-vault-parted.webp" data-loop-start="3" data-loop-end="8.2" aria-label="The Mise vault — final files stay sealed until your client pays, then the doors open" data-vault-video>
 		<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
 	</video>
 	<div class="hero-scrim" aria-hidden="true"></div>
@@ -696,9 +723,9 @@
 	.btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 	/* Hero */
-	.hero { position: relative; height: 96vh; min-height: 760px; overflow: hidden; }
+	.hero { position: relative; background: var(--coal); height: 96vh; min-height: 760px; overflow: hidden; }
 	.hero .wrap { max-width: none; padding: 0; }
-	.hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.15) translateX(2.5%); }
+	.hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.22) translateX(11%); }
 	.hero-scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6, 8, 14, 0.78) 0%, rgba(6, 8, 14, 0.55) 34%, rgba(6, 8, 14, 0) 62%); }
 	.hero-wrap { position: relative; z-index: 2; height: 100%; }
 	.hero-copy { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); max-width: 620px; }
