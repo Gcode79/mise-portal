@@ -563,22 +563,22 @@
 </section>
 
 <section class="story" id="story">
-	<div class="wrap" use:reveal>
-		<p class="kicker">WHY "MISE"</p>
-		<h2>Called <em>Mise</em> twice over.</h2>
+	<div class="wrap story-band" use:reveal>
+		<div class="story-head">
+			<p class="kicker">WHY "MISE"</p>
+			<h2>Called <em>Mise</em> twice over.</h2>
+			<p class="fusion">A portal where everything is in its place — <span class="grad">and it's unmistakably yours.</span></p>
+		</div>
 		<div class="story-grid">
 			<div class="story-card">
-				<p class="lang">mise en place</p>
-				<p class="pron">FRENCH · "everything in its place"</p>
+				<div class="card-head"><p class="lang">mise en place</p><p class="pron">FRENCH · "everything in its place"</p></div>
 				<p>The chef's discipline: every ingredient prepared, every tool ready, before the work begins. A portal where nothing is lost, scattered, or buried in an inbox.</p>
 			</div>
 			<div class="story-card">
-				<p class="lang">mise</p>
-				<p class="pron">IRISH · "mish-eh" · "I / me"</p>
+				<div class="card-head"><p class="lang">mise</p><p class="pron">IRISH · "mish-eh" · "I / me"</p></div>
 				<p>The word for self, for identity, for ownership. Your studio's space should never look like someone else's software — it should feel like yours.</p>
 			</div>
 		</div>
-		<p class="fusion">A portal where everything is in its place — <span class="grad">and it's unmistakably yours.</span></p>
 	</div>
 </section>
 
@@ -775,15 +775,18 @@
 		.varrow { transform: rotate(90deg); }}
 
 	/* Story */
-	.story { padding: 2rem 0 1rem; }
+	.story { padding: 1.1rem 0; }
+	.story-band { display: grid; grid-template-columns: 0.85fr 2fr; gap: 2.5rem; align-items: center; }
 	.kicker { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: #0369A1; margin-bottom: 1rem; }
 	h2 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(1.9rem, 4vw, 2.8rem); letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 1rem; }
-	.story-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 1.75rem 0; }
-	.story-card { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 1.5rem; }
-	.story-card .lang { font-family: 'Fraunces', serif; font-style: italic; font-size: 1.5rem; margin-bottom: 0.35rem; }
-	.story-card .pron { font-size: 0.82rem; color: var(--cyan); margin-bottom: 0.9rem; letter-spacing: 0.04em; }
+	.story-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 0; }
+	.story-card { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 0.95rem 1.1rem; }
+	.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 0.55rem; }
+	.story-card .lang { font-family: 'Fraunces', serif; font-style: italic; font-size: 1.3rem; margin: 0; }
+	.story-card .pron { font-size: 0.78rem; color: var(--cyan); margin: 0; letter-spacing: 0.04em; text-align: right; }
 	.story-card p { color: var(--muted); font-size: 0.95rem; }
-	.fusion { text-align: center; font-family: 'Fraunces', serif; font-size: clamp(1.2rem, 2.6vw, 1.6rem); font-style: italic; color: var(--ink); max-width: 640px; margin: 1rem auto 0; line-height: 1.5; }
+	.story-head .fusion { font-family: 'Fraunces', serif; font-size: 1.12rem; font-style: italic; color: var(--ink); margin: 0.8rem 0 0; line-height: 1.5; }
+	.story-head h2 { margin: 0; font-size: clamp(1.9rem, 3vw, 2.3rem); }
 
 	/* Product */
 
@@ -884,19 +887,19 @@
 		.final .btn { flex: none; }}
 
 	/* Footer */
-	footer { border-top: 1px solid rgba(125, 211, 252, 0.1); padding: 2.5rem 0 1.5rem; }
-	.foot-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
+	footer { border-top: 1px solid rgba(125, 211, 252, 0.1); padding: 1.5rem 0 1.1rem; }
+	.foot-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr; gap: 1.75rem; margin-bottom: 1.4rem; }
 	.foot-brand .brand span { font-size: 1.1rem; }
-	.foot-brand p { color: var(--muted); font-size: 0.85rem; font-family: 'Fraunces', serif; font-style: italic; margin: 0.75rem 0 1rem; }
-	.foot-head { display: block; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--foot-hi); margin-bottom: 0.9rem; }
-	.foot-col { display: flex; flex-direction: column; gap: 0.65rem; }
+	.foot-brand p { color: var(--muted); font-size: 0.85rem; font-family: 'Fraunces', serif; font-style: italic; margin: 0.55rem 0 0.7rem; }
+	.foot-head { display: block; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--foot-hi); margin-bottom: 0.65rem; }
+	.foot-col { display: flex; flex-direction: column; gap: 0.5rem; }
 	.foot-col a { color: var(--muted); font-size: 0.9rem; text-decoration: none; transition: color 0.15s var(--ease-out); border-radius: 4px; }
 	.foot-col a:hover { color: var(--cyan); }
 	.foot-col a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 	.social-links { display: flex; gap: 0.9rem; align-items: center; }
 	.social-links a { color: var(--muted); display: inline-flex; transition: color 0.2s; }
 	.social-links a:hover { color: var(--cyan); }
-	.foot-base { border-top: 1px solid var(--foot-border); padding-top: 1.25rem; color: var(--foot-lo); font-size: 0.78rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; }
+	.foot-base { border-top: 1px solid var(--foot-border); padding-top: 0.9rem; color: var(--foot-lo); font-size: 0.78rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; }
 	.foot-entity { color: var(--foot-lo); }
 
 	/* Pricing image styling */
@@ -938,6 +941,7 @@
 	/* Mobile */
 	@media (max-width: 860px) {
 		.story-grid, .plans { grid-template-columns: 1fr; }
+		.story-band { grid-template-columns: 1fr; gap: 1.25rem; }
 		.closing-grid { grid-template-columns: 1fr; gap: 2rem; }
 		.founding-band { flex-direction: column; text-align: center; gap: 1rem; }
 		.watch { padding: 1.5rem 1.25rem; }
