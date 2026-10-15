@@ -238,7 +238,7 @@
         border-radius: 999px;
         line-height: 1.4;
     }
-    .badge-ok { background: rgba(52, 211, 153, 0.15); color: #34d399; }
+    .badge-ok { background: rgba(74, 222, 128, 0.15); color: var(--ok); }
     .badge-pending { background: rgba(251, 191, 36, 0.15); color: #fbbf24; }
     .step-label { font-size: 0.9rem; font-weight: 600; margin: 0; }
     .records { display: grid; gap: 0.5rem; }

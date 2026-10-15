@@ -23,7 +23,10 @@ export async function loadClientPayments(admin, user) {
  }
  return [...rows.values()].sort((a, b) => String(b.paid_at).localeCompare(String(a.paid_at)))
   .slice(0, 20).map((row) => ({
-   id: row.id, amount: row.amount_cents, paidAt: row.paid_at,
+   id: row.id, amount: Number(row.amount_cents), paidAt: row.paid_at,
    projectName: row.projects?.project_name ?? 'Project'
-  }));
+  }))
+  // A history row without a numeric amount renders as a date with no
+  // amount (audit #3, AC-1) — omit it cleanly instead.
+  .filter((row) => Number.isFinite(row.amount));
 }
