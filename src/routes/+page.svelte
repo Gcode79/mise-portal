@@ -50,23 +50,15 @@
 
 	let shareState = $state('');
 
-	// Vault strip living demo (motion treatment 2026-10-09): cycles beats
-	// 1 → 2 → 3 (Locked → Payment clears → Released), 2.8s each. Pauses on
-	// hover and when scrolled out of view; static under reduced motion.
-	let vaultBeat = $state(1);
-	let vaultHover = $state(false);
-	let vaultVisible = $state(true);
-	/** @type {HTMLDivElement|null} */
-	let vaultStripEl = $state(null);
+	// Landing stage (L2): one stateful surface for the whole workflow —
+	// 3 steps x 2 points of view. Paying in the client view flips the
+	// invoice to Paid and releases the vault state in step 3.
+	let stageStep = $state(1);
+	/** @type {'studio' | 'client'} */
+	let stageView = $state('studio');
+	let invoicePaid = $state(false);
 	const reduceMotion =
 		typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-	$effect(() => {
-		if (vaultHover || !vaultVisible || reduceMotion) return;
-		const id = setInterval(() => {
-			vaultBeat = vaultBeat >= 3 ? 1 : vaultBeat + 1;
-		}, 2800);
-		return () => clearInterval(id);
-	});
 	onMount(() => {
 		// Vault loop: driven by visibility, not the autoplay attribute —
 		// deterministic playback, and the 1.6MB only downloads when the
@@ -92,13 +84,7 @@
 		} else {
 			vids.forEach((v) => v.play().catch(() => {}));
 		}
-		if (!vaultStripEl || typeof IntersectionObserver === 'undefined') return;
-		const io = new IntersectionObserver(([e]) => (vaultVisible = e.isIntersecting), {
-			threshold: 0.2
-		});
-		io.observe(vaultStripEl);
 		return () => {
-			io.disconnect();
 			vio?.disconnect();
 		};
 	});
@@ -285,40 +271,6 @@
 	</div>
 </header>
 
-<div class="vault-strip" bind:this={vaultStripEl} data-beat={vaultBeat} role="region" aria-label="How the vault works — animated demo" onmouseenter={() => (vaultHover = true)} onmouseleave={() => (vaultHover = false)}>
-	<div class="wrap">
-		<div class="vault-states">
-			<div class="vstate is-locked">
-				<div class="vicon locked">
-					<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-				</div>
-				<p class="vlabel">Locked</p>
-				<p class="vdesc">Final files secured, awaiting payment</p>
-				<span class="vprog" aria-hidden="true"><span></span></span>
-			</div>
-			<div class="varrow a1" aria-hidden="true">→</div>
-			<div class="vstate is-paying">
-				<div class="vicon paying">
-					<svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
-				</div>
-				<p class="vlabel">Payment clears</p>
-				<p class="vdesc">Client pays through the portal</p>
-				<span class="vprog" aria-hidden="true"><span></span></span>
-			</div>
-			<div class="varrow a2" aria-hidden="true">→</div>
-			<div class="vstate is-open">
-				<div class="vicon open">
-					<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
-					<span class="vrelease" aria-hidden="true"><i></i><i></i><i></i></span>
-				</div>
-				<p class="vlabel">Released</p>
-				<p class="vdesc">Files unlock automatically</p>
-				<span class="vprog" aria-hidden="true"><span></span></span>
-			</div>
-		</div>
-	</div>
-</div>
-
 <section class="notfor" id="notfor">
 	<div class="wrap" use:reveal>
 		<p class="kicker">WHO IT'S NOT FOR</p>
@@ -327,56 +279,104 @@
 	</div>
 </section>
 
-<section class="product" id="product">
+<section class="stage" id="product">
 	<div class="wrap">
 		<p class="kicker" use:reveal>HOW IT WORKS</p>
 		<h2 use:reveal={{ delay: 100 }}>Convenient for creator and client.</h2>
-		<div class="steps">
-			<div class="step" use:reveal>
-				<div class="icon">
-					<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-				</div>
-				<p class="n">01</p>
-				<h3>Every client, sealed off</h3>
-				<p>One link per client, each in their own workspace. They see only their work — never your other clients, never your internals.</p>
+		<div class="stage-bar" use:reveal>
+			<div class="stepper" role="tablist" aria-label="The workflow, step by step">
+				<button type="button" class="stage-tab" class:active={stageStep === 1} role="tab" aria-selected={stageStep === 1} onclick={() => (stageStep = 1)}>1. Approve Contract</button>
+				<button type="button" class="stage-tab" class:active={stageStep === 2} role="tab" aria-selected={stageStep === 2} onclick={() => (stageStep = 2)}>2. Pay Invoice</button>
+				<button type="button" class="stage-tab" class:active={stageStep === 3} role="tab" aria-selected={stageStep === 3} onclick={() => (stageStep = 3)}>3. Auto-Unlock Vault</button>
 			</div>
-			<div class="step" use:reveal={{ delay: 120 }}>
-				<div class="icon">
-					<svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-				</div>
-				<p class="n">02</p>
-				<h3>Approvals without the chase</h3>
-				<p>Drop in files and designs; clients approve in the same place. No more digging through email threads for a yes.</p>
-			</div>
-			<div class="step vault-step" use:reveal={{ delay: 240 }}>
-				<div class="icon">
-					<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-				</div>
-				<p class="n">03</p>
-				<h3>Get paid, then release the work</h3>
-				<p>Lock finals in the vault — they release automatically when the client pays.</p>
+			<div class="view-pill" role="group" aria-label="Point of view">
+				<button type="button" class:active={stageView === 'studio'} aria-pressed={stageView === 'studio'} onclick={() => (stageView = 'studio')}>Studio View</button>
+				<button type="button" class:active={stageView === 'client'} aria-pressed={stageView === 'client'} onclick={() => (stageView = 'client')}>Client View</button>
 			</div>
 		</div>
+		<div class="stage-surface">
+			{#if stageStep === 1}
+				<div class="mock-contract">
+					<div class="paper">
+						<p class="paper-kicker">STUDIO SERVICES AGREEMENT</p>
+						<p class="paper-title">Brand identity &amp; website design</p>
+						<p class="paper-sub">Between your studio and your client — scope, milestones, and payment terms.</p>
+						<div class="paper-lines" aria-hidden="true"><span></span><span></span><span></span><span class="short"></span></div>
+						<p class="paper-sign">Signed <span class="sign-line"></span> Date <span class="sign-line"></span></p>
+					</div>
+					<div class="action-bar">
+						{#if stageView === 'client'}
+							<button type="button" class="btn btn-pri btn-sm" onclick={() => (stageStep = 2)}>Approve</button>
+							<button type="button" class="btn btn-ghost btn-sm">Request Revision</button>
+						{:else}
+							<span class="bar-note">Sent to your client — they approve or ask for changes right here.</span>
+						{/if}
+					</div>
+				</div>
+			{:else if stageStep === 2}
+				<div class="mock-invoice">
+					<div class="inv-head">
+						<span class="inv-title">Invoice #1042</span>
+						<span class="pill-status" class:paid={invoicePaid}>{invoicePaid ? 'Paid' : 'Pending'}</span>
+					</div>
+					<div class="inv-rows">
+						<div class="inv-row"><span>Brand identity package — final delivery</span><span>$1,200</span></div>
+						<div class="inv-row"><span>Website build — milestone 2</span><span>$800</span></div>
+						<div class="inv-row total"><span>Total due</span><span>$2,000</span></div>
+					</div>
+					<div class="action-bar">
+						{#if stageView === 'client'}
+							{#if invoicePaid}
+								<span class="bar-note">Paid — your files are released in the vault.</span>
+							{:else}
+								<button type="button" class="btn btn-pri btn-sm" onclick={() => { invoicePaid = true; stageStep = 3; }}>Pay now</button>
+								<span class="bar-note">Paying releases the locked files this invoice covers.</span>
+							{/if}
+						{:else}
+							<span class="bar-note">{invoicePaid ? 'Paid in full — the vault released the finals automatically.' : 'Your client pays right here — the vault holds the finals until it clears.'}</span>
+						{/if}
+					</div>
+				</div>
+			{:else}
+				<div class="mock-vault">
+					<div class="mock-vault-copy">
+						<p class="stage-lede">Lock finals in the vault — they release automatically when the client pays.</p>
+						<p class="stage-sub">Split large projects into milestones — each payment unlocks the next batch.</p>
+						<div class="vault-states">
+							<div class="vstate is-locked">
+								<div class="vicon locked"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg></div>
+								<p class="vlabel">Locked</p>
+								<p class="vdesc">Final files secured, awaiting payment</p>
+							</div>
+							<div class="varrow" aria-hidden="true">→</div>
+							<div class="vstate is-paying">
+								<div class="vicon paying"><svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" /><line x1="1" y1="10" x2="23" y2="10" /></svg></div>
+								<p class="vlabel">Payment clears</p>
+								<p class="vdesc">Client pays through the portal</p>
+							</div>
+							<div class="varrow" aria-hidden="true">→</div>
+							<div class="vstate is-open" class:active={invoicePaid}>
+								<div class="vicon open"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2" /><path d="M7 11V7a5 5 0 0 1 9.9-1" /></svg><span class="vrelease" aria-hidden="true"><i></i><i></i><i></i></span></div>
+								<p class="vlabel">Released</p>
+								<p class="vdesc">Files unlock automatically</p>
+							</div>
+						</div>
+						{#if stageView === 'client' && invoicePaid}
+							<div class="action-bar"><button type="button" class="btn btn-pri btn-sm">Download finals</button><span class="bar-note">Released to you — download any time.</span></div>
+						{/if}
+						<p class="vault-note">Vault locking is live now. Founding studios lock the 3% rate for life.</p>
+					</div>
+					<video class="vault-image" muted loop playsinline autoplay preload="metadata" poster="/images/mise-vault-paid-first.webp" aria-label="Vault door opening in a loop — paid first, released after" data-vault-video>
+						<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
+					</video>
+				</div>
+			{/if}
+		</div>
+		<p class="stage-foot">You set the terms. The vault enforces them.</p>
 	</div>
 </section>
 
-<section class="vault" id="vault">
-	<div class="wrap" use:reveal>
-		<p class="kicker">MEET THE VAULT</p>
-		<h2>Your work shouldn't leave your hands <em>before</em> you're ready.</h2>
-		<div class="vault-flex">
-			<div class="vault-copy">
-				<p>You've done the work. The final handoff should happen on your terms — not as an afterthought.</p>
-				<p>Lock final deliverables in the vault. When the client's payment clears, the vault releases them automatically. Split large projects into milestones — each payment unlocks the next batch.</p>
-				<p>No sending files and hoping the check follows. No awkward "just following up" emails. You set the terms. The vault enforces them.</p>
-				<p class="vault-note">Vault locking is live now. Founding studios lock the 3% rate for life.</p>
-			</div>
-			<video class="vault-image" muted loop playsinline preload="metadata" poster="/images/mise-vault-paid-first.webp" aria-label="Vault door opening in a loop — paid first, released after" data-vault-video>
-				<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
-			</video>
-		</div>
-	</div>
-</section>
+
 
 <section class="objections" id="objections">
 	<div class="wrap">
@@ -758,46 +758,22 @@
 		from { transform: scale(1); }
 		to { transform: scale(1.06); }
 	}
-
-	/* Vault strip living demo: beats 1→2→3, 2.8s each. The active card glows,
-	   the others dim; progress bars keep time; dots rise on release. */
-	.vault-strip .vstate { transition: opacity 0.5s var(--ease-cinema); }
-	.vault-strip[data-beat='1'] .vstate:not(.is-locked),
-	.vault-strip[data-beat='2'] .vstate:not(.is-paying),
-	.vault-strip[data-beat='3'] .vstate:not(.is-open) { opacity: 0.45; }
-	.vault-strip[data-beat='1'] .vicon.locked { --glow: rgba(251, 191, 36, 0.4); animation: beat-glow 2.8s var(--ease-cinema); }
-	.vault-strip[data-beat='2'] .vicon.paying { --glow: rgba(125, 211, 252, 0.4); animation: beat-glow 2.8s var(--ease-cinema); }
-	.vault-strip[data-beat='3'] .vicon.open { --glow: rgba(52, 211, 153, 0.4); animation: beat-glow 2.8s var(--ease-cinema); }
-	@keyframes beat-glow {
-		0% { box-shadow: 0 0 0 transparent; }
-		30% { box-shadow: 0 0 36px var(--glow); }
-		100% { box-shadow: 0 0 10px transparent; }
-	}
-	.vault-strip[data-beat='2'] .varrow.a1 { animation: arrow-nudge 2.8s var(--ease-cinema); }
 	@keyframes arrow-nudge {
 		0%, 100% { transform: scale(1); opacity: 0.7; }
 		30% { transform: scale(1.35); opacity: 1; }
 	}
-	.vprog { display: block; height: 2px; background: rgba(125, 211, 252, 0.15); border-radius: 2px; margin-top: 0.75rem; overflow: hidden; }
-	.vprog > span { display: block; height: 100%; width: 0; background: var(--cyan); border-radius: 2px; }
-	.vault-strip[data-beat='1'] .is-locked .vprog > span,
-	.vault-strip[data-beat='2'] .is-paying .vprog > span,
-	.vault-strip[data-beat='3'] .is-open .vprog > span { animation: vfill 2.8s linear; }
 	@keyframes vfill { from { width: 0; } to { width: 100%; } }
 	.vicon { position: relative; }
 	.vrelease { position: absolute; left: 50%; bottom: 72%; width: 0; height: 0; pointer-events: none; }
 	.vrelease i { position: absolute; left: -3px; bottom: 0; width: 6px; height: 6px; border-radius: 50%; background: #4ade80; opacity: 0; }
-	.vault-strip[data-beat='3'] .vrelease i { animation: vrelease-rise 2.8s var(--ease-cinema) infinite; }
-	.vault-strip[data-beat='3'] .vrelease i:nth-child(2) { animation-delay: 0.25s; }
-	.vault-strip[data-beat='3'] .vrelease i:nth-child(3) { animation-delay: 0.5s; }
+	.vstate.is-open.active .vrelease i { animation: vrelease-rise 2.8s var(--ease-cinema) infinite; }
+	.vstate.is-open.active .vrelease i:nth-child(2) { animation-delay: 0.25s; }
+	.vstate.is-open.active .vrelease i:nth-child(3) { animation-delay: 0.5s; }
 	@keyframes vrelease-rise {
 		0% { transform: translateY(0); opacity: 0; }
 		20% { opacity: 0.9; }
 		70% { transform: translateY(-34px); opacity: 0; }
 		100% { transform: translateY(-34px); opacity: 0; }
-	}
-	@media (max-width: 640px) {
-		.vault-strip[data-beat='2'] .varrow.a1 { animation: arrow-glow-m 2.8s var(--ease-cinema); }
 	}
 	@keyframes arrow-glow-m {
 		0%, 100% { opacity: 0.6; }
@@ -805,20 +781,13 @@
 	}
 
 	/* Snappy contrast layer: buttons stay fast against the slow page. */
-	.btn:hover { transform: translateY(-1px); filter: brightness(1.07); }
-
-	@media (prefers-reduced-motion: reduce) {
+	.btn:hover { transform: translateY(-1px); filter: brightness(1.07); }@media (prefers-reduced-motion: reduce) {
 		:global(.rv), :global(.rv-in) { opacity: 1 !important; transition: none !important; }
 		.hero::before, .hero-image { animation: none !important; }
-		.vault-strip .vstate { opacity: 1 !important; }
-		.vault-strip .vicon { animation: none !important; }
-		.vault-strip .varrow.a1 { animation: none !important; }
-		.vault-strip .vprog > span { animation: none !important; width: 100%; }
+		.stage .vstate { opacity: 1 !important; }
+		.stage .vicon { animation: none !important; }
 		.vrelease { display: none !important; }
-		.btn:hover { transform: none; }
-	}
-
-	.vault-strip { padding: 3rem 0; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
+		.btn:hover { transform: none; }}
 	.vault-states { display: flex; align-items: center; justify-content: center; gap: 1.5rem; max-width: 860px; margin: 0 auto; }
 	.vstate { text-align: center; flex: 1; max-width: 220px; }
 	.vicon { width: 56px; height: 56px; border-radius: 16px; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; border: 1px solid rgba(125, 211, 252, 0.2); background: rgba(99, 102, 241, 0.1); }
@@ -830,11 +799,9 @@
 	.vicon.open svg { stroke: #34D399; }
 	.vlabel { font-weight: 700; font-size: 1rem; margin-bottom: 0.3rem; }
 	.vdesc { color: var(--muted); font-size: 0.88rem; }
-	.varrow { font-size: 1.5rem; color: var(--cyan); flex: none; }
-	@media (max-width: 640px) {
+	.varrow { font-size: 1.5rem; color: var(--cyan); flex: none; }@media (max-width: 640px) {
 		.vault-states { flex-direction: column; gap: 1.25rem; }
-		.varrow { transform: rotate(90deg); }
-	}
+		.varrow { transform: rotate(90deg); }}
 
 	/* Story */
 	.story { padding: 2rem 0 1rem; }
@@ -848,18 +815,6 @@
 	.fusion { text-align: center; font-family: 'Fraunces', serif; font-size: clamp(1.2rem, 2.6vw, 1.6rem); font-style: italic; color: var(--ink); max-width: 640px; margin: 1rem auto 0; line-height: 1.5; }
 
 	/* Product */
-	.product { padding: 3rem 0; }
-	.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; margin-top: 2.5rem; }
-	.step { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 2rem; }
-	.step .n { font-family: 'Fraunces', serif; font-style: italic; font-size: 1rem; color: var(--cyan); margin-bottom: 1rem; }
-	.step h3 { font-size: 1.08rem; font-weight: 600; margin-bottom: 0.6rem; }
-	.step p { color: var(--muted); font-size: 0.93rem; }
-	.step.vault-step { border: 1px solid rgba(125, 211, 252, 0.45); box-shadow: 0 0 40px rgba(99, 102, 241, 0.15); position: relative; }
-	.step.vault-step .icon { background: rgba(251, 191, 36, 0.1); border-color: rgba(251, 191, 36, 0.35); }
-	.step.vault-step .icon svg { stroke: #FBBF24; }
-	.step.vault-step .n { color: #FBBF24; }
-	.icon { width: 44px; height: 44px; border-radius: 12px; background: rgba(99, 102, 241, 0.14); border: 1px solid rgba(125, 211, 252, 0.2); display: flex; align-items: center; justify-content: center; margin-bottom: 1.25rem; }
-	.icon svg { width: 22px; height: 22px; stroke: var(--cyan); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 	/* Pricing */
 	.pricing { padding: 3rem 0 3.5rem; }
@@ -886,16 +841,7 @@
 	/* Switching */
 
 	/* Meet the vault */
-	.vault { padding: 3.5rem 0; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
-	.vault h2 { max-width: 700px; margin-left: auto; margin-right: auto; }
-	.vault-flex { display: flex; gap: 2rem; align-items: center; }
-	/* Image-left / text-right on desktop — the mirror of the hero. Applied with
-	   `order`, not by swapping the DOM, so the document outline (heading then
-	   copy) stays correct for screen readers. */
-	.vault-flex .vault-image { order: -1; }
-	.vault-copy { flex: 1; text-align: left; }
-	.vault-copy p { color: var(--muted); font-size: 1.02rem; margin-bottom: 1rem; line-height: 1.7; }
-	.vault-copy p:first-child { color: var(--ink); font-size: 1.12rem; }
+	
 	.vault-note { font-style: italic; font-size: 0.92rem !important; color: var(--cyan) !important; }
 	.vault-image { width: 100%; max-width: 480px; height: auto; border-radius: 16px; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2); object-fit: cover; }
 
@@ -915,10 +861,8 @@
 	.fee-blocks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; max-width: 960px; margin: 2rem auto 0; text-align: left; }
 	.fee-block { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 1.6rem; }
 	.fee-block h4 { font-size: 1rem; font-weight: 700; margin-bottom: 0.6rem; color: var(--ink); }
-	.fee-block p { color: var(--muted); font-size: 0.92rem; line-height: 1.6; }
-	@media (max-width: 860px) {
-		.fee-blocks { grid-template-columns: 1fr; }
-	}
+	.fee-block p { color: var(--muted); font-size: 0.92rem; line-height: 1.6; }@media (max-width: 860px) {
+		.fee-blocks { grid-template-columns: 1fr; }}
 	.found-inner { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.25rem; align-items: stretch; }
 	.found-list { list-style: none; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 2.2rem 2rem; display: flex; flex-direction: column; justify-content: center; gap: 0.85rem; }
 	.found-list li { color: var(--muted); font-size: 0.95rem; display: flex; gap: 0.7rem; align-items: flex-start; }
@@ -948,14 +892,12 @@
 	/* Final CTA */
 	.final { text-align: center; padding: 1.75rem 0 2rem; }
 	.final img { width: 72px; height: 72px; margin-bottom: 1.5rem; }
-	.final-copy .lede { margin-left: auto; margin-right: auto; }
-	@media (min-width: 861px) {
+	.final-copy .lede { margin-left: auto; margin-right: auto; }@media (min-width: 861px) {
 		.final .wrap { display: flex; align-items: center; gap: 2.5rem; text-align: left; }
 		.final img { width: 56px; height: 56px; margin-bottom: 0; flex: none; }
 		.final-copy { flex: 1; }
 		.final-copy .lede { margin-left: 0; margin-right: 0; }
-		.final .btn { flex: none; }
-	}
+		.final .btn { flex: none; }}
 
 	/* Footer */
 	footer { border-top: 1px solid rgba(125, 211, 252, 0.1); padding: 2.5rem 0 1.5rem; }
@@ -997,9 +939,7 @@
 		border-radius: 16px;
 		box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2);
 		margin-top: 1rem;
-	}
-
-	@media (max-width: 860px) {
+	}@media (max-width: 860px) {
 		.pricing .head {
 			flex-direction: column;
 			align-items: center;
@@ -1009,12 +949,11 @@
 		.hero-image {
 			max-width: 100%;
 			margin-top: 1rem;
-		}
-	}
+		}}
 
 	/* Mobile */
 	@media (max-width: 860px) {
-		.story-grid, .steps, .plans, .found-inner { grid-template-columns: 1fr; }
+		.story-grid, .plans, .found-inner { grid-template-columns: 1fr; }
 		.watch { padding: 1.5rem 1.25rem; }
 		.watch-row input { min-width: 100%; }
 		.links { gap: 0.7rem; }
@@ -1033,11 +972,49 @@
 		.hero { padding: 3.5rem 0 2rem; }
 		.hero-grid { grid-template-columns: 1fr; gap: 2rem; }
 		.hero-copy .cta-row { justify-content: flex-start; }
-		.vault-flex { flex-direction: column; align-items: stretch; }
 		/* Stacked on phone: copy first, image below it — undo the desktop order. */
-		.vault-flex .vault-image { order: 0; }
 		.vault-image { max-width: 100%; margin: 1.5rem auto 0.5rem; }
 		.wrap { padding: 0 1rem; }
 		footer { flex-direction: column; text-align: center; }
 	}
+
+	/* Landing stage (L2): the workflow as one stateful surface */
+	.stage { padding: 3rem 0; }
+	.stage-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 2rem 0 1rem; }
+	.stepper { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+	.stage-tab { min-height: 44px; padding: 0.6rem 1.1rem; border-radius: 999px; border: 1px solid var(--accent-line); background: transparent; color: var(--ink-2); font: inherit; font-weight: 600; cursor: pointer; }
+	.stage-tab.active { background: var(--accent); border-color: transparent; color: var(--abyss, #06090f); }
+	.view-pill { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--accent-line); border-radius: 999px; }
+	.view-pill button { min-height: 44px; padding: 0.5rem 1rem; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-weight: 600; cursor: pointer; }
+	.view-pill button.active { background: var(--accent-quiet); color: var(--ink); }
+	.stage-surface { border: 1px solid var(--accent-line); background: var(--abyss2); border-radius: 20px; padding: 1.5rem; overflow: hidden; }
+	@media (min-width: 861px) { .stage-surface { height: 550px; } }
+	.stage-foot { margin-top: 1.25rem; text-align: center; color: var(--ink-2); font-weight: 600; }
+	.mock-contract, .mock-invoice { max-width: 760px; margin: 0 auto; }
+	.paper { background: rgba(250, 250, 250, 0.97); color: rgba(20, 22, 25, 0.88); border-radius: 12px; padding: 2rem; text-align: left; }
+	.paper-kicker { font-size: var(--text-2xs); letter-spacing: 0.14em; font-weight: 700; color: rgba(20, 22, 25, 0.5); }
+	.paper-title { font-size: var(--text-2lg); font-weight: 700; margin: 0.5rem 0 0.25rem; }
+	.paper-sub { color: rgba(20, 22, 25, 0.62); }
+	.paper-lines { display: grid; gap: 0.6rem; margin: 1.5rem 0; }
+	.paper-lines span { display: block; height: 10px; border-radius: 5px; background: rgba(20, 22, 25, 0.13); }
+	.paper-lines span.short { width: 55%; }
+	.paper-sign { display: flex; align-items: center; gap: 0.6rem; color: rgba(20, 22, 25, 0.62); }
+	.sign-line { display: inline-block; width: 150px; border-bottom: 1px solid rgba(20, 22, 25, 0.4); }
+	.action-bar { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.25rem; padding: 0.9rem 1.1rem; border: 1px solid var(--accent-line); border-radius: 14px; background: var(--panel); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
+	.bar-note { color: var(--ink-2); }
+	.inv-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+	.inv-title { font-size: var(--text-2lg); font-weight: 700; }
+	.pill-status { border-radius: 999px; padding: 0.3rem 0.8rem; background: var(--accent-quiet); color: var(--ink); font-weight: 600; }
+	.pill-status.paid { background: var(--ok-quiet); color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok-line); }
+	.inv-rows { margin-top: 1.25rem; border-top: 1px solid var(--accent-line); }
+	.inv-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.85rem 0; border-bottom: 1px solid var(--accent-line); color: var(--ink-2); }
+	.inv-row.total { color: var(--ink); font-weight: 700; }
+	.mock-vault { display: grid; gap: 1.5rem; }
+	@media (min-width: 861px) { .mock-vault { grid-template-columns: 1.05fr 0.95fr; align-items: center; height: 100%; } }
+	.stage-lede { font-size: var(--text-2lg); font-weight: 650; }
+	.stage-sub { color: var(--ink-2); margin-top: 0.5rem; }
+	.mock-vault .vault-states { margin-top: 1.5rem; }
+	.mock-vault .vault-note { margin-top: 1.25rem; }
+	.mock-vault .vault-image { width: 100%; border-radius: 14px; }
+	.vstate.is-open.active { border-color: var(--ok-line); }
 </style>
