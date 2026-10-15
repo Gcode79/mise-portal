@@ -784,7 +784,7 @@
     .title-row h1 { font-size: 2.25rem; font-weight: 600; letter-spacing: -0.03em; margin: 0; color: var(--ink); }
 
     .status-badge { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.875rem; border-radius: 9999px; font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
-    .status-badge.active { background: rgba(16,185,129,0.15); color: #4ADE80; border: 1px solid rgba(16,185,129,0.2); }
+    .status-badge.active { background: rgba(74, 222, 128,0.15); color: #4ADE80; border: 1px solid rgba(74, 222, 128,0.2); }
     .status-badge.draft { background: rgba(115,115,115,0.15); color: var(--ink-3); border: 1px solid rgba(115,115,115,0.2); }
     .status-badge.suspended-flag { background: rgba(245,158,11,0.15); color: #FBBF24; border: 1px solid rgba(245,158,11,0.3); }
     .suspended-flag .pulse-dot { background: #F59E0B; }
@@ -853,13 +853,13 @@
     .timeline-item { display: flex; gap: 1rem; position: relative; z-index: 1; }
     .timeline-marker { width: 16px; height: 16px; border-radius: 50%; background: var(--bg-raise); border: 2px solid var(--brand-color); flex-shrink: 0; margin-top: 2px; transition: all 0.2s; }
 
-    .timeline-item.completed .timeline-marker { border-color: #10B981; background: var(--bg-raise); box-shadow: 0 0 0 4px rgba(16,185,129,0.15); }
+    .timeline-item.completed .timeline-marker { border-color: #10B981; background: var(--bg-raise); box-shadow: 0 0 0 4px rgba(74, 222, 128,0.15); }
     .timeline-item.in_progress .timeline-marker { border-color: #3B82F6; border-width: 4px; background: var(--bg-raise); }
     /* Correspondence standing owns the marker color: green = good standing
        (settled, or client active within 7 days), red = unsettled milestone
        with 7+ days of client silence. The status select keeps the workflow
        state (pending / in progress / completed) textually. */
-    .timeline-item.standing-ok .timeline-marker { border-color: #10B981; border-width: 2px; background: var(--bg-raise); box-shadow: 0 0 0 4px rgba(16,185,129,0.15); }
+    .timeline-item.standing-ok .timeline-marker { border-color: #10B981; border-width: 2px; background: var(--bg-raise); box-shadow: 0 0 0 4px rgba(74, 222, 128,0.15); }
     .timeline-item.standing-stale .timeline-marker { border-color: #EF4444; border-width: 2px; background: var(--bg-raise); box-shadow: 0 0 0 4px rgba(239,68,68,0.18); }
     
     .timeline-content { display: flex; flex-direction: column; gap: 0.25rem; padding-bottom: 0.25rem; }
@@ -930,7 +930,7 @@
         white-space: nowrap;
     }
     .status-select { font-size: var(--text-xs); padding: 0.2rem 0.4rem; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-raise); color: var(--ink); cursor: pointer; outline: none; font-weight: 500; transition: all 0.2s; }
-    .status-select.completed { background: rgba(16,185,129,0.15); color: #4ADE80; border-color: rgba(16,185,129,0.2); }
+    .status-select.completed { background: rgba(74, 222, 128,0.15); color: #4ADE80; border-color: rgba(74, 222, 128,0.2); }
     .status-select.in_progress { background: rgba(59,130,246,0.15); color: #60A5FA; border-color: rgba(59,130,246,0.2); }
     .status-select:hover { filter: brightness(1.1); }
 
