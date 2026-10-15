@@ -287,7 +287,7 @@
         padding: 0.65rem 1rem;
     }
     .btn-block { width: 100%; }
-    .btn-primary { background: var(--accent, #6366f1); color: #fff; }
+    .btn-primary { background: var(--accent, #0284C7); color: #fff; }
     .btn-secondary { background: transparent; border-color: var(--border, #2a2d34); color: inherit; }
     .btn-ghost { background: transparent; color: var(--text-muted, #9aa0a6); min-height: 36px; padding: 0.4rem 0.75rem; }
     .btn-sm { font-size: 0.85rem; justify-self: start; }
