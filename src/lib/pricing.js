@@ -9,7 +9,7 @@ export const PLANS = {
 		clientLimit: 5,
 		// Milestones per project. Payment-gating works at every tier; volume scales.
 		milestoneLimit: 3,
-		tagline: 'For freelancers getting started',
+		tagline: 'For solo studios getting started',
 		features: ['Up to 5 active clients', 'Branded client portal', 'File vault & milestones', 'Email support']
 	},
 	studio: {
@@ -19,7 +19,7 @@ export const PLANS = {
 		yearly: 490,
 		clientLimit: 25,
 		milestoneLimit: 10,
-		tagline: 'For growing agencies',
+		tagline: 'For growing studios',
 		features: ['Up to 25 active clients', 'Everything in Solo', 'Priority support']
 	},
 	whitelabel: {
