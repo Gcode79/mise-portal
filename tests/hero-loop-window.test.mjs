@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const read = (rel) => readFile(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 const home = await read('../src/routes/+page.svelte');
+const lib = await read('../src/lib/loop-window.js');
 
 describe('hero playback — the opening, on a loop', () => {
 	it('the hero video carries the measured window + the parted poster', () => {
@@ -26,12 +27,20 @@ describe('hero playback — the opening, on a loop', () => {
 		assert.equal((home.match(/data-loop-start="/g) || []).length, 1);
 		assert.match(home, /<video class="vault-image"[^>]*poster="\/images\/mise-vault-paid-first\.webp"/);
 	});
-	it('the handler pins playback into the window (metadata, timeupdate, frame callback)', () => {
-		assert.match(home, /v\.dataset\.loopStart/);
-		assert.match(home, /addEventListener\('loadedmetadata', pin\)/);
-		assert.match(home, /addEventListener\('timeupdate', pin\)/);
-		assert.match(home, /requestVideoFrameCallback/);
-		assert.match(home, /v\.currentTime = start/);
+	it('the page delegates pinning to the loop-window lib on the windowed videos only', () => {
+		assert.match(home, /import \{ attachLoopWindow \} from '\$lib\/loop-window\.js';/);
+		assert.match(home, /vids\.filter\(\(v\) => v\.dataset\.loopStart\)\.forEach\(attachLoopWindow\)/);
+	});
+	it('the lib pins playback into the window (metadata, timeupdate, frame callback)', () => {
+		assert.match(lib, /addEventListener\('loadedmetadata', pin\)/);
+		assert.match(lib, /addEventListener\('timeupdate', pin\)/);
+		assert.match(lib, /requestVideoFrameCallback/);
+		assert.match(lib, /v\.currentTime = start/);
+	});
+	it('seek-storm discipline: never seek while seeking; a pending flag cleared on seeked gates pin()', () => {
+		assert.match(lib, /if \(seekPending \|\| v\.seeking\) return;/);
+		assert.match(lib, /seekPending = true;\s*v\.currentTime = start;/);
+		assert.match(lib, /addEventListener\('seeked', \(\) => \{\s*seekPending = false;/);
 	});
 	it('the parted poster asset exists', async () => {
 		const st = await stat(fileURLToPath(new URL('../static/images/mise-vault-parted.webp', import.meta.url)));

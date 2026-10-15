@@ -1,6 +1,7 @@
 <script>
 	import { onMount } from 'svelte';
 	import { theme, initTheme, toggleTheme } from '$lib/theme.js';
+	import { attachLoopWindow } from '$lib/loop-window.js';
 	import { slideover } from '$lib/slideover.svelte.js';
 	import { reveal } from '$lib/actions/reveal.js';
 	import { countup } from '$lib/actions/countup.js';
@@ -68,33 +69,12 @@
 		const vids = /** @type {HTMLVideoElement[]} */ (
 			Array.from(document.querySelectorAll('video[data-vault-video]'))
 		);
-		// Loop window (hero): a video carrying data-loop-start plays its
-		// window on a loop — for the hero, the vault OPENING: measured on
-		// the loop asset, the leaves first separate at 3.0s and the open
-		// hold ends at 8.2s (the doors slam at ~8.25s). Playback starts at
-		// the first-parting beat and wraps back to it, so every cycle shows
-		// the doors parting and the sealed face never rests on screen.
-		vids
-			.filter((v) => v.dataset.loopStart)
-			.forEach((v) => {
-				const start = parseFloat(v.dataset.loopStart || '0');
-				const end = parseFloat(v.dataset.loopEnd || '0');
-				const pin = () => {
-					if (v.currentTime < start - 0.05 || (end > start && v.currentTime >= end)) {
-						v.currentTime = start;
-					}
-				};
-				v.addEventListener('loadedmetadata', pin);
-				v.addEventListener('timeupdate', pin);
-				if (typeof v.requestVideoFrameCallback === 'function') {
-					const tick = () => {
-						pin();
-						v.requestVideoFrameCallback(tick);
-					};
-					v.requestVideoFrameCallback(tick);
-				}
-				if (v.readyState >= 1) pin();
-			});
+		// Loop window (hero): a video carrying data-loop-start plays only
+		// its window — for the hero, the vault OPENING on a loop (measured:
+		// the leaves first separate at 3.0s; the open hold ends at 8.2s).
+		// The pinning lives in $lib/loop-window.js with the seek-storm
+		// discipline (never seek while a seek is in flight).
+		vids.filter((v) => v.dataset.loopStart).forEach(attachLoopWindow);
 		/** @type {IntersectionObserver | null} */
 		let vio = null;
 		if (reduceMotion) {
