@@ -44,6 +44,8 @@
     --accent: #7DD3FC;
     --sky: #7DD3FC; /* brand sky (tab underlines, hovers) — constant across themes */
     --gold: #D4A546; /* brand gold (logo mark, endcard) — constant across themes */
+    --cream: #f5f2ec; /* hero overlay cream (approved hero mock, 2026-10-15) — constant across themes */
+    --coal: #0a0a0a; /* hero overlay near-black (approved hero mock) — constant across themes */
     --shadow-soft: 0 0.5rem 2rem rgba(0, 0, 0, 0.5);
     --menu-bg: rgba(24, 24, 27, 0.92);
     /* Premium token layer — the site-wide feel system (set 2026-09-30).
@@ -110,6 +112,8 @@
     --accent: #0284C7;
     --sky: #7DD3FC;
     --gold: #D4A546;
+    --cream: #f5f2ec;
+    --coal: #0a0a0a;
     --shadow-soft: 0 0.5rem 2rem rgba(20, 22, 25, 0.12);
     --menu-bg: rgba(255, 255, 255, 0.94);
     /* Type scale — max 3-4 per screen. Hierarchy via color/opacity, not size.
