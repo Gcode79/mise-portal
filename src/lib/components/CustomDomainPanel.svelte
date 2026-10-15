@@ -238,7 +238,7 @@
         border-radius: 999px;
         line-height: 1.4;
     }
-    .badge-ok { background: rgba(52, 211, 153, 0.15); color: #34d399; }
+    .badge-ok { background: rgba(74, 222, 128, 0.15); color: var(--ok); }
     .badge-pending { background: rgba(251, 191, 36, 0.15); color: #fbbf24; }
     .step-label { font-size: var(--text-base); font-weight: 600; margin: 0; }
     .records { display: grid; gap: 0.5rem; }
@@ -287,7 +287,7 @@
         padding: 0.65rem 1rem;
     }
     .btn-block { width: 100%; }
-    .btn-primary { background: var(--accent, #6366f1); color: #fff; }
+    .btn-primary { background: var(--accent, #0284C7); color: #fff; }
     .btn-secondary { background: transparent; border-color: var(--border, #2a2d34); color: inherit; }
     .btn-ghost { background: transparent; color: var(--text-muted, #9aa0a6); min-height: 36px; padding: 0.4rem 0.75rem; }
     .btn-sm { font-size: var(--text-md); justify-self: start; }

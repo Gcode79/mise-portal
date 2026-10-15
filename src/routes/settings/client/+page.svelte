@@ -330,15 +330,20 @@
 				<p class="banner banner-error">Could not load payment history. Please reload to try again.</p>
 			{:else if data.paidInvoices.length}
 				<h3 class="subhead">Payment history</h3>
-				<ul class="history-list">
-					{#each data.paidInvoices as inv}
-						<li class="history-item">
-							<span class="history-project">{inv.projectName}</span>
-							<span class="history-amount tnum">{formatDollars(inv.amount)}</span>
-							<span class="history-date">{formatDate(inv.paidAt)}</span>
-						</li>
-					{/each}
-				</ul>
+				<table class="history-table">
+					<thead>
+						<tr><th scope="col">Project</th><th scope="col" class="num">Amount</th><th scope="col" class="num">Date paid</th></tr>
+					</thead>
+					<tbody>
+						{#each data.paidInvoices as inv}
+							<tr>
+								<td class="history-project">{inv.projectName}</td>
+								<td class="num history-amount tnum">{formatDollars(inv.amount)}</td>
+								<td class="num history-date">{formatDate(inv.paidAt)}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
 			{/if}
 		</section>
 	</div>
@@ -530,30 +535,36 @@
 		border-radius: 8px;
 		background: var(--bg);
 	}
-	.history-list {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-		display: flex;
-		flex-direction: column;
-	}
-	.history-item {
-		display: flex;
-		align-items: baseline;
-		gap: 0.75rem;
-		padding: 0.625rem 0;
-		border-bottom: 1px solid var(--border);
+	.history-table {
+		width: 100%;
+		border-collapse: collapse;
 		font-size: var(--text-base);
 	}
-	.history-project {
-		flex: 1;
+	.history-table th {
+		text-align: left;
+		font-size: var(--text-2xs);
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-3);
+		padding: 0 0.75rem 0.5rem 0;
+		border-bottom: 1px solid var(--border);
 	}
+	.history-table td {
+		padding: 0.625rem 0.75rem 0.625rem 0;
+		border-bottom: 1px solid var(--border);
+		vertical-align: baseline;
+	}
+	.history-table th.num, .history-table td.num { text-align: right; }
+	.history-table th:last-child, .history-table td:last-child { padding-right: 0; }
 	.history-amount {
 		font-weight: 600;
+		white-space: nowrap;
 	}
 	.history-date {
 		color: var(--ink-3);
 		font-size: var(--text-md);
+		white-space: nowrap;
 	}
 	.row-gap {
 		display: flex;

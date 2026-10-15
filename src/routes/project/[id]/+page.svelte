@@ -1030,7 +1030,12 @@
 					<button type="button" class="mirror-link" onclick={() => openMirrorTab('invoices')}>View all</button>
 				</div>
 				{#if overviewRecentInvoices.length === 0}
-					<p class="mirror-empty">No invoices yet.</p>
+					<div class="mirror-empty-row">
+						<p class="mirror-empty">No invoices yet.</p>
+						{#if data.canIssueInvoice}
+							<button type="button" class="btn-brand btn-sm" onclick={() => openMirrorTab('invoices')}>Issue invoice</button>
+						{/if}
+					</div>
 				{:else}
 					{#each overviewRecentInvoices as inv}
 						<div class="mirror-row">
@@ -1049,7 +1054,12 @@
 					<button type="button" class="mirror-link" onclick={() => openMirrorTab('vault')}>Open files</button>
 				</div>
 				{#if overviewVaultFiles.length === 0}
-					<p class="mirror-empty">No files yet.</p>
+					<div class="mirror-empty-row">
+						<p class="mirror-empty">No files yet.</p>
+						{#if data.canManageProject}
+							<button type="button" class="btn-brand btn-sm" onclick={() => openMirrorTab('vault')}>Upload to vault</button>
+						{/if}
+					</div>
 				{:else}
 					{#each overviewVaultPreview as f (f.id)}
 						<button type="button" class="mirror-row mirror-file-row" onclick={() => openMirrorTab('vault')}>
@@ -1417,6 +1427,9 @@
 									<span class="vault-thumb-cta">Preview</span>
 								</button>
 							{/if}
+						{/if}
+						{#if f.released_at}
+							<a class="btn-ghost btn-sm" href="/vault/{data.project.id}/f/{f.id}" download>Download</a>
 						{/if}
 						{#if data.canIssueInvoice || data.canManageProject}
 							<span class="fv-row-actions">
@@ -3280,7 +3293,6 @@
 	/* Mobile: stack the portal chrome, keep tabs reachable. */
 	@media (max-width: 640px) {
 		.portal-inner { padding: 1rem; }
-		.project-title { font-size: var(--text-xl); }
 		.portal-tabs { overflow-x: auto; scrollbar-width: none; }
 		.portal-tabs::-webkit-scrollbar { display: none; }
 		/* Trailing-edge fade: hints the tab strip scrolls (Vault … Messages) */
@@ -3581,6 +3593,8 @@
 	.mirror-row-t { margin: 0; font-size: var(--text-md); font-weight: 500; color: var(--ink); }
 	.mirror-row-s { margin: 0.1875rem 0 0; font-size: var(--text-xs); color: var(--ink-4); }
 	.mirror-empty { margin: 0; padding: 1rem 1.25rem; font-size: var(--text-md); color: var(--ink-4); }
+	.mirror-empty-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-right: 1.25rem; }
+	.mirror-empty-row .mirror-empty { padding-right: 0; }
 	/* V1: Overview Vault rows — the whole row is the drill-in (opens the
 	   vault panel); lock icon + per-file pill carry the state. Values
 	   match the dashboard Overview's Vault card (D1) exactly. */
