@@ -292,6 +292,7 @@
             active="dashboard"
             projectId={activeProject?.id}
             studioName={userProfile?.studio_name || 'Mise Portal'}
+            logoUrl={data.studioLogoUrl}
             cardSubline={user?.email ?? ''}
             searchValue={searchTerm}
             onSearch={(q) => (searchTerm = q)}

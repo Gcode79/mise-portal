@@ -13,6 +13,7 @@
 	 * @type {{
 	 *   active?: string,
 	 *   studioName?: string,
+	 *   logoUrl?: string | null,
 	 *   cardSubline?: string,
 	 *   projectId?: string | null,
 	 *   searchValue?: string,
@@ -22,6 +23,7 @@
 	let {
 		active = 'dashboard',
 		studioName = 'Mise Portal',
+		logoUrl = null,
 		cardSubline = 'Studio',
 		projectId = null,
 		searchValue = '',
@@ -88,8 +90,13 @@
 
 <aside class="app-sidebar" aria-label="Studio">
 	<div class="sb-logo">
-		<span class="sb-mark" aria-hidden="true">M</span>
-		<span class="sb-wordmark">Mise Portal</span>
+		{#if logoUrl}
+			<img class="sb-logo-img" src={logoUrl} alt="" />
+			<span class="sb-wordmark">{studioName}</span>
+		{:else}
+			<span class="sb-mark" aria-hidden="true">M</span>
+			<span class="sb-wordmark">Mise Portal</span>
+		{/if}
 	</div>
 
 	<form class="sb-search" onsubmit={submitSearch} role="search">
@@ -133,7 +140,11 @@
 	</nav>
 
 	<div class="sb-usercard">
-		<span class="sb-avatar" aria-hidden="true">{initials}</span>
+		{#if logoUrl}
+			<img class="sb-avatar-img" src={logoUrl} alt="" />
+		{:else}
+			<span class="sb-avatar" aria-hidden="true">{initials}</span>
+		{/if}
 		<span class="sb-usertext">
 			<span class="sb-username">{studioName}</span>
 			<span class="sb-usersub">{cardSubline}</span>
@@ -176,6 +187,24 @@
 		flex-shrink: 0;
 	}
 	.sb-wordmark { font-size: var(--text-2lg); font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+	.sb-logo-img {
+		width: 2rem;
+		height: 2rem;
+		border-radius: 8px;
+		object-fit: contain;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		flex-shrink: 0;
+	}
+	.sb-avatar-img {
+		width: 34px;
+		height: 34px;
+		border-radius: 10px;
+		object-fit: contain;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		flex-shrink: 0;
+	}
 	.sb-search {
 		margin: 0.875rem 0.875rem 0.25rem;
 		background: var(--surface);
