@@ -1,7 +1,6 @@
 <script>
 	import { onMount } from 'svelte';
 	import { theme, initTheme, toggleTheme } from '$lib/theme.js';
-	import { attachLoopWindow } from '$lib/loop-window.js';
 	import { slideover } from '$lib/slideover.svelte.js';
 	import { reveal } from '$lib/actions/reveal.js';
 	import { countup } from '$lib/actions/countup.js';
@@ -69,12 +68,6 @@
 		const vids = /** @type {HTMLVideoElement[]} */ (
 			Array.from(document.querySelectorAll('video[data-vault-video]'))
 		);
-		// Loop window (hero): a video carrying data-loop-start plays only
-		// its window — for the hero, the vault OPENING on a loop (measured:
-		// the leaves first separate at 3.0s; the open hold ends at 8.2s).
-		// The pinning lives in $lib/loop-window.js with the seek-storm
-		// discipline (never seek while a seek is in flight).
-		vids.filter((v) => v.dataset.loopStart).forEach(attachLoopWindow);
 		/** @type {IntersectionObserver | null} */
 		let vio = null;
 		if (reduceMotion) {
@@ -262,7 +255,7 @@
 </nav>
 
 <header class="hero">
-	<video class="hero-bg" muted loop playsinline autoplay preload="metadata" poster="/images/mise-vault-parted.webp" data-loop-start="3" data-loop-end="8.2" aria-label="The Mise vault — final files stay sealed until your client pays, then the doors open" data-vault-video>
+	<video class="hero-bg" muted loop playsinline autoplay preload="metadata" poster="/images/mise-vault-parted.webp" aria-label="The Mise vault — final files stay sealed until your client pays, then the doors open" data-vault-video>
 		<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
 	</video>
 	<div class="hero-scrim" aria-hidden="true"></div>
