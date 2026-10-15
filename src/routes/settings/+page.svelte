@@ -344,7 +344,7 @@
                             {statusLabel}
                         </span>
                         {#if m.isFounding}
-                            <span class="founding-badge" title="Your take rate is locked at 3% for life.">
+                            <span class="founding-badge" title="Your take rate is locked at {takeRatePct}% for life.">
                                 Founding Studio · {takeRatePct}% locked for life
                             </span>
                         {:else if m.planName}
@@ -1114,7 +1114,7 @@
     .membership {
         border-radius: var(--radius-card);
         padding: 1px;
-        background: linear-gradient(135deg, rgba(99, 102, 241, 0.55), rgba(99, 102, 241, 0.06) 45%, rgba(255, 255, 255, 0.1));
+        background: linear-gradient(135deg, rgba(14, 165, 233, 0.55), rgba(125, 211, 252, 0.06) 45%, rgba(255, 255, 255, 0.1));
     }
 
     .membership-main {
@@ -1821,12 +1821,12 @@
     .btn-primary {
         background: var(--accent);
         color: #06121f;
-        box-shadow: 0 1px 2px rgba(99, 102, 241, 0.3);
+        box-shadow: 0 1px 2px rgba(14, 165, 233, 0.3);
     }
 
     .btn-primary:hover:not(:disabled) {
         filter: brightness(1.08);
-        box-shadow: 0 2px 4px rgba(99, 102, 241, 0.4);
+        box-shadow: 0 2px 4px rgba(14, 165, 233, 0.4);
     }
 
     .btn-primary:active:not(:disabled) {
@@ -1842,17 +1842,17 @@
         font-size: 1rem;
         font-weight: 600;
         padding: 0.875rem 2rem;
-        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+        box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35);
         animation: pulse-cta 2s ease-in-out infinite;
     }
 
     .btn-subscribe-cta:hover:not(:disabled) {
-        box-shadow: 0 6px 16px rgba(99, 102, 241, 0.45);
+        box-shadow: 0 6px 16px rgba(14, 165, 233, 0.45);
     }
 
     @keyframes pulse-cta {
-        0%, 100% { box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35); }
-        50% { box-shadow: 0 4px 20px rgba(99, 102, 241, 0.55); }
+        0%, 100% { box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35); }
+        50% { box-shadow: 0 4px 20px rgba(14, 165, 233, 0.55); }
     }
 
     .banner {
