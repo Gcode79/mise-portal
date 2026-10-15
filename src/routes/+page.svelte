@@ -788,6 +788,7 @@
 
 	/* Pricing */
 	.closing { padding: 3rem 0 3.5rem; }
+	.closing .wrap { max-width: 1660px; }
 	.closing-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 2.5rem; align-items: start; }
 	.closing .pricing .head { display: block; margin-bottom: 1.5rem; }
 	.closing .plans { grid-template-columns: repeat(3, 1fr); gap: 0.9rem; }
