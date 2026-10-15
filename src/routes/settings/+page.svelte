@@ -1460,7 +1460,7 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        background: linear-gradient(135deg, #0ea5e9, #6366f1);
+        background: linear-gradient(135deg, #0ea5e9, #0284c7);
         color: var(--ink);
         font-weight: 700;
         font-size: 1.75rem;

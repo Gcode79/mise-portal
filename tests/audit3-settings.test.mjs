@@ -29,6 +29,12 @@ describe('audit #3 · settings surfaces', () => {
 		assert.ok(!/6366F1/i.test(fill));
 	});
 
+	it('AC-3 (QC extension): the avatar fallback gradient also stays in the sky family', () => {
+		const avatar = settings.match(/\.avatar-fallback \{[^}]*\}/)?.[0] ?? '';
+		assert.match(avatar, /linear-gradient\(135deg, #0ea5e9, #0284c7\)/);
+		assert.ok(!/6366f1/i.test(avatar));
+	});
+
 	it('AC-4b: the domain badge uses the single success token', () => {
 		assert.match(domain, /\.badge-ok \{ background: rgba\(74, 222, 128, 0\.15\); color: var\(--ok\); \}/);
 		assert.ok(!domain.includes('#34d399') && !domain.includes('52, 211, 153'));
