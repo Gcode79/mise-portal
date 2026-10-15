@@ -655,7 +655,7 @@
 		</div>
 		<div class="foot-base">
 			<span>&copy; 2026 Mise Portal. All rights reserved.</span>
-			<span class="foot-entity">Powered by Mise</span>
+			<span class="foot-entity">Sofrito Studio LLC d/b/a Mise Portal</span>
 		</div>
 	</div>
 </footer>
