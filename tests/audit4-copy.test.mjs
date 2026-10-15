@@ -26,8 +26,10 @@ describe('audit #4 · copy', () => {
 		for (const keep of ['price: 29', 'price: 49', 'price: 99', 'clientLimit: 5', 'clientLimit: 25']) assert.ok(pricing.includes(keep), keep);
 	});
 
-	it('CP-3: step 03 keeps the mechanic in one line; the Vault section owns the detail', () => {
-		assert.ok(home.includes('<p>Lock finals in the vault — they release automatically when the client pays.</p>'));
+	it('CP-3: step 03 keeps the mechanic in one line; the stage vault tab owns the detail', () => {
+		// L2 (landing compression): the one-liner moved verbatim into the
+		// stage's Auto-Unlock Vault tab as its lede; text unchanged.
+		assert.ok(home.includes('<p class="stage-lede">Lock finals in the vault — they release automatically when the client pays.</p>'));
 		assert.ok(!home.includes('Split big projects into payment milestones'));
 		assert.ok(home.includes('Split large projects into milestones — each payment unlocks the next batch.'));
 	});
