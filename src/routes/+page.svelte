@@ -255,7 +255,7 @@
 </nav>
 
 <header class="hero">
-	<div class="wrap hero-grid">
+	<div class="wrap">
 		<div class="hero-copy">
 			<span class="eyebrow" use:reveal>EVERYTHING IN ITS PLACE</span>
 			<h1 use:reveal={{ delay: 140 }}>The client portal <em class="grad">creative studios</em> deserve.</h1>
@@ -267,9 +267,12 @@
 			</div>
 		</div>
 
-		<div class="hero-image-container" use:reveal={{ delay: 700 }}>
-			<img src="/images/mise-hero-retire-followup.webp" alt="Client portal rising above discarded follow-up emails" class="hero-image" width="800" height="500" fetchpriority="high" decoding="async" />
-		</div>
+	</div>
+
+	<div class="hero-panel">
+		<video class="hero-video" muted loop playsinline autoplay preload="metadata" poster="/images/mise-vault-paid-first.webp" aria-label="The Mise vault — final files stay sealed until your client pays, then the doors open" data-vault-video>
+			<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
+		</video>
 	</div>
 </header>
 
@@ -691,9 +694,11 @@
 	.btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 	/* Hero */
-	.hero { padding: 5.5rem 0 4rem; position: relative; overflow: hidden; }
+	.hero { padding: 1rem 0 4rem; position: relative; overflow: hidden; }
 	.hero .wrap { max-width: 1720px; }
-	.hero-grid { display: grid; grid-template-columns: 1fr 1.35fr; gap: 4rem; align-items: center; text-align: left; width: 100%; }
+	.hero-copy { max-width: 62rem; }
+	.hero-panel { position: relative; }
+	.hero-video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
 	.hero-copy .eyebrow { margin-bottom: 1.5rem; border: none; padding: 0; border-radius: 0; }
 	.hero-copy h1 { font-size: clamp(2.6rem, 4.4vw, 3.9rem); line-height: 1.05; letter-spacing: -0.025em; }
 	.hero-copy .cta-row { justify-content: flex-start; }
@@ -714,16 +719,11 @@
 	:global(.rv) { opacity: 0; }
 	:global(.rv-in) { opacity: 1; transition: opacity 0.9s var(--ease-cinema); transition-delay: var(--rv-delay, 0ms); }
 
-	/* Hero atmosphere: ambient gradient drift + slow Ken Burns on the image. */
+	/* Hero atmosphere: ambient gradient drift. */
 	.hero::before { animation: hero-drift 30s ease-in-out infinite alternate; }
 	@keyframes hero-drift {
 		from { transform: translate3d(-40px, -18px, 0); }
 		to { transform: translate3d(40px, 18px, 0); }
-	}
-	.hero-image { animation: ken-burns 24s ease-in-out infinite alternate; will-change: transform; }
-	@keyframes ken-burns {
-		from { transform: scale(1); }
-		to { transform: scale(1.06); }
 	}
 	@keyframes arrow-nudge {
 		0%, 100% { transform: scale(1); opacity: 0.7; }
@@ -750,7 +750,7 @@
 	/* Snappy contrast layer: buttons stay fast against the slow page. */
 	.btn:hover { transform: translateY(-1px); filter: brightness(1.07); }@media (prefers-reduced-motion: reduce) {
 		:global(.rv), :global(.rv-in) { opacity: 1 !important; transition: none !important; }
-		.hero::before, .hero-image { animation: none !important; }
+		.hero::before { animation: none !important; }
 		.stage .vstate { opacity: 1 !important; }
 		.stage .vicon { animation: none !important; }
 		.vrelease { display: none !important; }
@@ -912,27 +912,13 @@
 		min-width: 0;
 	}
 
-	.hero-image {
-		width: 100%;
-		max-width: 800px;
-		aspect-ratio: 16 / 10;
-		height: auto;
-		object-fit: cover;
-		object-position: center 30%;
-		border-radius: 16px;
-		box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2);
-		margin-top: 1rem;
-	}@media (max-width: 860px) {
+	@media (max-width: 860px) {
 		.pricing .head {
 			flex-direction: column;
 			align-items: center;
 			text-align: center;
 		}
-
-		.hero-image {
-			max-width: 100%;
-			margin-top: 1rem;
-		}}
+	}
 
 	/* Mobile */
 	@media (max-width: 860px) {
@@ -956,7 +942,6 @@
 		.brand span { font-size: 1.15rem; }
 		.foot-grid { grid-template-columns: 1fr 1fr; }
 		.hero { padding: 3.5rem 0 2rem; }
-		.hero-grid { grid-template-columns: 1fr; gap: 2rem; }
 		.hero-copy .cta-row { justify-content: flex-start; }
 		/* Stacked on phone: copy first, image below it — undo the desktop order. */
 		.vault-image { max-width: 100%; margin: 1.5rem auto 0.5rem; }
