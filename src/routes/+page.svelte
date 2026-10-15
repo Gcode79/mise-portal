@@ -54,6 +54,8 @@
 	// 3 steps x 2 points of view. Paying in the client view flips the
 	// invoice to Paid and releases the vault state in step 3.
 	let stageStep = $state(1);
+	/** @type {string | null} */
+	let openQa = $state('qa-clients');
 	/** @type {'studio' | 'client'} */
 	let stageView = $state('studio');
 	let invoicePaid = $state(false);
@@ -378,33 +380,21 @@
 
 
 
-<section class="objections" id="objections">
-	<div class="wrap">
-		<p class="kicker" use:reveal>FAIR QUESTIONS</p>
-		<h2 use:reveal={{ delay: 100 }}>What you're <em>actually</em> wondering.</h2>
-		<div class="obj-grid">
-			<div class="obj" use:reveal>
-				<h3>Will my clients use this?</h3>
-				<p>They don't need an account. One link, no login — they see their files, approve, and pay. If they can open an email, they can use Mise.</p>
-			</div>
-			<div class="obj" use:reveal={{ delay: 120 }}>
-				<h3>Is my work safe here?</h3>
-				<p>Files are encrypted in transit and at rest. Only you and the client you invite can see a project. We never use your work for anything.</p>
-			</div>
-			<div class="obj" use:reveal={{ delay: 240 }}>
-				<h3>What if a client won't pay?</h3>
-				<p>That's the point. The vault holds their files until payment clears. No more sending finals and hoping.</p>
-			</div>
-			<div class="obj" use:reveal={{ delay: 360 }}>
-				<h3>What if a client disputes what was agreed?</h3>
-				<p>Approvals, revision requests, contracts, and payments all live in one thread per project — not scattered across email and texts. When a client says "I never approved that," the record is right there. Contract signatures are tamper-evident.</p>
-			</div>
+<section class="founding" id="founding">
+	<div class="wrap founding-band" use:reveal>
+		<div class="band-copy">
+			<p class="kicker">FOUNDING STUDIOS</p>
+			<h2>Lock <em><span use:countup={{ value: 3, format: (n) => `${n}%` }}>3%</span></em> for life.</h2>
 		</div>
+		<p class="band-sub">Portal live in a day — we set it up with you. · Direct line to the roadmap. · Founding badge on your portal.</p>
+		<a class="btn btn-pri" href="#founding-watch">Get founding access</a>
 	</div>
 </section>
 
-<section class="pricing" id="pricing">
+<section class="closing" id="pricing">
 	<div class="wrap">
+		<div class="closing-grid">
+			<div class="pricing">
 		<div class="head" use:reveal>
 			<p class="kicker">PRICING</p>
 			<h2>Simple plans, <em>serious</em> value.</h2>
@@ -472,85 +462,66 @@
 			<p>On a $5,000 invoice, Mise costs $150 — only when you get paid, plus Stripe's 2.9% + 30¢. $0 when you don't. No monthly minimums, no setup fees, no charge for chasing.</p>
 			<p>If the vault lock and automatic collection get you paid two weeks faster — or save you one awkward "just following up" email — it's already paid for itself. You're not buying software. You're buying the end of chasing payments.</p>
 		</div>
-	</div>
-</section>
-
-
-
-<section class="faq" id="faq">
-	<div class="wrap" use:reveal>
-		<p class="kicker">QUESTIONS</p>
-		<h2>Asked <em>often</em>.</h2>
-		<div class="faq-list">
-			<div class="faq-item">
-				<h3>Is Mise live?</h3>
-				<p>Yes — studios are running client work through Mise today. Founding studios lock the 3% rate for life.</p>
 			</div>
-			<div class="faq-item">
-				<h3>What does the 3% cover?</h3>
-				<p>Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 when clients don't pay.</p>
-			</div>
-			<div class="faq-item">
-				<h3>How does the 7-day free trial work?</h3>
-				<p>You get full access for 7 days. A card is required upfront, but you're not charged until the trial ends — cancel anytime during the trial from Settings → Manage billing and you pay nothing.</p>
-			</div>
-			<div class="faq-item">
-				<h3>How do I cancel my subscription?</h3>
-				<p>Go to Settings → Manage billing to open your billing portal, and cancel there. Your subscription stays active until the end of the billing period. No fees, no lock-in, no phone call required.</p>
-			</div>
-			<div class="faq-item">
-				<h3>What happens to my work if I cancel?</h3>
-				<p>Nothing is deleted. Your portal becomes read-only — no new projects, uploads, or invoices — but your clients keep full access to their portals and everything you've already released.</p>
-			</div>
-			<div class="faq-item">
-				<h3>Where do I update my payment method or change plans?</h3>
-				<p>Settings → Manage billing. The same billing portal handles payment methods, plan changes, and your invoice history.</p>
-			</div>
-			<div class="faq-item">
-				<h3>Do my clients need accounts?</h3>
-				<p>No. They get a single link per project — no signup, no password. They view, approve, and pay from that link.</p>
-			</div>
-			<div class="faq-item">
-				<h3>What if a client disputes an agreement or payment?</h3>
-				<p>Every approval, revision, contract signature, and payment lives in one thread per project — not scattered across email. When a dispute comes up, your record is right there.</p>
-			</div>
-		</div>
-	</div>
-</section>
-
-<section class="founding" id="founding">
-	<div class="wrap">
-		<div class="head" use:reveal>
-			<p class="kicker">FOUNDING STUDIOS</p>
-			<h2>Lock <em><span use:countup={{ value: 3, format: (n) => `${n}%` }}>3%</span></em> for life.</h2>
-			<div class="fee-blocks">
-				<div class="fee-block">
-					<h4>Your founding rate, locked.</h4>
-					<p>Founding studios keep the 3% Mise fee for life — 2% on the White-Label plan. That rate goes up as demand grows. Yours doesn't.</p>
+			<div class="closing-qa" use:reveal>
+				<p class="kicker">FAIR QUESTIONS</p>
+				<h2>What you're <em>actually</em> wondering.</h2>
+				<div class="qa-list">
+				<div class="qa-item" class:open={openQa === 'qa-clients'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-clients'} onclick={() => (openQa = openQa === 'qa-clients' ? null : 'qa-clients')}>Will my clients use this?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-clients'}<div class="qa-a"><p>They don't need an account. One link, no login — they see their files, approve, and pay. If they can open an email, they can use Mise.</p></div>{/if}
 				</div>
-				<div class="fee-block">
-					<h4>The full cost, shown honestly.</h4>
-					<p>Mise's fee plus Stripe's 2.9% + 30¢ per transaction — roughly 5.9% + 30¢ all-in. On a $5,000 invoice, that's $150 to Mise, only when you get paid. $0 when you don't.</p>
+				<div class="qa-item" class:open={openQa === 'qa-safe'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-safe'} onclick={() => (openQa = openQa === 'qa-safe' ? null : 'qa-safe')}>Is my work safe here?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-safe'}<div class="qa-a"><p>Files are encrypted in transit and at rest. Only you and the client you invite can see a project. We never use your work for anything.</p></div>{/if}
 				</div>
-				<div class="fee-block">
-					<h4>What the fee buys.</h4>
-					<p>Payment-linked file release. Overdue invoices that chase themselves — escalating reminders in your name, an automatic 5% late fee, then a final notice. Monthly retainers that bill and chase themselves too. The collection department you never had.</p>
+				<div class="qa-item" class:open={openQa === 'qa-wontpay'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-wontpay'} onclick={() => (openQa = openQa === 'qa-wontpay' ? null : 'qa-wontpay')}>What if a client won't pay?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-wontpay'}<div class="qa-a"><p>That's the point. The vault holds their files until payment clears. No more sending finals and hoping.</p></div>{/if}
+				</div>
+				<div class="qa-item" class:open={openQa === 'qa-disputes'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-disputes'} onclick={() => (openQa = openQa === 'qa-disputes' ? null : 'qa-disputes')}>What if a client disputes what was agreed?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-disputes'}<div class="qa-a"><p>Approvals, revision requests, contracts, and payments all live in one thread per project — not scattered across email and texts. When a client says "I never approved that," the record is right there. Contract signatures are tamper-evident.</p></div>{/if}
+				</div>
+				<div class="qa-item" class:open={openQa === 'qa-switch'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-switch'} onclick={() => (openQa = openQa === 'qa-switch' ? null : 'qa-switch')}>How hard is it to switch?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-switch'}<div class="qa-a"><p>No migration project, no export rituals. Download your files from Drive or Dropbox, drag them into your vault, and send each client a magic link — you can be running the same afternoon. Your clients install nothing; they open a link.</p></div>{/if}
+				</div>
+				<div class="qa-item" class:open={openQa === 'qa-live'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-live'} onclick={() => (openQa = openQa === 'qa-live' ? null : 'qa-live')}>Is Mise live?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-live'}<div class="qa-a"><p>Yes — studios are running client work through Mise today. Founding studios lock the 3% rate for life.</p></div>{/if}
+				</div>
+				<div class="qa-item" class:open={openQa === 'qa-cover'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-cover'} onclick={() => (openQa = openQa === 'qa-cover' ? null : 'qa-cover')}>What does the 3% cover?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-cover'}<div class="qa-a"><p>Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 when clients don't pay.</p></div>{/if}
+				</div>
+				<div class="qa-item" class:open={openQa === 'qa-trial'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-trial'} onclick={() => (openQa = openQa === 'qa-trial' ? null : 'qa-trial')}>How does the 7-day free trial work?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-trial'}<div class="qa-a"><p>You get full access for 7 days. A card is required upfront, but you're not charged until the trial ends — cancel anytime during the trial from Settings → Manage billing and you pay nothing.</p></div>{/if}
+				</div>
+				<div class="qa-item" class:open={openQa === 'qa-cancel'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-cancel'} onclick={() => (openQa = openQa === 'qa-cancel' ? null : 'qa-cancel')}>How do I cancel my subscription?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-cancel'}<div class="qa-a"><p>Go to Settings → Manage billing to open your billing portal, and cancel there. Your subscription stays active until the end of the billing period. No fees, no lock-in, no phone call required.</p></div>{/if}
+				</div>
+				<div class="qa-item" class:open={openQa === 'qa-work-cancel'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-work-cancel'} onclick={() => (openQa = openQa === 'qa-work-cancel' ? null : 'qa-work-cancel')}>What happens to my work if I cancel?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-work-cancel'}<div class="qa-a"><p>Nothing is deleted. Your portal becomes read-only — no new projects, uploads, or invoices — but your clients keep full access to their portals and everything you've already released.</p></div>{/if}
+				</div>
+				<div class="qa-item" class:open={openQa === 'qa-billing'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-billing'} onclick={() => (openQa = openQa === 'qa-billing' ? null : 'qa-billing')}>Where do I update my payment method or change plans?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-billing'}<div class="qa-a"><p>Settings → Manage billing. The same billing portal handles payment methods, plan changes, and your invoice history.</p></div>{/if}
+				</div>
+				<div class="qa-item" class:open={openQa === 'qa-accounts'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-accounts'} onclick={() => (openQa = openQa === 'qa-accounts' ? null : 'qa-accounts')}>Do my clients need accounts?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-accounts'}<div class="qa-a"><p>No. They get a single link per project — no signup, no password. They view, approve, and pay from that link.</p></div>{/if}
+				</div>
+				<div class="qa-item" class:open={openQa === 'qa-dispute-faq'}>
+					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-dispute-faq'} onclick={() => (openQa = openQa === 'qa-dispute-faq' ? null : 'qa-dispute-faq')}>What if a client disputes an agreement or payment?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
+					{#if openQa === 'qa-dispute-faq'}<div class="qa-a"><p>Every approval, revision, contract signature, and payment lives in one thread per project — not scattered across email. When a dispute comes up, your record is right there.</p></div>{/if}
+				</div>
 				</div>
 			</div>
 		</div>
-		<div class="found-inner" use:reveal>
-			<ul class="found-list">
-				<li>Portal live in a day — we set it up with you.</li>
-				<li>Finals locked until invoices clear, from the first client.</li>
-				<li>Direct line to the roadmap.</li>
-				<li>Founding badge on your portal.</li>
-			</ul>
-			<div class="found-cta">
-				<a class="btn btn-pri" href="#founding-watch">Get founding access</a>
-				<p class="found-note">Founding studios lock 3% for life and help shape what we build first.</p>
-			</div>
-		</div>
-
 		<div class="watch" id="founding-watch" use:reveal>
 			<h3>Get founding access</h3>
 			<form onsubmit={submitInterest} novalidate>
@@ -817,7 +788,28 @@
 	/* Product */
 
 	/* Pricing */
-	.pricing { padding: 3rem 0 3.5rem; }
+	.closing { padding: 3rem 0 3.5rem; }
+	.closing-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 2.5rem; align-items: start; }
+	.closing .pricing .head { display: block; margin-bottom: 1.5rem; }
+	.closing .plans { grid-template-columns: repeat(3, 1fr); gap: 0.9rem; }
+	.closing .plan { padding: 1.15rem 1rem; }
+	.closing .plan h3 { font-size: 1.15rem; }
+	.closing .plan .for { font-size: 0.82rem; margin-bottom: 1rem; }
+	.closing .plan .price { font-size: 1.9rem; }
+	.closing .plan li { font-size: 0.84rem; padding: 0.3rem 0; gap: 0.45rem; }
+	.closing .plan .tag { font-size: 0.64rem; padding: 0.25rem 0.7rem; }
+	.closing .plan .btn { font-size: 0.88rem; padding: 0.7rem 0.5rem; }
+	.closing .plan ul { margin: 0.9rem 0 1.1rem; }
+	.closing .fee-math { max-width: none; margin: 1.25rem 0 0; padding: 1.3rem 1.5rem; }
+	.closing-qa h2 { margin-bottom: 1.25rem; }
+	.qa-list { border-top: 1px solid var(--accent-line); }
+	.qa-item { border-bottom: 1px solid var(--accent-line); }
+	.qa-h { margin: 0; }
+	.qa-q { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: none; border: 0; padding: 0.8rem 0.25rem; color: var(--ink); font: inherit; font-size: 1rem; font-weight: 600; text-align: left; cursor: pointer; }
+	.qa-chev { color: var(--accent); font-size: 1.25rem; font-weight: 400; line-height: 1; transition: transform 0.25s var(--ease-out); }
+	.qa-item.open .qa-chev { transform: rotate(45deg); }
+	.qa-a { padding: 0 0.25rem 1.1rem; color: var(--muted); line-height: 1.65; max-width: 62ch; }
+	.qa-a p { margin: 0; }
 	.pricing .head { margin-bottom: 3rem; }
 	.plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; align-items: stretch; }
 	.plan { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 2.4rem 2rem; display: flex; flex-direction: column; }
@@ -856,21 +848,13 @@
 	.notfor .lede { max-width: 660px; }
 
 	/* Founding studios */
-	.founding { padding: 3rem 0 2.5rem; }
-	.founding .head { margin-bottom: 2.75rem; }
-	.fee-blocks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; max-width: 960px; margin: 2rem auto 0; text-align: left; }
-	.fee-block { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 1.6rem; }
-	.fee-block h4 { font-size: 1rem; font-weight: 700; margin-bottom: 0.6rem; color: var(--ink); }
-	.fee-block p { color: var(--muted); font-size: 0.92rem; line-height: 1.6; }@media (max-width: 860px) {
-		.fee-blocks { grid-template-columns: 1fr; }}
-	.found-inner { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.25rem; align-items: stretch; }
-	.found-list { list-style: none; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 2.2rem 2rem; display: flex; flex-direction: column; justify-content: center; gap: 0.85rem; }
-	.found-list li { color: var(--muted); font-size: 0.95rem; display: flex; gap: 0.7rem; align-items: flex-start; }
-	.found-list li::before { content: "✓"; color: var(--cyan); font-weight: 700; flex: none; }
-	.found-cta { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.45); box-shadow: 0 0 50px rgba(99, 102, 241, 0.18); border-radius: 12px; padding: 2.2rem 2rem; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 1rem; }
-	.found-cta .btn { width: 100%; }
-	.found-note { font-family: 'Fraunces', serif; font-style: italic; color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
-
+	.founding { padding: 1.4rem 0; }
+	.founding-band { display: flex; align-items: center; gap: 2rem; }
+	.band-copy { flex: none; }
+	.band-copy .kicker { margin-bottom: 0.35rem; }
+	.founding-band h2 { font-size: clamp(1.45rem, 2.4vw, 1.9rem); margin: 0; }
+	.band-sub { flex: 1; color: var(--muted); font-size: 0.95rem; line-height: 1.55; margin: 0; }
+	.founding-band .btn { flex: none; }
 	.watch { margin-top: 1.25rem; background: var(--panel); border: 1px solid rgba(125, 211, 252, 0.1); border-radius: 12px; padding: 1.75rem 2rem; }
 	.watch h3 { font-size: 1.05rem; font-weight: 600; margin-bottom: 1rem; }
 	.challenge-group { border: none; margin-bottom: 1.25rem; padding: 0; }
@@ -953,7 +937,9 @@
 
 	/* Mobile */
 	@media (max-width: 860px) {
-		.story-grid, .plans, .found-inner { grid-template-columns: 1fr; }
+		.story-grid, .plans { grid-template-columns: 1fr; }
+		.closing-grid { grid-template-columns: 1fr; gap: 2rem; }
+		.founding-band { flex-direction: column; text-align: center; gap: 1rem; }
 		.watch { padding: 1.5rem 1.25rem; }
 		.watch-row input { min-width: 100%; }
 		.links { gap: 0.7rem; }
