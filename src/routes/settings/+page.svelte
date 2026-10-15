@@ -280,7 +280,7 @@
 </svelte:head>
 
 {#if mirrorShell}
-    <AppSidebar active="settings" studioName={data.branding?.studioName || 'Mise Portal'} cardSubline={data.user?.email ?? ''} onSearch={(/** @type {string} */ term) => goto('/dashboard?q=' + encodeURIComponent(term))} />
+    <AppSidebar active="settings" studioName={data.branding?.studioName || 'Mise Portal'} logoUrl={data.branding?.logoUrl || null} cardSubline={data.user?.email ?? ''} onSearch={(/** @type {string} */ term) => goto('/dashboard?q=' + encodeURIComponent(term))} />
 {/if}
 
 <section class="settings-page" class:mirror-on={mirrorShell}>

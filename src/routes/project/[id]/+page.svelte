@@ -993,6 +993,7 @@
 		<AppSidebar
 			active="projects"
 			studioName={brand.studioName || 'Mise Portal'}
+			logoUrl={brand.logoUrl}
 			cardSubline={data.project.project_name ?? 'Studio'}
 			projectId={data.project.id}
 		/>

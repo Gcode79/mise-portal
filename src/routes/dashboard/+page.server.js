@@ -56,7 +56,7 @@ export const load = async ({ locals }) => {
     const projectsTask = (async () => {
         let query = locals.supabase
             .from('projects')
-            .select('id, project_name, status, created_at, client_email, client_id')
+            .select('id, project_name, status, created_at, client_email, client_id, logo_url')
             // NULL-safe: rows predating the is_archived backfill (migration 016)
             // read as not archived. Without this, studios whose projects all carry
             // NULL see "Create your first project" on a non-empty workspace.
@@ -99,7 +99,7 @@ export const load = async ({ locals }) => {
             console.error('Dashboard: projects.is_archived missing (migration 016 pending) — showing all projects:', projectsError.message);
             const retry = locals.supabase
                 .from('projects')
-                .select('id, project_name, status, created_at, client_email, client_id')
+                .select('id, project_name, status, created_at, client_email, client_id, logo_url')
                 .order('created_at', { ascending: false });
             const retryQuery =
                 role === ROLE_ADMIN ? retry : role === ROLE_AGENCY ? retry.eq('agency_id', user.id) : retry.eq('client_id', user.id);
@@ -367,9 +367,15 @@ export const load = async ({ locals }) => {
     // Recent Invoices / Vault Files composition lives on the project
     // Overview (D1/V1), fed by that page's own load.
 
+    // The studio's brand logo lives on its projects (settings' updateBranding
+    // fans one logo out to every project), so any project carrying one is the
+    // workspace logo the sidebar chrome renders.
+    const studioLogoUrl = (projects || []).find((p) => p.logo_url)?.logo_url ?? null;
+
     return {
         user,
         role,
+        studioLogoUrl,
         userProfile: userProfile || null,
         projects: projects || [],
         activities: activities || [],
