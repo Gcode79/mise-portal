@@ -68,6 +68,33 @@
 		const vids = /** @type {HTMLVideoElement[]} */ (
 			Array.from(document.querySelectorAll('video[data-vault-video]'))
 		);
+		// Loop window (hero): a video carrying data-loop-start presents its
+		// parted composition as its face — it starts at the offset where the
+		// doors stand open and wraps back to that same offset, so the sealed
+		// face never becomes the resting state. Measured on the loop asset:
+		// the gold column stands at 5.5s and holds to 8.2s (the doors slam
+		// at ~8.25s); preview 2 is that parted composition.
+		vids
+			.filter((v) => v.dataset.loopStart)
+			.forEach((v) => {
+				const start = parseFloat(v.dataset.loopStart || '0');
+				const end = parseFloat(v.dataset.loopEnd || '0');
+				const pin = () => {
+					if (v.currentTime < start - 0.05 || (end > start && v.currentTime >= end)) {
+						v.currentTime = start;
+					}
+				};
+				v.addEventListener('loadedmetadata', pin);
+				v.addEventListener('timeupdate', pin);
+				if (typeof v.requestVideoFrameCallback === 'function') {
+					const tick = () => {
+						pin();
+						v.requestVideoFrameCallback(tick);
+					};
+					v.requestVideoFrameCallback(tick);
+				}
+				if (v.readyState >= 1) pin();
+			});
 		/** @type {IntersectionObserver | null} */
 		let vio = null;
 		if (reduceMotion) {
@@ -255,7 +282,7 @@
 </nav>
 
 <header class="hero">
-	<video class="hero-bg" muted loop playsinline autoplay preload="metadata" poster="/images/mise-vault-paid-first.webp" aria-label="The Mise vault — final files stay sealed until your client pays, then the doors open" data-vault-video>
+	<video class="hero-bg" muted loop playsinline autoplay preload="metadata" poster="/images/mise-vault-parted.webp" data-loop-start="5.5" data-loop-end="8.2" aria-label="The Mise vault — final files stay sealed until your client pays, then the doors open" data-vault-video>
 		<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
 	</video>
 	<div class="hero-scrim" aria-hidden="true"></div>
