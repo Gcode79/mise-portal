@@ -220,8 +220,8 @@
 
 <style>
     .domain-panel { display: grid; gap: 1rem; }
-    .muted { color: var(--text-muted, #9aa0a6); font-size: 0.95rem; line-height: 1.5; }
-    .error { color: var(--danger, #f87171); font-size: 0.95rem; }
+    .muted { color: var(--text-muted, #9aa0a6); font-size: var(--text-base); line-height: 1.5; }
+    .error { color: var(--danger, #f87171); font-size: var(--text-base); }
     .domain-card {
         border: 1px solid var(--border, #2a2d34);
         border-radius: 12px;
@@ -230,9 +230,9 @@
         gap: 0.75rem;
     }
     .domain-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-    .domain-name { font-size: 1.05rem; overflow-wrap: anywhere; }
+    .domain-name { font-size: var(--text-2lg); overflow-wrap: anywhere; }
     .badge {
-        font-size: 0.75rem;
+        font-size: var(--text-xs);
         font-weight: 600;
         padding: 0.25rem 0.6rem;
         border-radius: 999px;
@@ -240,7 +240,7 @@
     }
     .badge-ok { background: rgba(74, 222, 128, 0.15); color: var(--ok); }
     .badge-pending { background: rgba(251, 191, 36, 0.15); color: #fbbf24; }
-    .step-label { font-size: 0.9rem; font-weight: 600; margin: 0; }
+    .step-label { font-size: var(--text-base); font-weight: 600; margin: 0; }
     .records { display: grid; gap: 0.5rem; }
     .record {
         background: var(--bg-elevated, #15171c);
@@ -252,21 +252,21 @@
     }
     .record-meta { display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
     .record-type {
-        font-size: 0.75rem;
+        font-size: var(--text-xs);
         font-weight: 700;
         background: var(--accent-dim, #2a2d3a);
         padding: 0.15rem 0.5rem;
         border-radius: 6px;
     }
-    .record-host { font-size: 0.85rem; color: var(--text-muted, #9aa0a6); overflow-wrap: anywhere; }
+    .record-host { font-size: var(--text-md); color: var(--text-muted, #9aa0a6); overflow-wrap: anywhere; }
     .record-value {
-        font-size: 0.8rem;
+        font-size: var(--text-sm);
         overflow-wrap: anywhere;
         word-break: break-all;
         user-select: all;
     }
     .add-form { display: grid; gap: 0.5rem; }
-    .add-label { font-weight: 600; font-size: 0.95rem; }
+    .add-label { font-weight: 600; font-size: var(--text-base); }
     .input {
         width: 100%;
         min-height: 44px;
@@ -275,13 +275,13 @@
         border: 1px solid var(--border, #2a2d34);
         background: var(--bg-elevated, #15171c);
         color: inherit;
-        font-size: 1rem;
+        font-size: var(--text-lg);
     }
     .btn {
         min-height: 44px;
         border-radius: 8px;
         font-weight: 600;
-        font-size: 0.95rem;
+        font-size: var(--text-base);
         cursor: pointer;
         border: 1px solid transparent;
         padding: 0.65rem 1rem;
@@ -290,10 +290,10 @@
     .btn-primary { background: var(--accent, #0284C7); color: #fff; }
     .btn-secondary { background: transparent; border-color: var(--border, #2a2d34); color: inherit; }
     .btn-ghost { background: transparent; color: var(--text-muted, #9aa0a6); min-height: 36px; padding: 0.4rem 0.75rem; }
-    .btn-sm { font-size: 0.85rem; justify-self: start; }
+    .btn-sm { font-size: var(--text-md); justify-self: start; }
     .btn-danger { color: var(--danger, #f87171); justify-self: start; }
     .btn:disabled { opacity: 0.55; cursor: wait; }
-    .note { font-size: 0.9rem; line-height: 1.5; margin: 0; }
+    .note { font-size: var(--text-base); line-height: 1.5; margin: 0; }
     .note-error { color: var(--danger, #f87171); }
-    .hint { font-size: 0.85rem; color: var(--text-muted, #9aa0a6); line-height: 1.5; margin: 0; }
+    .hint { font-size: var(--text-md); color: var(--text-muted, #9aa0a6); line-height: 1.5; margin: 0; }
 </style>

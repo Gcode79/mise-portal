@@ -77,12 +77,16 @@
     --err-line: rgba(248, 113, 113, 0.3);
     /* Type scale — max 3-4 per screen. Hierarchy via color/opacity, not size.
        13px body (Linear standard), tight tracking on display sizes. */
+    --text-2xs: 0.6875rem;   /* 11px — tiny labels, badges */
     --text-xs: 0.75rem;      /* 12px — captions, metadata */
-    --text-sm: 0.8125rem;    /* 13px — body */
+    --text-sm: 0.8125rem;    /* 13px — compact body */
     --text-md: 0.875rem;     /* 14px — emphasized body */
+    --text-base: 0.9375rem;  /* 15px — base body */
     --text-lg: 1rem;         /* 16px — small headings */
+    --text-2lg: 1.125rem;    /* 18px — subheadings */
     --text-xl: 1.25rem;      /* 20px — section headings */
     --text-2xl: 1.5rem;      /* 24px — page titles */
+    --text-3xl: 1.75rem;     /* 28px — display numerals */
     --tracking-tight: -0.02em;
     --tracking-display: -0.04em;
     --leading-body: 1.5;
@@ -110,12 +114,16 @@
     --menu-bg: rgba(255, 255, 255, 0.94);
     /* Type scale — max 3-4 per screen. Hierarchy via color/opacity, not size.
        13px body (Linear standard), tight tracking on display sizes. */
+    --text-2xs: 0.6875rem;   /* 11px — tiny labels, badges */
     --text-xs: 0.75rem;      /* 12px — captions, metadata */
-    --text-sm: 0.8125rem;    /* 13px — body */
+    --text-sm: 0.8125rem;    /* 13px — compact body */
     --text-md: 0.875rem;     /* 14px — emphasized body */
+    --text-base: 0.9375rem;  /* 15px — base body */
     --text-lg: 1rem;         /* 16px — small headings */
+    --text-2lg: 1.125rem;    /* 18px — subheadings */
     --text-xl: 1.25rem;      /* 20px — section headings */
     --text-2xl: 1.5rem;      /* 24px — page titles */
+    --text-3xl: 1.75rem;     /* 28px — display numerals */
     --tracking-tight: -0.02em;
     --tracking-display: -0.04em;
     --leading-body: 1.5;
@@ -149,14 +157,14 @@
    .mono: machine values (IDs, invoice numbers, timestamps). */
 .tnum { font-variant-numeric: tabular-nums; }
 .kpi-label {
-    font-size: 0.6875rem; font-weight: 600; text-transform: uppercase;
+    font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase;
     letter-spacing: 0.08em; color: var(--ink-3);
 }
 .kpi-value {
-    font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em;
+    font-size: var(--text-3xl); font-weight: 700; letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums; color: var(--ink);
 }
-.mono { font-family: var(--font-mono); font-size: 0.8125rem; }
+.mono { font-family: var(--font-mono); font-size: var(--text-sm); }
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

@@ -61,19 +61,19 @@
         border-radius: var(--radius-card, 12px);
         background: var(--surface-2);
     }
-    h1 { margin: 0 0 0.5rem; font-size: 1.5rem; }
-    h2 { margin: 1.5rem 0 0.5rem; font-size: 1rem; }
+    h1 { margin: 0 0 0.5rem; font-size: var(--text-2xl); }
+    h2 { margin: 1.5rem 0 0.5rem; font-size: var(--text-lg); }
     .lede { color: var(--muted); margin: 0 0 0.5rem; }
     .scopes { margin: 0 0 1rem; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.5rem; }
     .scope-name {
         font-family: ui-monospace, monospace;
-        font-size: 0.8125rem;
+        font-size: var(--text-sm);
         background: var(--surface-3);
         border-radius: 4px;
         padding: 0.1rem 0.35rem;
     }
     .warn {
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         color: var(--muted);
         border-left: 3px solid var(--accent);
         padding-left: 0.75rem;

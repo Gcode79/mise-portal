@@ -51,14 +51,14 @@
 
 <style>
 	.wrap { max-width: 900px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
-	h1 { font-size: 1.75rem; margin: 0 0 1.5rem; }
-	h2 { font-size: 1.15rem; margin: 2rem 0 1rem; }
+	h1 { font-size: var(--text-3xl); margin: 0 0 1.5rem; }
+	h2 { font-size: var(--text-2lg); margin: 2rem 0 1rem; }
 	.err { color: #ff7a7a; }
-	.muted { color: var(--ink-3, #888); font-size: 0.85rem; }
+	.muted { color: var(--ink-3, #888); font-size: var(--text-md); }
 	.rows { display: grid; gap: 0.75rem; }
 	.row { border: 1px solid var(--border, #2a2a2a); border-radius: 10px; padding: 1rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
 	.btn { min-height: 44px; padding: 0.7rem 1.25rem; border-radius: 8px; border: 0; background: #fff; color: #000; font-weight: 600; cursor: pointer; }
-	.pill { display: inline-block; font-size: 0.75rem; padding: 0.15rem 0.6rem; border-radius: 999px; margin-left: 0.5rem; text-transform: uppercase; letter-spacing: 0.06em; }
+	.pill { display: inline-block; font-size: var(--text-xs); padding: 0.15rem 0.6rem; border-radius: 999px; margin-left: 0.5rem; text-transform: uppercase; letter-spacing: 0.06em; }
 	.pill.pending { background: #3a2f10; color: #ffd97a; }
 	.pill.paid { background: #12331f; color: #7dff9e; }
 	.pill.clawed_back { background: #3a1414; color: #ff7a7a; }

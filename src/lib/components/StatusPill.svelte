@@ -18,7 +18,7 @@
 	.status-pill {
 		display: inline-flex;
 		align-items: center;
-		font-size: 0.625rem;
+		font-size: var(--text-2xs);
 		font-weight: 700;
 		letter-spacing: 0.07em;
 		text-transform: uppercase;

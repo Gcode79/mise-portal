@@ -73,13 +73,13 @@
 	.sub { color: var(--muted); margin-bottom: 2rem; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
 	.card { border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; background: var(--surface); }
-	.card h2 { font-size: 0.85rem; text-transform: uppercase; color: var(--muted); margin: 0 0 0.5rem; }
+	.card h2 { font-size: var(--text-md); text-transform: uppercase; color: var(--muted); margin: 0 0 0.5rem; }
 	.big { font-size: 2rem; font-weight: 700; margin: 0; }
-	.note { color: var(--muted); font-size: 0.85rem; margin: 0.5rem 0 0; }
-	.target { color: var(--muted); font-size: 0.85rem; }
+	.note { color: var(--muted); font-size: var(--text-md); margin: 0.5rem 0 0; }
+	.target { color: var(--muted); font-size: var(--text-md); }
 	table { width: 100%; border-collapse: collapse; margin: 1rem 0 2rem; }
 	th, td { text-align: left; padding: 0.75rem; border-bottom: 1px solid var(--border); }
-	th { color: var(--muted); font-size: 0.85rem; text-transform: uppercase; }
+	th { color: var(--muted); font-size: var(--text-md); text-transform: uppercase; }
 	ul { list-style: none; padding: 0; }
 	li { padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
 </style>

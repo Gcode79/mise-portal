@@ -30,7 +30,7 @@ describe('V1 — Overview Vault file rows', () => {
 		assert.match(page, /<button type="button" class="mirror-row mirror-file-row" onclick=\{\(\) => openMirrorTab\('vault'\)\}>/);
 	});
 	it('an empty vault reads as an empty state, not a zero summary', () => {
-		assert.match(page, /\{#if overviewVaultFiles\.length === 0\}\s*<p class="mirror-empty">No files yet\.<\/p>/);
+		assert.match(page, /\{#if overviewVaultFiles\.length === 0\}\s*<div class="mirror-empty-row">\s*<p class="mirror-empty">No files yet\.<\/p>/); // Q2-3: the empty state now pairs its copy with the Upload action row
 	});
 	it('row icon treatment carries the canonical D1 values (anchor moved — see note)', () => {
 		// Originally this compared against the dashboard's shipped rules

@@ -358,34 +358,34 @@
 <style>
 	.vault { max-width: 56rem; margin: 0 auto; padding: 1.5rem; background: var(--bg-soft); min-height: 100vh; font-family: sans-serif; }
 	.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
-	h1 { font-size: 1.5rem; color: var(--ink); margin: 0; }
-	.sub { color: var(--ink-3); font-size: 0.875rem; margin: 0.25rem 0 0; }
+	h1 { font-size: var(--text-2xl); color: var(--ink); margin: 0; }
+	.sub { color: var(--ink-3); font-size: var(--text-md); margin: 0.25rem 0 0; }
 	.usage { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 1rem; margin-bottom: 1.25rem; }
-	.usage-row { display: flex; justify-content: space-between; font-size: 0.8125rem; color: var(--ink-2); margin-bottom: 0.5rem; }
+	.usage-row { display: flex; justify-content: space-between; font-size: var(--text-sm); color: var(--ink-2); margin-bottom: 0.5rem; }
 	.plan { text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
 	.bar { background: var(--surface-3); border-radius: var(--radius-control); height: 6px; overflow: hidden; }
 	.fill { background: var(--ink-2); height: 100%; transition: width var(--dur-press) var(--ease-out); }
 	.drop { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 1rem; margin-bottom: 1.25rem; }
-	.hint { color: var(--ink-3); font-size: 0.8125rem; margin: 0.5rem 0 0; }
+	.hint { color: var(--ink-3); font-size: var(--text-sm); margin: 0.5rem 0 0; }
 	.files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 	.files li { display: flex; align-items: center; gap: 0.75rem; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--highlight-inset); padding: 0.75rem; flex-wrap: wrap; }
-	.icon { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.375rem 0.5rem; font-size: 0.6875rem; font-weight: 700; color: var(--ink-2); }
+	.icon { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.375rem 0.5rem; font-size: var(--text-2xs); font-weight: 700; color: var(--ink-2); }
 	.meta { display: flex; flex-direction: column; flex: 1; min-width: 12rem; }
-	.name { font-size: 0.875rem; color: var(--ink); word-break: break-all; }
-	.badge { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.5rem; border-radius: 999px; border: 1px solid transparent; }
+	.name { font-size: var(--text-md); color: var(--ink); word-break: break-all; }
+	.badge { font-size: var(--text-2xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.5rem; border-radius: 999px; border: 1px solid transparent; }
 	.badge.locked { background: var(--warn-quiet); color: var(--warn); border-color: var(--warn-line); }
 	.badge.released { background: var(--ok-quiet); color: var(--ok); border-color: var(--ok-line); }
 	.acts { display: flex; gap: 0.5rem; align-items: center; }
-	.empty, .error, .ok { font-size: 0.875rem; color: var(--ink-3); }
+	.empty, .error, .ok { font-size: var(--text-md); color: var(--ink-3); }
 	.error { color: var(--err); }
 	.ok { color: var(--ok); }
-	.btn { display: inline-block; background: var(--surface-3); color: var(--ink); padding: 0.5rem 1rem; border-radius: var(--radius-control); border: 1px solid var(--border-2); font-size: 0.875rem; font-weight: 600; text-decoration: none; cursor: pointer; font-family: inherit; transition: filter var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); }
+	.btn { display: inline-block; background: var(--surface-3); color: var(--ink); padding: 0.5rem 1rem; border-radius: var(--radius-control); border: 1px solid var(--border-2); font-size: var(--text-md); font-weight: 600; text-decoration: none; cursor: pointer; font-family: inherit; transition: filter var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); }
 	.btn:hover { filter: brightness(1.15); }
 	.btn:active { transform: scale(0.97); }
 	.btn:focus-visible { box-shadow: var(--focus-ring); outline: none; }
 	.btn.pri { background: var(--accent); color: var(--bg); border: none; }
 	.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--border-2); }
-	.btn.tiny { padding: 0.25rem 0.625rem; font-size: 0.75rem; }
+	.btn.tiny { padding: 0.25rem 0.625rem; font-size: var(--text-xs); }
 
 	/* Google Drive picker */
 	.drive-entry { margin-top: 1rem; }
@@ -395,10 +395,10 @@
 	.drive-row:hover { background: var(--surface-3); }
 	.drive-row.disabled { opacity: 0.5; cursor: not-allowed; }
 	.drive-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.drive-row .sub { color: var(--ink-3); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+	.drive-row .sub { color: var(--ink-3); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 	.drive-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; margin-bottom: 0.5rem; }
 	.drive-crumbs button { background: none; border: none; color: var(--accent); cursor: pointer; font: inherit; padding: 0; }
 	.drive-crumbs .sep { color: var(--ink-3); }
-	.drive-skipped { list-style: none; margin: 0.75rem 0 0; padding: 0.75rem; border-radius: 6px; background: var(--surface-3); font-size: 0.8125rem; display: flex; flex-direction: column; gap: 0.25rem; }
+	.drive-skipped { list-style: none; margin: 0.75rem 0 0; padding: 0.75rem; border-radius: 6px; background: var(--surface-3); font-size: var(--text-sm); display: flex; flex-direction: column; gap: 0.25rem; }
 	.hint.block { margin: 0 0 0.5rem 1.75rem; }
 </style>

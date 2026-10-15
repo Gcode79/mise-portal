@@ -31,7 +31,7 @@ describe('C1 — invite landing', () => {
 		assert.doesNotMatch(ret, /amount|file|member|invoice|email/i);
 	});
 	it('mirror rules: Inter heading + brand eyebrow/button; the base is Inter too (audit #2 VH-5 retired the flag-off serif — the invalid-link state renders the base rule)', () => {
-		assert.match(invitePage, /h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: 1\.5rem;/);
+		assert.match(invitePage, /h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: var\(--text-2xl\);/);
 		assert.doesNotMatch(invitePage, /font-family: Georgia, 'Times New Roman', serif;/);
 		assert.match(invitePage, /\.invite-page\.mirror-on h1 \{\s*font-family: 'Inter', -apple-system, sans-serif;/);
 		assert.match(invitePage, /\.invite-page\.mirror-on \.eyebrow \{\s*color: var\(--brand, var\(--accent\)\);/);
