@@ -814,7 +814,7 @@
     .da-outline { font-size: 0.75rem; font-weight: 600; color: var(--ink); text-decoration: none; border: 1px solid var(--border-2); border-radius: var(--radius-control); padding: 0.3125rem 0.75rem; }
     .da-outline:hover { border-color: var(--ink-4); }
     .da-card-h { display: flex; align-items: center; justify-content: space-between; }
-    .da-new { font-size: 0.8125rem; font-weight: 600; color: #0A0A0E; background: var(--ok); border-radius: var(--radius-control); padding: 0.375rem 0.8125rem; text-decoration: none; }
+    .da-new { font-size: 0.8125rem; font-weight: 600; color: #06121f; background: var(--accent); border-radius: var(--radius-control); padding: 0.375rem 0.8125rem; text-decoration: none; }
     .da-search { padding: 0.875rem 1.25rem; border-bottom: 1px solid var(--border); }
     .da-search input { width: 100%; font: inherit; font-size: 0.875rem; color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.5rem 0.75rem; }
     .da-row { display: flex; align-items: center; gap: 0.875rem; padding: 0.8125rem 1.25rem; border-bottom: 1px solid var(--border); text-decoration: none; color: inherit; }
@@ -998,7 +998,7 @@
     .workspace-meta { display: flex; flex-direction: column; gap: 0.375rem; }
     .meta-item { font-size: 0.8125rem; color: var(--ink-3); display: flex; align-items: center; gap: 0.375rem; }
     .meta-dot { width: 6px; height: 6px; border-radius: 50%; }
-    .meta-dot.active { background: var(--ok); box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
+    .meta-dot.active { background: var(--ok); box-shadow: 0 0 8px rgba(74, 222, 128, 0.4); }
 
     .quick-nav { margin-top: auto; }
     .quick-nav-link { font-size: 0.875rem; font-weight: 500; color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 0.25rem; transition: color 0.15s var(--ease-out); border-radius: 4px; }
