@@ -521,6 +521,12 @@ export const load = async ({ params, cookies, locals }) => {
 		vaultFiles: vaultRows || [],
 		milestones: milestoneRows || [],
 		vaultRole: access.role,
+		// MSG-1: the Messages thread's own-detection compares
+		// msg.sender_id === data.userId. The messages API stamps
+		// sender_id from locals.user.id — the load must surface the
+		// SAME id or the comparison runs against undefined and every
+		// row renders as incoming (the MSG-1 defect).
+		userId: locals.user?.id ?? null,
 		invoices: invoiceRows || [],
 		retainer: retainerRow,
 		// CERT-3 (PR #76): the contracts panel's "Verified" pill used to
