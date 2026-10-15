@@ -479,10 +479,6 @@
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-wontpay'} onclick={() => (openQa = openQa === 'qa-wontpay' ? null : 'qa-wontpay')}>What if a client won't pay?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
 					{#if openQa === 'qa-wontpay'}<div class="qa-a"><p>That's the point. The vault holds their files until payment clears. No more sending finals and hoping.</p></div>{/if}
 				</div>
-				<div class="qa-item" class:open={openQa === 'qa-disputes'}>
-					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-disputes'} onclick={() => (openQa = openQa === 'qa-disputes' ? null : 'qa-disputes')}>What if a client disputes what was agreed?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
-					{#if openQa === 'qa-disputes'}<div class="qa-a"><p>Approvals, revision requests, contracts, and payments all live in one thread per project — not scattered across email and texts. When a client says "I never approved that," the record is right there. Contract signatures are tamper-evident.</p></div>{/if}
-				</div>
 				<div class="qa-item" class:open={openQa === 'qa-switch'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-switch'} onclick={() => (openQa = openQa === 'qa-switch' ? null : 'qa-switch')}>How hard is it to switch?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
 					{#if openQa === 'qa-switch'}<div class="qa-a"><p>No migration project, no export rituals. Download your files from Drive or Dropbox, drag them into your vault, and send each client a magic link — you can be running the same afternoon. Your clients install nothing; they open a link.</p></div>{/if}
