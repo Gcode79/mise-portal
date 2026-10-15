@@ -110,7 +110,7 @@
 		.activity-rail.collapsed .ar-head { justify-content: center; padding: 1.125rem 0.25rem 0.875rem; }
 		.activity-rail.collapsed .ar-head h2 { display: none; }
 	}
-	.ar-head h2 { margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
+	.ar-head h2 { margin: 0; font-size: var(--text-base); font-weight: 600; color: var(--ink); }
 	.ar-chev {
 		background: var(--surface-2);
 		border: 1px solid var(--border-2);
@@ -119,13 +119,13 @@
 		height: 26px;
 		border-radius: 7px;
 		cursor: pointer;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		line-height: 1;
 		flex-shrink: 0;
 	}
 	.ar-chev:hover { color: var(--ink); }
 	.ar-list { flex: 1; overflow-y: auto; padding: 0.25rem 1.25rem 1.25rem; }
-	.ar-empty { margin: 0; font-size: 0.8125rem; color: var(--ink-4); }
+	.ar-empty { margin: 0; font-size: var(--text-sm); color: var(--ink-4); }
 	/* Preview v3.3 density (R1): 48px time + 24px spine grid, 7px
 	   vertical rhythm, one continuous green-tinted line at the
 	   preview's exact 59px offset, 11px nodes, single-line time. */
@@ -149,7 +149,7 @@
 	}
 	.ar-entry:last-child::before { display: none; }
 	.ar-time {
-		font-size: 0.6875rem;
+		font-size: var(--text-2xs);
 		color: var(--ink-4);
 		text-align: right;
 		white-space: nowrap;
@@ -172,10 +172,10 @@
 	.ar-dot[data-tone='info'] { background: var(--accent); }
 	.ar-dot.live { box-shadow: 0 0 0 3px var(--ok-quiet); }
 	.ar-body { min-width: 0; }
-	.ar-title { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--ink); line-height: 1.35; }
+	.ar-title { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--ink); line-height: 1.35; }
 	.ar-detail {
 		margin: 0.15rem 0 0;
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		line-height: 1.45;
 		color: var(--ink-4);
 		display: -webkit-box;

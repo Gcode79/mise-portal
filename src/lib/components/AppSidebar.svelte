@@ -172,10 +172,10 @@
 		font-family: 'Fraunces', serif;
 		font-weight: 600;
 		color: var(--bg);
-		font-size: 1.0625rem;
+		font-size: var(--text-2lg);
 		flex-shrink: 0;
 	}
-	.sb-wordmark { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+	.sb-wordmark { font-size: var(--text-2lg); font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
 	.sb-search {
 		margin: 0.875rem 0.875rem 0.25rem;
 		background: var(--surface);
@@ -193,7 +193,7 @@
 		outline: none;
 		color: var(--ink);
 		font: inherit;
-		font-size: 0.8125rem;
+		font-size: var(--text-sm);
 		padding: 0.5rem 0;
 	}
 	.sb-search input::placeholder { color: var(--ink-4); }
@@ -202,7 +202,7 @@
 		border: 0;
 		color: var(--ink-4);
 		cursor: pointer;
-		font-size: 1rem;
+		font-size: var(--text-lg);
 		padding: 0.375rem 0.5rem;
 		line-height: 1;
 	}
@@ -220,7 +220,7 @@
 		gap: 0.625rem;
 		padding: 0.5rem 0.75rem;
 		border-radius: var(--radius-control);
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		font-weight: 500;
 		color: var(--ink-3);
 		text-decoration: none;
@@ -234,11 +234,11 @@
 	.sb-item:hover { color: var(--ink); background: var(--surface); }
 	.sb-item.active { background: var(--accent-quiet); color: var(--accent); }
 	.sb-item svg { width: 18px; height: 18px; flex-shrink: 0; }
-	.sb-sub { padding-left: 2.5rem; font-size: 0.8125rem; }
-	.sb-chev { margin-left: auto; font-size: 0.6875rem; color: var(--ink-4); transition: transform 0.15s var(--ease-out); }
+	.sb-sub { padding-left: 2.5rem; font-size: var(--text-sm); }
+	.sb-chev { margin-left: auto; font-size: var(--text-2xs); color: var(--ink-4); transition: transform 0.15s var(--ease-out); }
 	.sb-chev.open { transform: rotate(90deg); }
 	.sb-label {
-		font-size: 0.625rem;
+		font-size: var(--text-2xs);
 		font-weight: 700;
 		letter-spacing: 0.09em;
 		text-transform: uppercase;
@@ -262,14 +262,14 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		font-weight: 700;
 		color: var(--accent);
 		flex-shrink: 0;
 	}
 	.sb-usertext { display: flex; flex-direction: column; min-width: 0; }
-	.sb-username { font-size: 0.8125rem; font-weight: 600; color: var(--ink); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.sb-usersub { font-size: 0.6875rem; color: var(--ink-4); }
+	.sb-username { font-size: var(--text-sm); font-weight: 600; color: var(--ink); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.sb-usersub { font-size: var(--text-2xs); color: var(--ink-4); }
 	@media (max-width: 900px) {
 		.app-sidebar { display: none; }
 	}

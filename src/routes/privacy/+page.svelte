@@ -138,7 +138,7 @@
         margin-bottom: 2.5rem;
         color: var(--accent);
         text-decoration: none;
-        font-size: 0.875rem;
+        font-size: var(--text-md);
         font-weight: 500;
         transition: filter var(--dur-pop) var(--ease-out);
     }
@@ -153,7 +153,7 @@
     .eyebrow {
         text-transform: uppercase;
         letter-spacing: 0.14em;
-        font-size: 0.72rem;
+        font-size: var(--text-2xs);
         font-weight: 600;
         color: var(--accent);
         margin: 0 0 0.75rem;
@@ -167,22 +167,22 @@
     }
     .updated {
         color: var(--ink-4);
-        font-size: 0.85rem;
+        font-size: var(--text-md);
         margin: 0 0 2rem;
         padding-bottom: 2rem;
         border-bottom: 1px solid var(--border);
     }
-    .lede { font-size: 1.05rem; line-height: 1.7; color: var(--ink-2); }
+    .lede { font-size: var(--text-2lg); line-height: 1.7; color: var(--ink-2); }
     h2 {
-        font-size: 1.2rem;
+        font-size: var(--text-xl);
         font-weight: 600;
         letter-spacing: -0.01em;
         margin: 2.5rem 0 0.75rem;
         color: var(--ink);
     }
-    p { line-height: 1.7; color: var(--ink-2); margin: 0 0 1rem; font-size: 0.95rem; }
+    p { line-height: 1.7; color: var(--ink-2); margin: 0 0 1rem; font-size: var(--text-base); }
     ul { margin: 0 0 1rem; padding-left: 1.25rem; }
-    li { line-height: 1.7; color: var(--ink-2); font-size: 0.95rem; margin-bottom: 0.5rem; }
+    li { line-height: 1.7; color: var(--ink-2); font-size: var(--text-base); margin-bottom: 0.5rem; }
     li::marker { color: color-mix(in srgb, var(--accent) 55%, transparent); }
     strong { color: var(--ink); font-weight: 600; }
     a { color: var(--accent); }

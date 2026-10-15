@@ -174,8 +174,8 @@
 		border-bottom: 1px solid var(--border);
 		flex-shrink: 0;
 	}
-	.so-panel-header h2 { margin: 0; font-size: 1rem; font-weight: 600; color: var(--ink); }
-	.so-panel-header p { margin: 0.15rem 0 0; font-size: 0.78rem; color: var(--ink-3); }
+	.so-panel-header h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; color: var(--ink); }
+	.so-panel-header p { margin: 0.15rem 0 0; font-size: var(--text-sm); color: var(--ink-3); }
 	.so-panel-title { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
 	.so-back {
 		display: inline-flex;
@@ -187,7 +187,7 @@
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--ink-3);
-		font-size: 1rem;
+		font-size: var(--text-lg);
 		line-height: 1;
 		cursor: pointer;
 		flex-shrink: 0;
@@ -201,7 +201,7 @@
 		border: none;
 		padding: 0.4rem 0.8rem;
 		border-radius: 8px;
-		font-size: 0.8125rem;
+		font-size: var(--text-sm);
 		font-weight: 600;
 		text-decoration: none;
 		transition: filter 0.2s;
@@ -217,7 +217,7 @@
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--ink-3);
-		font-size: 0.9rem;
+		font-size: var(--text-base);
 		cursor: pointer;
 		transition: background 0.2s, color 0.2s, border-color 0.2s;
 	}

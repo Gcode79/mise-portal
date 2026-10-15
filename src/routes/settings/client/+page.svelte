@@ -370,7 +370,7 @@
 		gap: 1.25rem;
 	}
 	.eyebrow {
-		font-size: 0.6875rem;
+		font-size: var(--text-2xs);
 		font-weight: 600;
 		letter-spacing: 0.14em;
 		text-transform: uppercase;
@@ -380,7 +380,7 @@
 	}
 	.settings-header h1 {
 		font-family: 'Inter', sans-serif;
-		font-size: 1.5rem;
+		font-size: var(--text-2xl);
 		font-weight: 700;
 		letter-spacing: -0.025em;
 		margin: 0 0 0.25rem;
@@ -397,19 +397,19 @@
 	}
 	.panel h2 {
 		font-family: 'Inter', sans-serif;
-		font-size: 1.25rem;
+		font-size: var(--text-xl);
 		margin: 0 0 0.5rem;
 	}
 	.panel-lede {
 		color: var(--ink-3);
-		font-size: 0.9375rem;
+		font-size: var(--text-base);
 		margin: 0 0 1rem;
 	}
 	.panel-lede.muted {
 		color: var(--ink-3);
 	}
 	.subhead {
-		font-size: 1rem;
+		font-size: var(--text-lg);
 		margin: 1.5rem 0 0.75rem;
 	}
 	.avatar-row {
@@ -430,7 +430,7 @@
 		justify-content: center;
 		background: var(--surface-2);
 		color: var(--ink-3);
-		font-size: 1.5rem;
+		font-size: var(--text-2xl);
 		font-weight: 600;
 	}
 	.form-group {
@@ -438,7 +438,7 @@
 	}
 	.form-group label {
 		display: block;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		font-weight: 600;
 		margin-bottom: 0.375rem;
 	}
@@ -449,7 +449,7 @@
 		border-radius: 8px;
 		background: var(--bg);
 		color: var(--ink);
-		font-size: 1rem;
+		font-size: var(--text-lg);
 	}
 	.info-row {
 		display: flex;
@@ -460,10 +460,10 @@
 	}
 	.info-label {
 		color: var(--ink-3);
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 	}
 	.info-value {
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 	}
 	.toggle-row {
 		display: flex;
@@ -481,11 +481,11 @@
 	}
 	.toggle-title {
 		font-weight: 600;
-		font-size: 0.9375rem;
+		font-size: var(--text-base);
 	}
 	.toggle-desc {
 		color: var(--ink-3);
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 	}
 	.toggle-checkbox {
 		width: 1.25rem;
@@ -511,15 +511,15 @@
 	.card-brand {
 		font-weight: 600;
 		text-transform: capitalize;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 	}
 	.card-number {
 		font-family: monospace;
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		color: var(--ink-2);
 	}
 	.card-exp {
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		color: var(--ink-3);
 		margin-left: auto;
 	}
@@ -538,11 +538,11 @@
 	.history-table {
 		width: 100%;
 		border-collapse: collapse;
-		font-size: 0.9375rem;
+		font-size: var(--text-base);
 	}
 	.history-table th {
 		text-align: left;
-		font-size: 0.6875rem;
+		font-size: var(--text-2xs);
 		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
@@ -563,7 +563,7 @@
 	}
 	.history-date {
 		color: var(--ink-3);
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		white-space: nowrap;
 	}
 	.row-gap {
@@ -578,7 +578,7 @@
 		border: 1px solid var(--border-2);
 		background: var(--surface-2);
 		color: var(--ink);
-		font-size: 0.9375rem;
+		font-size: var(--text-base);
 		font-weight: 600;
 		cursor: pointer;
 		text-decoration: none;
@@ -592,7 +592,7 @@
 		background: none;
 		border: none;
 		color: var(--ink-2);
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 		cursor: pointer;
 		padding: 0.25rem 0;
 	}
@@ -603,7 +603,7 @@
 		padding: 0.75rem 1rem;
 		border-radius: 8px;
 		margin: 0.75rem 0;
-		font-size: 0.9375rem;
+		font-size: var(--text-base);
 	}
 	.banner-error {
 		background: var(--err-quiet);
@@ -617,7 +617,7 @@
 	}
 	.error {
 		color: var(--err);
-		font-size: 0.875rem;
+		font-size: var(--text-md);
 	}
 	.profile-form {
 		display: flex;

@@ -131,32 +131,32 @@
 <style>
 	/* Mobile-first: base styles are the phone layout. Desktop enhances. */
 	.wrap { max-width: 640px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
-	.kicker { font-size: 0.75rem; letter-spacing: 0.18em; color: var(--ink-3, #888); margin: 0 0 0.75rem; }
+	.kicker { font-size: var(--text-xs); letter-spacing: 0.18em; color: var(--ink-3, #888); margin: 0 0 0.75rem; }
 	h1 { font-size: 2rem; line-height: 1.15; margin: 0 0 1rem; }
 	h1 em { font-style: italic; }
-	.lede { font-size: 1.05rem; line-height: 1.6; color: var(--ink-2, #bbb); margin: 0 0 2.5rem; }
+	.lede { font-size: var(--text-2lg); line-height: 1.6; color: var(--ink-2, #bbb); margin: 0 0 2.5rem; }
 	section { margin-bottom: 2.5rem; }
-	h2 { font-size: 1.25rem; margin: 0 0 1rem; }
+	h2 { font-size: var(--text-xl); margin: 0 0 1rem; }
 	.math ul { list-style: none; padding: 0; margin: 0 0 1.25rem; display: grid; gap: 0.5rem; }
-	.math li { font-size: 1.05rem; }
+	.math li { font-size: var(--text-2lg); }
 	.examples { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.25rem; }
 	.examples div { border: 1px solid var(--border, #2a2a2a); border-radius: 10px; padding: 0.9rem; display: grid; gap: 0.25rem; }
-	.examples span { font-size: 0.8rem; color: var(--ink-3, #888); }
-	.examples strong { font-size: 1.4rem; }
-	.fine { font-size: 0.85rem; line-height: 1.55; color: var(--ink-3, #888); margin: 0; }
+	.examples span { font-size: var(--text-sm); color: var(--ink-3, #888); }
+	.examples strong { font-size: var(--text-2xl); }
+	.fine { font-size: var(--text-md); line-height: 1.55; color: var(--ink-3, #888); margin: 0; }
 	.how ol { margin: 0 0 1rem; padding-left: 1.25rem; display: grid; gap: 0.6rem; line-height: 1.55; }
 	.form-card { border: 1px solid var(--border, #2a2a2a); border-radius: 14px; padding: 1.5rem; }
 	form { display: grid; gap: 1rem; }
-	label { display: grid; gap: 0.4rem; font-size: 0.9rem; }
+	label { display: grid; gap: 0.4rem; font-size: var(--text-base); }
 	.opt { color: var(--ink-3, #888); font-weight: normal; }
-	input, select { width: 100%; box-sizing: border-box; font-size: 1rem; padding: 0.8rem; border-radius: 8px; border: 1px solid var(--border, #2a2a2a); background: var(--bg-2, #111); color: inherit; min-height: 44px; }
-	.btn { display: inline-block; min-height: 48px; padding: 0.85rem 1.5rem; border-radius: 10px; font-size: 1rem; font-weight: 600; border: 0; cursor: pointer; text-align: center; }
+	input, select { width: 100%; box-sizing: border-box; font-size: var(--text-lg); padding: 0.8rem; border-radius: 8px; border: 1px solid var(--border, #2a2a2a); background: var(--bg-2, #111); color: inherit; min-height: 44px; }
+	.btn { display: inline-block; min-height: 48px; padding: 0.85rem 1.5rem; border-radius: 10px; font-size: var(--text-lg); font-weight: 600; border: 0; cursor: pointer; text-align: center; }
 	.btn-pri { background: #fff; color: #000; width: 100%; }
 	.btn:disabled { opacity: 0.6; }
-	.err { color: #ff7a7a; font-size: 0.9rem; margin: 0; }
-	.ok { color: #7dff9e; font-size: 0.95rem; }
+	.err { color: #ff7a7a; font-size: var(--text-base); margin: 0; }
+	.ok { color: #7dff9e; font-size: var(--text-base); }
 	.code { font-size: 2rem; font-weight: 700; letter-spacing: 0.08em; margin: 0.75rem 0 0.25rem; }
-	.link { font-size: 0.9rem; word-break: break-all; color: var(--ink-2, #bbb); }
+	.link { font-size: var(--text-base); word-break: break-all; color: var(--ink-2, #bbb); }
 
 	/* Desktop enhancement */
 	@media (min-width: 720px) {

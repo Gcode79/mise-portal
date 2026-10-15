@@ -15,7 +15,7 @@ describe('audit #4 · micros', () => {
 		assert.match(dash, /<h1>Overview<\/h1>/);
 		// The wordmark keeps its class (visual unchanged) on a neutral element.
 		assert.match(dash, /<p class="da-title">\{userProfile\?\.studio_name \|\| 'Mise Portal'\}<\/p>/);
-		assert.match(dash, /\.da-title \{ margin: 0; font-size: 1\.5rem; font-weight: 700;/);
+		assert.match(dash, /\.da-title \{ margin: 0; font-size: var\(--text-2xl\); font-weight: 700;/);
 	});
 
 	it('AC-5: the btn-primary fallback is the sky accent value, not indigo', () => {
