@@ -1369,7 +1369,7 @@
 		{/if}
 
 		{#if (data.vaultFiles ?? []).length === 0}
-			<p class="muted-sm">Your vault is empty. Upload deliverables to share them with your client — files stay locked until their invoice is paid.</p>
+			<p class="muted-sm">{#if isClientViewer}No files yet. Files your studio shares with you appear here — they unlock as soon as their invoice is paid.{:else}Your vault is empty. Upload deliverables to share them with your client — files stay locked until their invoice is paid.{/if}</p>
 		{:else}
 			<ul class="file-list">
 				{#each data.vaultFiles as f (f.id)}
@@ -1817,7 +1817,7 @@
 		{/if}
 
 		{#if (data.invoices ?? []).length === 0}
-			<p class="muted-sm">No invoices yet. Issue your first invoice above to start getting paid.</p>
+			<p class="muted-sm">{#if isClientViewer}No invoices yet. When your studio sends you an invoice, it appears here.{:else}No invoices yet. Issue your first invoice above to start getting paid.{/if}</p>
 		{:else}
 			{#if form?.resent}<p class="form-success">Invoice email re-sent.</p>{/if}
 			{#if form?.voided}<p class="form-success">Invoice voided.</p>{/if}
@@ -1953,7 +1953,7 @@
 				{/if}
 			{/if}
 			{#if (data.contracts ?? []).length === 0}
-				<p class="muted-sm">No contracts yet. Use New contract to draft your first agreement.</p>
+				<p class="muted-sm">{#if isClientViewer}No contracts yet. When your studio sends you an agreement, it appears here for review and signing.{:else}No contracts yet. Use New contract to draft your first agreement.{/if}</p>
 			{:else}
 				<ul class="file-list">
 					{#each data.contracts as c (c.id)}
