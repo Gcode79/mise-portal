@@ -82,7 +82,12 @@ describe('certificate integrity (PR #76)', () => {
 describe('CERT-3 — both surfaces tell the same verification story (PR #76)', () => {
 	it('the project load attaches verifyContract() to every contract row', async () => {
 		const src = await read('src/routes/project/[id]/+page.server.js');
-		assert.match(src, /contracts: contractRows\.map\(\(\/\*\* @type \{any\} \*\/ c\) => \(\{ \.\.\.c, verified: verifyContract\(c\) \}\)\)/);
+		// Deploy #20 PR-B restructured the payload: the client-seat
+		// draft filter (Q1-2) now precedes the map, and each row also
+		// carries the human statusLabel. The CERT-3 substance is
+		// unchanged — verified still comes from verifyContract(c).
+		assert.match(src, /\.filter\(\(\/\*\* @type \{any\} \*\/ c\) => access\.role !== 'client' \|\| c\.status !== CONTRACT_DRAFT\)/);
+		assert.match(src, /\.map\(\(\/\*\* @type \{any\} \*\/ c\) => \(\{ \.\.\.c, verified: verifyContract\(c\), statusLabel: contractStatusLabel\(c\.status\) \}\)\)/);
 	});
 	it('the panel pill is gated on the computed result, in both directions', async () => {
 		const page = await read('src/routes/project/[id]/+page.svelte');
