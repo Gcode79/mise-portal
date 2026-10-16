@@ -13,13 +13,14 @@ import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from './roles.js';
 // it — a static import would pull serverEnv.js -> $app/server, which does
 // not resolve outside SvelteKit (and breaks node --test).
 
-/** Per-plan vault capacity. Caps only - there is no format allowlist. */
-/** @type {Record<string, number>} */
-export const PLAN_VAULT_BYTES = {
-	solo: 25 * 1024 * 1024 * 1024,
-	studio: 100 * 1024 * 1024 * 1024,
-	whitelabel: 500 * 1024 * 1024 * 1024
-};
+// The caps themselves live in ./vaultCaps.js — a client-safe module
+// with no imports — because this file statically pulls the server
+// chain ($app/server via supabaseAdmin) and browser components that
+// state caps (the landing plan cards, Settings usage) must be able
+// to import the constant without it. Re-exported here so existing
+// server imports from vault.js keep working unchanged.
+import { PLAN_VAULT_BYTES } from './vaultCaps.js';
+export { PLAN_VAULT_BYTES, formatVaultCap } from './vaultCaps.js';
 
 /** Unknown/absent plan falls back to the lowest cap rather than to unlimited. */
 export const DEFAULT_VAULT_PLAN = 'solo';
@@ -60,7 +61,7 @@ export function planLabel(plan) {
 /**
  * Studio-wide storage usage in bytes: sum of file_size across EVERY project
  * the studio owns. Released files and client uploads count — bytes are
- * bytes. This is the number the 25/100/500 GB tier caps apply to.
+ * bytes. This is the number the 100 GB / 500 GB / 2 TB tier caps apply to.
  * @param {any} admin @param {string} agencyId @returns {Promise<number>}
  */
 export async function studioUsage(admin, agencyId) {

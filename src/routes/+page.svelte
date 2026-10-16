@@ -4,6 +4,7 @@
 	import { slideover } from '$lib/slideover.svelte.js';
 	import { reveal } from '$lib/actions/reveal.js';
 	import { countup } from '$lib/actions/countup.js';
+	import { PLAN_VAULT_BYTES, formatVaultCap } from '$lib/vaultCaps.js';
 
 	let { data } = $props();
 
@@ -440,7 +441,7 @@
 				<p class="price"><span use:countup={{ value: 29, format: (n) => `$${n}` }}>$29</span><small>/month</small></p>
 				<ul>
 					<li>Up to 5 clients</li>
-					<li>100 GB file vault</li>
+					<li>{formatVaultCap(PLAN_VAULT_BYTES.solo)} file vault</li>
 					<li>3 payment milestones per project</li>
 					<li>File sharing &amp; approvals</li>
 					<li>3% when clients pay — $0 when they don’t</li>
@@ -455,7 +456,7 @@
 				<ul>
 					<li>Everything in Solo</li>
 					<li>Up to 25 clients</li>
-					<li>500 GB file vault</li>
+					<li>{formatVaultCap(PLAN_VAULT_BYTES.studio)} file vault</li>
 					<li>10 payment milestones per project</li>
 					<li>Priority support</li>
 					<li>3% when clients pay — $0 when they don’t</li>
@@ -469,7 +470,7 @@
 				<ul>
 					<li>Everything in Studio</li>
 					<li>Unlimited clients</li>
-					<li>2 TB file vault</li>
+					<li>{formatVaultCap(PLAN_VAULT_BYTES.whitelabel)} file vault</li>
 					<li>Unlimited payment milestones</li>
 					<li>Remove Mise branding from your client portal</li>
 					{#if data.whitelabelLive}

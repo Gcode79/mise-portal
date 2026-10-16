@@ -2,6 +2,7 @@
     import { enhance } from '$app/forms';
     import { invalidateAll, goto } from '$app/navigation';
     import { formatBillingDate } from '$lib/planChange.js';
+    import { PLAN_VAULT_BYTES, formatVaultCap } from '$lib/vaultCaps.js';
     import CustomDomainPanel from '$lib/components/CustomDomainPanel.svelte';
     import AppSidebar from '$lib/components/AppSidebar.svelte';
 
@@ -220,6 +221,10 @@
         m.clientLimit == null || m.clientLimit === 0
             ? 0
             : Math.min(100, Math.round((usage.clients / m.clientLimit) * 100))
+    );
+    const storageCap = $derived(PLAN_VAULT_BYTES[m.planKey ?? 'solo'] ?? PLAN_VAULT_BYTES.solo);
+    const storagePct = $derived(
+        storageCap === 0 ? 0 : Math.min(100, Math.round((usage.storageBytes / storageCap) * 100))
     );
 
     /** @param {number} bytes */
@@ -530,7 +535,10 @@
                     <div class="usage-item">
                         <div class="usage-top">
                             <span class="usage-label">Vault storage</span>
-                            <span class="usage-value tnum">{formatBytes(usage.storageBytes)}</span>
+                            <span class="usage-value tnum">{formatBytes(usage.storageBytes)} / {formatVaultCap(storageCap)}</span>
+                        </div>
+                        <div class="meter" role="progressbar" aria-valuenow={storagePct} aria-valuemin="0" aria-valuemax="100">
+                            <div class="meter-fill" style="width: {storagePct}%"></div>
                         </div>
                         <p class="usage-note">Across all projects. Every file format is welcome.</p>
                     </div>
