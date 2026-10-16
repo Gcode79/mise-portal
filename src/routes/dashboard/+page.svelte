@@ -1144,7 +1144,7 @@
     .timeline-item { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.625rem 0; border-bottom: 1px solid var(--border); }
     .timeline-band + .timeline-item { padding-top: 0.25rem; }
     .timeline-item:last-child { border-bottom: none; }
-    .timeline-marker { width: 8px; height: 8px; border-radius: 50%; background: #0EA5E9; margin-top: 0.375rem; flex-shrink: 0; }
+    .timeline-marker { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); margin-top: 0.375rem; flex-shrink: 0; }
     .timeline-content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
     .timeline-desc { font-size: var(--text-sm); color: var(--ink); margin: 0; line-height: 1.5; }
     .timeline-time { font-size: var(--text-xs); color: var(--ink-4); font-family: var(--font-mono); cursor: default; }

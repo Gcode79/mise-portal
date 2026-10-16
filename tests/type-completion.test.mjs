@@ -5,8 +5,11 @@
 // settings billing panel, the client seat's settings). Hence the
 // source-level pin: it walks src with Node fs (Windows-clean, no
 // shelling out) and fails if Georgia is the FIRST family of any
-// font-family stack. Georgia in fallback position (Fraunces,
-// Georgia, serif — the legal pages) stays legal, as it should.
+// font-family stack. ANY-POSITION (tightened 2026-10-15, cycle-3
+// board Q1-6): the fallback-position exception this file originally
+// carried was RETIRED when Joshua restated the law — zero Georgia
+// fallbacks, no positional exception. The walk now fails on
+// Georgia in ANY position of any font-family stack in src.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -51,6 +54,14 @@ describe('VH-5 — no first-position Georgia anywhere in src', () => {
 		for (const file of walk(SRC)) {
 			for (const first of firstFamilies(readFileSync(file, 'utf8'))) {
 				assert.notEqual(first.toLowerCase(), 'georgia', `${file}: first-position Georgia`);
+			}
+		}
+	});
+	it('Georgia appears in NO position of any font-family stack (the fallback exception is retired)', () => {
+		for (const file of walk(SRC)) {
+			const src = readFileSync(file, 'utf8');
+			for (const m of src.matchAll(/font-family\s*:\s*([^;]+);/g)) {
+				assert.ok(!/georgia/i.test(m[1]), `${file}: Georgia in stack "${m[1].trim()}"`);
 			}
 		}
 	});
