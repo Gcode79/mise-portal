@@ -1012,7 +1012,7 @@
 	.inv-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.85rem 0; border-bottom: 1px solid var(--accent-line); color: var(--ink-2); }
 	.inv-row.total { color: var(--ink); font-weight: 700; }
 	.mock-vault { display: grid; gap: 1.5rem; }
-	@media (min-width: 861px) { .mock-vault { grid-template-columns: 1.05fr 0.95fr; align-items: center; height: 100%; } }
+	@media (min-width: 861px) { .mock-vault { grid-template-columns: 1.05fr 0.95fr; align-items: stretch; height: 100%; } .mock-vault .vault-image { height: 100%; max-width: none; } }
 	.stage-lede { font-size: var(--text-2lg); font-weight: 650; }
 	.stage-sub { color: var(--ink-2); margin-top: 0.5rem; }
 	.mock-vault .vault-states { margin-top: 1.5rem; }
