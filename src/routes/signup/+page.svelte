@@ -28,7 +28,8 @@
 				{#each planOrder as key}
 					{@const p = plans[/** @type {keyof typeof plans} */ (key)]}
 					{@const comingSoon = key === 'whitelabel' && !whitelabelLive}
-					<label class="plan-card" class:selected={plan === key} class:disabled={comingSoon}>
+					<label class="plan-card" class:selected={plan === key} class:disabled={comingSoon} class:hot={key === 'studio'}>
+						{#if key === 'studio'}<span class="plan-tag">MOST POPULAR</span>{/if}
 						<input type="radio" name="plan" value={key} checked={plan === key} onchange={() => (plan = key)} disabled={comingSoon} />
 						<span class="plan-name">{p.name}</span>
 						<span class="plan-price tnum">${p.price}<span class="per">/mo</span></span>
@@ -72,6 +73,7 @@
 
 		<ul class="assurances">
 			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>7-day free trial</li>
+			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Card required upfront</li>
 			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>No charge until it ends</li>
 			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Cancel anytime</li>
 		</ul>
@@ -96,6 +98,9 @@
 	.plan-card input { position: absolute; opacity: 0; pointer-events: none; }
 	.plan-card.disabled { opacity: 0.55; cursor: not-allowed; }
 	.plan-card.selected { border-color: var(--accent-line); background: var(--accent-quiet); }
+	.plan-card.hot { border-color: var(--accent-line); box-shadow: 0 0 50px var(--accent-quiet); }
+	.plan-card .plan-tag { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg, var(--accent), var(--gold)); color: var(--coal); font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.1em; padding: 0.3rem 0.9rem; border-radius: 999px; white-space: nowrap; }
+	@media (max-width: 520px) { .plan-card.hot { margin-top: 0.375rem; } }
 	.plan-name { color: var(--ink); font-weight: 600; font-size: var(--text-md); }
 	.plan-price { color: var(--ink); font-weight: 700; font-size: var(--text-xl); }
 	.plan-price .per { font-weight: 400; font-size: var(--text-xs); color: var(--ink-3); }

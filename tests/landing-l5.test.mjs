@@ -7,6 +7,10 @@
 // (PR-L5 ledger, 1440x900): hero ~708 · notfor 273 · stage 881 ·
 // founding 105 · closing 1,406 · final 195 · story 222 · footer 197
 // = 4,059px / 4.51 vp desktop; 7,041px / 8.34 vp mobile.
+// Census amended 2026-10-16: the receipts strip (FAB placement P3,
+// Joshua approved) is a seventh section riding directly under the
+// hero — an approved add-on, not silent re-inflation; the wave's
+// six sections keep their order beneath it.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -14,9 +18,9 @@ import { readFile } from 'node:fs/promises';
 const page = await readFile(new URL('../src/routes/+page.svelte', import.meta.url), 'utf8');
 
 describe('L5 — story band, footer trim, budget lock', () => {
-	it('section census: exactly the wave’s six sections, in order, plus hero + one footer', () => {
+	it('section census: the receipts strip + the wave’s six sections, in order, plus hero + one footer', () => {
 		const sections = [...page.matchAll(/<section class="([a-z-]+)"/g)].map((m) => m[1]);
-		assert.deepEqual(sections, ['notfor', 'stage', 'founding', 'closing', 'final', 'story']);
+		assert.deepEqual(sections, ['receipts', 'notfor', 'stage', 'founding', 'closing', 'final', 'story']);
 		assert.ok(page.includes('<header class="hero">'));
 		assert.equal(page.split('<footer>').length - 1, 1);
 	});
