@@ -27,6 +27,13 @@
     src: url('/fonts/fraunces-italic.woff2') format('woff2');
 }
 
+/* Text-inflation guard (2026-10-15): mobile Chrome/Android must not
+   auto-inflate text blocks — sizes render as authored, app-wide. */
+html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
 :root {
     --bg: #0a0a0a;
     --bg-soft: #101010;

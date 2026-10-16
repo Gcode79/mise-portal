@@ -18,7 +18,7 @@ const home = await read('../src/routes/+page.svelte');
 
 describe('hero playback — the vault video, native loop', () => {
 	it('the hero video is the plain native loop (autoplay muted loop playsinline)', () => {
-		assert.match(home, /<video class="hero-bg" muted loop playsinline autoplay preload="metadata" poster="\/images\/mise-vault-parted\.webp"/);
+		assert.match(home, /<video class="hero-bg" muted loop playsinline autoplay preload="auto" poster="\/images\/mise-vault-parted\.webp"/);
 	});
 	it('no loop-window machinery remains: no data-loop attrs, no pinning handler, no lib', () => {
 		assert.ok(!home.includes('data-loop-start'), 'no data-loop-start attribute');

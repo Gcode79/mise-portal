@@ -86,8 +86,43 @@
 		} else {
 			vids.forEach((v) => v.play().catch(() => {}));
 		}
+		// Stall watchdog (hero only — playback hardening, 2026-10-15):
+		// while the hero should be playing (its visibility state, same
+		// 0.25 threshold as the driver above; never under reduced
+		// motion), sample its clock every 2s. No advance for >4s with
+		// readyState < 3 = stalled on missing data: nudge play(); the
+		// third nudge is one load() + play(). Hard cap: 3 nudges per
+		// page load. It NEVER writes currentTime — no seeks, ever.
+		const hero = vids.find((v) => v.classList.contains('hero-bg'));
+		let heroWanted = false;
+		let nudges = 0;
+		let lastT = 0;
+		let lastAdvance = performance.now();
+		/** @type {IntersectionObserver | null} */
+		let heroObs = null;
+		/** @type {ReturnType<typeof setInterval> | null} */
+		let watchdog = null;
+		if (hero && !reduceMotion && typeof IntersectionObserver !== 'undefined') {
+			heroObs = new IntersectionObserver(([e]) => (heroWanted = e.isIntersecting), { threshold: 0.25 });
+			heroObs.observe(hero);
+			watchdog = setInterval(() => {
+				if (!heroWanted || nudges >= 3) return;
+				if (hero.currentTime > lastT + 0.05) {
+					lastT = hero.currentTime;
+					lastAdvance = performance.now();
+					return;
+				}
+				if (performance.now() - lastAdvance < 4000 || hero.readyState >= 3) return;
+				nudges += 1;
+				if (nudges >= 3) hero.load();
+				hero.play().catch(() => {});
+				lastAdvance = performance.now();
+			}, 2000);
+		}
 		return () => {
 			vio?.disconnect();
+			heroObs?.disconnect();
+			if (watchdog) clearInterval(watchdog);
 		};
 	});
 
@@ -255,7 +290,7 @@
 </nav>
 
 <header class="hero">
-	<video class="hero-bg" muted loop playsinline autoplay preload="metadata" poster="/images/mise-vault-parted.webp" aria-label="The Mise vault — final files stay sealed until your client pays, then the doors open" data-vault-video>
+	<video class="hero-bg" muted loop playsinline autoplay preload="auto" poster="/images/mise-vault-parted.webp" aria-label="The Mise vault — final files stay sealed until your client pays, then the doors open" data-vault-video>
 		<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
 	</video>
 	<div class="hero-scrim" aria-hidden="true"></div>
@@ -666,7 +701,7 @@
 	nav.topnav { position: absolute; top: 0; left: 0; right: 0; z-index: 50; color: var(--cream); }
 	nav.topnav .wrap { max-width: none; padding: 0 2.5rem; }
 	nav.topnav .brand { color: var(--cream); }
-	nav.topnav .links a { color: rgba(245, 242, 236, 0.78); }
+	nav.topnav .links a:not(.btn) { color: var(--cream); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
 	nav.topnav .links a:hover { color: var(--cream); }
 	nav.topnav .theme-toggle { color: rgba(245, 242, 236, 0.85); border-color: rgba(245, 242, 236, 0.35); }
 	.nav-in { display: flex; align-items: center; justify-content: space-between; padding: 0.9rem 0; }
@@ -694,7 +729,7 @@
 	.hero { position: relative; background: var(--coal); height: 96vh; min-height: 760px; overflow: hidden; }
 	.hero .wrap { max-width: none; padding: 0; }
 	.hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.22) translateX(11%); }
-	.hero-scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6, 8, 14, 0.78) 0%, rgba(6, 8, 14, 0.55) 34%, rgba(6, 8, 14, 0) 62%); }
+	.hero-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5, 7, 12, 0.78) 0, rgba(5, 7, 12, 0.42) 52px, rgba(5, 7, 12, 0) 118px), linear-gradient(90deg, rgba(6, 8, 14, 0.78) 0%, rgba(6, 8, 14, 0.55) 34%, rgba(6, 8, 14, 0) 62%); }
 	.hero-wrap { position: relative; z-index: 2; height: 100%; }
 	.hero-copy { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); max-width: 620px; }
 	.hero-sub { font-size: 1.1875rem; line-height: 1.55; color: rgba(245, 242, 236, 0.88); max-width: 520px; margin-top: 1.5rem; }
@@ -935,7 +970,7 @@
 		.brand { min-width: 0; }
 		.brand span { font-size: 1.15rem; }
 		.foot-grid { grid-template-columns: 1fr 1fr; }
-		.hero-scrim { background: linear-gradient(90deg, rgba(6, 8, 14, 0.88) 0%, rgba(6, 8, 14, 0.72) 45%, rgba(6, 8, 14, 0.38) 85%); }
+		.hero-scrim { background: linear-gradient(180deg, rgba(5, 7, 12, 0.78) 0, rgba(5, 7, 12, 0.42) 52px, rgba(5, 7, 12, 0) 118px), linear-gradient(90deg, rgba(6, 8, 14, 0.88) 0%, rgba(6, 8, 14, 0.72) 45%, rgba(6, 8, 14, 0.38) 85%); }
 		nav.topnav .wrap { padding: 0 1rem; }
 		.hero .wrap { padding: 0; }
 		.hero-copy { left: 1rem; right: 1rem; }
