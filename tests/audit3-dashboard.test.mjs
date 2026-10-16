@@ -19,8 +19,8 @@ describe('audit #3 · dashboard indigo sweep', () => {
 		assert.match(dash, /li\.next \.step-check \{ border-color: #0EA5E9; box-shadow: 0 0 0 3px rgba\(14, 165, 233, 0\.2\); \}/);
 	});
 
-	it('the timeline marker is sky', () => {
-		assert.match(dash, /\.timeline-marker \{[^}]*background: #0EA5E9;/);
+	it('the timeline marker is the neutral ink token (Deploy #20 Q1-7: sky retired as decoration)', () => {
+		assert.match(dash, /\.timeline-marker \{[^}]*background: var\(--ink-3\);/);
 	});
 
 	it('no indigo remains anywhere in the dashboard page', () => {

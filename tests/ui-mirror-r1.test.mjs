@@ -25,9 +25,9 @@ describe('R1 — rail density = preview v3.3', () => {
 		assert.match(rail, /grid-template-columns: 3rem 1\.5rem 1fr;/);
 		assert.match(rail, /\.ar-entry \{[\s\S]*?gap: 0;[\s\S]*?padding: 0\.4375rem 0;/);
 	});
-	it('the continuous line sits at the preview\'s 59px with its green tint', () => {
+	it('the continuous line sits at the preview\'s 59px, in the neutral border token (Deploy #20 Q1-7: green tint retired)', () => {
 		assert.match(rail, /left: calc\(3rem \+ 0\.75rem - 1px\);/);
-		assert.match(rail, /background: rgba\(74, 222, 128, 0\.28\);/);
+		assert.match(rail, /background: var\(--border-2\);/);
 	});
 	it('nodes are the preview\'s 11px with a 2px punch-out border', () => {
 		assert.match(rail, /\.ar-dot \{[\s\S]*?width: 11px;[\s\S]*?height: 11px;[\s\S]*?border: 2px solid var\(--bg-soft\);[\s\S]*?margin-top: 0\.125rem;/);

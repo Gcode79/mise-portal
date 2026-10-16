@@ -214,53 +214,109 @@
 	</script>
 	{@html `<script type="application/ld+json">${softwareAppLd}</script>`}
 	<script type="application/ld+json">
-		{
-			"@context": "https://schema.org",
-			"@type": "FAQPage",
-			"mainEntity": [
-				{
-					"@type": "Question",
-					"name": "Is Mise live?",
-					"acceptedAnswer": { "@type": "Answer", "text": "Yes — studios are running client work through Mise today. Founding studios lock the 3% rate for life." }
-				},
-				{
-					"@type": "Question",
-					"name": "What does the 3% cover?",
-					"acceptedAnswer": { "@type": "Answer", "text": "Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 when clients don't pay." }
-				},
-				{
-					"@type": "Question",
-					"name": "How does the 7-day free trial work?",
-					"acceptedAnswer": { "@type": "Answer", "text": "You get full access for 7 days. A card is required upfront, but you're not charged until the trial ends — cancel anytime during the trial from Settings → Manage billing and you pay nothing." }
-				},
-				{
-					"@type": "Question",
-					"name": "How do I cancel my subscription?",
-					"acceptedAnswer": { "@type": "Answer", "text": "Go to Settings → Manage billing to open your billing portal, and cancel there. Your subscription stays active until the end of the billing period. No fees, no lock-in, no phone call required." }
-				},
-				{
-					"@type": "Question",
-					"name": "What happens to my work if I cancel?",
-					"acceptedAnswer": { "@type": "Answer", "text": "Nothing is deleted. Your portal becomes read-only — no new projects, uploads, or invoices — but your clients keep full access to their portals and everything you've already released." }
-				},
-				{
-					"@type": "Question",
-					"name": "Where do I update my payment method or change plans?",
-					"acceptedAnswer": { "@type": "Answer", "text": "Settings → Manage billing. The same billing portal handles payment methods, plan changes, and your invoice history." }
-				},
-				{
-					"@type": "Question",
-					"name": "Do my clients need accounts?",
-					"acceptedAnswer": { "@type": "Answer", "text": "No. They get a single link per project — no signup, no password. They view, approve, and pay from that link." }
-				},
-				{
-					"@type": "Question",
-					"name": "What if a client disputes an agreement or payment?",
-					"acceptedAnswer": { "@type": "Answer", "text": "Every approval, revision, contract signature, and payment lives in one thread per project — not scattered across email. When a dispute comes up, your record is right there." }
-				}
-			]
-		}
-	</script>
+	{
+	  "@context": "https://schema.org",
+	  "@type": "FAQPage",
+	  "mainEntity": [
+	    {
+	      "@type": "Question",
+	      "name": "Will my clients use this?",
+	      "acceptedAnswer": {
+	        "@type": "Answer",
+	        "text": "They don't need an account. One link, no login — they see their files, approve, and pay. If they can open an email, they can use Mise."
+	      }
+	    },
+	    {
+	      "@type": "Question",
+	      "name": "Is my work safe here?",
+	      "acceptedAnswer": {
+	        "@type": "Answer",
+	        "text": "Files are encrypted in transit and at rest. Only you and the client you invite can see a project. We never use your work for anything."
+	      }
+	    },
+	    {
+	      "@type": "Question",
+	      "name": "What if a client won't pay?",
+	      "acceptedAnswer": {
+	        "@type": "Answer",
+	        "text": "That's the point. The vault holds their files until payment clears. No more sending finals and hoping."
+	      }
+	    },
+	    {
+	      "@type": "Question",
+	      "name": "How hard is it to switch?",
+	      "acceptedAnswer": {
+	        "@type": "Answer",
+	        "text": "No migration project, no export rituals. Download your files from Drive or Dropbox, drag them into your vault, and send each client a magic link — you can be running the same afternoon. Your clients install nothing; they open a link."
+	      }
+	    },
+	    {
+	      "@type": "Question",
+	      "name": "Is Mise live?",
+	      "acceptedAnswer": {
+	        "@type": "Answer",
+	        "text": "Yes — studios are running client work through Mise today. Founding studios lock the 3% rate for life."
+	      }
+	    },
+	    {
+	      "@type": "Question",
+	      "name": "What does the 3% cover?",
+	      "acceptedAnswer": {
+	        "@type": "Answer",
+	        "text": "Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 when clients don't pay."
+	      }
+	    },
+	    {
+	      "@type": "Question",
+	      "name": "How does the 7-day free trial work?",
+	      "acceptedAnswer": {
+	        "@type": "Answer",
+	        "text": "You get full access for 7 days. A card is required upfront, but you're not charged until the trial ends — cancel anytime during the trial from Settings → Manage billing and you pay nothing."
+	      }
+	    },
+	    {
+	      "@type": "Question",
+	      "name": "How do I cancel my subscription?",
+	      "acceptedAnswer": {
+	        "@type": "Answer",
+	        "text": "Go to Settings → Manage billing to open your billing portal, and cancel there. Your subscription stays active until the end of the billing period. No fees, no lock-in, no phone call required."
+	      }
+	    },
+	    {
+	      "@type": "Question",
+	      "name": "What happens to my work if I cancel?",
+	      "acceptedAnswer": {
+	        "@type": "Answer",
+	        "text": "Nothing is deleted. Your portal becomes read-only — no new projects, uploads, or invoices — but your clients keep full access to their portals and everything you've already released."
+	      }
+	    },
+	    {
+	      "@type": "Question",
+	      "name": "Where do I update my payment method or change plans?",
+	      "acceptedAnswer": {
+	        "@type": "Answer",
+	        "text": "Settings → Manage billing. The same billing portal handles payment methods, plan changes, and your invoice history."
+	      }
+	    },
+	    {
+	      "@type": "Question",
+	      "name": "Do my clients need accounts?",
+	      "acceptedAnswer": {
+	        "@type": "Answer",
+	        "text": "No. They get a single link per project — no signup, no password. They view, approve, and pay from that link."
+	      }
+	    },
+	    {
+	      "@type": "Question",
+	      "name": "What if a client disputes an agreement or payment?",
+	      "acceptedAnswer": {
+	        "@type": "Answer",
+	        "text": "Every approval, revision, contract signature, and payment lives in one thread per project — not scattered across email. When a dispute comes up, your record is right there."
+	      }
+	    }
+	  ]
+	}
+</script>
 </svelte:head>
 
 <nav class="topnav">
@@ -421,7 +477,7 @@
 			<p class="kicker">FOUNDING STUDIOS</p>
 			<h2>Lock <em><span use:countup={{ value: 3, format: (n) => `${n}%` }}>3%</span></em> for life.</h2>
 		</div>
-		<p class="band-sub">Portal live in a day — we set it up with you. · Direct line to the roadmap. · Founding badge on your portal.</p>
+		<p class="band-sub">Portal live in a day — we set it up with you. · Direct line to the roadmap. · Founding badge in your studio settings.</p>
 		<a class="btn btn-pri" href="#founding-watch">Get founding access</a>
 	</div>
 </section>

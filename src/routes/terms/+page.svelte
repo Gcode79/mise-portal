@@ -207,7 +207,7 @@
         margin: 0 0 0.75rem;
     }
     h1 {
-        font-family: 'Fraunces', Georgia, serif;
+        font-family: 'Fraunces', serif;
         font-size: 2.5rem;
         font-weight: 600;
         letter-spacing: -0.02em;

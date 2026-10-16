@@ -145,7 +145,7 @@
 		top: 0.55rem;
 		bottom: -0.2rem;
 		width: 2px;
-		background: rgba(74, 222, 128, 0.28);
+		background: var(--border-2);
 	}
 	.ar-entry:last-child::before { display: none; }
 	.ar-time {
