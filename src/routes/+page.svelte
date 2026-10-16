@@ -364,6 +364,14 @@
 	</div>
 </header>
 
+<section class="receipts" aria-label="The receipts">
+	<div class="wrap receipts-row">
+		<p class="receipt">Final files release only when the invoice is paid.</p>
+		<p class="receipt">Mise's 3% is charged only when a client pays — never before.</p>
+		<p class="receipt">The full money loop — checkout to paid invoice — runs on real Stripe payments today.</p>
+	</div>
+</section>
+
 <section class="notfor" id="notfor">
 	<div class="wrap" use:reveal>
 		<p class="kicker">WHO IT'S NOT FOR</p>
@@ -922,6 +930,10 @@
 	.vault-image { width: 100%; max-width: 480px; height: auto; border-radius: 16px; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2); object-fit: cover; }
 
 	/* Who it's not for */
+	.receipts { background: var(--abyss2); padding: 0.9rem 0; }
+	.receipts-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem 2.5rem; }
+	.receipt { color: var(--muted); font-size: 0.92rem; display: flex; gap: 0.6rem; align-items: flex-start; }
+	.receipt::before { content: "✓"; color: var(--cyan); font-weight: 700; }
 	.notfor { padding: 1.75rem 0; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
 	@media (min-width: 861px) {
 		.notfor .wrap { display: grid; grid-template-columns: 0.85fr 1.15fr; column-gap: 3.5rem; align-items: start; }
@@ -1007,7 +1019,7 @@
 
 	/* Mobile */
 	@media (max-width: 860px) {
-		.story-grid, .plans { grid-template-columns: 1fr; }
+		.story-grid, .plans, .closing .plans { grid-template-columns: 1fr; }
 		.story-band { grid-template-columns: 1fr; gap: 1.25rem; }
 		.closing-grid { grid-template-columns: 1fr; gap: 2rem; }
 		.founding-band { flex-direction: column; text-align: center; gap: 1rem; }
