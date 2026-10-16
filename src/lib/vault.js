@@ -13,28 +13,14 @@ import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from './roles.js';
 // it — a static import would pull serverEnv.js -> $app/server, which does
 // not resolve outside SvelteKit (and breaks node --test).
 
-/** Per-plan vault capacity. Caps only - there is no format allowlist. */
-/** @type {Record<string, number>} */
-export const PLAN_VAULT_BYTES = {
-	solo: 100 * 1024 * 1024 * 1024,
-	studio: 500 * 1024 * 1024 * 1024,
-	whitelabel: 2048 * 1024 * 1024 * 1024
-};
-
-/**
- * Display form of a plan's vault cap for public copy — whole TB when
- * the cap is an exact multiple, else GB (100 GB / 500 GB / 2 TB).
- * The caps MATCH the landing copy by Joshua's ruling (2026-10-15:
- * "Backend has to match the site copy"); surfaces state caps by
- * deriving from PLAN_VAULT_BYTES through this formatter, never by
- * literal, so the numbers cannot drift again (pin:
- * tests/static-numerals.test.mjs).
- * @param {number} bytes @returns {string}
- */
-export function formatVaultCap(bytes) {
-	const gb = bytes / 1024 ** 3;
-	return gb >= 1024 && gb % 1024 === 0 ? `${gb / 1024} TB` : `${gb} GB`;
-}
+// The caps themselves live in ./vaultCaps.js — a client-safe module
+// with no imports — because this file statically pulls the server
+// chain ($app/server via supabaseAdmin) and browser components that
+// state caps (the landing plan cards, Settings usage) must be able
+// to import the constant without it. Re-exported here so existing
+// server imports from vault.js keep working unchanged.
+import { PLAN_VAULT_BYTES } from './vaultCaps.js';
+export { PLAN_VAULT_BYTES, formatVaultCap } from './vaultCaps.js';
 
 /** Unknown/absent plan falls back to the lowest cap rather than to unlimited. */
 export const DEFAULT_VAULT_PLAN = 'solo';

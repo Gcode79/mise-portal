@@ -4,7 +4,7 @@
 	import { slideover } from '$lib/slideover.svelte.js';
 	import { reveal } from '$lib/actions/reveal.js';
 	import { countup } from '$lib/actions/countup.js';
-	import { PLAN_VAULT_BYTES, formatVaultCap } from '$lib/vault.js';
+	import { PLAN_VAULT_BYTES, formatVaultCap } from '$lib/vaultCaps.js';
 
 	let { data } = $props();
 

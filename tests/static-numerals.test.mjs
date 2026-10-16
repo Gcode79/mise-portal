@@ -15,10 +15,11 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { PLANS } from '../src/lib/pricing.js';
 import { TAKE_RATE_BPS } from '../src/lib/billing.js';
-import { PLAN_VAULT_BYTES, formatVaultCap } from '../src/lib/vault.js';
+import { PLAN_VAULT_BYTES, formatVaultCap } from '../src/lib/vaultCaps.js';
 
 const read = (rel) => readFile(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 const home = await read('../src/routes/+page.svelte');
+const vault = await read('../src/lib/vault.js');
 const terms = await read('../src/routes/terms/+page.svelte');
 
 describe('static numerals — public copy agrees with source config', () => {
@@ -31,6 +32,10 @@ describe('static numerals — public copy agrees with source config', () => {
 		assert.equal(formatVaultCap(PLAN_VAULT_BYTES.solo), '100 GB');
 		assert.equal(formatVaultCap(PLAN_VAULT_BYTES.studio), '500 GB');
 		assert.equal(formatVaultCap(PLAN_VAULT_BYTES.whitelabel), '2 TB');
+	});
+	it('vault.js re-exports the caps from the client-safe module (server imports keep working)', () => {
+		assert.ok(vault.includes("export { PLAN_VAULT_BYTES, formatVaultCap } from './vaultCaps.js';"));
+		assert.ok(home.includes("from '$lib/vaultCaps.js'"), 'the landing imports the caps from the client-safe module, never vault.js');
 	});
 	it('landing prices match PLANS (countup values)', () => {
 		for (const key of ['solo', 'studio', 'whitelabel']) {

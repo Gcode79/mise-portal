@@ -2,7 +2,7 @@
     import { enhance } from '$app/forms';
     import { invalidateAll, goto } from '$app/navigation';
     import { formatBillingDate } from '$lib/planChange.js';
-    import { PLAN_VAULT_BYTES, formatVaultCap } from '$lib/vault.js';
+    import { PLAN_VAULT_BYTES, formatVaultCap } from '$lib/vaultCaps.js';
     import CustomDomainPanel from '$lib/components/CustomDomainPanel.svelte';
     import AppSidebar from '$lib/components/AppSidebar.svelte';
 
