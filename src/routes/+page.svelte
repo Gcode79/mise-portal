@@ -72,6 +72,14 @@
 		let vio = null;
 		if (reduceMotion) {
 			vids.forEach((v) => v.pause());
+			// Reduced motion holds on the POSTER — structurally, not by
+			// timing: autoplay paints frames before this runs, so a bare
+			// pause() freezes whatever frame hydration happened to catch
+			// (on Joshua's PC: the open phase, reading as a frozen video).
+			// Swap the hero's visual to the poster layer instead — the
+			// parted still, identical geometry — independent of when the
+			// pause lands.
+			document.querySelector('.hero')?.classList.add('rm-hold');
 		} else if (typeof IntersectionObserver !== 'undefined') {
 			const observer = new IntersectionObserver(
 				([e]) => {
@@ -293,6 +301,7 @@
 	<video class="hero-bg" muted loop playsinline autoplay preload="auto" poster="/images/mise-vault-parted.webp" aria-label="The Mise vault — final files stay sealed until your client pays, then the doors open" data-vault-video>
 		<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
 	</video>
+	<img class="hero-poster" src="/images/mise-vault-parted.webp" alt="" aria-hidden="true" />
 	<div class="hero-scrim" aria-hidden="true"></div>
 	<div class="wrap hero-wrap">
 		<div class="hero-copy">
@@ -729,6 +738,9 @@
 	.hero { position: relative; background: var(--coal); height: 96vh; min-height: 760px; overflow: hidden; }
 	.hero .wrap { max-width: none; padding: 0; }
 	.hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.22) translateX(11%); }
+	.hero-poster { display: none; }
+	:global(.hero.rm-hold) .hero-bg { visibility: hidden; }
+	:global(.hero.rm-hold) .hero-poster { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.22) translateX(11%); }
 	.hero-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5, 7, 12, 0.78) 0, rgba(5, 7, 12, 0.42) 52px, rgba(5, 7, 12, 0) 118px), linear-gradient(90deg, rgba(6, 8, 14, 0.78) 0%, rgba(6, 8, 14, 0.55) 34%, rgba(6, 8, 14, 0) 62%); }
 	.hero-wrap { position: relative; z-index: 2; height: 100%; }
 	.hero-copy { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); max-width: 620px; }
