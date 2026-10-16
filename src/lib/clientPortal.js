@@ -16,12 +16,18 @@
  * @returns {{ type: string, text: string, link: string | null, action: string | null }}
  */
 export function getClientActionState(invoices = [], contracts = [], vaultFiles = []) {
-	const unpaid = invoices.find((inv) => inv.status === 'sent' || inv.status === 'overdue');
+	const unpaidAll = invoices.filter((inv) => inv.status === 'sent' || inv.status === 'overdue');
+	const unpaid = unpaidAll[0];
 	if (unpaid) {
 		const amount = (unpaid.amount_cents / 100).toFixed(2);
+		// Name the referent (cycle-3 board Q1-4): the milestone this
+		// invoice bills, and how many unpaid invoices exist in total —
+		// a bare amount asserts one number and hides the others.
+		const titleText = unpaid.milestone_title ? ` for ${unpaid.milestone_title}` : '';
 		const lockedCount = vaultFiles.filter((f) => f.locked).length;
 		const filesText = lockedCount > 0 ? ` to unlock ${lockedCount} file${lockedCount === 1 ? '' : 's'}` : '';
-		return { type: 'invoice', text: `Pay $${amount}${filesText}`, link: '#invoices', action: 'pay' };
+		const countText = unpaidAll.length > 1 ? ` — 1 of ${unpaidAll.length} unpaid` : '';
+		return { type: 'invoice', text: `Pay $${amount}${titleText}${filesText}${countText}`, link: '#invoices', action: 'pay' };
 	}
 	const unsigned = contracts.find((c) => c.status === 'sent');
 	if (unsigned) {

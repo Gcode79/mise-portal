@@ -23,6 +23,26 @@ export const CONTRACT_SIGNED = 'signed';
 export const CONTRACT_VOID = 'void';
 
 /**
+ * Human label for a contract status — the pill copy for both seats.
+ * The raw enum never renders (cycle-3 board Q1-2).
+ * @param {string} status @returns {string}
+ */
+export function contractStatusLabel(status) {
+	switch (status) {
+		case CONTRACT_DRAFT:
+			return 'Draft';
+		case CONTRACT_SENT:
+			return 'Awaiting signature';
+		case CONTRACT_SIGNED:
+			return 'Signed';
+		case CONTRACT_VOID:
+			return 'Void';
+		default:
+			return status;
+	}
+}
+
+/**
  * Log a signature lifecycle event to the append-only audit table.
  * Events are immutable — no updates or deletes.
 /**

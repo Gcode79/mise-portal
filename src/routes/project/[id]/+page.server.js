@@ -11,7 +11,9 @@ import {
 	signContract,
 	voidContract,
 	listContracts,
-	verifyContract
+	verifyContract,
+	CONTRACT_DRAFT,
+	contractStatusLabel
 } from '$lib/contracts.js';
 import {
 	addIntakeQuestion,
@@ -535,7 +537,13 @@ export const load = async ({ params, cookies, locals }) => {
 		// the real check and could say FAILED about the same document.
 		// Both surfaces now tell the same story from the same function:
 		// each row carries its verifyContract() result.
-		contracts: contractRows.map((/** @type {any} */ c) => ({ ...c, verified: verifyContract(c) })),
+		contracts: contractRows
+			// Q1-2 (cycle-3 board): drafts never reach the client seat —
+			// an unsent agreement (body included) is the studio's working
+			// paper, not the client's reading. Sent/signed/void stay:
+			// the client reads what they were sent and what they signed.
+			.filter((/** @type {any} */ c) => access.role !== 'client' || c.status !== CONTRACT_DRAFT)
+			.map((/** @type {any} */ c) => ({ ...c, verified: verifyContract(c), statusLabel: contractStatusLabel(c.status) })),
 		intakeQuestions,
 		intakeResponses,
 		intakeAnswers,

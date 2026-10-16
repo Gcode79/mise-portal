@@ -40,6 +40,21 @@ describe('getClientActionState', () => {
 		assert.equal(result.text, 'Pay $100.00');
 	});
 
+	it('names the milestone the invoice bills (Q1-4)', () => {
+		const invoices = [{ status: 'sent', amount_cents: 50000, milestone_title: 'Brand identity package' }];
+		const result = getClientActionState(invoices, [], []);
+		assert.equal(result.text, 'Pay $500.00 for Brand identity package');
+	});
+
+	it('counts the other unpaid invoices (Q1-4)', () => {
+		const invoices = [
+			{ status: 'sent', amount_cents: 50000, milestone_title: 'Brand identity package' },
+			{ status: 'overdue', amount_cents: 25000, milestone_title: 'Website build' }
+		];
+		const result = getClientActionState(invoices, [], []);
+		assert.equal(result.text, 'Pay $500.00 for Brand identity package — 1 of 2 unpaid');
+	});
+
 	it('priority 2: unsigned contract when no unpaid invoice', () => {
 		const invoices = [{ status: 'paid', amount_cents: 50000 }];
 		const contracts = [{ status: 'sent' }];

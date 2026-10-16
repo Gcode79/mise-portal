@@ -429,8 +429,7 @@
                                 <span class="outstanding-project">{inv.project_name}</span>
                                 <span class="outstanding-meta">
                                     {formatMoney(inv.amount_cents)}
-                                    · {inv.status === 'overdue' ? 'Overdue' : 'Due on receipt'}
-                                    {#if inv.due_date} · due {formatDate(inv.due_date)}{/if}
+                                    · {#if inv.status === 'overdue'}Overdue{#if inv.due_date} · due {formatDate(inv.due_date)}{/if}{:else if inv.due_date}Due {formatDate(inv.due_date)}{:else}Due on receipt{/if}
                                 </span>
                             </div>
                             <button
