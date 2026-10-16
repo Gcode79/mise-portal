@@ -59,28 +59,19 @@
 	/** @type {'studio' | 'client'} */
 	let stageView = $state('studio');
 	let invoicePaid = $state(false);
-	const reduceMotion =
-		typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	onMount(() => {
 		// Vault loop: driven by visibility, not the autoplay attribute —
 		// deterministic playback, and the 1.6MB only downloads when the
-		// section scrolls into view. Reduced motion holds on the poster.
+		// section scrolls into view. NO reduced-motion gate on the video
+		// (Joshua, 2026-10-15: "Drop the gate — play the loop for
+		// everyone."); the gate froze reduced-motion visitors on
+		// whatever frame a mount-time pause happened to catch.
 		const vids = /** @type {HTMLVideoElement[]} */ (
 			Array.from(document.querySelectorAll('video[data-vault-video]'))
 		);
 		/** @type {IntersectionObserver | null} */
 		let vio = null;
-		if (reduceMotion) {
-			vids.forEach((v) => v.pause());
-			// Reduced motion holds on the POSTER — structurally, not by
-			// timing: autoplay paints frames before this runs, so a bare
-			// pause() freezes whatever frame hydration happened to catch
-			// (on Joshua's PC: the open phase, reading as a frozen video).
-			// Swap the hero's visual to the poster layer instead — the
-			// parted still, identical geometry — independent of when the
-			// pause lands.
-			document.querySelector('.hero')?.classList.add('rm-hold');
-		} else if (typeof IntersectionObserver !== 'undefined') {
+		if (typeof IntersectionObserver !== 'undefined') {
 			const observer = new IntersectionObserver(
 				([e]) => {
 					const v = /** @type {HTMLVideoElement} */ (e.target);
@@ -96,8 +87,8 @@
 		}
 		// Stall watchdog (hero only — playback hardening, 2026-10-15):
 		// while the hero should be playing (its visibility state, same
-		// 0.25 threshold as the driver above; never under reduced
-		// motion), sample its clock every 2s. No advance for >4s with
+		// 0.25 threshold as the driver above), sample its clock every
+		// 2s. No advance for >4s with
 		// readyState < 3 = stalled on missing data: nudge play(); the
 		// third nudge is one load() + play(). Hard cap: 3 nudges per
 		// page load. It NEVER writes currentTime — no seeks, ever.
@@ -110,7 +101,7 @@
 		let heroObs = null;
 		/** @type {ReturnType<typeof setInterval> | null} */
 		let watchdog = null;
-		if (hero && !reduceMotion && typeof IntersectionObserver !== 'undefined') {
+		if (hero && typeof IntersectionObserver !== 'undefined') {
 			heroObs = new IntersectionObserver(([e]) => (heroWanted = e.isIntersecting), { threshold: 0.25 });
 			heroObs.observe(hero);
 			watchdog = setInterval(() => {
@@ -301,7 +292,6 @@
 	<video class="hero-bg" muted loop playsinline autoplay preload="auto" poster="/images/mise-vault-parted.webp" aria-label="The Mise vault — final files stay sealed until your client pays, then the doors open" data-vault-video>
 		<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
 	</video>
-	<img class="hero-poster" src="/images/mise-vault-parted.webp" alt="" aria-hidden="true" />
 	<div class="hero-scrim" aria-hidden="true"></div>
 	<div class="wrap hero-wrap">
 		<div class="hero-copy">
@@ -738,9 +728,6 @@
 	.hero { position: relative; background: var(--coal); height: 96vh; min-height: 760px; overflow: hidden; }
 	.hero .wrap { max-width: none; padding: 0; }
 	.hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.22) translateX(11%); }
-	.hero-poster { display: none; }
-	:global(.hero.rm-hold) .hero-bg { visibility: hidden; }
-	:global(.hero.rm-hold) .hero-poster { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.22) translateX(11%); }
 	.hero-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5, 7, 12, 0.78) 0, rgba(5, 7, 12, 0.42) 52px, rgba(5, 7, 12, 0) 118px), linear-gradient(90deg, rgba(6, 8, 14, 0.78) 0%, rgba(6, 8, 14, 0.55) 34%, rgba(6, 8, 14, 0) 62%); }
 	.hero-wrap { position: relative; z-index: 2; height: 100%; }
 	.hero-copy { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); max-width: 620px; }

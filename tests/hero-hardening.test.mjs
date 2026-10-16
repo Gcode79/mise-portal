@@ -37,11 +37,10 @@ describe('hero hardening — nav contrast, playback, text size', () => {
 		assert.ok(home.includes('hero.load()'), 'third nudge reloads once');
 		assert.ok(!/currentTime\s*=[^=>]/.test(home), 'NO seek writes anywhere in the page — the storm class stays dead');
 	});
-	it('reduced motion holds the POSTER structurally: poster layer + rm-hold swap (a bare pause freezes a random frame)', () => {
-		assert.ok(home.includes('<img class="hero-poster" src="/images/mise-vault-parted.webp"'), 'poster layer present with the parted still');
-		assert.match(home, /:global\(\.hero\.rm-hold\) \.hero-poster \{ display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale\(1\.22\) translateX\(11%\); \}/, 'poster layer geometry identical to the video');
-		assert.match(home, /:global\(\.hero\.rm-hold\) \.hero-bg \{ visibility: hidden; \}/, 'video hidden under rm-hold');
-		assert.ok(home.includes("classList.add('rm-hold')"), 'the reduce branch engages the hold');
+	it('NO reduced-motion gate on the video (Joshua, 2026-10-15: "Drop the gate — play the loop for everyone")', () => {
+		assert.ok(!home.includes("matchMedia('(prefers-reduced-motion: reduce)')"), 'the JS gate is gone — every visitor takes the visibility path');
+		assert.ok(!home.includes('rm-hold') && !home.includes('hero-poster'), 'the poster-hold layer is gone with the gate (no still path remains)');
+		assert.ok(!home.includes('if (reduceMotion)'), 'no reduce branch in the video driver');
 	});
 	it('text-size guard is app-wide in theme.css', () => {
 		assert.match(theme, /html \{\s+-webkit-text-size-adjust: 100%;\s+text-size-adjust: 100%;\s+\}/);
