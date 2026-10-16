@@ -14,7 +14,9 @@ describe('audit #4 · copy', () => {
 	it('CP-1: no pricing card advertises client file previews', () => {
 		assert.ok(!/client file previews/.test(home));
 		// The tiers still differentiate on real axes.
-		for (const real of ['100 GB file vault', '500 GB file vault', '2 TB file vault']) assert.ok(home.includes(real), real);
+		// Storage lines derive from PLAN_VAULT_BYTES (PR-A, Deploy #20);
+		// the values are pinned against config in tests/static-numerals.test.mjs.
+		for (const real of ['{formatVaultCap(PLAN_VAULT_BYTES.solo)} file vault', '{formatVaultCap(PLAN_VAULT_BYTES.studio)} file vault', '{formatVaultCap(PLAN_VAULT_BYTES.whitelabel)} file vault']) assert.ok(home.includes(real), real);
 	});
 
 	it('CP-2: the funnel speaks studio, not agency', () => {

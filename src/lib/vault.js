@@ -16,10 +16,25 @@ import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from './roles.js';
 /** Per-plan vault capacity. Caps only - there is no format allowlist. */
 /** @type {Record<string, number>} */
 export const PLAN_VAULT_BYTES = {
-	solo: 25 * 1024 * 1024 * 1024,
-	studio: 100 * 1024 * 1024 * 1024,
-	whitelabel: 500 * 1024 * 1024 * 1024
+	solo: 100 * 1024 * 1024 * 1024,
+	studio: 500 * 1024 * 1024 * 1024,
+	whitelabel: 2048 * 1024 * 1024 * 1024
 };
+
+/**
+ * Display form of a plan's vault cap for public copy — whole TB when
+ * the cap is an exact multiple, else GB (100 GB / 500 GB / 2 TB).
+ * The caps MATCH the landing copy by Joshua's ruling (2026-10-15:
+ * "Backend has to match the site copy"); surfaces state caps by
+ * deriving from PLAN_VAULT_BYTES through this formatter, never by
+ * literal, so the numbers cannot drift again (pin:
+ * tests/static-numerals.test.mjs).
+ * @param {number} bytes @returns {string}
+ */
+export function formatVaultCap(bytes) {
+	const gb = bytes / 1024 ** 3;
+	return gb >= 1024 && gb % 1024 === 0 ? `${gb / 1024} TB` : `${gb} GB`;
+}
 
 /** Unknown/absent plan falls back to the lowest cap rather than to unlimited. */
 export const DEFAULT_VAULT_PLAN = 'solo';
@@ -60,7 +75,7 @@ export function planLabel(plan) {
 /**
  * Studio-wide storage usage in bytes: sum of file_size across EVERY project
  * the studio owns. Released files and client uploads count — bytes are
- * bytes. This is the number the 25/100/500 GB tier caps apply to.
+ * bytes. This is the number the 100 GB / 500 GB / 2 TB tier caps apply to.
  * @param {any} admin @param {string} agencyId @returns {Promise<number>}
  */
 export async function studioUsage(admin, agencyId) {

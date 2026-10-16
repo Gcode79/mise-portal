@@ -74,7 +74,7 @@ export const load = async ({ params, locals }) => {
 		: { data: null };
 	const plan = agency?.plan ?? 'solo';
 	const cap = vaultCapForPlan(plan);
-	// Studio-wide aggregate usage, not per-project: the 25/100/500 GB tier
+	// Studio-wide aggregate usage, not per-project: the 100 GB / 500 GB / 2 TB tier
 	// caps apply to the studio's total bytes across every project.
 	const used = await studioUsage(admin, project.agency_id);
 
