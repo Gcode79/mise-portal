@@ -1962,7 +1962,7 @@
 							<div class="contract-main">
 								<strong>{c.title}</strong>
 								<span class="pill {c.status === 'signed' ? 'pill-success' : c.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
-									{c.status}
+									{c.statusLabel || c.status}
 								</span>
 							</div>
 							{#if c.status === 'signed'}
