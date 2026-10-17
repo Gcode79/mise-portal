@@ -1101,6 +1101,26 @@
 			.hero-copy { top: 0; bottom: 0; transform: none; display: flex; flex-direction: column; justify-content: center; justify-content: safe center; padding-top: 5rem; }
 			.hero-copy h1 { font-size: clamp(1.375rem, 11.3vw, 2.75rem); }
 		}
+		/* Deploy #24 — the CTA pills go fluid too (<=389px only; >=390px
+		   is byte-identical). #23 scaled the title and the nav, but the
+		   pills kept fixed spec sizes — 144px hero, 134.4px final — so
+		   their share of the screen grew as the screen narrowed (hero
+		   36.9% at 390px -> 69.9% at 206px) and the hero secondary +
+		   founding pills (193px / 203px fixed) wrapped to two lines at
+		   206px. Below 390 the font and padding scale with the viewport
+		   on the same clamp pattern as the title, so each pill holds
+		   its spec proportion. Floors: the 13px font floor and 12px
+		   vertical-padding floor keep every pill >=44px tall (13 x 1.6
+		   line-height + 2 x 12 = 44.8), horizontal padding rides the
+		   vw term down to ~14.8px at 206px (over a 14px floor) so the
+		   hero pill stays under half of a 206px screen, and nowrap
+		   keeps every label on one line. The founding pill
+		   shares the defect class (203.4px fixed, 84.8% and two lines
+		   at 206px) and takes the same treatment. */
+		@media (max-width: 389px) {
+			.hero-cta-pri, .hero-cta-sec { font-size: clamp(0.8125rem, 4.225vw, 1.03rem); padding: clamp(0.75rem, 3.59vw, 0.875rem) clamp(0.875rem, 7.18vw, 1.75rem); white-space: nowrap; }
+			.final .btn-pri, .founding-band .btn { font-size: clamp(0.8125rem, 3.897vw, 0.95rem); padding: clamp(0.75rem, 3.28vw, 0.8rem) clamp(0.875rem, 6.97vw, 1.7rem); white-space: nowrap; }
+		}
 	}
 
 	/* Landing stage (L2): the workflow as one stateful surface */
