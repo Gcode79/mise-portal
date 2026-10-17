@@ -1054,6 +1054,53 @@
 		.vault-image { max-width: 100%; margin: 1.5rem auto 0.5rem; aspect-ratio: 16 / 9; }
 		.wrap { padding: 0 1rem; }
 		footer { flex-direction: column; text-align: center; }
+		/* Deploy #23 — narrow-width hardening. At <=560 the row fits 360px,
+		   but below ~300 the same content (brand + Sign in + Get started +
+		   theme toggle, ~283px of min-content) cannot shrink: Sign in
+		   wrapped into the logo's zone and the page overflowed sideways.
+		   Tier 1 (<=320px): the theme toggle steps aside (same move the
+		   share toggle makes at <=560 — the OS keeps its own theme), the
+		   link gap tightens, Sign in can never wrap, the wordmark eases.
+		   (The tier reaches 320, not 300: measured, Sign in still wrapped
+		   at 301-319px with the toggle present — the dead zone had to go.)
+		   Tier 2 (<=240px): the wordmark text steps aside too — the logo
+		   mark stays — and the row's padding/gaps take their last trim.
+		   Logo, Sign in, and Get started stay visible and functional at
+		   every width; nothing here reaches >=390px. */
+		@media (max-width: 320px) {
+			.links { gap: 0.5rem; }
+			.links .signin-link { white-space: nowrap; }
+			.links .theme-toggle:not(.share-toggle) { display: none; }
+			nav.topnav .brand span { font-size: 1rem; }
+			/* The footer's two-column grid pinned the same ~283px: the
+			   Contact column's unbreakable email addresses set a ~173px
+			   min-content track. Stacked to one column with the addresses
+			   allowed to break, the footer fits every width too. */
+			.foot-grid { grid-template-columns: 1fr; }
+			.foot-col a { overflow-wrap: anywhere; }
+		}
+		@media (max-width: 240px) {
+			nav.topnav .wrap { padding: 0 0.75rem; }
+			nav.topnav .brand { gap: 0.5rem; }
+			nav.topnav .brand img { width: 28px; height: 28px; }
+			nav.topnav .brand span { display: none; }
+			.links { gap: 0.35rem; }
+			.links .signin-link { font-size: 0.85rem; }
+			.links .btn { padding-left: 0.6rem; padding-right: 0.6rem; }
+		}
+		/* Deploy #23 — hero floor + fluid title (<=389px only; >=390px is
+		   byte-identical). The copy was centered against the hero box, so
+		   as the fixed 44px title wrapped taller the whole block slid up
+		   under the header (H1 top 29.5px vs header bottom 47.1px at
+		   206px). Below 390 the copy becomes a full-height flex column
+		   whose 5rem top pad is a hard floor — taller than the 40px
+		   header — so the title can never slide under the nav, and the
+		   title itself scales with the viewport: 11.3vw meets the old
+		   44px exactly at ~390px and floors at 22px for legibility. */
+		@media (max-width: 389px) {
+			.hero-copy { top: 0; bottom: 0; transform: none; display: flex; flex-direction: column; justify-content: center; justify-content: safe center; padding-top: 5rem; }
+			.hero-copy h1 { font-size: clamp(1.375rem, 11.3vw, 2.75rem); }
+		}
 	}
 
 	/* Landing stage (L2): the workflow as one stateful surface */
