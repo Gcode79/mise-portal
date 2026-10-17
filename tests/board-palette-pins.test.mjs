@@ -58,4 +58,41 @@ describe('board Q3-2 · global palette absence', () => {
 			assert.ok(!/16,\s*185,\s*129/.test(s), `${path.relative(SRC, f)} carries emerald-500 rgba`);
 		}
 	});
+
+	// Q3-3 (cycle 3, extended 2026-10-17): the emerald-500 HEX form was a
+	// pin hole — the rgba form was scrubbed but #10B981 sat in the dead
+	// dashboard/[id] style block untested. The second violet family
+	// (#6c4cf1 / 108,76,241) was in NO scrub list, and project/[id]
+	// carried two different --brand fallbacks for one property.
+	it('Q3-3: no emerald-500 hex form (#10B981) anywhere in the interior', () => {
+		for (const f of files) {
+			const s = readFileSync(f, 'utf8');
+			assert.ok(!/#10b981/i.test(s), `${path.relative(SRC, f)} carries #10B981`);
+		}
+	});
+
+	it('Q3-3: the second violet family is gone — no #6c4cf1, no 108,76,241', () => {
+		for (const f of files) {
+			const s = readFileSync(f, 'utf8');
+			assert.ok(!/#6c4cf1/i.test(s), `${path.relative(SRC, f)} carries #6c4cf1`);
+			assert.ok(!/108,\s*76,\s*241/.test(s), `${path.relative(SRC, f)} carries violet rgba(108,76,241)`);
+		}
+	});
+
+	it('Q3-3: one --brand fallback value across src — the scrubbed default', () => {
+		for (const f of files) {
+			const s = readFileSync(f, 'utf8');
+			for (const m of s.matchAll(/var\(--brand,\s*(#[0-9a-fA-F]{3,8})\)/g)) {
+				assert.equal(m[1].toLowerCase(), '#6366f1', `${path.relative(SRC, f)} falls back to ${m[1]} for --brand`);
+			}
+		}
+	});
+
+	it('Q3-3: the --success-* hooks are defined in theme.css (both themes)', () => {
+		const theme = readFileSync(path.join(SRC, 'lib', 'theme.css'), 'utf8');
+		for (const hook of ['--success-bg', '--success-border', '--success-ink']) {
+			const defs = theme.match(new RegExp(`${hook}:`, 'g')) ?? [];
+			assert.ok(defs.length >= 2, `${hook} defined ${defs.length}x in theme.css (want dark + light)`);
+		}
+	});
 });

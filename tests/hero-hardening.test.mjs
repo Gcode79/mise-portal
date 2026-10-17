@@ -21,10 +21,17 @@ const theme = await read('../src/lib/theme.css');
 
 describe('hero hardening — nav contrast, playback, text size', () => {
 	it('top scrim rides as an added first layer on .hero-scrim (desktop + mobile), preview-2 layer intact after it', () => {
-		const top = 'linear-gradient(180deg, rgba(5, 7, 12, 0.78) 0, rgba(5, 7, 12, 0.42) 52px, rgba(5, 7, 12, 0) 118px)';
+		// AMENDED 2026-10-17 (Q3-4): the scrim color retired from raw
+		// rgba(5, 7, 12, …) literals to the --scrim token (RGB triplet
+		// 5, 7, 12 — same rendered color, both layers derive from it).
+		// The pin now freezes the token value + the derived layer form;
+		// the preview-2 horizontal layers stay frozen verbatim.
+		assert.match(home, /--scrim: 5, 7, 12;/, 'the --scrim token carries the scrim color');
+		const top = 'linear-gradient(180deg, rgba(var(--scrim), 0.78) 0, rgba(var(--scrim), 0.42) 52px, rgba(var(--scrim), 0) 118px)';
 		assert.equal(home.split(top).length - 1, 2, 'top scrim present in both hero-scrim rules');
 		assert.ok(home.includes(top + ', linear-gradient(90deg, rgba(6, 8, 14, 0.78)'), 'desktop: horizontal layer follows, unchanged');
 		assert.ok(home.includes(top + ', linear-gradient(90deg, rgba(6, 8, 14, 0.88)'), 'mobile: strengthened layer follows, unchanged');
+		assert.ok(!home.includes('rgba(5, 7, 12'), 'no raw scrim literal remains');
 	});
 	it('over-hero plain links are full cream with a text shadow (the .btn keeps its own surface)', () => {
 		assert.match(home, /nav\.topnav \.links a:not\(\.btn\) \{ color: var\(--cream\); text-shadow: 0 1px 2px rgba\(0, 0, 0, 0\.4\); \}/);

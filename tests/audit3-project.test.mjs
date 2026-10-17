@@ -21,12 +21,15 @@ describe('audit #3 · project page', () => {
 		// It is gated on the released state, beside the status pill — the
 		// locked branch (filename button/span + preview) gains nothing.
 		const releasedIdx = page.indexOf('<a class="btn-ghost btn-sm" href="/vault/{data.project.id}/f/{f.id}" download>');
-		const pillIdx = page.indexOf('<span class="pill pill-success">Available</span>');
+		// AMENDED 2026-10-17 (Q2-4): the Available/Locked spans retired to
+		// the shared StatusPill primitive — same states, same positions.
+		const pillIdx = page.indexOf('<StatusPill variant="paid" label="Available" />');
 		assert.ok(pillIdx > 0 && releasedIdx > pillIdx, 'download action sits in the released region after the pill');
 	});
 
 	it('IF-2: locked rows keep their self-explaining treatment untouched', () => {
 		assert.match(page, /Unlocks when its invoice is paid —/);
-		assert.match(page, /<span class="pill pill-warning">Locked<\/span>/);
+		// AMENDED 2026-10-17 (Q2-4): Locked renders through StatusPill.
+		assert.match(page, /<StatusPill variant="pending" label="Locked" \/>/);
 	});
 });

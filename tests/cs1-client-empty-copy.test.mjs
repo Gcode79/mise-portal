@@ -13,7 +13,10 @@ const page = await readFile(new URL('../src/routes/project/[id]/+page.svelte', i
 
 const STUDIO = [
 	'Your vault is empty. Upload deliverables to share them with your client — files stay locked until their invoice is paid.',
-	'No invoices yet. Issue your first invoice above to start getting paid.',
+	// AMENDED 2026-10-17 (Q2-1): the issue form no longer sits "above" the
+	// empty state — it opens from the panel header action, so the studio
+	// string now names the action, matching the Contracts empty's form.
+	'No invoices yet. Use Issue invoice to start getting paid.',
 	'No contracts yet. Use New contract to draft your first agreement.'
 ];
 const CLIENT = [

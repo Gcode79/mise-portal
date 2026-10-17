@@ -12,6 +12,7 @@
 	import { getClientActionState, getVisibleTabs, getMirrorTabs, isMirrorPanelTab } from '$lib/clientPortal.js';
 	import AppSidebar from '$lib/components/AppSidebar.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
+	import { invoiceStatusLabel, invoiceStatusVariant } from '$lib/invoiceLabels.js';
 	import ActivityRail from '$lib/components/ActivityRail.svelte';
 	import { onMount } from 'svelte';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
@@ -48,6 +49,16 @@
 	let showCreateForm = $state(false);
 	let showIntakeForm = $state(false);
 	let openContractId = $state(null);
+	// Q2-1/Q2-2/Q2-3 (cycle 3): the Invoices forms, the milestone editor,
+	// and the contract sign form rest closed behind their header/row
+	// actions — the Contracts pattern (showCreateForm above).
+	let showIssueForm = $state(false);
+	let showRetainerForm = $state(false);
+	let showAddMilestone = $state(false);
+	/** @type {string | null} */
+	let editingMilestoneId = $state(null);
+	/** @type {string | null} */
+	let signBarOpenId = $state(null);
 
 	// ── P2/AC-5: vault upload + Drive import, homed from /vault/[projectId].
 	let fvUploading = $state(false);
@@ -272,8 +283,8 @@
 	let forceProcessingId = $state(null);
 	// Invoice pills speak the client's language, not the studio's internal
 	// state machine: "sent" describes our action, not their next step.
-	/** @param {string} s */
-	const invoiceStatusLabel = (s) => s === 'sent' ? 'Awaiting payment' : s === 'overdue' ? 'Overdue' : s === 'paid' ? 'Paid' : s === 'void' ? 'Voided' : s === 'refunded' ? 'Refunded' : s === 'disputed' ? 'Disputed' : s;
+	// Q2-4: the label + variant mapping lives in $lib/invoiceLabels.js —
+	// the one source every seat and mode renders from (imported above).
 	/** @param {number} bytes */
 	const formatFileSize = (bytes) => {
 		if (!Number.isFinite(bytes) || bytes <= 0) return '';
@@ -525,14 +536,6 @@
 	// Bookings has no mirror tab — its section joins the Overview base under
 	// the same visibility rule the old tab list used.
 	let bookingsInOverview = $derived(!isClientViewer || (data.bookings ?? []).length > 0);
-	/** @param {string} s @returns {'paid' | 'pending' | 'overdue' | 'done'} */
-	function invPillVariant(s) {
-		return s === 'paid' ? 'paid' : s === 'overdue' ? 'overdue' : s === 'sent' ? 'pending' : 'done';
-	}
-	/** @param {string} s */
-	function invPillLabel(s) {
-		return s === 'paid' ? 'Paid' : s === 'sent' ? 'Pending' : s === 'overdue' ? 'Overdue' : invoiceStatusLabel(s);
-	}
 	/** @param {number} cents */
 	function formatMoneyCents(cents) {
 		return `$${(cents / 100).toFixed(2)}`;
@@ -1021,7 +1024,7 @@
 		<div class="mirror-overview">
 			<div class="mirror-metrics">
 				<div class="mirror-metric"><p>{isClientViewer ? 'Paid to date' : 'Total Revenue'}</p><b>{formatMoneyCents(overviewRevenueCents)}</b></div>
-				<div class="mirror-metric"><p>Pending Invoices</p><b>{overviewPendingCount}</b></div>
+				<div class="mirror-metric"><p>Awaiting payment</p><b>{overviewPendingCount}</b></div>
 				<div class="mirror-metric"><p>Active Contracts</p><b>{overviewActiveContracts}</b></div>
 				<div class="mirror-metric"><p>Vault Files</p><b>{overviewVaultFiles.length}</b></div>
 			</div>
@@ -1044,7 +1047,7 @@
 								<p class="mirror-row-t">{inv.milestone_title || 'Invoice'}</p>
 								<p class="mirror-row-s">{formatMoneyCents(inv.amount_cents ?? 0)}</p>
 							</div>
-							<StatusPill variant={invPillVariant(inv.status)} label={invPillLabel(inv.status)} />
+							<StatusPill variant={invoiceStatusVariant(inv.status)} label={invoiceStatusLabel(inv.status)} />
 						</div>
 					{/each}
 				{/if}
@@ -1148,7 +1151,10 @@
 					</div>
 				</div>
 				<div class="mirror-card">
-					<div class="mirror-card-h"><h2>Milestones</h2></div>
+					<div class="mirror-card-h">
+						<h2>Milestones</h2>
+						<button type="button" class="mirror-link" onclick={() => (showAddMilestone = !showAddMilestone)} aria-expanded={showAddMilestone}>{showAddMilestone ? 'Close' : 'Add milestone'}</button>
+					</div>
 					<div class="p1-body">
 						{#if (data.milestones ?? []).length === 0}
 							<p class="p1-lede">No milestones yet. Add the first one — files assigned to a milestone unlock when its invoice is paid.</p>
@@ -1157,16 +1163,25 @@
 								{#each data.milestones as m (m.id)}
 									{@const mFiles = (data.vaultFiles ?? []).filter((/** @type {any} */ f) => f.milestone_id === m.id).length}
 									<li class="p2-ms-row">
+										<!-- Q2-2: at rest the row is an artifact — title,
+										     amount, due, file count, and state chips
+										     (status + payment) with NO form controls.
+										     The editor opens behind the row's Edit
+										     action; it is the same ?/updateMilestone
+										     form, unchanged. -->
 										<div class="p2-ms-main">
 											<strong>{m.title}</strong>
 											<span class="p2-ms-meta">
 												{#if m.amount_cents}<span class="tnum">${(m.amount_cents / 100).toFixed(2)}</span>{/if}
 												{#if m.due_date}<span>Due {new Date(m.due_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>{/if}
 												<span>{mFiles} file{mFiles === 1 ? '' : 's'} in vault</span>
-												{#if m.paid_at}<span class="pill pill-success">Paid</span>{:else}<span class="pill pill-neutral">Unpaid</span>{/if}
-												{#if (data.liveInvoiceMilestoneIds ?? []).includes(m.id)}<span class="pill pill-info">Invoice sent</span>{/if}
+												<StatusPill variant={m.status === 'completed' ? 'done' : m.status === 'in_progress' ? 'pending' : 'neutral'} label={m.status === 'completed' ? 'Completed' : m.status === 'in_progress' ? 'In progress' : 'Pending'} />
+												{#if m.paid_at}<StatusPill variant="paid" label="Paid" />{:else}<StatusPill variant="neutral" label="Unpaid" />{/if}
+												{#if (data.liveInvoiceMilestoneIds ?? []).includes(m.id)}<StatusPill variant="pending" label="Invoice sent" />{/if}
 											</span>
 										</div>
+										<button type="button" class="mirror-link" onclick={() => (editingMilestoneId = editingMilestoneId === m.id ? null : m.id)} aria-expanded={editingMilestoneId === m.id}>{editingMilestoneId === m.id ? 'Close' : 'Edit'}</button>
+										{#if editingMilestoneId === m.id}
 										<form method="POST" action="?/updateMilestone" class="p2-ms-form">
 											<input type="hidden" name="milestone_id" value={m.id} />
 											<select name="status" value={m.status} aria-label="Status for {m.title}" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
@@ -1178,16 +1193,19 @@
 												<input type="number" name="amount" step="0.01" min="0" value={m.amount_cents ? m.amount_cents / 100 : ''} placeholder="$ amount" aria-label="Amount for {m.title}" onchange={(e) => e.currentTarget.form?.requestSubmit()} />
 											{/if}
 										</form>
+										{/if}
 									</li>
 								{/each}
 							</ul>
 						{/if}
+						{#if showAddMilestone}
 						<form method="POST" action="?/addMilestone" class="p2-ms-add">
 							<input type="text" name="title" required placeholder="Add milestone..." aria-label="New milestone title" />
 							<input type="date" name="due_date" aria-label="Due date (optional)" />
 							<input type="number" name="amount" step="0.01" min="0" placeholder="$ amount (optional)" aria-label="Amount (optional)" />
 							<button type="submit" class="p1-btn p1-primary">Add</button>
 						</form>
+						{/if}
 					</div>
 				</div>
 			{/if}
@@ -1205,7 +1223,7 @@
 				<p class="section-sub">Review and approve your studio's latest asset.</p>
 			</div>
 			{#if data.deliverable.status !== 'approved'}
-				<span class="pill pill-warning">1 awaiting approval</span>
+				<StatusPill variant="pending" label="1 awaiting approval" />
 			{/if}
 		</div>
 		<ul class="file-list">
@@ -1225,9 +1243,7 @@
 						{data.deliverable.created_at ? `Sent ${timeAgo(data.deliverable.created_at)}` : (data.deliverable.status === 'approved' ? 'Approved' : 'Awaiting your review')}
 					</span>
 				</span>
-				<span class="pill {data.deliverable.status === 'approved' ? 'pill-success' : 'pill-warning'}">
-					{data.deliverable.status === 'approved' ? 'Approved' : 'Review'}
-				</span>
+				<StatusPill variant={data.deliverable.status === 'approved' ? 'paid' : 'pending'} label={data.deliverable.status === 'approved' ? 'Approved' : 'Review'} />
 				{#if data.deliverable.file_url}
 					<button
 						type="button"
@@ -1360,9 +1376,7 @@
 							{#if m.amount_cents}
 								<span class="milestone-chip-amount tnum">${(m.amount_cents / 100).toFixed(2)}</span>
 							{/if}
-							<span class="pill {mReleased ? 'pill-success' : 'pill-warning'}">
-								{mReleased ? 'Released' : m.paid_at ? 'Paid' : 'Locked'}
-							</span>
+							<StatusPill variant={mReleased || m.paid_at ? 'paid' : 'pending'} label={mReleased ? 'Released' : m.paid_at ? 'Paid' : 'Locked'} />
 						</button>
 					</li>
 				{/each}
@@ -1408,9 +1422,9 @@
 							{/if}
 						</span>
 						{#if f.released_at}
-							<span class="pill pill-success">Available</span>
+							<StatusPill variant="paid" label="Available" />
 						{:else}
-							<span class="pill pill-warning">Locked</span>
+							<StatusPill variant="pending" label="Locked" />
 							{#if f.preview_kind === 'image'}
 								<button
 									type="button"
@@ -1534,9 +1548,7 @@
 							{vaultPreview.locked ? 'Preview — full resolution unlocks on payment' : 'Released'}
 						</span>
 					{:else}
-						<span class="pill {data.deliverable.status === 'approved' ? 'pill-success' : 'pill-warning'}">
-							{data.deliverable.status === 'approved' ? 'Approved' : 'Awaiting review'}
-						</span>
+						<StatusPill variant={data.deliverable.status === 'approved' ? 'paid' : 'pending'} label={data.deliverable.status === 'approved' ? 'Approved' : 'Awaiting review'} />
 					{/if}
 				</div>
 				<button
@@ -1674,7 +1686,24 @@
 		milestone's files; a general invoice releases only unassigned files.
 	-->
 	<section>
-		<h2 class="section-title">Invoices</h2>
+		<!-- Q2-1: the issue + retainer forms rest closed behind these header
+		     actions (the Contracts pattern below) — at rest the panel opens
+		     on the note, any post-submit feedback, and the table. -->
+		<div class="section-head-row">
+			<h2 class="section-title">Invoices</h2>
+			{#if data.canIssueInvoice && data.connectOnboarded}
+				<div class="invoice-head-actions">
+					<button type="button" class="btn-dark btn-sm" onclick={() => (showIssueForm = !showIssueForm)} aria-expanded={showIssueForm}>
+						{showIssueForm ? 'Close' : 'Issue invoice'}
+					</button>
+					{#if !data.retainer}
+						<button type="button" class="btn-dark btn-sm" onclick={() => (showRetainerForm = !showRetainerForm)} aria-expanded={showRetainerForm}>
+							{showRetainerForm ? 'Close' : 'Start retainer'}
+						</button>
+					{/if}
+				</div>
+			{/if}
+		</div>
 		<p class="section-sub" data-invoice-note role="status" aria-live="polite">
 			Paying an invoice releases the locked files it covers automatically.
 			<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align: -1px; margin: 0 0.15rem 0 0.35rem;"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Secure payment via Stripe — your card details never touch our servers.
@@ -1697,6 +1726,7 @@
 					<a href="/settings" target="_top" class="notice-link">Go to Settings →</a>
 				</div>
 			{:else}
+				{#if showIssueForm}
 				<form method="POST" action="?/issueInvoice" class="invoice-form">
 					<label class="field">
 						Amount (USD)
@@ -1711,6 +1741,10 @@
 						Issue invoice
 					</button>
 				</form>
+				{/if}
+				<!-- Post-submit feedback stays OUTSIDE the toggle (Q2-1): after
+				     the full-page POST the form rests closed and these notes
+				     are what the studio sees. -->
 				{#if form?.issued}
 					<p class="form-success">Invoice issued — the client has been notified.</p>
 				{/if}
@@ -1749,6 +1783,7 @@
 				<h3 class="section-title">Monthly retainer</h3>
 				{#if !data.retainer}
 					<p class="muted-sm">Bill this client a fixed amount every month — Mise issues the invoice on schedule and chases it if it's late.</p>
+					{#if showRetainerForm}
 					<form method="POST" action="?/createRetainer" class="invoice-form">
 						<label class="field">
 							Amount / month (USD)
@@ -1768,6 +1803,7 @@
 							Start retainer
 						</button>
 					</form>
+					{/if}
 					{#if form?.retainerStarted}
 						<p class="form-success">Retainer started — the first invoice has been issued and the client notified.</p>
 					{/if}
@@ -1818,7 +1854,7 @@
 		{/if}
 
 		{#if (data.invoices ?? []).length === 0}
-			<p class="muted-sm">{#if isClientViewer}No invoices yet. When your studio sends you an invoice, it appears here.{:else}No invoices yet. Issue your first invoice above to start getting paid.{/if}</p>
+			<p class="muted-sm">{#if isClientViewer}No invoices yet. When your studio sends you an invoice, it appears here.{:else}No invoices yet. Use Issue invoice to start getting paid.{/if}</p>
 		{:else}
 			{#if form?.resent}<p class="form-success">Invoice email re-sent.</p>{/if}
 			{#if form?.voided}<p class="form-success">Invoice voided.</p>{/if}
@@ -1845,20 +1881,19 @@
 									{/if}
 								</td>
 								<td>
-									{#if mirror}
-										<StatusPill variant={invPillVariant(inv.status)} label={invoiceStatusLabel(inv.status)} />
-									{:else}
-										<span class="pill {inv.status === 'paid' ? 'pill-success' : inv.status === 'overdue' ? 'pill-error' : inv.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
-											{invoiceStatusLabel(inv.status)}
-										</span>
-									{/if}
+									<!-- Q2-4: one chip primitive in both modes — the
+									     mirror/legacy pill switch is retired; label and
+									     variant come from $lib/invoiceLabels.js. The
+									     checkout-state chips carry explanatory titles,
+									     so the title rides a wrapper span. -->
+									<StatusPill variant={invoiceStatusVariant(inv.status)} label={invoiceStatusLabel(inv.status)} />
 									{#if inv.payment_state === 'pending'}
-										<span class="pill pill-warning" title="You started checkout for this invoice — no payment has been taken yet">
-											Payment pending
+										<span title="You started checkout for this invoice — no payment has been taken yet">
+											<StatusPill variant="pending" label="Payment pending" />
 										</span>
 									{:else if confirming}
-										<span class="pill pill-warning" title="Your payment is being confirmed — your files will unlock automatically">
-											Confirming payment
+										<span title="Your payment is being confirmed — your files will unlock automatically">
+											<StatusPill variant="pending" label="Confirming payment" />
 										</span>
 									{/if}
 								</td>
@@ -1961,14 +1996,12 @@
 						<li class="contract-card">
 							<div class="contract-main">
 								<strong>{c.title}</strong>
-								<span class="pill {c.status === 'signed' ? 'pill-success' : c.status === 'sent' ? 'pill-info' : 'pill-neutral'}">
-									{c.statusLabel || c.status}
-								</span>
+								<StatusPill variant={c.status === 'signed' ? 'paid' : c.status === 'sent' ? 'pending' : 'neutral'} label={c.statusLabel || c.status} />
 							</div>
 							{#if c.status === 'signed'}
 								<p class="muted-sm">
 									Signed by {c.signer_name} on {new Date(c.signed_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-									{#if c.verified}<span class="pill pill-success">Verified</span>{:else}<span class="pill pill-error">Verification failed</span>{/if}
+									{#if c.verified}<StatusPill variant="paid" label="Verified" />{:else}<StatusPill variant="overdue" label="Verification failed" />{/if}
 									<a href="/project/{data.project.id}/certificate/{c.id}" class="cert-link">View certificate</a>
 								</p>
 								{#if c.signature_image && String(c.signature_image).startsWith('data:image/png;base64,')}
@@ -1998,7 +2031,23 @@
 										<button type="submit" class="btn-ghost danger">Void</button>
 									</form>
 								{/if}
+
+							</div>
 								{#if isClientViewer && c.status === 'sent'}
+									<!-- Q2-3: the signing action floats — a sticky bar in
+									     the deliverable float grammar, as the card's last
+									     child, so a client reaches it without scrolling to
+									     the end of a long agreement body. Slim at rest;
+									     expands in place to the same sign form. -->
+									<div class="contract-sign-bar">
+										<div class="sign-bar-head">
+											<p class="sign-bar-note">{signBarOpenId === c.id ? 'Sign this agreement below.' : 'Ready for your signature.'}</p>
+											<button type="button" class={signBarOpenId === c.id ? 'btn-ghost btn-sm' : 'btn-brand'} onclick={() => (signBarOpenId = signBarOpenId === c.id ? null : c.id)} aria-expanded={signBarOpenId === c.id}>
+												{signBarOpenId === c.id ? 'Close' : 'Sign contract'}
+											</button>
+										</div>
+										{#if signBarOpenId === c.id}
+
 									<form method="POST" action="?/signContract" class="invoice-form sign-form" onsubmit={captureSignature}>
 										<input type="hidden" name="contract_id" value={c.id} />
 										<input type="hidden" name="signature_image" value={signatureDataUrl} />
@@ -2040,8 +2089,9 @@
 										</label>
 										<button type="submit" class="btn-brand">Sign contract</button>
 									</form>
+										{/if}
+									</div>
 								{/if}
-							</div>
 						</li>
 					{/each}
 				</ul>
@@ -2461,8 +2511,10 @@
 	}
 	.revision-notes:focus {
 		outline: none;
-		border-color: var(--brand, #6c4cf1);
-		box-shadow: 0 0 0 3px rgba(108, 76, 241, 0.12);
+		border-color: var(--brand, #6366f1);
+		/* The ring derives from the same brand color (color-mix, no second
+		   violet literal); --brand is always set inline on .portal-page. */
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 12%, transparent);
 	}
 	.revision-actions {
 		display: flex;
@@ -2644,10 +2696,8 @@
 		justify-content: space-between;
 		gap: 1rem;
 	}
-	.section-head .pill {
-		flex-shrink: 0;
-		margin-top: 0.125rem;
-	}
+	/* Q2-4: .section-head .pill retired with its last consumer (the
+	   Deliverable awaiting-approval chip now renders via StatusPill). */
 	.messages-dl {
 		flex-shrink: 0;
 		align-self: center;
@@ -2857,9 +2907,11 @@
 		border-radius: 999px;
 		border: 1px solid transparent;
 	}
-	.pill-success { background: var(--ok-quiet); color: var(--ok); border-color: var(--ok-line); }
+	/* Q2-4: .pill-success / .pill-error retired — every success/error state
+	   chip in this file renders through StatusPill now. The warning/info/
+	   neutral tones remain for the non-state tags (milestone marker,
+	   intake tags, sender role, vault-preview note). */
 	.pill-warning { background: var(--warn-quiet); color: var(--warn); border-color: var(--warn-line); }
-	.pill-error { background: var(--err-quiet); color: var(--err); border-color: var(--err-line); }
 	.pill-info { background: var(--accent-quiet); color: var(--accent); border-color: var(--accent-line); }
 	.pill-neutral { background: var(--surface-2); color: var(--ink-3); border-color: var(--border); }
 	.btn-brand {
@@ -3054,6 +3106,12 @@
 		gap: 1rem;
 		margin-bottom: 1rem;
 	}
+	/* Q2-1: the Invoices header carries two form toggles side by side. */
+	.invoice-head-actions {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
 	.section-head-row .section-title { margin: 0; }
 	.contract-card {
 		background: #fff;
@@ -3126,6 +3184,35 @@
 		flex-direction: column;
 		gap: 0.5rem;
 	}
+	/* Q2-3: the floating sign bar — the deliverable float grammar
+	   (.preview-foot-float: sticky, 1rem insets, 1rem radius, the deep
+	   float shadow) carried to the paper contract card, as its last
+	   child. Paper surface via inherit (the card's own white) so the
+	   stuck bar stays opaque over the agreement text scrolling under it. */
+	.contract-sign-bar {
+		position: sticky;
+		bottom: 1rem;
+		z-index: 3;
+		margin-top: 1rem;
+		background: inherit;
+		border: 1px solid rgba(15, 23, 42, 0.09);
+		border-radius: 1rem;
+		box-shadow: 0 16px 40px rgba(2, 8, 23, 0.35);
+		padding: 0.875rem 1rem;
+	}
+	.sign-bar-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.sign-bar-note {
+		margin: 0;
+		font-weight: 600;
+	}
+	.contract-sign-bar .sign-form {
+		margin-top: 0.875rem;
+	}
 	.consent-field {
 		display: flex;
 		gap: 0.5rem;
@@ -3152,9 +3239,9 @@
 		cursor: pointer;
 	}
 	.sig-toggle button.active {
-		background: var(--brand, #6c4cf1);
+		background: var(--brand, #6366f1);
 		color: #fff;
-		border-color: var(--brand, #6c4cf1);
+		border-color: var(--brand, #6366f1);
 	}
 	.sig-canvas {
 		width: 100%;
@@ -3532,6 +3619,9 @@
 	.p2-ms-row:last-child { border-bottom: none; }
 	.p2-ms-main { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 	.p2-ms-meta { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: var(--text-sm); color: var(--ink-3); }
+	/* Q2-2: the editor renders only for the row being edited and takes its
+	   own line under the artifact row. */
+	.p2-ms-row .p2-ms-form { flex-basis: 100%; }
 	.p2-ms-form { display: flex; gap: 0.5rem; align-items: center; }
 	.p2-ms-form select, .p2-ms-form input { font: inherit; font-size: var(--text-sm); padding: 0.375rem 0.5rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
 	.p2-ms-form input[type='number'] { width: 7rem; }

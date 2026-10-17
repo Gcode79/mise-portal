@@ -95,7 +95,10 @@
 	.plan-card { position: relative; display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-card); cursor: pointer; transition: border-color var(--dur-press) var(--ease-out), background var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); }
 	.plan-card:hover { border-color: var(--border-2); }
 	.plan-card:has(input:focus-visible) { box-shadow: var(--focus-ring); }
-	.plan-card input { position: absolute; opacity: 0; pointer-events: none; }
+	/* Q2-5: the radio fills its card, so the input's own box IS the tap
+	   area (≥40px floor) — it stays invisible and click-through; the
+	   label (the card) still receives the tap and activates the input. */
+	.plan-card input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
 	.plan-card.disabled { opacity: 0.55; cursor: not-allowed; }
 	.plan-card.selected { border-color: var(--accent-line); background: var(--accent-quiet); }
 	.plan-card.hot { border-color: var(--accent-line); box-shadow: 0 0 50px var(--accent-quiet); }
