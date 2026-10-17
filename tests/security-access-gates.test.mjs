@@ -91,7 +91,11 @@ describe('CERT-3 — both surfaces tell the same verification story (PR #76)', (
 	});
 	it('the panel pill is gated on the computed result, in both directions', async () => {
 		const page = await read('src/routes/project/[id]/+page.svelte');
-		assert.match(page, /\{#if c\.verified\}<span class="pill pill-success">Verified<\/span>\{:else\}<span class="pill pill-error">Verification failed<\/span>\{\/if\}/);
+		// AMENDED 2026-10-17 (Q2-4): the pill markup retired to the shared
+		// StatusPill primitive (variant paid/overdue, same labels) — the
+		// GATE this pin protects is unchanged: rendered iff c.verified,
+		// in both directions, from the same computed boolean.
+		assert.match(page, /\{#if c\.verified\}<StatusPill variant="paid" label="Verified" \/>\{:else\}<StatusPill variant="overdue" label="Verification failed" \/>\{\/if\}/);
 	});
 	it('the certificate page reads the boolean verifyContract returns (not a .valid property)', async () => {
 		const page = await read('src/routes/project/[id]/certificate/[contractId]/+page.svelte');

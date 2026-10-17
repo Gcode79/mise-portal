@@ -819,7 +819,7 @@
     .da-outline { font-size: var(--text-xs); font-weight: 600; color: var(--ink); text-decoration: none; border: 1px solid var(--border-2); border-radius: var(--radius-control); padding: 0.3125rem 0.75rem; }
     .da-outline:hover { border-color: var(--ink-4); }
     .da-card-h { display: flex; align-items: center; justify-content: space-between; }
-    .da-new { font-size: var(--text-sm); font-weight: 600; color: #06121f; background: var(--accent); border-radius: var(--radius-control); padding: 0.375rem 0.8125rem; text-decoration: none; }
+    .da-new { font-size: var(--text-sm); font-weight: 600; color: #06121f; background: var(--accent); border-radius: var(--radius-control); padding: 0.375rem 0.8125rem; text-decoration: none; /* Q2-5: 40px touch floor (was ≈32px at every width) */ display: inline-flex; align-items: center; min-height: 40px; box-sizing: border-box; }
     .da-row { display: flex; align-items: center; gap: 0.875rem; padding: 0.8125rem 1.25rem; border-bottom: 1px solid var(--border); text-decoration: none; color: inherit; }
     .da-row:last-child { border-bottom: none; }
     .da-row:hover { background: var(--surface-2); }
@@ -976,7 +976,7 @@
     }
     .seg-btn {
         position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; gap: 0.5rem;
-        max-width: 220px; padding: 0.5rem 0.875rem; border-radius: 6px;
+        max-width: 220px; padding: 0.5rem 0.875rem; border-radius: 6px; /* Q2-5: 40px touch floor (was ≈35px) */ min-height: 40px; box-sizing: border-box;
         background: none; border: none;
         color: var(--ink-3); font-size: var(--text-sm); font-weight: 500;
         cursor: pointer; transition: color 0.15s var(--ease-out);

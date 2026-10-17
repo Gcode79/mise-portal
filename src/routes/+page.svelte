@@ -734,6 +734,10 @@
 		--foot-lo: rgba(240, 245, 250, 0.35);
 		--foot-border: rgba(255, 255, 255, 0.06);
 		--band-bg: #070C14;
+		/* Q3-4 (cycle 3): the hero top-scrim color as a token (RGB triplet)
+		   — both .hero-scrim layers derive from it; no raw rgba(5,7,12,…)
+		   literals remain in this file. */
+		--scrim: 5, 7, 12;
 		--ease-cinema: cubic-bezier(0.22, 1, 0.36, 1);
 		--ease-snap: cubic-bezier(0.3, 0, 0.2, 1);
 	}
@@ -793,7 +797,7 @@
 	.hero { position: relative; background: var(--coal); height: 96vh; min-height: 760px; overflow: hidden; }
 	.hero .wrap { max-width: none; padding: 0; }
 	.hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.22) translateX(11%); }
-	.hero-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5, 7, 12, 0.78) 0, rgba(5, 7, 12, 0.42) 52px, rgba(5, 7, 12, 0) 118px), linear-gradient(90deg, rgba(6, 8, 14, 0.78) 0%, rgba(6, 8, 14, 0.55) 34%, rgba(6, 8, 14, 0) 62%); }
+	.hero-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(var(--scrim), 0.78) 0, rgba(var(--scrim), 0.42) 52px, rgba(var(--scrim), 0) 118px), linear-gradient(90deg, rgba(6, 8, 14, 0.78) 0%, rgba(6, 8, 14, 0.55) 34%, rgba(6, 8, 14, 0) 62%); }
 	.hero-wrap { position: relative; z-index: 2; height: 100%; }
 	.hero-copy { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); max-width: 620px; }
 	.hero-sub { font-size: 1.1875rem; line-height: 1.55; color: rgba(245, 242, 236, 0.88); max-width: 520px; margin-top: 1.5rem; }
@@ -1027,7 +1031,7 @@
 		.watch-row input { min-width: 100%; }
 		.links { gap: 0.7rem; }
 		.links a:not(.btn):not(.signin-link) { display: none; }
-		.links .btn { white-space: nowrap; flex-shrink: 0; padding: 0.45rem 0.85rem; font-size: 0.8rem; }
+		.links .btn { white-space: nowrap; flex-shrink: 0; padding: 0.45rem 0.85rem; font-size: 0.8rem; /* Q2-5: 40px touch floor (was ≈35px) */ min-height: 40px; box-sizing: border-box; }
 		/* Narrow phones: the share toggle steps aside so the row fits 360px.
 		   Priority is brand → signup CTA → sign in → theme; phones have a
 		   native share sheet anyway. */
@@ -1038,13 +1042,16 @@
 		.brand { min-width: 0; }
 		.brand span { font-size: 1.15rem; }
 		.foot-grid { grid-template-columns: 1fr 1fr; }
-		.hero-scrim { background: linear-gradient(180deg, rgba(5, 7, 12, 0.78) 0, rgba(5, 7, 12, 0.42) 52px, rgba(5, 7, 12, 0) 118px), linear-gradient(90deg, rgba(6, 8, 14, 0.88) 0%, rgba(6, 8, 14, 0.72) 45%, rgba(6, 8, 14, 0.38) 85%); }
+		.hero-scrim { background: linear-gradient(180deg, rgba(var(--scrim), 0.78) 0, rgba(var(--scrim), 0.42) 52px, rgba(var(--scrim), 0) 118px), linear-gradient(90deg, rgba(6, 8, 14, 0.88) 0%, rgba(6, 8, 14, 0.72) 45%, rgba(6, 8, 14, 0.38) 85%); }
 		nav.topnav .wrap { padding: 0 1rem; }
 		.hero .wrap { padding: 0; }
 		.hero-copy { left: 1rem; right: 1rem; }
 		.hero-copy .cta-row { justify-content: flex-start; }
-		/* Stacked on phone: copy first, image below it — undo the desktop order. */
-		.vault-image { max-width: 100%; margin: 1.5rem auto 0.5rem; }
+		/* Stacked on phone: copy first, image below it — undo the desktop order.
+		   ADD-1: aspect-ratio pins the box to its playing shape (16/9) from
+		   first paint — without it the box takes the poster's portrait ratio
+		   (308×385) until metadata lands, then jumps to 308×173. */
+		.vault-image { max-width: 100%; margin: 1.5rem auto 0.5rem; aspect-ratio: 16 / 9; }
 		.wrap { padding: 0 1rem; }
 		footer { flex-direction: column; text-align: center; }
 	}

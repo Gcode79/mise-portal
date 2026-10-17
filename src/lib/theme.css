@@ -46,7 +46,12 @@ html {
     --ink: #fafafa;
     --ink-2: rgba(250, 250, 250, 0.72);
     --ink-3: rgba(250, 250, 250, 0.55);
-    --ink-4: rgba(250, 250, 250, 0.38);
+    /* Q3-1 (cycle 3): alpha raised .38 → .50 — at .38 this token composited
+       to ≈3.4:1 on --bg, below the 4.5:1 AA floor for the 11–13px
+       informational text that uses it. At .50 it composites to ≈5.2:1 on
+       --bg and ≈5.1:1 on --bg-raise. Lawful uses are enumerated in
+       tests/board-q2q3-batch.test.mjs; new uses join the enumeration. */
+    --ink-4: rgba(250, 250, 250, 0.5);
     --color-scheme: dark;
     --accent: #7DD3FC;
     --sky: #7DD3FC; /* brand sky (tab underlines, hovers) — constant across themes */
@@ -84,6 +89,12 @@ html {
     --err: #f87171;
     --err-quiet: rgba(248, 113, 113, 0.1);
     --err-line: rgba(248, 113, 113, 0.3);
+    /* Q3-3 (cycle 3): the client action card's --success-* hooks were
+       referenced in project/[id] but defined nowhere — define them here
+       as aliases of the --ok family so the hooks resolve. */
+    --success-bg: rgba(74, 222, 128, 0.1);
+    --success-border: rgba(74, 222, 128, 0.28);
+    --success-ink: #4ade80;
     /* Type scale — max 3-4 per screen. Hierarchy via color/opacity, not size.
        13px body (Linear standard), tight tracking on display sizes. */
     --text-2xs: 0.6875rem;   /* 11px — tiny labels, badges */
@@ -114,7 +125,9 @@ html {
     --ink: #141619;
     --ink-2: rgba(20, 22, 25, 0.72);
     --ink-3: rgba(20, 22, 25, 0.55);
-    --ink-4: rgba(20, 22, 25, 0.38);
+    /* Q3-1 parity: raised .38 → .55 (the light --ink-3 alpha) so the
+       faintest text token stays readable on the light ladder too. */
+    --ink-4: rgba(20, 22, 25, 0.55);
     --color-scheme: light;
     --accent: #0284C7;
     --sky: #7DD3FC;
@@ -160,6 +173,10 @@ html {
     --err: #dc2626;
     --err-quiet: rgba(220, 38, 38, 0.08);
     --err-line: rgba(220, 38, 38, 0.32);
+    /* Q3-3: --success-* hooks (see dark block) — the --ok family, light values. */
+    --success-bg: rgba(22, 163, 74, 0.08);
+    --success-border: rgba(22, 163, 74, 0.3);
+    --success-ink: #16a34a;
 }
 
 /* Premium utilities — global, available to every route.

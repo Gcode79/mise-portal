@@ -55,10 +55,15 @@ describe('board queue 1 · palette semantics + copy truth', () => {
 });
 
 describe('board Q3-3 · raw-hex ratchet', () => {
-	it('hex literals in component source are at or below the board census (164)', () => {
+	// RATCHET HISTORY: ceiling 164 (cycle-2 board census) → 126
+	// (2026-10-17, cycle-3 Q3-3: the dead dashboard/[id] style block —
+	// unreachable since the route 303-redirects — carried 35 of the 161
+	// literals the pin's method counted on main; deleting it lands the
+	// census at 126. The ceiling only ever moves down.)
+	it('hex literals in component source are at or below the board census (126)', () => {
 		const files = walk(SRC).filter((p) => p.endsWith('.svelte') && !p.endsWith(path.join('routes', '+page.svelte')));
 		let count = 0;
 		for (const f of files) count += (readFileSync(f, 'utf8').match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).length;
-		assert.ok(count <= 164, `hex census rose to ${count} (ratchet ceiling 164) — new styles must use theme tokens`);
+		assert.ok(count <= 126, `hex census rose to ${count} (ratchet ceiling 126) — new styles must use theme tokens`);
 	});
 });
