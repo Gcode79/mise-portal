@@ -263,7 +263,7 @@
 	      "name": "What does the 3% cover?",
 	      "acceptedAnswer": {
 	        "@type": "Answer",
-	        "text": "Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 when clients don't pay."
+	        "text": "Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 in fees when clients don't pay."
 	      }
 	    },
 	    {
@@ -484,6 +484,7 @@
 		<div class="band-copy">
 			<p class="kicker">FOUNDING STUDIOS</p>
 			<h2>Lock <em><span use:countup={{ value: 3, format: (n) => `${n}%` }}>3%</span></em> for life.</h2>
+			<p class="band-sub">Solo and Studio run at 3%. White-Label runs at 2%.</p>
 		</div>
 		<p class="band-sub">Portal live in a day — we set it up with you. · Direct line to the roadmap. · Founding badge in your studio settings.</p>
 		<a class="btn btn-pri" href="#founding-watch">Get founding access</a>
@@ -508,7 +509,7 @@
 					<li>{formatVaultCap(PLAN_VAULT_BYTES.solo)} file vault</li>
 					<li>3 payment milestones per project</li>
 					<li>File sharing &amp; approvals</li>
-					<li>3% when clients pay — $0 when they don’t</li>
+					<li>3% fee when clients pay — $0 fee when they don’t</li>
 				</ul>
 				<a class="btn btn-ghost" href="/signup?plan=solo">Choose Solo</a>
 			</div>
@@ -523,7 +524,7 @@
 					<li>{formatVaultCap(PLAN_VAULT_BYTES.studio)} file vault</li>
 					<li>10 payment milestones per project</li>
 					<li>Priority support</li>
-					<li>3% when clients pay — $0 when they don’t</li>
+					<li>3% fee when clients pay — $0 fee when they don’t</li>
 				</ul>
 				<a class="btn btn-pri" href="/signup?plan=studio">Choose Studio</a>
 			</div>
@@ -542,7 +543,7 @@
 					{:else}
 						<li>Custom domain — on the roadmap</li>
 					{/if}
-					<li>2% when clients pay — $0 when they don’t</li>
+					<li>2% fee when clients pay — $0 fee when they don’t</li>
 				</ul>
 				{#if data.whitelabelLive}
 					<a class="btn btn-pri" href="/signup?plan=whitelabel">Choose White-Label</a>
@@ -553,8 +554,8 @@
 		</div>
 			<div class="fee-math">
 			<h3>About the 3%.</h3>
-			<p>On a $5,000 invoice, Mise costs $150 — only when you get paid, plus Stripe's 2.9% + 30¢. $0 when you don't. No monthly minimums, no setup fees, no charge for chasing.</p>
-			<p>If the vault lock and automatic collection get you paid two weeks faster — or save you one awkward "just following up" email — it's already paid for itself. You're not buying software. You're buying the end of chasing payments.</p>
+			<p>On a $5,000 invoice, Mise costs $150 — only when you get paid, plus Stripe's 2.9% + 30¢. Subscriptions are separate: the transaction fee applies only to client payments processed through Mise. $0 in fees when you don't. No setup fees, and no minimums on the 3% — the fee only exists when a client pays.</p>
+			<p>Keep control of final deliverables until payment clears—with approvals, payment, and handoff in one place. You're not buying software. You're buying the end of chasing payments.</p>
 		</div>
 			</div>
 			<div class="closing-qa" use:reveal>
@@ -583,7 +584,7 @@
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-cover'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-cover'} onclick={() => (openQa = openQa === 'qa-cover' ? null : 'qa-cover')}>What does the 3% cover?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
-					{#if openQa === 'qa-cover'}<div class="qa-a"><p>Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 when clients don't pay.</p></div>{/if}
+					{#if openQa === 'qa-cover'}<div class="qa-a"><p>Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 in fees when clients don't pay.</p></div>{/if}
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-trial'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-trial'} onclick={() => (openQa = openQa === 'qa-trial' ? null : 'qa-trial')}>How does the 7-day free trial work?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
