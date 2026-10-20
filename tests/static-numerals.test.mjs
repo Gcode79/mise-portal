@@ -43,8 +43,8 @@ describe('static numerals — public copy agrees with source config', () => {
 		}
 	});
 	it('landing per-plan fee lines match TAKE_RATE_BPS', () => {
-		assert.equal(home.split(`${TAKE_RATE_BPS.standard / 100}% when clients pay`).length - 1, 2, 'Solo + Studio fee lines at the standard rate');
-		assert.ok(home.includes(`${TAKE_RATE_BPS.whitelabel / 100}% when clients pay`), 'White-Label fee line at the whitelabel rate');
+		assert.equal(home.split(`${TAKE_RATE_BPS.standard / 100}% fee when clients pay`).length - 1, 2, 'Solo + Studio fee lines at the standard rate');
+		assert.ok(home.includes(`${TAKE_RATE_BPS.whitelabel / 100}% fee when clients pay`), 'White-Label fee line at the whitelabel rate');
 	});
 	it('the "About the 3%" arithmetic is true (fee on $5,000 at the standard rate)', () => {
 		const fee = Math.round(5000 * (TAKE_RATE_BPS.standard / 10000));
