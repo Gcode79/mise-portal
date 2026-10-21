@@ -60,6 +60,24 @@
 	/** @type {'studio' | 'client'} */
 	let stageView = $state('studio');
 	let invoicePaid = $state(false);
+
+	// Landing facelift (design adoption, 2026-10-21): perspective switcher,
+	// vault console simulation, and the take-rate calculator. Page-local
+	// state only — the stage demo's own state above is untouched.
+	/** @type {'studio' | 'client'} */
+	let fxView = $state('studio');
+	let fxPaid = $state(false);
+	/** @type {number | undefined} */
+	let calcAmt = $state(1200);
+	let calcRate = $state(0.03);
+	let calcBase = $derived(Math.max(0, Number(calcAmt) || 0));
+	let calcFee = $derived(calcBase * calcRate);
+	let calcNet = $derived(calcBase - calcFee);
+
+	/** @param {number} n */
+	function usd(n) {
+		return n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+	}
 	onMount(() => {
 		// Vault loop: driven by visibility, not the autoplay attribute —
 		// deterministic playback, and the 1.6MB only downloads when the
@@ -364,6 +382,81 @@
 	</div>
 </header>
 
+<section class="fx-persp">
+	<div class="wrap" use:reveal>
+		<p class="fx-kick">One portal, two points of view</p>
+		<h2 class="fx-h">The same project, seen from each side of the table.</h2>
+		<div class="fx-switch" role="group" aria-label="Point of view">
+			<button type="button" class:on={fxView === 'studio'} aria-pressed={fxView === 'studio'} onclick={() => (fxView = 'studio')}>Studio View</button>
+			<button type="button" class:on={fxView === 'client'} aria-pressed={fxView === 'client'} onclick={() => (fxView = 'client')}>Client View</button>
+		</div>
+		<div class="fx-panel">
+			{#if fxView === 'studio'}
+				<div>
+					<h3>Your side: send it and stop chasing.</h3>
+					<p>Upload the finals, send one link, and get on with the next job. The portal holds the files until the invoice clears — then it lets go on its own.</p>
+				</div>
+				<div class="fx-rows">
+					<div><span>Invoice INV-2026-089</span><b>$1,200.00</b></div>
+					<div><span>Final files</span><b>Locked</b></div>
+					<div><span>Client link</span><b>Sent</b></div>
+					<div><span>Your next step</span><b>None</b></div>
+				</div>
+			{:else}
+				<div>
+					<h3>Their side: one link, no accounts, no digging.</h3>
+					<p>Your client opens the link, sees the previews, signs, and pays in one sitting. The finals unlock the moment the payment lands — nothing to install, nothing to hunt for.</p>
+				</div>
+				<div class="fx-rows">
+					<div><span>Project</span><b>Koto Studio</b></div>
+					<div><span>Previews</span><b>Ready to view</b></div>
+					<div><span>Invoice due</span><b>$1,200.00</b></div>
+					<div><span>Final files</span><b>Unlock on payment</b></div>
+				</div>
+			{/if}
+		</div>
+	</div>
+</section>
+
+<section class="fx-how">
+	<div class="wrap">
+		<p class="fx-kick" use:reveal>How it works</p>
+		<h2 class="fx-h" use:reveal>Three steps from scope to settled.</h2>
+		<div class="fx-steps" use:reveal>
+			<div class="fx-step"><p class="fx-sn">Step 01</p><h3>Send one link</h3><p>Your client gets a single portal link — bookings, contract, invoice, and the files, all behind it.</p></div>
+			<div class="fx-step"><p class="fx-sn">Step 02</p><h3>Client pays through Stripe</h3><p>The invoice is paid by card through Stripe. Until it clears, the final files stay locked.</p></div>
+			<div class="fx-step"><p class="fx-sn">Step 03</p><h3>Files unlock on their own</h3><p>The moment payment lands, the portal releases the files. No follow-up email. No “just checking in.”</p></div>
+		</div>
+		<div class="fx-console" use:reveal>
+			<div class="fx-chead"><span>Client portal — Koto Studio</span><b>{fxPaid ? 'Paid — files released' : 'Awaiting payment'}</b></div>
+			<div class="fx-frow">
+				<div class="fx-thumb"><img src="/images/mise-vault-paid-first.webp" alt="" /><span>JPG</span></div>
+				<div class="fx-fmeta"><b>FINAL_Gallery_042.jpg</b><span>Full-resolution deliverable · 24.1 MB</span></div>
+				<div class="fx-badge" class:open={fxPaid}>{fxPaid ? 'Released' : 'Locked'}</div>
+			</div>
+			<div class="fx-frow">
+				<div class="fx-thumb"><span>PDF</span></div>
+				<div class="fx-fmeta"><b>Brand_Board_v3.pdf</b><span>Final brand board · 8.4 MB</span></div>
+				<div class="fx-badge" class:open={fxPaid}>{fxPaid ? 'Released' : 'Locked'}</div>
+			</div>
+			<div class="fx-frow">
+				<div class="fx-thumb"><span>ZIP</span></div>
+				<div class="fx-fmeta"><b>Print_Package.zip</b><span>Print-ready files · 112.7 MB</span></div>
+				<div class="fx-badge" class:open={fxPaid}>{fxPaid ? 'Released' : 'Locked'}</div>
+			</div>
+			<div class="fx-simrow">
+				<button type="button" class="fx-sim" class:done={fxPaid} onclick={() => (fxPaid = true)}>{fxPaid ? 'Payment received' : 'Simulate client payment'}</button>
+				<p class="fx-simnote">{fxPaid ? 'That is the whole trick: the files let go by themselves, the moment the money lands.' : 'Watch the locks. Nothing here moves until the invoice clears.'}</p>
+			</div>
+			<div class="fx-settle">
+				<div><span>Invoice</span><b>$1,200.00</b></div>
+				<div><span>Mise fee · 3%</span><b>− $36.00</b></div>
+				<div class="net"><span>You receive</span><b>$1,164.00</b></div>
+			</div>
+		</div>
+	</div>
+</section>
+
 <section class="receipts" aria-label="The receipts">
 	<div class="wrap receipts-row">
 		<p class="receipt">Final files release only when the invoice is paid.</p>
@@ -552,6 +645,21 @@
 				{/if}
 			</div>
 		</div>
+						<div class="fx-calc" use:reveal>
+				<div>
+					<label for="calc-amt">Invoice amount ($)</label>
+					<input id="calc-amt" type="number" min="0" step="any" bind:value={calcAmt} />
+				</div>
+				<div>
+					<label for="calc-rate">Plan rate</label>
+					<select id="calc-rate" bind:value={calcRate}>
+						<option value={0.03}>3% — Solo / Studio</option>
+						<option value={0.02}>2% — White-Label</option>
+					</select>
+				</div>
+				<div class="fx-out"><span>Mise fee</span><b>− {usd(calcFee)}</b></div>
+				<div class="fx-out net"><span>You receive</span><b>{usd(calcNet)}</b></div>
+			</div>
 			<div class="fee-math">
 			<h3>About the 3%.</h3>
 			<p>On a $5,000 invoice, Mise costs $150 — only when you get paid, plus Stripe's 2.9% + 30¢. Subscriptions are separate: the transaction fee applies only to client payments processed through Mise. $0 in fees when you don't. No setup fees, and no minimums on the 3% — the fee only exists when a client pays.</p>
@@ -644,10 +752,9 @@
 
 <section class="final">
 	<div class="wrap" use:reveal>
-		<img src="/images/mise-tunnel-mark.png" alt="Mise" width="72" height="72" />
 		<div class="final-copy">
-			<h2>Ready when <em>you</em> are.</h2>
-			<p class="lede">Start today with founding pricing — lock the 3% rate for life.</p>
+			<h2>You’re not buying software. You’re buying the end of chasing payments.</h2>
+			<p class="lede">Start the 7-day free trial — card required, cancel anytime.</p>
 		</div>
 		<a class="btn btn-pri" href="/signup">Get started</a>
 	</div>
@@ -811,8 +918,6 @@
 	.eyebrow { display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: #0369A1; border: 1px solid rgba(125, 211, 252, 0.3); border-radius: 999px; padding: 0.45rem 1.1rem; margin-bottom: 1.75rem; }
 	h1 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(2.6rem, 6vw, 4.4rem); letter-spacing: -0.02em; line-height: 1.08; margin-bottom: 1.4rem; }
 	.lede { font-size: 1.15rem; color: var(--muted); max-width: 640px; margin: 0 0 2.4rem; }
-	/* The final closer keeps its centered lede — everywhere else reads left. */
-	.final .lede { margin-left: auto; margin-right: auto; }
 	.cta-row { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; margin-bottom: 3.5rem; }
 
 	/* Vault states strip */
@@ -873,7 +978,7 @@
 	.kicker { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.2em; color: #0369A1; margin-bottom: 1rem; }
 	h2 { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(1.9rem, 4vw, 2.8rem); letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 1rem; }
 	.story-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 0; }
-	.story-card { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 0.95rem 1.1rem; }
+	.story-card { background: var(--fx-s1); border: 1px solid var(--fx-line); border-radius: 12px; padding: 0.95rem 1.1rem; }
 	.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 0.55rem; }
 	.story-card .lang { font-family: 'Fraunces', serif; font-style: italic; font-size: 1.3rem; margin: 0; }
 	.story-card .pron { font-size: 0.78rem; color: var(--cyan); margin: 0; letter-spacing: 0.04em; text-align: right; }
@@ -899,8 +1004,8 @@
 	.closing .plan ul { margin: 0.9rem 0 1.1rem; }
 	.closing .fee-math { max-width: none; margin: 1.25rem 0 0; padding: 1.3rem 1.5rem; }
 	.closing-qa h2 { margin-bottom: 1.25rem; }
-	.qa-list { border-top: 1px solid var(--accent-line); }
-	.qa-item { border-bottom: 1px solid var(--accent-line); }
+	.qa-list { border-top: 1px solid var(--fx-line); }
+	.qa-item { border-bottom: 1px solid var(--fx-line); }
 	.qa-h { margin: 0; }
 	.qa-q { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: none; border: 0; padding: 0.8rem 0.25rem; color: var(--ink); font: inherit; font-size: 1rem; font-weight: 600; text-align: left; cursor: pointer; }
 	.qa-chev { color: var(--accent); font-size: 1.25rem; font-weight: 400; line-height: 1; transition: transform 0.25s var(--ease-out); }
@@ -909,12 +1014,12 @@
 	.qa-a p { margin: 0; }
 	.pricing .head { margin-bottom: 3rem; }
 	.plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; align-items: stretch; }
-	.plan { background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 2.4rem 2rem; display: flex; flex-direction: column; }
-	.plan.hot { border: 1px solid rgba(125, 211, 252, 0.45); box-shadow: 0 0 50px rgba(99, 102, 241, 0.18); position: relative; }
+	.plan { background: var(--fx-s1); border: 1px solid var(--fx-line); border-radius: 12px; padding: 2.4rem 2rem; display: flex; flex-direction: column; }
+	.plan.hot { background: var(--fx-s2); border: 1px solid rgba(125, 211, 252, 0.4); position: relative; }
 	.plan .tag { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg, var(--cyan), var(--indigo)); color: #06121f; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; padding: 0.3rem 0.9rem; border-radius: 999px; white-space: nowrap; }
 	.plan h3 { font-family: 'Fraunces', serif; font-size: 1.35rem; font-weight: 600; margin-bottom: 0.3rem; }
 	.plan .for { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.5rem; }
-	.price { font-family: 'Fraunces', serif; font-size: 2.6rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+	.price { font-family: var(--font-ledger); font-size: 2.6rem; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 	.price small { font-family: 'Inter', sans-serif; font-size: 0.9rem; color: var(--muted); font-weight: 400; }
 	.plan ul { list-style: none; margin: 1.5rem 0 2rem; flex: 1; }
 	.plan li { color: var(--muted); font-size: 0.92rem; padding: 0.45rem 0; display: flex; gap: 0.6rem; align-items: flex-start; }
@@ -922,7 +1027,7 @@
 	.plan .btn { width: 100%; }
 
 	/* Fee transparency */
-	.fee-math { max-width: 640px; margin: 2.5rem auto 0; padding: 1.75rem 2rem; border-radius: 12px; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.18); text-align: left; }
+	.fee-math { max-width: 640px; margin: 2.5rem auto 0; padding: 1.75rem 2rem; border-radius: 12px; background: var(--fx-s1); border: 1px solid var(--fx-line); text-align: left; }
 	.fee-math h3 { font-size: 1.15rem; margin: 0 0 0.75rem; color: var(--ink); }
 	.fee-math p { color: var(--muted); font-size: 0.95rem; line-height: 1.6; margin: 0 0 0.75rem; }
 	.fee-math p:last-child { margin-bottom: 0; }
@@ -935,11 +1040,11 @@
 	.vault-image { width: 100%; max-width: 480px; height: auto; border-radius: 16px; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2); object-fit: cover; }
 
 	/* Who it's not for */
-	.receipts { background: var(--abyss2); padding: 0.9rem 0; }
+	.receipts { background: var(--fx-s1); padding: 0.9rem 0; }
 	.receipts-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem 2.5rem; }
 	.receipt { color: var(--muted); font-size: 0.92rem; display: flex; gap: 0.6rem; align-items: flex-start; }
 	.receipt::before { content: "✓"; color: var(--cyan); font-weight: 700; }
-	.notfor { padding: 1.75rem 0; background: var(--abyss2); border-top: 1px solid rgba(125, 211, 252, 0.08); border-bottom: 1px solid rgba(125, 211, 252, 0.08); }
+	.notfor { padding: 1.75rem 0; background: var(--fx-s1); border-top: 1px solid var(--fx-line); border-bottom: 1px solid var(--fx-line); }
 	@media (min-width: 861px) {
 		.notfor .wrap { display: grid; grid-template-columns: 0.85fr 1.15fr; column-gap: 3.5rem; align-items: start; }
 		.notfor .kicker { grid-column: 1; }
@@ -956,7 +1061,7 @@
 	.founding-band h2 { font-size: clamp(1.45rem, 2.4vw, 1.9rem); margin: 0; }
 	.band-sub { flex: 1; color: var(--muted); font-size: 0.95rem; line-height: 1.55; margin: 0; }
 	.founding-band .btn { flex: none; }
-	.watch { margin-top: 1.25rem; background: var(--panel); border: 1px solid rgba(125, 211, 252, 0.1); border-radius: 12px; padding: 1.75rem 2rem; }
+	.watch { margin-top: 1.25rem; background: var(--fx-s2); border: 1px solid var(--fx-line); border-radius: 12px; padding: 1.75rem 2rem; }
 	.watch h3 { font-size: 1.05rem; font-weight: 600; margin-bottom: 1rem; }
 	.challenge-group { border: none; margin-bottom: 1.25rem; padding: 0; }
 	.challenge-group legend { font-size: 0.92rem; font-weight: 600; color: var(--ink); margin-bottom: 0.75rem; padding: 0; }
@@ -964,7 +1069,7 @@
 	.challenge-group label:hover { color: var(--ink); }
 	.challenge-group input[type="radio"] { accent-color: var(--cyan); width: 1rem; height: 1rem; flex: none; }
 	.watch-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
-	.watch-row input { flex: 1; min-width: 180px; background: var(--abyss2); border: 1px solid rgba(125, 211, 252, 0.18); border-radius: 12px; color: var(--ink); font-family: inherit; font-size: 0.95rem; padding: 0.8rem 1rem; transition: border-color 0.15s var(--ease-out); }
+	.watch-row input { flex: 1; min-width: 180px; background: var(--fx-s3); border: 1px solid var(--fx-line); border-radius: 12px; color: var(--ink); font-family: inherit; font-size: 0.95rem; padding: 0.8rem 1rem; transition: border-color 0.15s var(--ease-out); }
 	.watch-row input::placeholder { color: var(--placeholder); }
 	.watch-row input:focus { outline: none; border-color: var(--cyan); box-shadow: var(--focus-ring); }
 	.watch-row .btn { flex: none; }
@@ -974,14 +1079,15 @@
 	.watch-msg.err { color: #FBBF24; }
 	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
-	/* Final CTA */
-	.final { text-align: center; padding: 1.75rem 0 2rem; }
-	.final img { width: 72px; height: 72px; margin-bottom: 1.5rem; }
-	.final-copy .lede { margin-left: auto; margin-right: auto; }@media (min-width: 861px) {
+	/* Final CTA — the facelift close (2026-10-21): the protected line as
+	   the page's last word; the trial CTA function is kept. */
+	.final { padding: 4.5rem 0 5rem; border-top: 1px solid var(--fx-line); }
+	.final h2 { font-size: clamp(2rem, 4vw, 2.9rem); max-width: 660px; margin-bottom: 1rem; }
+	.final .lede { margin: 0 0 1.75rem; }
+	@media (min-width: 861px) {
 		.final .wrap { display: flex; align-items: center; gap: 2.5rem; text-align: left; }
-		.final img { width: 56px; height: 56px; margin-bottom: 0; flex: none; }
 		.final-copy { flex: 1; }
-		.final-copy .lede { margin-left: 0; margin-right: 0; }
+		.final .lede { margin-bottom: 0; }
 		.final .btn { flex: none; }}
 
 	/* Footer */
@@ -1124,6 +1230,74 @@
 		}
 	}
 
+	/* Landing facelift (design adoption, 2026-10-21): perspective switcher,
+	   how-it-works steps, vault console, take-rate calculator — the
+	   preview's system carried on the fx theme tokens. */
+	.fx-persp, .fx-how { padding: 4.5rem 0; border-top: 1px solid var(--fx-line); }
+	.fx-persp { border-top: 0; }
+	.fx-kick { font-family: var(--font-ledger); font-size: 0.75rem; font-weight: 500; letter-spacing: 0.22em; color: var(--gold); text-transform: uppercase; margin-bottom: 1.1rem; }
+	.fx-h { font-family: 'Fraunces', serif; font-weight: 500; font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1.12; letter-spacing: -0.02em; max-width: 640px; }
+	.fx-switch { display: inline-flex; margin-top: 2.1rem; border: 1px solid var(--fx-line); border-radius: 999px; overflow: hidden; }
+	.fx-switch button { appearance: none; border: 0; background: transparent; color: var(--fx-mut); font: inherit; font-weight: 600; font-size: 0.9rem; min-height: 44px; padding: 0.7rem 1.5rem; cursor: pointer; }
+	.fx-switch button.on { background: var(--accent); color: var(--coal); }
+	.fx-switch button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+	.fx-panel { margin-top: 1.75rem; background: var(--fx-s1); border: 1px solid var(--fx-line); border-radius: 18px; padding: 1.9rem 2rem; display: grid; grid-template-columns: 1fr 1fr; gap: 2.25rem; }
+	.fx-panel h3 { font-family: 'Fraunces', serif; font-weight: 500; font-size: 1.5rem; margin-bottom: 0.75rem; }
+	.fx-panel p { color: var(--ink-2); line-height: 1.6; }
+	.fx-rows { font-family: var(--font-ledger); font-size: 0.84rem; }
+	.fx-rows div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0.1rem; border-bottom: 1px solid var(--fx-line); }
+	.fx-rows div:last-child { border-bottom: 0; }
+	.fx-rows span { color: var(--fx-mut); }
+	.fx-rows b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+	.fx-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; margin-top: 2.5rem; }
+	.fx-step { background: var(--fx-s1); border: 1px solid var(--fx-line); border-radius: 16px; padding: 1.6rem; }
+	.fx-sn { font-family: var(--font-ledger); color: var(--accent); font-size: 0.8rem; letter-spacing: 0.18em; text-transform: uppercase; }
+	.fx-step h3 { font-family: 'Fraunces', serif; font-weight: 500; font-size: 1.3rem; margin: 0.85rem 0 0.6rem; }
+	.fx-step p { color: var(--ink-2); line-height: 1.6; font-size: 0.97rem; }
+	.fx-console { margin-top: 2.5rem; background: var(--fx-s2); border: 1px solid var(--fx-line); border-radius: 18px; overflow: hidden; }
+	.fx-chead { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.95rem 1.4rem; background: var(--fx-s1); border-bottom: 1px solid var(--fx-line); font-family: var(--font-ledger); font-size: 0.78rem; color: var(--fx-mut); letter-spacing: 0.08em; text-transform: uppercase; }
+	.fx-chead b { color: var(--ink); font-weight: 500; text-align: right; }
+	.fx-frow { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.4rem; border-bottom: 1px solid var(--fx-line); }
+	.fx-thumb { position: relative; width: 52px; height: 52px; border-radius: 10px; flex: 0 0 52px; overflow: hidden; background: linear-gradient(140deg, var(--fx-thumb-a), var(--fx-thumb-b) 60%); border: 1px solid var(--fx-line); }
+	.fx-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+	.fx-thumb span { position: absolute; left: 7px; bottom: 5px; font-family: var(--font-ledger); font-size: 9px; color: var(--fx-thumb-ink); letter-spacing: 0.06em; }
+	.fx-fmeta { flex: 1; min-width: 0; }
+	.fx-fmeta b { display: block; font-size: 0.97rem; font-weight: 600; overflow-wrap: anywhere; }
+	.fx-fmeta span { font-family: var(--font-ledger); font-size: 0.75rem; color: var(--fx-mut); font-variant-numeric: tabular-nums; }
+	.fx-badge { font-family: var(--font-ledger); font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; padding: 0.35rem 0.75rem; border-radius: 999px; border: 1px solid var(--fx-amber-line); color: var(--fx-amber); flex: none; }
+	.fx-badge.open { color: var(--ok); border-color: var(--ok-line); }
+	.fx-simrow { display: flex; align-items: center; gap: 1.1rem; flex-wrap: wrap; padding: 1.25rem 1.4rem; }
+	.fx-sim { appearance: none; border: 1px solid transparent; cursor: pointer; background: var(--accent); color: var(--coal); font: inherit; font-weight: 600; font-size: 0.94rem; min-height: 44px; padding: 0.7rem 1.5rem; border-radius: 999px; }
+	.fx-sim.done { background: var(--fx-s3); color: var(--ok); border-color: var(--ok-line); cursor: default; }
+	.fx-sim:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+	.fx-simnote { font-size: 0.88rem; color: var(--fx-mut); flex: 1; min-width: 200px; }
+	.fx-settle { display: flex; flex-wrap: wrap; border-top: 1px solid var(--fx-line); background: var(--fx-s1); font-family: var(--font-ledger); }
+	.fx-settle div { flex: 1 1 180px; padding: 1.1rem 1.4rem; border-right: 1px solid var(--fx-line); }
+	.fx-settle div:last-child { border-right: 0; }
+	.fx-settle span { display: block; font-size: 0.69rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--fx-mut); margin-bottom: 0.45rem; }
+	.fx-settle b { font-size: 1.19rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+	.fx-settle .net b { color: var(--ok); }
+	.fx-calc { margin-top: 1.6rem; background: var(--fx-s1); border: 1px solid var(--fx-line); border-radius: 18px; padding: 1.75rem 2rem; display: flex; flex-wrap: wrap; gap: 1.6rem; align-items: end; }
+	.fx-calc label { font-family: var(--font-ledger); font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--fx-mut); display: block; margin-bottom: 0.55rem; }
+	.fx-calc input, .fx-calc select { background: var(--fx-s3); border: 1px solid var(--fx-line); color: var(--ink); border-radius: 10px; min-height: 44px; padding: 0.65rem 0.9rem; font-family: var(--font-ledger); font-size: 1rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+	.fx-calc input:focus, .fx-calc select:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
+	.fx-out { font-family: var(--font-ledger); }
+	.fx-out span { display: block; font-size: 0.69rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--fx-mut); margin-bottom: 0.45rem; }
+	.fx-out b { font-size: 1.3rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+	.fx-out.net b { color: var(--ok); }
+	@media (max-width: 860px) {
+		.fx-panel, .fx-steps { grid-template-columns: 1fr; }
+		.fx-persp, .fx-how { padding: 3.25rem 0; }
+		.fx-frow { gap: 10px; padding: 12px 14px; }
+		.fx-thumb { width: 38px; height: 38px; flex-basis: 38px; }
+		.fx-name { font-size: 13.5px; }
+		.fx-sub { font-size: 11px; }
+		.fx-settle div { border-right: 0; border-bottom: 1px solid var(--fx-line); }
+		.fx-settle div:last-child { border-bottom: 0; }
+		.fx-calc { padding: 1.4rem 1.25rem; }
+		.fx-panel { padding: 1.5rem 1.25rem; }
+	}
+
 	/* Landing stage (L2): the workflow as one stateful surface */
 	.stage { padding: 3rem 0; }
 	.stage-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 2rem 0 1rem; }
@@ -1133,7 +1307,7 @@
 	.view-pill { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--accent-line); border-radius: 999px; }
 	.view-pill button { min-height: 44px; padding: 0.5rem 1rem; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-weight: 600; cursor: pointer; }
 	.view-pill button.active { background: var(--accent-quiet); color: var(--ink); }
-	.stage-surface { border: 1px solid var(--accent-line); background: var(--abyss2); border-radius: 20px; padding: 1.5rem; overflow: hidden; }
+	.stage-surface { border: 1px solid var(--fx-line); background: var(--fx-s1); border-radius: 20px; padding: 1.5rem; overflow: hidden; }
 	@media (min-width: 861px) { .stage-surface { height: 550px; } }
 	.stage-foot { margin-top: 1.25rem; text-align: center; color: var(--ink-2); font-weight: 600; }
 	.mock-contract, .mock-invoice { max-width: 760px; margin: 0 auto; }
@@ -1146,14 +1320,14 @@
 	.paper-lines span.short { width: 55%; }
 	.paper-sign { display: flex; align-items: center; gap: 0.6rem; color: rgba(20, 22, 25, 0.62); }
 	.sign-line { display: inline-block; width: 150px; border-bottom: 1px solid rgba(20, 22, 25, 0.4); }
-	.action-bar { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.25rem; padding: 0.9rem 1.1rem; border: 1px solid var(--accent-line); border-radius: 14px; background: var(--panel); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
+	.action-bar { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.25rem; padding: 0.9rem 1.1rem; border: 1px solid var(--fx-line); border-radius: 14px; background: var(--fx-s2); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
 	.bar-note { color: var(--ink-2); }
 	.inv-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 	.inv-title { font-size: var(--text-2lg); font-weight: 700; }
 	.pill-status { border-radius: 999px; padding: 0.3rem 0.8rem; background: var(--accent-quiet); color: var(--ink); font-weight: 600; }
 	.pill-status.paid { background: var(--ok-quiet); color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok-line); }
-	.inv-rows { margin-top: 1.25rem; border-top: 1px solid var(--accent-line); }
-	.inv-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.85rem 0; border-bottom: 1px solid var(--accent-line); color: var(--ink-2); }
+	.inv-rows { margin-top: 1.25rem; border-top: 1px solid var(--fx-line); }
+	.inv-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.85rem 0; border-bottom: 1px solid var(--fx-line); color: var(--ink-2); }
 	.inv-row.total { color: var(--ink); font-weight: 700; }
 	.mock-vault { display: grid; gap: 1.5rem; }
 	@media (min-width: 861px) { .mock-vault { grid-template-columns: 1.05fr 0.95fr; align-items: stretch; height: 100%; } .mock-vault .vault-image { height: 100%; max-width: none; } }

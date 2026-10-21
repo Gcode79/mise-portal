@@ -26,6 +26,13 @@
     font-display: swap;
     src: url('/fonts/fraunces-italic.woff2') format('woff2');
 }
+@font-face {
+    font-family: 'JetBrains Mono';
+    font-style: normal;
+    font-weight: 400 800;
+    font-display: swap;
+    src: url('/fonts/jetbrains-mono.woff2') format('woff2');
+}
 
 /* Text-inflation guard (2026-10-15): mobile Chrome/Android must not
    auto-inflate text blocks — sizes render as authored, app-wide. */
@@ -78,6 +85,21 @@ html {
     --dur-modal: 220ms;
     --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
     --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+    /* Landing facelift tokens (design adoption, 2026-10-21): the preview's
+       stacked surface shades + hairline + locked-amber + ledger face.
+       Accent rationing: sky = action only, --fx-amber = locked only,
+       --ok = paid/success only. */
+    --font-ledger: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    --fx-s1: #101311;
+    --fx-s2: #151815;
+    --fx-s3: #1b1e1b;
+    --fx-line: rgba(245, 242, 236, 0.09);
+    --fx-amber: #f5b544;
+    --fx-amber-line: rgba(245, 181, 68, 0.45);
+    --fx-mut: #a49d8f;
+    --fx-thumb-a: #3d4a63;
+    --fx-thumb-b: #141a26;
+    --fx-thumb-ink: #cfe6ff;
     --accent-quiet: rgba(125, 211, 252, 0.1);
     --accent-line: rgba(125, 211, 252, 0.28);
     --ok: #4ade80;
@@ -162,6 +184,18 @@ html {
     --dur-modal: 220ms;
     --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
     --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+    /* Landing facelift tokens — light counterparts (see dark block). */
+    --font-ledger: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    --fx-s1: #f4f4f1;
+    --fx-s2: #ececea;
+    --fx-s3: #e1e1dc;
+    --fx-line: rgba(19, 21, 24, 0.1);
+    --fx-amber: #b45309;
+    --fx-amber-line: rgba(180, 83, 9, 0.45);
+    --fx-mut: #65604f;
+    --fx-thumb-a: #b9c6da;
+    --fx-thumb-b: #dde4ee;
+    --fx-thumb-ink: #33506e;
     --accent-quiet: rgba(2, 132, 199, 0.08);
     --accent-line: rgba(2, 132, 199, 0.3);
     --ok: #16a34a;

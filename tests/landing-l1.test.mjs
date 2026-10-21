@@ -22,10 +22,13 @@ describe('landing L1 — structure', () => {
 		assert.ok(home.includes("If you <em>like</em> the chaos, keep it."), 'notfor copy verbatim');
 	});
 	it('.final compresses to a row at desktop, stacked below', () => {
-		assert.match(style, /\.final \{ text-align: center; padding: 1\.75rem 0 2rem; \}/);
+		// Facelift ruling (2026-10-21): .final is now the preview close —
+		// new base rule; the desktop row compression below is unchanged.
+		assert.match(style, /\.final \{ padding: 4\.5rem 0 5rem; border-top: 1px solid var\(--fx-line\); \}/);
 		assert.match(style, /\.final \.wrap \{ display: flex; align-items: center; gap: 2\.5rem; text-align: left; \}/);
 		assert.ok(home.includes('<div class="final-copy">'), 'final copy wrapper present');
-		assert.ok(home.includes('Start today with founding pricing — lock the 3% rate for life.'), 'final lede verbatim');
+		assert.ok(home.includes('You’re not buying software. You’re buying the end of chasing payments.'), 'close headline = the protected line (facelift ruling, 2026-10-21)');
+		assert.ok(home.includes('Start the 7-day free trial — card required, cancel anytime.'), 'final lede verbatim');
 	});
 });
 
