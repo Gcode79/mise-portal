@@ -18,9 +18,10 @@ import { readFile } from 'node:fs/promises';
 const page = await readFile(new URL('../src/routes/+page.svelte', import.meta.url), 'utf8');
 
 describe('L5 — story band, footer trim, budget lock', () => {
-	it('section census: the receipts strip + the wave’s six sections, in order, plus hero + one footer', () => {
+	it('section census: the facelift pair + the receipts strip + the wave’s six sections, in order, plus hero + one footer', () => {
 		const sections = [...page.matchAll(/<section class="([a-z-]+)"/g)].map((m) => m[1]);
-		assert.deepEqual(sections, ['receipts', 'notfor', 'stage', 'founding', 'closing', 'final', 'story']);
+		// Facelift (2026-10-21): fx-persp + fx-how lead, below the hero.
+		assert.deepEqual(sections, ['fx-persp', 'fx-how', 'receipts', 'notfor', 'stage', 'founding', 'closing', 'final', 'story']);
 		assert.ok(page.includes('<header class="hero">'));
 		assert.equal(page.split('<footer>').length - 1, 1);
 	});
@@ -55,7 +56,7 @@ describe('L5 — story band, footer trim, budget lock', () => {
 			'.stage-surface { height: 550px; }',
 			'.founding { padding: 1.4rem 0; }',
 			'.closing { padding: 3rem 0 3.5rem; }',
-			'.final { text-align: center; padding: 1.75rem 0 2rem; }',
+			'.final { padding: 4.5rem 0 5rem; border-top: 1px solid var(--fx-line); }', // facelift close (2026-10-21 ruling)
 			'.story { padding: 1.1rem 0; }',
 			'.story-head h2 { margin: 0; font-size: clamp(1.9rem, 3vw, 2.3rem); }',
 			'footer { border-top: 1px solid rgba(125, 211, 252, 0.1); padding: 1.5rem 0 1.1rem; }'

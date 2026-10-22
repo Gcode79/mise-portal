@@ -47,14 +47,17 @@ describe('FAB placement — P3 receipts strip (add-on only)', () => {
 		assert.ok(strip.includes("Mise's 3% is charged only when a client pays — never before."));
 		assert.ok(strip.includes('The full money loop — checkout to paid invoice — runs on real Stripe payments today.'));
 	});
-	it('the strip sits immediately below the hero, before the notfor section', () => {
+	it('the strip sits below the facelift sections, before the notfor section', () => {
+		// Facelift ruling (2026-10-21): the perspective switcher is the
+		// first section below the hero; the strip now follows the
+		// facelift pair and still precedes the notfor section.
 		const heroEnd = home.indexOf('</header>');
+		const perspAt = home.indexOf('<section class="fx-persp"');
 		const stripAt = home.indexOf('<section class="receipts"');
 		const notforAt = home.indexOf('<section class="notfor"');
-		assert.ok(heroEnd !== -1 && stripAt > heroEnd, 'strip follows the hero');
+		assert.ok(heroEnd !== -1 && perspAt > heroEnd, 'the switcher follows the hero');
+		assert.ok(stripAt > perspAt, 'strip follows the facelift sections');
 		assert.ok(notforAt > stripAt, 'strip precedes the notfor section');
-		const between = home.slice(heroEnd + '</header>'.length, stripAt);
-		assert.equal(between.trim(), '', 'nothing sits between the hero and the strip');
 	});
 	it('pricing fix (Joshua, 2026-10-16): the ≤860px Mobile block stacks the closing plans too', () => {
 		// .closing .plans (0,2,0) outranked the Mobile .plans rule (0,1,0),
