@@ -387,8 +387,8 @@
 		<p class="fx-kick">One portal, two points of view</p>
 		<h2 class="fx-h">The same project, seen from each side of the table.</h2>
 		<div class="fx-switch" role="group" aria-label="Point of view">
-			<button type="button" class:on={fxView === 'studio'} aria-pressed={fxView === 'studio'} onclick={() => (fxView = 'studio')}>Studio View</button>
-			<button type="button" class:on={fxView === 'client'} aria-pressed={fxView === 'client'} onclick={() => (fxView = 'client')}>Client View</button>
+			<button type="button" class:on={fxView === 'studio'} aria-pressed={fxView === 'studio'} onclick={() => (fxView = 'studio')}>Studio side</button>
+			<button type="button" class:on={fxView === 'client'} aria-pressed={fxView === 'client'} onclick={() => (fxView = 'client')}>Client side</button>
 		</div>
 		<div class="fx-panel">
 			{#if fxView === 'studio'}
