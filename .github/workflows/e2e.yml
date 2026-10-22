@@ -1,0 +1,210 @@
+# E2E Auth-Matrix — tenant-boundary enforcement tests.
+#
+# Runs Playwright against a preview build with a seeded shadow database.
+# Path-filtered to E2E files + migrations to protect Actions minutes.
+#
+# Design (2026-10-11):
+# - Chromium only: saves minutes vs. full browser matrix.
+# - Lean Supabase: config.toml disables studio/inbucket/storage/realtime/
+#   edge_runtime/logflare — boots Postgres + GoTrue + PostgREST + Kong only.
+# - Genesis polyfill (from PR #37): shims auth/users/projects tables so the
+#   53 migrations apply cleanly to the blank shadow DB.
+# - Deterministic seed (supabase/e2e-seed.sql): three users, two projects.
+# - Global setup authenticates via GoTrue API (no UI flakiness).
+# - Tests assert what FAILS: 403s, missing UI, rejected writes.
+name: E2E Auth-Matrix
+
+on:
+  pull_request:
+    paths:
+      - 'tests/e2e/**'
+      - 'playwright.config.js'
+      - 'supabase/e2e-seed.sql'
+      - 'supabase/config.toml'
+      - 'migrations/**'
+      - 'src/routes/project/**'
+      - 'src/routes/api/projects/**'
+  workflow_dispatch:
+
+jobs:
+  auth-matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright (Chromium only)
+        run: npx playwright install chromium --with-deps
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: "2.39.2"
+
+      - name: Start lean Supabase
+        run: |
+          # Respects supabase/config.toml — boots Postgres + GoTrue +
+          # PostgREST + Kong only (no studio/inbucket/storage/etc.)
+          supabase start
+          # Wait for the API gateway (Kong routes /auth/v1 -> GoTrue)
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:54321/auth/v1/health && break
+            sleep 2
+          done
+
+      - name: Genesis polyfill + apply migrations
+        run: |
+          # Same shim as PR #37's shadow-apply: the prototype created
+          # base tables manually, so we polyfill them before migrations.
+          DB_URL=$(supabase status -o env | grep '^DB_URL=' | sed 's/^DB_URL=//' | tr -d '"')
+          psql "$DB_URL" <<'EOF'
+          -- Supabase roles
+          DO $$ BEGIN
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'anon') THEN
+              CREATE ROLE anon NOLOGIN;
+            END IF;
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'authenticated') THEN
+              CREATE ROLE authenticated NOLOGIN;
+            END IF;
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'service_role') THEN
+              CREATE ROLE service_role NOLOGIN BYPASSRLS;
+            END IF;
+          END $$;
+          -- Auth schema already exists in real Supabase image; skip
+          -- Manually-created trigger functions
+          CREATE OR REPLACE FUNCTION public.check_client_cap() RETURNS trigger AS $$
+          BEGIN RETURN NEW; END; $$ LANGUAGE plpgsql;
+          CREATE OR REPLACE FUNCTION public.check_storage_cap() RETURNS trigger AS $$
+          BEGIN RETURN NEW; END; $$ LANGUAGE plpgsql;
+          CREATE OR REPLACE FUNCTION public.handle_new_user() RETURNS trigger AS $$
+          BEGIN RETURN NEW; END; $$ LANGUAGE plpgsql;
+          -- Base tables from the prototype era
+          CREATE TABLE IF NOT EXISTS public.users (
+              id uuid PRIMARY KEY REFERENCES auth.users(id),
+              email text,
+              role text,
+              subscription_status text DEFAULT 'none',
+              plan text DEFAULT 'none',
+              stripe_customer_id text,
+              avatar_url text
+          );
+          CREATE TABLE IF NOT EXISTS public.projects (
+              id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+              agency_id uuid,
+              client_id uuid,
+              client_email text
+          );
+          CREATE TABLE IF NOT EXISTS public.deliverables (
+              id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+              project_id uuid
+          );
+          CREATE TABLE IF NOT EXISTS public.project_activities (
+              id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+              project_id uuid
+          );
+          CREATE TABLE IF NOT EXISTS public.project_files (
+              id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+              project_id uuid,
+              created_at timestamptz DEFAULT now(),
+              is_vault boolean DEFAULT false,
+              file_size bigint DEFAULT 0,
+              file_path text
+          );
+          CREATE TABLE IF NOT EXISTS public.project_milestones (
+              id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+              project_id uuid
+          );
+          -- Storage is disabled in lean config; 017_profile_photo.sql is skipped below
+          -- (its avatar_url column is added to public.users in the polyfill instead)
+          EOF
+          # Apply the 53 migrations in order (stdin redirect; CLI has no --file flag)
+          for f in $(ls migrations/*.sql | sort); do
+            if [ "$(basename $f)" = "017_profile_photo.sql" ]; then
+              echo "⏭ Skipping $f (storage disabled in lean config; avatar_url already in polyfill)"
+              continue
+            fi
+            echo "▶ $f"
+            psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$f"
+          done
+          echo "✅ Migrations applied to shadow DB"
+
+      - name: Inject Shadow DB environment variables
+        run: |
+          supabase status -o env > /tmp/supabase.env
+          sed -e 's/^\([^=]*\)="\(.*\)"$/\1=\2/' -e "s/^\([^=]*\)='\(.*\)'$/\1=\2/" /tmp/supabase.env >> $GITHUB_ENV
+          set -a; source /tmp/supabase.env; set +a
+          echo "SUPABASE_URL=$API_URL" >> $GITHUB_ENV
+          echo "SUPABASE_ANON_KEY=$ANON_KEY" >> $GITHUB_ENV
+          echo "PUBLIC_SUPABASE_URL=$API_URL" >> $GITHUB_ENV
+          echo "PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY" >> $GITHUB_ENV
+          echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY" >> $GITHUB_ENV
+          echo "Injected: API_URL=$API_URL"
+
+      - name: Seed test data
+        run: |
+          psql "$DB_URL" -f supabase/e2e-seed.sql
+          echo "Tables seeded"
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "ERROR: SUPABASE_SERVICE_ROLE_KEY is empty - cannot create auth users"
+            echo "Available env:"
+            env | grep -i supabase | sed 's/=.*$/=<redacted>/'
+            exit 1
+          fi
+          echo "Service role key present (length: ${#SUPABASE_SERVICE_ROLE_KEY})"
+          for spec in "00000000-0000-0000-0000-000000000001:studio@test.local" "00000000-0000-0000-0000-000000000002:client_a@test.local" "00000000-0000-0000-0000-000000000003:client_b@test.local"; do
+            uid="${spec%%:*}"
+            email="${spec##*:}"
+            payload=$(printf '{"id":"%s","email":"%s","password":"password123","email_confirm":true}' "$uid" "$email")
+            echo "Creating $email..."
+            response=$(curl -s -w "\n%{http_code}" -X POST http://127.0.0.1:54321/auth/v1/admin/users -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "Content-Type: application/json" -d "$payload")
+            http_code=$(echo "$response" | tail -n1)
+            body=$(echo "$response" | head -n-1)
+            echo "  HTTP $http_code: $(echo $body | head -c 200)"
+            if [ "$http_code" != "200" ] && [ "$http_code" != "201" ]; then
+              echo "ERROR: Failed to create $email"
+              exit 1
+            fi
+          done
+          echo "All auth users created, verifying login..."
+          login_resp=$(curl -s -X POST "http://127.0.0.1:54321/auth/v1/token?grant_type=password" -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d '{"email":"studio@test.local","password":"password123"}')
+          echo "Login test: $(echo $login_resp | head -c 200)"
+          if echo "$login_resp" | grep -q "access_token"; then
+            echo "Login verification PASSED"
+          else
+            echo "ERROR: Login verification failed"
+            exit 1
+          fi
+
+      - name: Run Playwright auth-matrix
+        run: |
+          set -a; eval "$(supabase status -o env | sed 's/^/export /')"; set +a
+          export PUBLIC_SUPABASE_URL="$API_URL"
+          export PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_URL="$API_URL"
+          export SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export CI=true
+          # Write .env for Vite to load (webServer env inheritance is unreliable)
+          printf 'PUBLIC_SUPABASE_URL=%s\nPUBLIC_SUPABASE_ANON_KEY=%s\nSUPABASE_URL=%s\nSUPABASE_ANON_KEY=%s\nSUPABASE_SERVICE_ROLE_KEY=%s\n' \
+            "$PUBLIC_SUPABASE_URL" "$PUBLIC_SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL" "$SUPABASE_ANON_KEY" "$SUPABASE_SERVICE_ROLE_KEY" > .env
+          echo "Env check (lengths only):"
+          echo "PUBLIC_SUPABASE_URL length: ${#PUBLIC_SUPABASE_URL}"
+          echo "SUPABASE_SERVICE_ROLE_KEY length: ${#SUPABASE_SERVICE_ROLE_KEY}"
+          npx playwright test
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

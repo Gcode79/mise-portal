@@ -147,6 +147,7 @@ export function formatBytes(bytes) {
  * @returns {Promise<{allowed: boolean, role: string|null, reason: string}>}
  */
 export async function canAccessProject(supabase, user, project) {
+	// DEBUG: log access check params (remove after debugging)
 	if (!user) return { allowed: false, role: null, reason: 'Not signed in.' };
 	if (!project) return { allowed: false, role: null, reason: 'Project not found.' };
 
