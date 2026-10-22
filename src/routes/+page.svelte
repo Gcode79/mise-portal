@@ -1291,8 +1291,6 @@
 		.fx-persp, .fx-how { padding: 3.25rem 0; }
 		.fx-frow { gap: 10px; padding: 12px 14px; }
 		.fx-thumb { width: 38px; height: 38px; flex-basis: 38px; }
-		.fx-name { font-size: 13.5px; }
-		.fx-sub { font-size: 11px; }
 		.fx-settle div { border-right: 0; border-bottom: 1px solid var(--fx-line); }
 		.fx-settle div:last-child { border-bottom: 0; }
 		.fx-calc { padding: 1.4rem 1.25rem; }
