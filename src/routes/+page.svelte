@@ -1278,8 +1278,9 @@
 	.fx-settle b { font-size: 1.19rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 	.fx-settle .net b { color: var(--ok); }
 	.fx-calc { margin-top: 1.6rem; background: var(--fx-s1); border: 1px solid var(--fx-line); border-radius: 18px; padding: 1.75rem 2rem; display: flex; flex-wrap: wrap; gap: 1.6rem; align-items: end; }
+	.fx-calc > div { min-width: 0; flex: 1 1 160px; }
 	.fx-calc label { font-family: var(--font-ledger); font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--fx-mut); display: block; margin-bottom: 0.55rem; }
-	.fx-calc input, .fx-calc select { background: var(--fx-s3); border: 1px solid var(--fx-line); color: var(--ink); border-radius: 10px; min-height: 44px; padding: 0.65rem 0.9rem; font-family: var(--font-ledger); font-size: 1rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+	.fx-calc input, .fx-calc select { background: var(--fx-s3); border: 1px solid var(--fx-line); color: var(--ink); border-radius: 10px; min-height: 44px; padding: 0.65rem 0.9rem; font-family: var(--font-ledger); font-size: 1rem; font-weight: 500; font-variant-numeric: tabular-nums; width: 100%; min-width: 0; }
 	.fx-calc input:focus, .fx-calc select:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
 	.fx-out { font-family: var(--font-ledger); }
 	.fx-out span { display: block; font-size: 0.69rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--fx-mut); margin-bottom: 0.45rem; }
@@ -1290,8 +1291,6 @@
 		.fx-persp, .fx-how { padding: 3.25rem 0; }
 		.fx-frow { gap: 10px; padding: 12px 14px; }
 		.fx-thumb { width: 38px; height: 38px; flex-basis: 38px; }
-		.fx-name { font-size: 13.5px; }
-		.fx-sub { font-size: 11px; }
 		.fx-settle div { border-right: 0; border-bottom: 1px solid var(--fx-line); }
 		.fx-settle div:last-child { border-bottom: 0; }
 		.fx-calc { padding: 1.4rem 1.25rem; }
