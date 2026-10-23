@@ -799,6 +799,7 @@
 				<span class="foot-head">Product</span>
 				<a href="#product">Product</a>
 				<a href="#pricing">Pricing</a>
+				<a href="/unpaid">Unpaid-delivery calculator</a>
 			</nav>
 			<nav class="foot-col" aria-label="Company">
 				<span class="foot-head">Company</span>
