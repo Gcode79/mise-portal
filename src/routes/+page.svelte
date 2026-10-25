@@ -801,6 +801,7 @@
 				<a href="#pricing">Pricing</a>
 				<a href="/unpaid">Unpaid-delivery calculator</a>
 				<a href="/vs-wetransfer">WeTransfer vs Mise</a>
+				<a href="/vs-dubsado">Dubsado vs Mise</a>
 			</nav>
 			<nav class="foot-col" aria-label="Company">
 				<span class="foot-head">Company</span>
