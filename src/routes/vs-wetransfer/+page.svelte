@@ -31,11 +31,23 @@
 			<h2>What the client can download before paying</h2>
 			<div class="vs-cell">
 				<span class="vs-who">WeTransfer</span>
-				<p>The full files, through the download link — no account needed to receive them.</p>
+				<p>The full files, through the download link — no account needed to receive them. Unless you price the transfer — that's the next row.</p>
 			</div>
 			<div class="vs-cell vs-cell-mise">
 				<span class="vs-who">Mise</span>
 				<p>Previews only. The final files stay locked in the vault.</p>
+			</div>
+		</div>
+
+		<div class="vs-row">
+			<h2>Getting paid before the files move</h2>
+			<div class="vs-cell">
+				<span class="vs-who">WeTransfer</span>
+				<p>Now built in: add a price to a transfer and the recipient pays before it downloads. Their pricing table lists it with "No platform fees" on every plan, Free included — though the Free plan's own terms say it is for non-commercial use.</p>
+			</div>
+			<div class="vs-cell vs-cell-mise">
+				<span class="vs-who">Mise</span>
+				<p>The same idea, at project scale: the invoice itself is the gate, and it lives inside the project — with the contract, the approvals, the milestones, and the record of all of it.</p>
 			</div>
 		</div>
 
@@ -89,14 +101,16 @@
 	</section>
 
 	<p class="vs-mech">
-		Nothing here knocks a good transfer tool doing its job. The difference is timing: a link hands
-		over the leverage with the files; the vault hands it over when the money lands.
+		Nothing here knocks a good transfer tool doing its job — and priced transfers close the
+		timing gap for a single link. What they don't carry is the project around the payment: the
+		signed contract, the approvals, the milestones, the record. In Mise the payment that unlocks
+		the files is the project's own invoice, inside the same portal — not a toll on a download.
 	</p>
 
 	<a class="vs-cta" href="/signup">Start the 7-day free trial — card required, cancel anytime</a>
 
 	<p class="vs-fine">
-		WeTransfer facts checked against wetransfer.com on October 23, 2026. Mise is the client portal
+		WeTransfer facts checked against wetransfer.com on October 23 and 25, 2026. Mise is the client portal
 		where final files unlock only when the invoice is paid.
 	</p>
 </main>
