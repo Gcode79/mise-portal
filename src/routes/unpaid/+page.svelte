@@ -12,6 +12,7 @@
 
 <svelte:head>
 	<title>How much have you delivered without getting paid? — Mise</title>
+	<link rel="canonical" href="https://miseportal.com/unpaid" />
 	<meta
 		name="description"
 		content="Two of your numbers, one honest total: what you have handed over this year in finished work that was never paid for. The math happens on this page — nothing is stored or sent."
