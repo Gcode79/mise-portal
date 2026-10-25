@@ -265,7 +265,7 @@
 	      "name": "How hard is it to switch?",
 	      "acceptedAnswer": {
 	        "@type": "Answer",
-	        "text": "No migration project, no export rituals. Download your files from Drive or Dropbox, drag them into your vault, and send each client a magic link — you can be running the same afternoon. Your clients install nothing; they open a link."
+	        "text": "Two ways, both easy. Do it yourself: download your files from Drive or Dropbox, drag them into your vault, and send each client a link — you can be running the same afternoon. Or take the free migration: founding studios get their active projects moved in with us, so nothing restarts mid-project. Your clients install nothing either way; they open a link."
 	      }
 	    },
 	    {
@@ -579,7 +579,7 @@
 			<h2>Lock <em><span use:countup={{ value: 3, format: (n) => `${n}%` }}>3%</span></em> for life.</h2>
 			<p class="band-sub">Solo and Studio run at 3%. White-Label runs at 2%.</p>
 		</div>
-		<p class="band-sub">Portal live in a day — we set it up with you. · Direct line to the roadmap. · Founding badge in your studio settings.</p>
+		<p class="band-sub">Free migration — we move your active projects in and set up your portal with you, live in a day. · Direct line to the roadmap. · Founding badge in your studio settings.</p>
 		<a class="btn btn-pri" href="#founding-watch">Get founding access</a>
 	</div>
 </section>
@@ -684,7 +684,7 @@
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-switch'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-switch'} onclick={() => (openQa = openQa === 'qa-switch' ? null : 'qa-switch')}>How hard is it to switch?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
-					{#if openQa === 'qa-switch'}<div class="qa-a"><p>No migration project, no export rituals. Download your files from Drive or Dropbox, drag them into your vault, and send each client a magic link — you can be running the same afternoon. Your clients install nothing; they open a link.</p></div>{/if}
+					{#if openQa === 'qa-switch'}<div class="qa-a"><p>Two ways, both easy. Do it yourself: download your files from Drive or Dropbox, drag them into your vault, and send each client a link — you can be running the same afternoon. Or take the free migration: founding studios get their active projects moved in with us, so nothing restarts mid-project. Your clients install nothing either way; they open a link.</p></div>{/if}
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-live'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-live'} onclick={() => (openQa = openQa === 'qa-live' ? null : 'qa-live')}>Is Mise live?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
