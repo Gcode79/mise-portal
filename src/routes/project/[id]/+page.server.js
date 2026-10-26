@@ -581,7 +581,7 @@ async function requireRetainerManage({ params, cookies, locals }) {
 	const role = await getUserRole(supabase, locals.user);
 	const profile = await loadSubscriptionProfile(supabase, /** @type {any} */ (locals.user).id);
 	const blocked = requireStudioWriteAccess(
-		{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+		{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since, trial_ends_at: profile?.trial_ends_at },
 		fail
 	);
 	if (blocked) return { failed: blocked };
@@ -614,7 +614,7 @@ async function requireStudioManage({ params, cookies, locals }, noun) {
 	const role = await getUserRole(supabase, locals.user);
 	const profile = await loadSubscriptionProfile(supabase, /** @type {any} */ (locals.user).id);
 	const blocked = requireStudioWriteAccess(
-		{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+		{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since, trial_ends_at: profile?.trial_ends_at },
 		fail
 	);
 	if (blocked) return { failed: blocked };
@@ -648,7 +648,7 @@ async function p2SubscriptionGate(supabase, locals) {
 	const role = await getUserRole(supabase, locals.user);
 	const profile = await loadSubscriptionProfile(supabase, /** @type {any} */ (locals.user).id);
 	return requireStudioWriteAccess(
-		{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+		{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since, trial_ends_at: profile?.trial_ends_at },
 		fail
 	);
 }
@@ -1055,7 +1055,7 @@ export const actions = {
 			const role = await getUserRole(supabase, locals.user);
 			const profile = await loadSubscriptionProfile(supabase, /** @type {any} */ (locals.user).id);
 			const blocked = requireStudioWriteAccess(
-				{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+				{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since, trial_ends_at: profile?.trial_ends_at },
 				fail
 			);
 			if (blocked) return blocked;

@@ -51,7 +51,8 @@ export const POST = async ({ params, locals, request, url }) => {
 		const access = studioWriteAccess({
 			role,
 			subscription_status: profile?.subscription_status,
-			subscription_past_due_since: profile?.subscription_past_due_since
+			subscription_past_due_since: profile?.subscription_past_due_since,
+				trial_ends_at: profile?.trial_ends_at
 		});
 		if (!access.allowed) throw error(403, access.message ?? 'Not allowed');
 	}

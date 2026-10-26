@@ -129,7 +129,7 @@ export const actions = {
 			const role = await getUserRole(client, user);
 			const profile = await loadSubscriptionProfile(client, user.id);
 			const blocked = requireStudioWriteAccess(
-				{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+				{ role, subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since, trial_ends_at: profile?.trial_ends_at },
 				fail
 			);
 			if (blocked) return blocked;

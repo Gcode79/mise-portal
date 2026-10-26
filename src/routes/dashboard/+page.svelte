@@ -4,6 +4,7 @@
     import { fade, scale } from 'svelte/transition';
     import { PLANS } from '$lib/pricing.js';
     import { studioWriteAccess, GRACE_PERIOD_DAYS } from '$lib/subscription.js';
+    import { localTrialDaysLeft } from '$lib/noCardTrial.js';
     import NavBar from '$lib/components/NavBar.svelte';
     import AppSidebar from '$lib/components/AppSidebar.svelte';
     import ActivityRail from '$lib/components/ActivityRail.svelte';
@@ -93,9 +94,12 @@
         studioWriteAccess({
             role,
             subscription_status: userProfile?.subscription_status,
-            subscription_past_due_since: /** @type {any} */ (userProfile)?.subscription_past_due_since
+            subscription_past_due_since: /** @type {any} */ (userProfile)?.subscription_past_due_since,
+            trial_ends_at: /** @type {any} */ (userProfile)?.trial_ends_at
         })
     );
+    // No-card trial countdown for the banner (null when not on a local trial).
+    let trialDaysLeft = $derived(localTrialDaysLeft(userProfile));
     let subtitle = $derived(
         role === 'admin' ? 'Platform overview across all agencies.'
         : role === 'agency' ? 'Projects overview across your studio.'
@@ -451,6 +455,14 @@
                     <span>{access.message}</span>
                 </div>
                 <a href="/settings" class="btn-secondary">Fix billing</a>
+            </div>
+        {:else if isAgency && trialDaysLeft != null}
+            <div class="billing-banner billing-banner-warning">
+                <div>
+                    <strong>Studio trial — {trialDaysLeft} {trialDaysLeft === 1 ? 'day' : 'days'} left.</strong>
+                    <span>Add your card in Settings → Billing before it ends to keep creating without a pause.</span>
+                </div>
+                <a href="/settings#billing" class="btn-secondary">Add your card</a>
             </div>
         {:else if isAgency && access.status === 'past_due' && access.graceDaysLeft != null}
             <div class="billing-banner billing-banner-warning">
