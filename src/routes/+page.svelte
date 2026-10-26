@@ -340,7 +340,7 @@
 <nav class="topnav">
 	<div class="wrap nav-in">
 		<a class="brand" href="/" aria-label="Mise home">
-			<img src="/images/mise-tunnel-mark.png" alt="Mise" width="34" height="34" />
+			<img class="logo-mark-dark" src="/images/mise-diamond-mark.svg" alt="Mise" width="34" height="34" /><img class="logo-mark-light" src="/images/mise-diamond-mark-mono.svg" alt="Mise" width="34" height="34" />
 			<span>Mise</span>
 		</a>
 		<div class="links">
@@ -785,7 +785,7 @@
 		<div class="foot-grid">
 			<div class="foot-brand">
 				<a class="brand" href="/" aria-label="Mise home">
-					<img src="/images/mise-tunnel-mark.png" alt="Mise" width="28" height="28" />
+					<img class="logo-mark-dark" src="/images/mise-diamond-mark.svg" alt="Mise" width="28" height="28" /><img class="logo-mark-light" src="/images/mise-diamond-mark-mono.svg" alt="Mise" width="28" height="28" />
 					<span>Mise</span>
 				</a>
 				<p>Everything in its place, unmistakably yours.</p>

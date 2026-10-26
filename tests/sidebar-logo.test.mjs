@@ -2,7 +2,7 @@
 // WORKSPACE's uploaded logo, not generic Mise marks. The studio logo lives
 // on projects (settings' updateBranding fans one logo out to every
 // project); the sidebar resolves it in both slots when set, and the
-// current marks (gold M tile + "Mise Portal"; initials avatar) remain the
+// current marks (diamond mark + "Mise Portal"; initials avatar) remain the
 // fallback when no logo exists.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,10 +20,12 @@ describe('Ticket A — sidebar brand slots resolve to the workspace logo', () =>
 	it('the sidebar takes a logoUrl prop', () => {
 		assert.match(sidebar, /logoUrl = null/);
 	});
-	it('header slot: logo image + studio name when set, M tile + Mise Portal as the fallback', () => {
+	it('header slot: logo image + studio name when set, diamond mark + Mise Portal as the fallback', () => {
 		assert.match(sidebar, /\{#if logoUrl\}\s*<img class="sb-logo-img" src=\{logoUrl\}/);
 		assert.match(sidebar, /<span class="sb-wordmark">\{studioName\}<\/span>/);
-		assert.match(sidebar, /\{:else\}\s*<span class="sb-mark" aria-hidden="true">M<\/span>\s*<span class="sb-wordmark">Mise Portal<\/span>/);
+		assert.match(sidebar, /\{:else\}\s*<img class="sb-mark-img logo-mark-dark" src="\/images\/mise-diamond-mark\.svg"/);
+		assert.match(sidebar, /<img class="sb-mark-img logo-mark-light" src="\/images\/mise-diamond-mark-mono\.svg"/);
+		assert.match(sidebar, /<span class="sb-wordmark">Mise Portal<\/span>/);
 	});
 	it('usercard slot: logo image when set, initials avatar as the fallback', () => {
 		assert.match(sidebar, /\{#if logoUrl\}\s*<img class="sb-avatar-img" src=\{logoUrl\}/);
