@@ -7,7 +7,7 @@ import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { createContract, listContracts } from '$lib/contracts.js';
-import { studioWriteAccess } from '$lib/subscription.js';
+import { studioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
 
 async function ownProject(/** @type {any} */ locals, /** @type {string} */ projectId) {
 	const user = locals.user;
@@ -32,11 +32,18 @@ export const GET = async ({ params, locals }) => {
 
 export const POST = async ({ params, locals, request }) => {
 	await ownProject(locals, params.projectId);
-	// Studio write access: subscription must allow writes (API route adaptation —
-	// requireStudioWriteAccess expects (user, fail) for form actions; here we
-	// check directly and throw a 403 via error()).
+	// Studio write access: subscription must allow writes. The profile is
+	// LOADED first (the drive/import pattern): locals.user is the auth user
+	// and never carries subscription_status, so gating on it directly
+	// evaluated every agency caller as status 'none' and 403'd them all.
 	// ownProject() above already threw 401 if no user, so locals.user is set.
-	const access = studioWriteAccess(/** @type {any} */ (locals.user));
+	const gateRole = await getUserRole(locals.supabase, /** @type {any} */ (locals.user));
+	const gateProfile = await loadSubscriptionProfile(locals.supabase, /** @type {any} */ (locals.user).id);
+	const access = studioWriteAccess({
+		role: gateRole,
+		subscription_status: gateProfile?.subscription_status,
+		subscription_past_due_since: gateProfile?.subscription_past_due_since
+	});
 	if (!access.allowed) throw error(403, access.message || 'Subscription does not allow writes.');
 
 	/** @type {any} */
