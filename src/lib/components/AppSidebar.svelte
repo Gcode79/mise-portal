@@ -94,7 +94,7 @@
 			<img class="sb-logo-img" src={logoUrl} alt="" />
 			<span class="sb-wordmark">{studioName}</span>
 		{:else}
-			<span class="sb-mark" aria-hidden="true">M</span>
+			<img class="sb-mark-img logo-mark-dark" src="/images/mise-diamond-mark.svg" alt="" aria-hidden="true" /><img class="sb-mark-img logo-mark-light" src="/images/mise-diamond-mark-mono.svg" alt="" aria-hidden="true" />
 			<span class="sb-wordmark">Mise Portal</span>
 		{/if}
 	</div>
@@ -172,18 +172,10 @@
 		padding: 1.25rem;
 		border-bottom: 1px solid var(--border);
 	}
-	.sb-mark {
+	.sb-mark-img {
 		width: 2rem;
 		height: 2rem;
-		border-radius: 8px;
-		background: linear-gradient(135deg, var(--gold), #a97e2f);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font-family: 'Fraunces', serif;
-		font-weight: 600;
-		color: var(--bg);
-		font-size: var(--text-2lg);
+		object-fit: contain;
 		flex-shrink: 0;
 	}
 	.sb-wordmark { font-size: var(--text-2lg); font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }

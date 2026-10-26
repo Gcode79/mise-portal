@@ -10,7 +10,7 @@
 <header class="public-header">
     <div class="public-header-in">
         <a href="/" class="public-brand" aria-label="Mise home">
-            <img src="/images/mise-tunnel-mark.png" alt="" width="26" height="26" />
+            <img class="logo-mark-dark" src="/images/mise-diamond-mark.svg" alt="" width="26" height="26" /><img class="logo-mark-light" src="/images/mise-diamond-mark-mono.svg" alt="" width="26" height="26" />
             <span>Mise</span>
         </a>
         <button
