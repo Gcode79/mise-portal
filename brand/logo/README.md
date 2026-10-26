@@ -11,14 +11,21 @@
 | `mise-mark-180.png` | 180×180 | Apple touch icon (`apple-touch-icon.png`) |
 | `mise-mark-192.png` | 192×192 | Android / PWA icon |
 | `mise-mark-512.png` | 512×512 | PWA splash / maskable |
-| `mise-mark-1024.png` | 1024×1024 | High-res master (App Store, marketing) |
 | `mise-mark-abyss-192.png` | 192×192 | Light-background variant |
 | `mise-mark-abyss-512.png` | 512×512 | Light-background variant, large |
+| `mise-diamond-mark.svg` | vector | Gold mark — source of record |
+| `mise-diamond-mark-mono-dark.svg` | vector | One-color dark mark — source of record |
+| `mise-lockup-gold-on-dark.png` | 1600×360 | Full lockup for dark backgrounds |
+| `mise-lockup-dark-on-white.png` | 1600×360 | Full lockup for light backgrounds (invoices, email, PDFs) |
 
 ## Variants
 
-- **Transparent** (default): For dark backgrounds. The tunnel mark with transparency.
-- **Abyss**: For light backgrounds. Solid dark version.
+The official Mise logo is the gold four-diamond mark + MISEPORTAL spaced serif
+wordmark (settled 2026-10-26). The two versions pair with the site's light/dark
+toggle:
+
+- **Gold on dark** (default): the four-diamond mark in tonal golds. Serves dark mode.
+- **Mono dark** (`mise-mark-abyss-*`, one-color #101010): for light backgrounds. Serves light mode.
 
 ## HTML
 
@@ -41,4 +48,7 @@
 
 ## Source
 
-Generated from `mise-tunnel-mark-transparent.png` (439×439) and `mise-tunnel-mark-abyss.png` (439×439) using Lanczos resampling.
+Traced 2026-10-26 from Joshua's approved design reference into
+`mise-diamond-mark.svg` (one large diamond tiled by four congruent diamonds,
+tonal golds; one-color variant `mise-diamond-mark-mono-dark.svg`). PNGs are
+rendered from that geometry. This kit replaces the retired tunnel mark.
