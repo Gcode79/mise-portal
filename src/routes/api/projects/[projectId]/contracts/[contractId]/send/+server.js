@@ -5,7 +5,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { sendContract, getContract } from '$lib/contracts.js';
 import { sendContractEmail } from '$lib/email.js';
-import { requireStudioWriteAccess } from '$lib/subscription.js';
+import { studioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
 
 async function ownProject(/** @type {any} */ locals, /** @type {string} */ projectId) {
 	const user = locals.user;
@@ -24,7 +24,17 @@ async function ownProject(/** @type {any} */ locals, /** @type {string} */ proje
 
 export const POST = async ({ params, locals }) => {
 	await ownProject(locals, params.projectId);
-	await /** @type {any} */ (requireStudioWriteAccess)(locals);
+	// Studio write access, loaded-profile pattern (as the create route):
+	// requireStudioWriteAccess(locals) passed the whole locals object as the
+	// profile, so the gate read an undefined role and never applied at all.
+	const gateRole = await getUserRole(locals.supabase, /** @type {any} */ (locals.user));
+	const gateProfile = await loadSubscriptionProfile(locals.supabase, /** @type {any} */ (locals.user).id);
+	const access = studioWriteAccess({
+		role: gateRole,
+		subscription_status: gateProfile?.subscription_status,
+		subscription_past_due_since: gateProfile?.subscription_past_due_since
+	});
+	if (!access.allowed) throw error(403, access.message || 'Subscription does not allow writes.');
 
 	const admin = getAdminClient();
 	try {
