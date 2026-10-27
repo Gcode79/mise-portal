@@ -7,7 +7,7 @@ import { FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH, FLAG_DRIVE_IMPORT, FLAG_GMA
 
 const FLAGS = [
 	{ key: FLAG_UI_MIRROR, name: 'UI Mirror (new look)', desc: 'The new workspace: sidebar shell, tab row with centered panels, status pills, and the Activity Timeline rail. Off = the legacy UI.' },	{ key: FLAG_MISE_PARTNERS, name: 'Mise Partners', desc: 'Affiliate program: /partners page, click tracking, attribution, payout ledger.' },
-	{ key: FLAG_WHITELABEL_LAUNCH, name: 'White-Label launch', desc: 'White-Label tier purchasable; coming-soon posture lifts; custom domains live.' },
+	{ key: FLAG_WHITELABEL_LAUNCH, name: 'White-Label launch', desc: 'White-Label tier purchasable; coming-soon posture lifts.' },
 	{ key: FLAG_DRIVE_IMPORT, name: 'Google Drive import', desc: 'Connect Google Drive in settings and import files straight into a vault.' },
 	{ key: FLAG_GMAIL_SEND, name: 'Gmail sending', desc: "Send client email from the studio's own Gmail instead of the system mailbox." },
 	{ key: FLAG_QUICKBOOKS_SYNC, name: 'QuickBooks sync', desc: 'Push Mise invoices to QuickBooks Online so the studio stops doing double entry.' },

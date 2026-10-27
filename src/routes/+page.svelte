@@ -631,11 +631,7 @@
 					<li>{formatVaultCap(PLAN_VAULT_BYTES.whitelabel)} file vault</li>
 					<li>Unlimited payment milestones</li>
 					<li>Remove Mise branding from your client portal</li>
-					{#if data.whitelabelLive}
-						<li>Custom domain for your client portal</li>
-					{:else}
-						<li>Custom domain — on the roadmap</li>
-					{/if}
+					<li>Custom domain — on the roadmap</li>
 					<li>2% fee when clients pay — $0 fee when they don’t</li>
 				</ul>
 				{#if data.whitelabelLive}
