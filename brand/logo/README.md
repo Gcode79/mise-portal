@@ -68,9 +68,12 @@ ruling above. Kept for history; do not ship as the current mark.
 
 ## Source
 
-M monogram: rebuilt 2026-10-26 as clean vector geometry from Joshua's Grok
-reference (art direction only) — a serif M whose inner valley is a woven
-lozenge, with a small heart-diamond at its center. Single geometry source;
+M monogram: geometry approved by Joshua 2026-10-26 from a measured diff
+overlay against his reference (overlap 0.533 on the source mask; the shipped
+SVG re-measured 0.551 vs the same reference, 0.880 vs the source mask).
+Shape: a serif M — inner diagonals stop at the crossings while the center
+peak's legs bend steeper below them into short stubs; flared feet; a triangle
+with a center dot and a wide V below the crossings. Single geometry source;
 PNGs are rendered from it. The diamond geometry (traced the same day, one
 large diamond tiled by four congruent diamonds) is the retired kit above.
 The tunnel mark was retired by the diamond pass.
