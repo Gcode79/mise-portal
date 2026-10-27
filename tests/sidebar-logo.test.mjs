@@ -23,8 +23,8 @@ describe('Ticket A — sidebar brand slots resolve to the workspace logo', () =>
 	it('header slot: logo image + studio name when set, diamond mark + Mise Portal as the fallback', () => {
 		assert.match(sidebar, /\{#if logoUrl\}\s*<img class="sb-logo-img" src=\{logoUrl\}/);
 		assert.match(sidebar, /<span class="sb-wordmark">\{studioName\}<\/span>/);
-		assert.match(sidebar, /\{:else\}\s*<img class="sb-mark-img logo-mark-dark" src="\/images\/mise-diamond-mark\.svg"/);
-		assert.match(sidebar, /<img class="sb-mark-img logo-mark-light" src="\/images\/mise-diamond-mark-mono\.svg"/);
+		assert.match(sidebar, /\{:else\}\s*<img class="sb-mark-img logo-mark-dark" src="\/images\/mise-m-mark\.svg"/);
+		assert.match(sidebar, /<img class="sb-mark-img logo-mark-light" src="\/images\/mise-m-mark-mono\.svg"/);
 		assert.match(sidebar, /<span class="sb-wordmark">Mise Portal<\/span>/);
 	});
 	it('usercard slot: logo image when set, initials avatar as the fallback', () => {

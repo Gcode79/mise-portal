@@ -61,7 +61,7 @@
                 </a>
                 <span class="nav-divider" aria-hidden="true"></span>
             {/if}
-            <img src="/images/mise-diamond-mark.svg" alt="" class="brand-logo logo-mark-dark" width="28" height="28" /><img src="/images/mise-diamond-mark-mono.svg" alt="" class="brand-logo logo-mark-light" width="28" height="28" />
+            <img src="/images/mise-m-mark.svg" alt="" class="brand-logo logo-mark-dark" width="28" height="28" /><img src="/images/mise-m-mark-mono.svg" alt="" class="brand-logo logo-mark-light" width="28" height="28" />
             <span class="brand-mark">{brandName}</span>
         </div>
         <div class="nav-right">

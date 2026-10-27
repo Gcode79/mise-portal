@@ -21,7 +21,7 @@
 
 <main class="up-wrap">
 	<a class="up-brand" href="/" aria-label="Mise home">
-		<img class="logo-mark-dark" src="/images/mise-diamond-mark.svg" alt="" width="26" height="26" /><img class="logo-mark-light" src="/images/mise-diamond-mark-mono.svg" alt="" width="26" height="26" />
+		<img class="logo-mark-dark" src="/images/mise-m-mark.svg" alt="" width="26" height="26" /><img class="logo-mark-light" src="/images/mise-m-mark-mono.svg" alt="" width="26" height="26" />
 		<span>Mise</span>
 	</a>
 

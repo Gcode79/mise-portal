@@ -94,7 +94,7 @@
 			<img class="sb-logo-img" src={logoUrl} alt="" />
 			<span class="sb-wordmark">{studioName}</span>
 		{:else}
-			<img class="sb-mark-img logo-mark-dark" src="/images/mise-diamond-mark.svg" alt="" aria-hidden="true" /><img class="sb-mark-img logo-mark-light" src="/images/mise-diamond-mark-mono.svg" alt="" aria-hidden="true" />
+			<img class="sb-mark-img logo-mark-dark" src="/images/mise-m-mark.svg" alt="" aria-hidden="true" /><img class="sb-mark-img logo-mark-light" src="/images/mise-m-mark-mono.svg" alt="" aria-hidden="true" />
 			<span class="sb-wordmark">Mise Portal</span>
 		{/if}
 	</div>
