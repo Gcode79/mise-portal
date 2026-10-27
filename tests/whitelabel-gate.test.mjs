@@ -60,6 +60,22 @@ test('landing: the whitelabel CTA and price claims render only when the flag is 
 	assert.match(page, /Custom domain — on the roadmap/, 'flag-off branch carries the roadmap wording, not the live claim');
 });
 
+test('landing: the custom-domain line is roadmap-only in BOTH flag states (landmine pin, 2026-10-27)', () => {
+	const page = read('routes/+page.svelte');
+	// Flag-on render must NOT contain the live custom-domain claim anywhere:
+	// the string is gone from the page source entirely, so no render state
+	// (flag on or off) can produce it. Custom domains are not in this launch.
+	assert.doesNotMatch(page, /Custom domain for your client portal/, 'the live custom-domain claim exists nowhere in the landing source');
+	// The roadmap line renders unconditionally (outside the flag branch).
+	assert.match(page, /<li>Custom domain — on the roadmap<\/li>/, 'the roadmap line is the only domain line');
+	// Flag-on MUST contain the purchase CTA: the /signup?plan=whitelabel
+	// anchor sits inside the whitelabelLive branch.
+	const href = page.indexOf('href="/signup?plan=whitelabel"');
+	assert.ok(href > -1, 'the whitelabel signup href exists');
+	const gateIf = page.lastIndexOf('{#if data.whitelabelLive}', href);
+	assert.ok(gateIf > -1 && gateIf < href, 'the purchase CTA sits inside the whitelabelLive branch');
+});
+
 test('settings: whitelabel is never selectable in the plan-change panel', () => {
 	const s = read('routes/settings/+page.server.js');
 	const block = s.indexOf('planAvailable');
