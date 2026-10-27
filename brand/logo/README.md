@@ -1,6 +1,30 @@
 # Mise Logo Kit
 
-## Files
+## Current mark — the M monogram (ruled by Joshua, 2026-10-26)
+
+The gold M monogram with a diamond at its heart is the main Mise logo
+(kit + website). It supersedes the four-diamond mark, which is retired
+below — its files stay in place; deletion is Joshua's call.
+
+| File | Size | Use |
+|------|------|-----|
+| `favicon.ico` | 16/32/48 embedded | Browser tab favicon (M monogram) |
+| `mise-m-mark.svg` | vector | Gold M — source of record |
+| `mise-m-mark-mono-dark.svg` | vector | One-color dark M — source of record |
+| `mise-m-16.png` … `mise-m-512.png` | 16–512 | M monogram, gold |
+| `mise-m-mono-192.png` / `mise-m-mono-512.png` | 192/512 | M monogram, one-color dark (light backgrounds) |
+| `mise-lockup-gold-on-dark.png` | 1240×360 | M lockup for dark backgrounds |
+| `mise-lockup-dark-on-white.png` | 1240×360 | M lockup for light backgrounds (invoices, email, PDFs) |
+
+Variants pair with the site's light/dark toggle: gold serves dark mode,
+mono dark serves light mode — the same pairing rule as before.
+
+## Retired — the four-diamond mark (2026-10-26)
+
+Settled the morning of 2026-10-26 and superseded the same day by the
+ruling above. Kept for history; do not ship as the current mark.
+
+## Files (diamond kit, retired)
 
 | File | Size | Use |
 |------|------|-----|
@@ -18,11 +42,7 @@
 | `mise-lockup-gold-on-dark.png` | 1600×360 | Full lockup for dark backgrounds |
 | `mise-lockup-dark-on-white.png` | 1600×360 | Full lockup for light backgrounds (invoices, email, PDFs) |
 
-## Variants
-
-The official Mise logo is the gold four-diamond mark + MISEPORTAL spaced serif
-wordmark (settled 2026-10-26). The two versions pair with the site's light/dark
-toggle:
+## Variants (diamond kit, retired)
 
 - **Gold on dark** (default): the four-diamond mark in tonal golds. Serves dark mode.
 - **Mono dark** (`mise-mark-abyss-*`, one-color #101010): for light backgrounds. Serves light mode.
@@ -48,7 +68,9 @@ toggle:
 
 ## Source
 
-Traced 2026-10-26 from Joshua's approved design reference into
-`mise-diamond-mark.svg` (one large diamond tiled by four congruent diamonds,
-tonal golds; one-color variant `mise-diamond-mark-mono-dark.svg`). PNGs are
-rendered from that geometry. This kit replaces the retired tunnel mark.
+M monogram: rebuilt 2026-10-26 as clean vector geometry from Joshua's Grok
+reference (art direction only) — a serif M whose inner valley is a woven
+lozenge, with a small heart-diamond at its center. Single geometry source;
+PNGs are rendered from it. The diamond geometry (traced the same day, one
+large diamond tiled by four congruent diamonds) is the retired kit above.
+The tunnel mark was retired by the diamond pass.
