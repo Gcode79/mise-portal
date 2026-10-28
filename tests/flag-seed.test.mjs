@@ -1,9 +1,11 @@
 // Feature-flag seed coverage — pins (2026-10-27, the gmail_send bug).
 // The /admin/flags toggle is UPDATE-only: a flag key with no row in
 // feature_flags can never be turned on, and the failure is silent.
-// Migration 057 seeds every live flag key. These pins keep the seed list
-// welded to src/lib/features.js — a future FLAG_* constant added without
-// a seed row fails the suite here instead of shipping a dead toggle.
+// The seed migrations seed every live flag key: 057 carries the six
+// standing keys; no_card_trial (added by PR #137) is seeded by its own
+// migration 056. These pins keep the seed set welded to
+// src/lib/features.js — a future FLAG_* constant added without a seed
+// row fails the suite here instead of shipping a dead toggle.
 // ui_mirror is the one deliberate exclusion: Joshua retired the UI Mirror
 // switch (2026-10-27); the retirement change removes its row.
 // Windows rule (deploy #9): fs paths derive via fileURLToPath only.
@@ -25,16 +27,16 @@ function flagKeys() {
 	return keys;
 }
 
-function seededKeys() {
-	const s = read('migrations/057_feature_flags_seed.sql');
+function seededKeys(file = 'migrations/057_feature_flags_seed.sql') {
+	const s = read(file);
 	return [...s.matchAll(/\(\s*'([a-z_]+)'\s*,\s*false\s*\)/g)].map((m) => m[1]);
 }
 
-test('migration 057 seeds every live FLAG_* key from features.js', () => {
-	const seeded = new Set(seededKeys());
+test('the seed migrations seed every live FLAG_* key from features.js', () => {
+	const seeded = new Set([...seededKeys(), ...seededKeys('migrations/056_no_card_trial.sql')]);
 	for (const key of flagKeys()) {
 		if (EXCLUDED.has(key)) continue;
-		assert.ok(seeded.has(key), `flag '${key}' is declared in features.js but not seeded by migration 057`);
+		assert.ok(seeded.has(key), `flag '${key}' is declared in features.js but not seeded by any migration`);
 	}
 });
 

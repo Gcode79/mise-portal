@@ -34,8 +34,8 @@ describe('H1 — project page column', () => {
 		assert.ok(base.length > 0, 'base .portal-inner rule present');
 		assert.doesNotMatch(base, /height|overflow/);
 	});
-	it('the lock applies only under the mirror (flag-off keeps natural page scroll)', () => {
-		assert.match(project, /class="portal-inner" class:mirror-fluid=\{mirror\}/);
+	it('the lock is unconditional: the fluid class is static on the column', () => {
+		assert.match(project, /class="portal-inner mirror-fluid"/);
 	});
 });
 

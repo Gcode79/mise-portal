@@ -19,7 +19,7 @@ describe('PERF-1 — load waterfalls collapsed', () => {
 	it('project load settles its section tasks together (fifteen since PR-C added trash + usage)', () => {
 		assert.match(
 			project,
-			/await Promise\.all\(\[deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, uiMirrorTask, trashTask, usageTask\]\)/
+			/await Promise\.all\(\[deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, trashTask, usageTask\]\)/
 		);
 	});
 
@@ -36,7 +36,7 @@ describe('PERF-1 — load waterfalls collapsed', () => {
 
 	it('dashboard launches profile/projects/activities together, then the role blocks together', () => {
 		assert.match(dashboard, /await Promise\.all\(\[profileTask, projectsTask, activitiesTask\]\)/);
-		assert.match(dashboard, /await Promise\.all\(\[onboardingTask, moneyTask, actionItemsTask, archivedTask, outstandingTask, uiMirrorTask\]\)/);
+		assert.match(dashboard, /await Promise\.all\(\[onboardingTask, moneyTask, actionItemsTask, archivedTask, outstandingTask\]\)/);
 		// Grants still precede the role read — they can change the role.
 		assert.ok(dashboard.indexOf('await applyPendingGrants') < dashboard.indexOf('await getUserRole'));
 	});
@@ -45,7 +45,7 @@ describe('PERF-1 — load waterfalls collapsed', () => {
 		for (const p of ['userRecordP', 'brandP', 'projP', 'connectP']) {
 			assert.ok(settings.includes(`const ${p} =`), `missing pre-launch ${p}`);
 		}
-		assert.match(settings, /await Promise\.all\(\[subscriptionTask, usageTask, uiMirrorTask, driveTask, gmailTask, quickbooksTask, zapierTask\]\)/);
+		assert.match(settings, /await Promise\.all\(\[subscriptionTask, usageTask, driveTask, gmailTask, quickbooksTask, zapierTask\]\)/);
 	});
 
 	it('legacy project view launches its section reads together', () => {

@@ -20,10 +20,12 @@ const iso = (ms) => new Date(ms).toISOString();
 const NOW = Date.parse('2026-10-25T00:00:00Z');
 
 test('local trial inside its window keeps full write access', () => {
+	// The policy reads the real clock, so the in-window end must be in
+	// the future relative to now — a fixed calendar date goes stale.
 	const access = studioWriteAccess({
 		role: 'agency',
 		subscription_status: 'trialing',
-		trial_ends_at: iso(NOW + 3 * DAY)
+		trial_ends_at: iso(Date.now() + 3 * DAY)
 	});
 	assert.equal(access.allowed, true);
 	assert.equal(access.status, 'trialing');

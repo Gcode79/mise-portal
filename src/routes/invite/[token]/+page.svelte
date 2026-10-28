@@ -12,7 +12,7 @@
     <title>{data.valid ? `${data.projectName} — ${brandSuffix}` : `This link isn't valid — ${brandSuffix}`}</title>
 </svelte:head>
 
-<section class="invite-page" class:mirror-on={data.uiMirror} style={data.brandColor ? `--brand: ${data.brandColor}; --brand-ink: ${brandInk}` : undefined}>
+<section class="invite-page mirror-on" style={data.brandColor ? `--brand: ${data.brandColor}; --brand-ink: ${brandInk}` : undefined}>
     <div class="invite-card">
         {#if !data.valid}
             <p class="eyebrow">Invite</p>
@@ -155,7 +155,7 @@
         color: var(--err);
     }
 
-    /* C1 (ui_mirror): the landing speaks the client portal's language —
+    /* C1: the landing speaks the client portal's language —
        Inter headings (the legacy serif is the seam), and the project's
        brand color carries the eyebrow + primary action, exactly as the
        portal behind this page does. Flag-off: rules never apply. */

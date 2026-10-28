@@ -12,7 +12,6 @@ import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { isFeatureEnabled, FLAG_UI_MIRROR } from '$lib/features.js';
 import { readAvatar } from '$lib/avatar.js';
 import { loadClientPayments } from '$lib/clientPayments.js';
 
@@ -83,7 +82,6 @@ export const load = async ({ locals }) => {
 		// UI mirror: client settings takes the mirror's fluid layout and
 		// display face when the flag is on (no studio sidebar — clients
 		// never see studio chrome). Flag off renders exactly as before.
-		uiMirror: await isFeatureEnabled(FLAG_UI_MIRROR),
 		profile: {
 			displayName: profile?.studio_name ?? '',
 			avatarUrl: profile?.avatar_url ?? user.user_metadata?.avatar_url ?? user.user_metadata?.picture ?? null,

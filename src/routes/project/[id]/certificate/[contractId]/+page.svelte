@@ -19,13 +19,11 @@
 
 </script>
 
-{#if data.uiMirror}
-	<nav class="cert-nav no-print">
-		<a href="/project/{data.contract.project_id}" class="cert-back">← Back to project</a>
-	</nav>
-{/if}
+<nav class="cert-nav no-print">
+	<a href="/project/{data.contract.project_id}" class="cert-back">← Back to project</a>
+</nav>
 
-<main class="cert" class:mirror-on={data.uiMirror}>
+<main class="cert mirror-on">
 	<header class="cert-header">
 		<h1>Certificate of Completion</h1>
 		<p class="cert-sub">Electronic signature audit trail</p>
@@ -35,15 +33,15 @@
 		<h2>Document</h2>
 		<dl>
 			<div><dt>Title</dt><dd>{data.contract.title}</dd></div>
-			<div><dt>Status</dt><dd>{#if data.uiMirror}<span class="pill-screen"><StatusPill variant="paid" label="Signed" /></span><span class="pill-print pill pill-success">Signed</span>{:else}<span class="pill pill-success">Signed</span>{/if}</dd></div>
+			<div><dt>Status</dt><dd><span class="pill-screen"><StatusPill variant="paid" label="Signed" /></span><span class="pill-print pill pill-success">Signed</span></dd></div>
 			<div><dt>Signed by</dt><dd>{data.contract.signer_name} ({data.contract.signer_email})</dd></div>
 			<div><dt>Signed at</dt><dd>{fmtDate(data.contract.signed_at)}</dd></div>
 			<div><dt>Document hash</dt><dd><code>{data.contract.signature_hash}</code></dd></div>
 			<div><dt>Integrity</dt><dd>
 				{#if data.verification}
-					{#if data.uiMirror}<span class="pill-screen"><StatusPill variant="paid" label="Verified — document unmodified since signing" /></span><span class="pill-print pill pill-success">Verified — document unmodified since signing</span>{:else}<span class="pill pill-success">Verified — document unmodified since signing</span>{/if}
+					<span class="pill-screen"><StatusPill variant="paid" label="Verified — document unmodified since signing" /></span><span class="pill-print pill pill-success">Verified — document unmodified since signing</span>
 				{:else}
-					{#if data.uiMirror}<span class="pill-screen"><StatusPill variant="overdue" label="Verification failed" /></span><span class="pill-print pill pill-error">Verification failed</span>{:else}<span class="pill pill-error">Verification failed</span>{/if}
+					<span class="pill-screen"><StatusPill variant="overdue" label="Verification failed" /></span><span class="pill-print pill pill-error">Verification failed</span>
 				{/if}
 			</dd></div>
 		</dl>
@@ -111,7 +109,7 @@
 	.event-meta { font-size: var(--text-sm); color: var(--ink-3); margin-top: 0.25rem; }
 	.cert-footer { border-top: 1px solid var(--border); padding-top: 1.5rem; text-align: center; }
 	.cert-footer .muted { color: var(--ink-3); font-size: var(--text-sm); }
-	/* C1 (ui_mirror): the certificate presents as the product's paper —
+	/* C1: the certificate presents as the product's paper —
 	   the same surface/border/radius card language as the mirror cards,
 	   with a way back to the project. The print block at the END of this
 	   stylesheet restores the legacy paper exactly (see below). */

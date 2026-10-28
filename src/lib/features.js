@@ -7,8 +7,6 @@
 //   gmail_send        — send client email from the studio's own Gmail
 //   quickbooks_sync   — push Mise invoices to QuickBooks Online
 //   zapier_api        — Zapier triggers/actions + OAuth connect
-//   ui_mirror         — UI mirror Phase 1: sidebar shell, workspace tab row,
-//                       centered pop-out panels, status pills (existing palette)
 //   no_card_trial     — no-card trial test: Studio-tier local trial, card
 //                       asked at conversion (existing path untouched when off)
 //
@@ -27,7 +25,6 @@ export const FLAG_DRIVE_IMPORT = 'drive_import';
 export const FLAG_GMAIL_SEND = 'gmail_send';
 export const FLAG_QUICKBOOKS_SYNC = 'quickbooks_sync';
 export const FLAG_ZAPIER_API = 'zapier_api';
-export const FLAG_UI_MIRROR = 'ui_mirror';
 export const FLAG_NO_CARD_TRIAL = 'no_card_trial';
 
 /** @type {Record<string, string>} */
@@ -38,7 +35,6 @@ const ENV_OVERRIDE = {
 	[FLAG_GMAIL_SEND]: 'FEATURE_GMAIL_SEND',
 [FLAG_QUICKBOOKS_SYNC]: 'FEATURE_QUICKBOOKS_SYNC',
 	[FLAG_ZAPIER_API]: 'FEATURE_ZAPIER_API',
-	[FLAG_UI_MIRROR]: 'FEATURE_UI_MIRROR',
 	[FLAG_NO_CARD_TRIAL]: 'FEATURE_NO_CARD_TRIAL'
 };
 
