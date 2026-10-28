@@ -34,6 +34,13 @@ const ENV = {
 	STRIPE_PRICE_WHITELABEL: 'price_wl'
 };
 
+// An active subscription's period end is always in the future, so the
+// fixture anchors to the real clock — a hard-coded date (the old
+// fixture's 2026-11-01) silently stops meaning "active subscription"
+// the day it passes. The tripwire test in the subscriptionPeriodEnd
+// block fails loudly if a future edit re-hardcodes a stale date.
+const PERIOD_END = Math.floor(Date.now() / 1000) + 30 * 86400;
+
 const liveSub = (overrides = {}) => ({
 	id: 'sub_123',
 	status: 'active',
@@ -42,7 +49,7 @@ const liveSub = (overrides = {}) => ({
 	// Current Stripe API shape: current_period_end lives on the
 	// subscription ITEM, not top-level on the subscription (the top-level
 	// fields were removed). subscriptionPeriodEnd() handles both.
-	items: { data: [{ id: 'si_123', price: { id: 'price_solo' }, current_period_end: 1793491200 }] },
+	items: { data: [{ id: 'si_123', price: { id: 'price_solo' }, current_period_end: PERIOD_END }] },
 	...overrides
 });
 
@@ -202,7 +209,7 @@ describe('buildDowngradeScheduleParams', () => {
 			currentPriceId: 'price_studio',
 			priceId: 'price_solo',
 			planKey: 'solo',
-			periodEnd: 1793491200
+			periodEnd: PERIOD_END
 		});
 		assert.equal(r.ok, true);
 		const p = r.scheduleParams;
@@ -212,7 +219,7 @@ describe('buildDowngradeScheduleParams', () => {
 		assert.equal(p.metadata.target_plan, 'solo');
 		assert.equal(p.phases.length, 2);
 		assert.deepEqual(p.phases[0].items, [{ price: 'price_studio' }]);
-		assert.equal(p.phases[0].end_date, 1793491200);
+		assert.equal(p.phases[0].end_date, PERIOD_END);
 		assert.equal(p.phases[0].proration_behavior, 'none');
 		assert.deepEqual(p.phases[1].items, [{ price: 'price_solo' }]);
 	});
@@ -223,7 +230,7 @@ describe('buildDowngradeScheduleParams', () => {
 			currentPriceId: 'price_studio',
 			priceId: 'price_solo',
 			planKey: 'solo',
-			periodEnd: 1793491200
+			periodEnd: PERIOD_END
 		});
 		assert.equal(r.ok, false);
 	});
@@ -234,7 +241,7 @@ describe('buildDowngradeScheduleParams', () => {
 			currentPriceId: null,
 			priceId: 'price_solo',
 			planKey: 'solo',
-			periodEnd: 1793491200
+			periodEnd: PERIOD_END
 		});
 		assert.equal(r.ok, false);
 	});
@@ -277,19 +284,26 @@ describe('downgradeMetadata / pendingScheduleId', () => {
 
 describe('subscriptionPeriodEnd', () => {
 	it('reads the item-level period end (current Stripe API shape)', () => {
-		assert.equal(subscriptionPeriodEnd(liveSub()), 1793491200);
+		assert.equal(subscriptionPeriodEnd(liveSub()), PERIOD_END);
+	});
+
+	it('the fixture period end is in the future (the fixture means an active subscription)', () => {
+		assert.ok(
+			subscriptionPeriodEnd(liveSub()) > Math.floor(Date.now() / 1000),
+			'fixture current_period_end must be future-dated — anchor it relative to now, never a hard-coded date'
+		);
 	});
 
 	it('prefers the item-level value when both shapes are present', () => {
-		assert.equal(subscriptionPeriodEnd(liveSub({ current_period_end: 111 })), 1793491200);
+		assert.equal(subscriptionPeriodEnd(liveSub({ current_period_end: 111 })), PERIOD_END);
 	});
 
 	it('falls back to the top-level field (older API shape)', () => {
 		const sub = liveSub({
 			items: { data: [{ id: 'si_123', price: { id: 'price_solo' } }] },
-			current_period_end: 1793491200
+			current_period_end: PERIOD_END
 		});
-		assert.equal(subscriptionPeriodEnd(sub), 1793491200);
+		assert.equal(subscriptionPeriodEnd(sub), PERIOD_END);
 	});
 
 	it('returns null when the period end is unreadable', () => {
