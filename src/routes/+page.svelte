@@ -241,7 +241,7 @@
 	      "name": "Will my clients use this?",
 	      "acceptedAnswer": {
 	        "@type": "Answer",
-	        "text": "They don't need an account. One link, no login — they see their files, approve, and pay. If they can open an email, they can use Mise."
+	        "text": "One link per project. They open it, confirm their email with a quick code — or continue with Google — and they're in. No password to remember. They see their files, approve, and pay. If they can open an email, they can use Mise."
 	      }
 	    },
 	    {
@@ -321,7 +321,7 @@
 	      "name": "Do my clients need accounts?",
 	      "acceptedAnswer": {
 	        "@type": "Answer",
-	        "text": "No. They get a single link per project — no signup, no password. They view, approve, and pay from that link."
+	        "text": "No signup form and no password. They open their project link, confirm their email with a code — or continue with Google — and from that link they view, approve, and pay. That confirmation is the whole sign-in."
 	      }
 	    },
 	    {
@@ -668,7 +668,7 @@
 				<div class="qa-list">
 				<div class="qa-item" class:open={openQa === 'qa-clients'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-clients'} onclick={() => (openQa = openQa === 'qa-clients' ? null : 'qa-clients')}>Will my clients use this?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
-					{#if openQa === 'qa-clients'}<div class="qa-a"><p>They don't need an account. One link, no login — they see their files, approve, and pay. If they can open an email, they can use Mise.</p></div>{/if}
+					{#if openQa === 'qa-clients'}<div class="qa-a"><p>One link per project. They open it, confirm their email with a quick code — or continue with Google — and they're in. No password to remember. They see their files, approve, and pay. If they can open an email, they can use Mise.</p></div>{/if}
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-safe'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-safe'} onclick={() => (openQa = openQa === 'qa-safe' ? null : 'qa-safe')}>Is my work safe here?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
@@ -708,7 +708,7 @@
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-accounts'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-accounts'} onclick={() => (openQa = openQa === 'qa-accounts' ? null : 'qa-accounts')}>Do my clients need accounts?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
-					{#if openQa === 'qa-accounts'}<div class="qa-a"><p>No. They get a single link per project — no signup, no password. They view, approve, and pay from that link.</p></div>{/if}
+					{#if openQa === 'qa-accounts'}<div class="qa-a"><p>No signup form and no password. They open their project link, confirm their email with a code — or continue with Google — and from that link they view, approve, and pay. That confirmation is the whole sign-in.</p></div>{/if}
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-dispute-faq'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-dispute-faq'} onclick={() => (openQa = openQa === 'qa-dispute-faq' ? null : 'qa-dispute-faq')}>What if a client disputes an agreement or payment?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
