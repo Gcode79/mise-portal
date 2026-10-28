@@ -3,6 +3,10 @@
     import { page } from '$app/state';
 
     const status = $derived(page.status ?? 500);
+    // Audit m-3: a signed-out visitor's primary action is Mise home —
+    // 'Back to Dashboard' would land them on the sign-in wall, not back
+    // anywhere. Signed-in users keep Dashboard as primary.
+    const signedIn = $derived(page.data?.signedIn === true);
     const headline = $derived(
         status === 404 ? 'This page is out of place.'
         : status === 403 ? 'You don\u2019t have access here.'
@@ -27,8 +31,13 @@
         <h1>{headline}</h1>
         <p>{detail}</p>
         <div class="error-actions">
-            <a href="/dashboard" class="btn-primary">Back to Dashboard</a>
-            <a href="/" class="btn-ghost">Mise home</a>
+            {#if signedIn}
+                <a href="/dashboard" class="btn-primary">Back to Dashboard</a>
+                <a href="/" class="btn-ghost">Mise home</a>
+            {:else}
+                <a href="/" class="btn-primary">Mise home</a>
+                <a href="/dashboard" class="btn-ghost">Back to Dashboard</a>
+            {/if}
         </div>
     </div>
     <div class="error-foot">Mise Portal · Everything in its place.</div>

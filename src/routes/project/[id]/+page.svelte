@@ -15,7 +15,8 @@
 	import { invoiceStatusLabel, invoiceStatusVariant } from '$lib/invoiceLabels.js';
 	import ActivityRail from '$lib/components/ActivityRail.svelte';
 	import { onMount } from 'svelte';
-	const brand = $derived(data.branding ?? { studioName: null, brandColor: '#6366F1', logoUrl: null, whiteLabel: false });
+	import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
+	const brand = $derived(data.branding ?? { studioName: null, brandColor: DEFAULT_BRAND_COLOR, logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
 	// brand color — white text on a light brand would be unreadable).
 	let brandInk = $derived(inkForBrand(brand.brandColor));
@@ -2511,7 +2512,7 @@
 	}
 	.revision-notes:focus {
 		outline: none;
-		border-color: var(--brand, #6366f1);
+		border-color: var(--brand, #C8A66A);
 		/* The ring derives from the same brand color (color-mix, no second
 		   violet literal); --brand is always set inline on .portal-page. */
 		box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 12%, transparent);
@@ -2561,7 +2562,7 @@
 		border: none;
 		padding: 0;
 		font: inherit;
-		color: var(--brand, #6366f1);
+		color: var(--brand, #C8A66A);
 		text-decoration: underline;
 		cursor: pointer;
 		border-radius: var(--radius-control);
@@ -3239,9 +3240,9 @@
 		cursor: pointer;
 	}
 	.sig-toggle button.active {
-		background: var(--brand, #6366f1);
+		background: var(--brand, #C8A66A);
 		color: #fff;
-		border-color: var(--brand, #6366f1);
+		border-color: var(--brand, #C8A66A);
 	}
 	.sig-canvas {
 		width: 100%;

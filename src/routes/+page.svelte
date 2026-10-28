@@ -3,7 +3,6 @@
 	import { theme, initTheme, toggleTheme } from '$lib/theme.js';
 	import { slideover } from '$lib/slideover.svelte.js';
 	import { reveal } from '$lib/actions/reveal.js';
-	import { countup } from '$lib/actions/countup.js';
 	import { PLAN_VAULT_BYTES, formatVaultCap } from '$lib/vaultCaps.js';
 
 	let { data } = $props();
@@ -576,7 +575,7 @@
 	<div class="wrap founding-band" use:reveal>
 		<div class="band-copy">
 			<p class="kicker">FOUNDING STUDIOS</p>
-			<h2>Lock <em><span use:countup={{ value: 3, format: (n) => `${n}%` }}>3%</span></em> for life.</h2>
+			<h2>Lock <em><span>3%</span></em> for life.</h2>
 			<p class="band-sub">Solo and Studio run at 3%. White-Label runs at 2%.</p>
 		</div>
 		<p class="band-sub">Portal live in a day — we set it up with you. · Direct line to the roadmap. · Founding badge in your studio settings.</p>
@@ -596,7 +595,7 @@
 			<div class="plan">
 				<h3>Solo</h3>
 				<p class="for">For independent studios getting organized.</p>
-				<p class="price"><span use:countup={{ value: 29, format: (n) => `$${n}` }}>$29</span><small>/month</small></p>
+				<p class="price"><span>$29</span><small>/month</small></p>
 				<ul>
 					<li>Up to 5 clients</li>
 					<li>{formatVaultCap(PLAN_VAULT_BYTES.solo)} file vault</li>
@@ -610,7 +609,7 @@
 				<span class="tag">MOST POPULAR</span>
 				<h3>Studio</h3>
 				<p class="for">For growing studios with more clients.</p>
-				<p class="price"><span use:countup={{ value: 49, format: (n) => `$${n}` }}>$49</span><small>/month</small></p>
+				<p class="price"><span>$49</span><small>/month</small></p>
 				<ul>
 					<li>Everything in Solo</li>
 					<li>Up to 25 clients</li>
@@ -624,7 +623,7 @@
 			<div class="plan">
 				<h3>White-Label</h3>
 				<p class="for">For studios that want it to look like theirs.</p>
-				<p class="price"><span use:countup={{ value: 99, format: (n) => `$${n}` }}>$99</span><small>/month</small></p>
+				<p class="price"><span>$99</span><small>/month</small></p>
 				<ul>
 					<li>Everything in Studio</li>
 					<li>Unlimited clients</li>

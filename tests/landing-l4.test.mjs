@@ -59,13 +59,13 @@ describe('L4 — closing viewport + founding band', () => {
 			assert.ok(!page.includes(dead), dead);
 	});
 	it('founding is a band: lock line verbatim, slim padding, form anchor target kept', () => {
-		assert.ok(page.includes('Lock <em><span use:countup={{ value: 3, format: (n) => `${n}%` }}>3%</span></em> for life.'));
+		assert.ok(page.includes('Lock <em><span>3%</span></em> for life.'));
 		assert.match(page, /\.founding \{ padding: 1\.4rem 0; \}/);
 		assert.equal(page.split('href="#founding-watch"').length - 1, 2);
 		assert.equal(page.split('id="founding-watch"').length - 1, 1);
 	});
 	it('plans + founding form machinery untouched in substance', () => {
-		for (const v of [29, 49, 99]) assert.ok(page.includes(`use:countup={{ value: ${v},`), `plan $${v}`);
+		for (const v of [29, 49, 99]) assert.ok(page.includes(`<span>$${v}</span>`), `plan $${v} static numeral`);
 		assert.ok(page.includes('onsubmit={submitInterest}'));
 		assert.ok(page.includes('id="founding-email"'));
 	});
