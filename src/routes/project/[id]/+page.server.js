@@ -5,6 +5,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, canManageVault, isClientSuspended, loadProjectForUser, sniffContent, vaultCapForPlan, studioUsage, formatBytes } from '$lib/vault.js';
 import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices, annotateInvoicePaymentStates, resendInvoice as resendInvoiceLib, voidInvoice as voidInvoiceLib } from '$lib/invoices.js';
 import { createRetainer, pauseRetainer, resumeRetainer, cancelRetainer } from '$lib/retainers.js';
+import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
 import {
 	createContract,
 	sendContract,
@@ -548,7 +549,7 @@ export const load = async ({ params, cookies, locals }) => {
 		connectOnboarded,
 		branding: {
 			studioName,
-			brandColor: project.brand_color || '#EA580C',
+			brandColor: project.brand_color || DEFAULT_BRAND_COLOR,
 			logoUrl: project.logo_url || null,
 			whiteLabel
 		}

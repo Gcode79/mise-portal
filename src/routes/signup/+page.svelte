@@ -133,7 +133,7 @@
 	.clickwrap { display: flex; align-items: flex-start; gap: 0.625rem; cursor: pointer; font-size: var(--text-md); color: var(--ink-3); line-height: 1.5; }
 	.clickwrap input[type="checkbox"] { margin-top: 0.2rem; accent-color: var(--accent); width: 1rem; height: 1rem; flex: none; cursor: pointer; }
 	.clickwrap a { color: var(--accent); text-decoration: none; }
-	.cta-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+	.cta-btn:disabled { background: var(--surface-2); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--border-2); cursor: not-allowed; transform: none; }
 	.trial-btn { background: transparent; color: var(--accent); border: 1px solid var(--accent-line); }
 	.assurances { list-style: none; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 1.25rem 0 0; padding: 0; }
 	.assurances li { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--ink-3); font-size: var(--text-sm); font-weight: 500; }

@@ -37,10 +37,11 @@ describe('static numerals — public copy agrees with source config', () => {
 		assert.ok(vault.includes("export { PLAN_VAULT_BYTES, formatVaultCap } from './vaultCaps.js';"));
 		assert.ok(home.includes("from '$lib/vaultCaps.js'"), 'the landing imports the caps from the client-safe module, never vault.js');
 	});
-	it('landing prices match PLANS (countup values)', () => {
+	it('landing prices match PLANS (static numerals — audit m-1: no count-up, a frozen frame can never show a wrong price)', () => {
 		for (const key of ['solo', 'studio', 'whitelabel']) {
-			assert.ok(home.includes(`value: ${PLANS[key].price},`), `landing countup for ${key} = PLANS price ${PLANS[key].price}`);
+			assert.ok(home.includes(`<span>$${PLANS[key].price}</span>`), `landing static price for ${key} = PLANS price ${PLANS[key].price}`);
 		}
+		assert.ok(!home.includes('use:countup'), 'no count-up action remains on the landing');
 	});
 	it('landing per-plan fee lines match TAKE_RATE_BPS', () => {
 		assert.equal(home.split(`${TAKE_RATE_BPS.standard / 100}% fee when clients pay`).length - 1, 2, 'Solo + Studio fee lines at the standard rate');

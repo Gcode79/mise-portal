@@ -80,10 +80,14 @@ describe('board Q3-2 · global palette absence', () => {
 	});
 
 	it('Q3-3: one --brand fallback value across src — the scrubbed default', () => {
+		// The scrubbed default itself changed with audit m-2 (2026-10-27):
+		// indigo #6366f1 was off-palette; the one default is now Champagne
+		// #C8A66A (src/lib/brandDefaults.js). The pin's law is unchanged —
+		// exactly ONE fallback value, everywhere.
 		for (const f of files) {
 			const s = readFileSync(f, 'utf8');
 			for (const m of s.matchAll(/var\(--brand,\s*(#[0-9a-fA-F]{3,8})\)/g)) {
-				assert.equal(m[1].toLowerCase(), '#6366f1', `${path.relative(SRC, f)} falls back to ${m[1]} for --brand`);
+				assert.equal(m[1].toLowerCase(), '#c8a66a', `${path.relative(SRC, f)} falls back to ${m[1]} for --brand`);
 			}
 		}
 	});

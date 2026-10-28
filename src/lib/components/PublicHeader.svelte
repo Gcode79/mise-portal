@@ -4,15 +4,29 @@
     import { onMount } from 'svelte';
     import { theme, initTheme, toggleTheme } from '$lib/theme.js';
 
+    // Optional white-label face (audit M-5): when a studio's identity was
+    // resolved for this page (login wall), the header carries the STUDIO's
+    // mark/name instead of Mise's. No props = the default Mise header,
+    // unchanged on every other public page.
+    /** @type {{ brandName?: string | null, brandLogoUrl?: string | null }} */
+    let { brandName = null, brandLogoUrl = null } = $props();
+
     onMount(() => initTheme());
 </script>
 
 <header class="public-header">
     <div class="public-header-in">
-        <a href="/" class="public-brand" aria-label="Mise home">
-            <img class="logo-mark-dark" src="/images/mise-m-mark.svg" alt="" width="26" height="26" /><img class="logo-mark-light" src="/images/mise-m-mark-mono.svg" alt="" width="26" height="26" />
-            <span>Mise</span>
-        </a>
+        {#if brandName}
+            <span class="public-brand">
+                {#if brandLogoUrl}<img class="public-brand-logo" src={brandLogoUrl} alt="" width="26" height="26" />{/if}
+                <span>{brandName}</span>
+            </span>
+        {:else}
+            <a href="/" class="public-brand" aria-label="Mise home">
+                <img class="logo-mark-dark" src="/images/mise-m-mark.svg" alt="" width="26" height="26" /><img class="logo-mark-light" src="/images/mise-m-mark-mono.svg" alt="" width="26" height="26" />
+                <span>Mise</span>
+            </a>
+        {/if}
         <button
             type="button"
             class="theme-toggle"
@@ -48,6 +62,7 @@
         justify-content: space-between;
         padding: 0 1.5rem;
     }
+    .public-brand-logo { object-fit: contain; border-radius: 6px; }
     .public-brand {
         display: inline-flex;
         align-items: center;

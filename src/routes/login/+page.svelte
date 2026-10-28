@@ -18,7 +18,7 @@
 	<title>{data?.brandName ? `Sign in — ${data.brandName}` : 'Sign in — Mise Portal'}</title>
 </svelte:head>
 
-<PublicHeader />
+<PublicHeader brandName={data?.brandName} brandLogoUrl={data?.brandLogoUrl} />
 <div class="login-page">
 	<div class="login-card">
 		<h1 class="login-title">{data?.brandName ? `Sign in to ${data.brandName}` : 'Sign in to Mise'}</h1>

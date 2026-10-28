@@ -4,6 +4,7 @@
     import { formatBillingDate } from '$lib/planChange.js';
     import { PLAN_VAULT_BYTES, formatVaultCap } from '$lib/vaultCaps.js';
     import CustomDomainPanel from '$lib/components/CustomDomainPanel.svelte';
+    import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
     import AppSidebar from '$lib/components/AppSidebar.svelte';
 
     let { data, form } = $props();
@@ -192,7 +193,7 @@
     // source of truth (empty it to clear), the picker is a visual aid.
     // svelte-ignore state_referenced_locally -- intentional snapshot: these are
     // editable drafts bound with bind:value, not live views of server data.
-    let previewColor = $state(data.branding?.brandColor ?? '#6366F1');
+    let previewColor = $state(data.branding?.brandColor ?? DEFAULT_BRAND_COLOR);
     // svelte-ignore state_referenced_locally -- intentional snapshot (see above).
     let previewLogo = $state(data.branding?.logoUrl ?? '');
 
@@ -687,7 +688,7 @@
                             <input
                                 type="text"
                                 name="brand_color_text"
-                                placeholder="#6366F1"
+                                placeholder={DEFAULT_BRAND_COLOR}
                                 bind:value={previewColor}
                                 disabled={isBranding}
                             />

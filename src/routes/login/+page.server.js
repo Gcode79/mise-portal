@@ -1,5 +1,7 @@
 // src/routes/login/+page.server.js
 import { fail, redirect } from '@sveltejs/kit';
+import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { resolveContextBrand } from '$lib/loginBrand.js';
 
 /**
  * Post-login destination. Same-origin paths only — never an absolute URL
@@ -24,20 +26,31 @@ export const load = async ({ url, locals }) => {
 	// White-label: a verified custom domain brands the sign-in page with the
 	// studio's name instead of Mise. Canonical hosts get the default brand.
 	const tenant = /** @type {{ studio_name?: string | null } | null} */ (locals.tenant);
-	const brandName = tenant?.studio_name || null;
+	let brandName = tenant?.studio_name || null;
+	let brandLogoUrl = null;
+	// Audit M-5: no custom domain (the common case) — carry the studio's
+	// identity through the journey context instead: an invite token or a
+	// /project/<id> next resolves to the owning studio, and a White-Label
+	// studio's client meets the STUDIO's name/mark at the wall, not Mise.
+	if (!brandName && next) {
+		const ctx = await resolveContextBrand(getAdminClient(), next);
+		brandName = ctx.brandName;
+		brandLogoUrl = ctx.brandLogoUrl;
+	}
 	// hooks.server.js bounces soft-deleted accounts here after destroying
 	// their session — explain why they landed on the login page.
 	if (url.searchParams.get('error') === 'account-deleted') {
 		return {
 			linkError: 'This account has been deleted. Contact support@miseportal.com if this was a mistake.',
 			next,
-			brandName
+			brandName,
+			brandLogoUrl
 		};
 	}
 	// /auth/callback lands here when a sign-in link could not complete. Without
 	// this the user saw a bare /login?error=... with no explanation and no next
 	// step. See the diagnosis in auth/callback/+server.js.
-	if (url.searchParams.get('error') !== 'link-failed') return { linkError: null, next, brandName };
+	if (url.searchParams.get('error') !== 'link-failed') return { linkError: null, next, brandName, brandLogoUrl };
 
 	const reason = url.searchParams.get('reason');
 	const RETRY = 'Request a new code below and enter it on this page.';
@@ -51,7 +64,7 @@ export const load = async ({ url, locals }) => {
 		access_denied: 'That sign-in link was rejected. ' + RETRY
 	};
 
-	return { linkError: (reason && messages[reason]) ?? 'That sign-in link could not complete. ' + RETRY, next, brandName };
+	return { linkError: (reason && messages[reason]) ?? 'That sign-in link could not complete. ' + RETRY, next, brandName, brandLogoUrl };
 };
 
 export const actions = {
