@@ -28,10 +28,10 @@ describe('the retired flag leaves no trace in src', () => {
 		const offenders = walk(SRC).filter((f) => /ui_mirror|uiMirror|UI_MIRROR/.test(readFileSync(f, 'utf8')));
 		assert.deepEqual(offenders, []);
 	});
-	it('features.js declares exactly the six live flags', () => {
+	it('features.js declares exactly the live flags', () => {
 		const features = read('lib/features.js');
 		const keys = [...features.matchAll(/export const FLAG_[A-Z_]+ = '([a-z_]+)'/g)].map((m) => m[1]).sort();
-		assert.deepEqual(keys, ['drive_import', 'gmail_send', 'mise_partners', 'quickbooks_sync', 'whitelabel_launch', 'zapier_api']);
+		assert.deepEqual(keys, ['drive_import', 'gmail_send', 'mise_partners', 'no_card_trial', 'quickbooks_sync', 'whitelabel_launch', 'zapier_api']);
 	});
 	it('the admin flags list carries exactly the six live switches', () => {
 		const admin = read('routes/admin/flags/+page.server.js');
