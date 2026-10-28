@@ -7,7 +7,6 @@
 import { redirect } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getInviteByToken, acceptInvite, isInviteUsable } from '$lib/invites.js';
-import { isFeatureEnabled, FLAG_UI_MIRROR } from '$lib/features.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ params, locals }) => {
@@ -58,7 +57,6 @@ export const load = async ({ params, locals }) => {
 		// can speak the client portal's visual language (brand accent,
 		// Inter headings) when the mirror is on.
 		brandColor: project.brand_color || null,
-		uiMirror: await isFeatureEnabled(FLAG_UI_MIRROR),
 		loginHref: `/login?redirect=${encodeURIComponent(`/invite/${params.token}`)}`
 	};
 };

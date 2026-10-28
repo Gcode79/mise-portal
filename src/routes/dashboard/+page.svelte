@@ -14,9 +14,12 @@
     let { data, form } = $props();
     let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices, actionItems } = $derived(data);
 
-    // UI mirror Phase 1 (flag-gated): sidebar shell replaces the top NavBar
-    // for studio roles; the sidebar search filters the project selector.
-    let mirrorShell = $derived(data.uiMirror === true && role !== 'client');
+    // The sidebar shell replaces the top NavBar for studio roles; the
+    // sidebar search filters the project selector.
+    // The workspace shell is the studio seat's UI (sidebar + rail). The
+    // client seat keeps its own portal presentation — a role split, not a
+    // UI generation split (the feature flag retired 2026-10-27).
+    let studioShell = $derived(role !== 'client');
     let searchTerm = $state('');
     onMount(() => {
         const q = new URLSearchParams(window.location.search).get('q');
@@ -287,7 +290,7 @@
 <svelte:window onresize={positionSeg} />
 <div class="app-layout">
     <div class="background-mesh"></div>
-    {#if mirrorShell}
+    {#if studioShell}
         <AppSidebar
             active="dashboard"
             projectId={activeProject?.id}
@@ -308,8 +311,8 @@
     />
     {/if}
 
-    <main class="main-content fade-in-up" class:mirror-fluid={mirrorShell}>
-        {#if mirrorShell && money}
+    <main class="main-content fade-in-up" class:mirror-fluid={studioShell}>
+        {#if studioShell && money}
             <!-- Dashboard alignment (demo spec surface 1, transposed):
                  the dashboard is the portal's Projects tab — workspace
                  title + tab row, a stat row with a solid hero card
@@ -489,10 +492,10 @@
             {@const ob = /** @type {Record<string, any>} */ (onboarding)[activeProject.id]}
             {@const steps = [
                 { done: ob.hasProject, label: 'Create a project', cta: null },
-                { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: mirrorShell ? `/project/${activeProject.id}#vault` : `/dashboard/${activeProject.id}#files` },
-                { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: mirrorShell ? `/project/${activeProject.id}#invites` : `/dashboard/${activeProject.id}#invites` },
-                { done: ob.hasInvoice, label: 'Issue an invoice', hint: 'Milestones need a price before they can be invoiced.', cta: 'Create invoice', href: mirrorShell ? `/project/${activeProject.id}#invoices` : `/dashboard/${activeProject.id}#roadmap` },
-                { done: ob.hasPayment, label: 'Get paid', cta: 'Open project', href: mirrorShell ? `/project/${activeProject.id}` : `/dashboard/${activeProject.id}` },
+                { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: studioShell ? `/project/${activeProject.id}#vault` : `/dashboard/${activeProject.id}#files` },
+                { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: studioShell ? `/project/${activeProject.id}#invites` : `/dashboard/${activeProject.id}#invites` },
+                { done: ob.hasInvoice, label: 'Issue an invoice', hint: 'Milestones need a price before they can be invoiced.', cta: 'Create invoice', href: studioShell ? `/project/${activeProject.id}#invoices` : `/dashboard/${activeProject.id}#roadmap` },
+                { done: ob.hasPayment, label: 'Get paid', cta: 'Open project', href: studioShell ? `/project/${activeProject.id}` : `/dashboard/${activeProject.id}` },
             ]}
             {@const doneCount = steps.filter((s) => s.done).length}
             {@const nextStep = steps.find((s) => !s.done)}
@@ -520,7 +523,7 @@
                                 <span class="step-hint">{step.hint}</span>
                             {/if}
                             {#if !step.done && step === nextStep && step.cta}
-                                {#if mirrorShell}
+                                {#if studioShell}
                                     <a href={step.href} class="step-cta">{step.cta} &rarr;</a>
                                 {:else}
                                     <a href={step.href} class="step-cta" use:slideover={{ title: activeProject.project_name ?? 'Project', subtitle: step.label }}>{step.cta} &rarr;</a>
@@ -564,7 +567,7 @@
                             </div>
                         {/if}
                         <div class="workspace-featured">
-                        {#if mirrorShell}
+                        {#if studioShell}
                             <a class="workspace-info p1-open" href={`/project/${activeProject.id}`}>
                                 <div class="workspace-name">{activeProject.project_name}</div>
                                 <div class="workspace-meta">

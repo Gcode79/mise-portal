@@ -4,7 +4,6 @@ import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
-import { isFeatureEnabled, FLAG_UI_MIRROR } from '$lib/features.js';
 import { daysOverdue } from '$lib/billing.js';
 
 /** @type {import('./$types').PageServerLoad} */
@@ -130,7 +129,6 @@ export const load = async ({ locals }) => {
     /** @type {any[]} */ let actionItems = [];
     /** @type {any[]} */ let archivedProjects = [];
     /** @type {any[]} */ let outstandingInvoices = [];
-    let uiMirror = false;
 
     const onboardingTask = (async () => {
         // Onboarding drive: progress toward the first paid delivery, the moment
@@ -356,9 +354,8 @@ export const load = async ({ locals }) => {
             }
         }
     })();
-    const uiMirrorTask = (async () => { uiMirror = await isFeatureEnabled(FLAG_UI_MIRROR); })();
 
-    await Promise.all([onboardingTask, moneyTask, actionItemsTask, archivedTask, outstandingTask, uiMirrorTask]);
+    await Promise.all([onboardingTask, moneyTask, actionItemsTask, archivedTask, outstandingTask]);
 
     // Dashboard alignment (2026-10-13): the D1 mirror feeds
     // (mirrorRecentInvoices / mirrorRecentFiles) are retired — the
@@ -389,8 +386,6 @@ export const load = async ({ locals }) => {
         // the first-run copy is about — a client seeing someone else's project in
         // the list is not a first-run situation.
         ownedProjectCount: role === ROLE_ADMIN || role === ROLE_AGENCY ? (projects || []).length : 0,
-        // UI mirror Phase 1 (flag-gated, default off): sidebar shell + search.
-        uiMirror
     };
 };
 

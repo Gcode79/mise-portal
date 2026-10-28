@@ -29,7 +29,7 @@ import { sendEmail, portalBaseUrl, sendContractEmail, notifyStudioContractSigned
 import { getUserRole, ROLE_CLIENT, ROLE_AGENCY, ROLE_ADMIN } from '$lib/roles.js';
 import { isArchivedProject } from '$lib/projectGuards.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
-import { isFeatureEnabled, FLAG_UI_MIRROR, FLAG_DRIVE_IMPORT } from '$lib/features.js';
+import { isFeatureEnabled, FLAG_DRIVE_IMPORT } from '$lib/features.js';
 import { listInvites } from '$lib/invites.js';
 import { validateProjectDeletion } from '$lib/projectDeletion.js';
 import { sweepStorageCleanup } from '$lib/storageCleanup.js';
@@ -172,7 +172,6 @@ export const load = async ({ params, cookies, locals }) => {
 	let canIssue = false;
 	let connectOnboarded = false;
 	let canManageProject = false;
-	let uiMirror = false;
 	/** @type {any[]} */ let vaultRows = [];
 	/** @type {any[]} */ let milestoneRows = [];
 	/** @type {any[]} */ let invoiceRows = [];
@@ -499,9 +498,8 @@ export const load = async ({ params, cookies, locals }) => {
 			}
 		}
 	})();
-	const uiMirrorTask = (async () => { uiMirror = await isFeatureEnabled(FLAG_UI_MIRROR); })();
 
-	await Promise.all([deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, uiMirrorTask, trashTask, usageTask]);
+	await Promise.all([deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, trashTask, usageTask]);
 
 	return {
 		project,
@@ -515,8 +513,6 @@ export const load = async ({ params, cookies, locals }) => {
 		usage: canIssue ? usageObj : null,
 		drive: driveState,
 		liveInvoiceMilestoneIds: [...new Set((invoiceRows || []).filter(/** @param {any} i */ (i) => i.milestone_id && (i.status === 'sent' || i.status === 'overdue')).map(/** @param {any} i */ (i) => i.milestone_id))],
-		// UI mirror Phase 1 (flag-gated, default off): shell + tabs + panels + pills.
-		uiMirror,
 		activities: activityRows,
 		clientSuspended: !!project.client_suspended,
 		deliverable: deliverableRow || null,
