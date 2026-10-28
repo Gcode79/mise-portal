@@ -86,3 +86,17 @@ describe('form controls inherit the brand font (audit m-4)', () => {
 		assert.match(read('src/lib/theme.css'), /input, button, select, textarea \{ font: inherit; \}/);
 	});
 });
+
+describe('the landing header mark follows its surface, not the theme', () => {
+	it('the topnav pins the gold mark in the light theme (the hero is dark in both)', () => {
+		const landing = read('src/routes/+page.svelte');
+		assert.match(
+			landing,
+			/:root\[data-theme='light'\] nav\.topnav \.logo-mark-dark \{ display: inline-block; \}/
+		);
+		assert.match(
+			landing,
+			/:root\[data-theme='light'\] nav\.topnav \.logo-mark-light \{ display: none; \}/
+		);
+	});
+});

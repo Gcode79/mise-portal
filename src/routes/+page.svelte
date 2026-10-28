@@ -878,6 +878,14 @@
 	nav.topnav .links a:not(.btn):hover { color: var(--cream); }
 	nav.topnav .theme-toggle { color: rgba(245, 242, 236, 0.85); border-color: rgba(245, 242, 236, 0.35); }
 	.nav-in { display: flex; align-items: center; justify-content: space-between; padding: 0.9rem 0; }
+	/* Header mark follows the SURFACE, not the theme: the topnav sits on
+	   the hero, which is dark in both themes (coal + scrim + video), so
+	   the gold mark is pinned here. Without this, the theme pairing in
+	   theme.css hands light-theme visitors the near-black mono mark on
+	   the dark hero and the brand mark vanishes. Attribute-keyed like
+	   the theme.css rules it overrides (specificity). */
+	:root[data-theme='light'] nav.topnav .logo-mark-dark { display: inline-block; }
+	:root[data-theme='light'] nav.topnav .logo-mark-light { display: none; }
 	.brand { display: flex; align-items: center; gap: 0.7rem; text-decoration: none; color: var(--ink); }
 	.brand img { width: 34px; height: 34px; display: block; }
 	.brand span { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 1.35rem; letter-spacing: -0.01em; }
