@@ -5,7 +5,8 @@ import { fail, redirect } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
-import { isFeatureEnabled, FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH } from '$lib/features.js';
+import { isFeatureEnabled, FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH, FLAG_NO_CARD_TRIAL } from '$lib/features.js';
+import { TRIAL_INTENT_COOKIE, TRIAL_PLAN } from '$lib/noCardTrial.js';
 import { normalizeRefCode, findAffiliateByCode, REF_COOKIE_NAME } from '$lib/affiliates.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 
@@ -18,18 +19,58 @@ export const load = async ({ url, cookies }) => {
 	const partnersOn = await isFeatureEnabled(FLAG_MISE_PARTNERS);
 	const refCode = partnersOn ? cookies.get(REF_COOKIE_NAME) || '' : '';
 	const whitelabelLive = await isFeatureEnabled(FLAG_WHITELABEL_LAUNCH);
+	const noCardTrial = await isFeatureEnabled(FLAG_NO_CARD_TRIAL);
 	return {
 		plans: PLANS,
 		planOrder: PLAN_ORDER,
 		selectedPlan: validPlan,
 		refCode,
 		partnersOn,
-		whitelabelLive
+		whitelabelLive,
+		noCardTrial
 	};
 };
 
 /** @type {import('./$types').Actions} */
 export const actions = {
+	// No-card trial (flag: no_card_trial): validate the same email + terms
+	// as the paid path, then carry the intent in a cookie to the first
+	// authenticated dashboard load, which applies it (applyNoCardTrial).
+	// No Stripe session is created and no card is collected. The consent
+	// fields ride the cookie so the apply can log the clickwrap acceptance
+	// exactly like the paid path's grant flow. Version literals must match
+	// the paid action's metadata below.
+	startTrial: async ({ request, cookies }) => {
+		if (!(await isFeatureEnabled(FLAG_NO_CARD_TRIAL))) {
+			return fail(400, { error: 'That start option is not available right now.' });
+		}
+		const formData = await request.formData();
+		const email = (formData.get('email') || '').toString().trim().toLowerCase();
+		if (!email) {
+			return fail(400, { email, error: 'Email is required.' });
+		}
+		if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+			return fail(400, { email, error: 'Enter a valid email address.' });
+		}
+		if (formData.get('terms_agreed') !== 'on') {
+			return fail(400, { email, error: 'Please agree to the Terms of Service and Privacy Policy to continue.' });
+		}
+		cookies.set(
+			TRIAL_INTENT_COOKIE,
+			JSON.stringify({
+				plan: TRIAL_PLAN,
+				email,
+				tos_version: '2026-10-05',
+				privacy_version: '2026-09-30',
+				consent_ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('cf-connecting-ip') || 'unknown',
+				consent_ua: (request.headers.get('user-agent') || '').slice(0, 500),
+				consent_at: new Date().toISOString()
+			}),
+			{ path: '/', httpOnly: true, sameSite: 'lax', maxAge: 3600 }
+		);
+		throw redirect(303, '/login');
+	},
+
 	signup: async ({ request, url }) => {
 		const { env } = serverEnv();
 		const formData = await request.formData();
