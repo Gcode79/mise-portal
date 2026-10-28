@@ -47,17 +47,17 @@
 
 <svelte:head>
 	<title>Mise Partners — Refer studios, earn bounties</title>
-	<meta name="description" content="Refer a studio to Mise and earn a one-time bounty when they pay: 200% of their first month, or 30% of an annual plan." />
+	<meta name="description" content="Refer a studio to Mise and earn a one-time bounty when they pay: 200% of their first monthly payment." />
 	<link rel="canonical" href="https://miseportal.com/partners" />
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="Mise" />
 	<meta property="og:title" content="Mise Partners — Refer studios, earn bounties" />
-	<meta property="og:description" content="Refer a studio to Mise and earn a one-time bounty when they pay: 200% of their first month, or 30% of an annual plan." />
+	<meta property="og:description" content="Refer a studio to Mise and earn a one-time bounty when they pay: 200% of their first monthly payment." />
 	<meta property="og:url" content="https://miseportal.com/partners" />
 	<meta property="og:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:title" content="Mise Partners — Refer studios, earn bounties" />
-	<meta name="twitter:description" content="Refer a studio to Mise and earn a one-time bounty when they pay: 200% of their first month, or 30% of an annual plan." />
+	<meta name="twitter:description" content="Refer a studio to Mise and earn a one-time bounty when they pay: 200% of their first monthly payment." />
 	<meta name="twitter:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
 </svelte:head>
 
@@ -69,16 +69,14 @@
 	<section class="math">
 		<h2>The bounty</h2>
 		<ul>
-			<li><strong>200%</strong> of their first monthly payment, <em>or</em></li>
-			<li><strong>30%</strong> of their annual payment — whichever plan they choose.</li>
+			<li><strong>200%</strong> of their first monthly payment — whichever plan they choose.</li>
 		</ul>
 		<div class="examples">
 			<div><span>Solo monthly ($29)</span><strong>$58</strong></div>
-			<div><span>Solo annual ($290)</span><strong>$87</strong></div>
 			<div><span>Studio monthly ($49)</span><strong>$98</strong></div>
-			<div><span>Studio annual ($490)</span><strong>$147</strong></div>
+			<div><span>White-Label monthly ($99)</span><strong>$198</strong></div>
 		</div>
-		<p class="fine">One bounty per referred customer, ever. Paid after 60 days of their paid subscription; refunded payments within 30 days are voided. White-Label referrals earn nothing until that tier launches.</p>
+		<p class="fine">One bounty per referred customer, ever. Paid after 60 days of their paid subscription; refunded payments within 30 days are voided.</p>
 	</section>
 
 	<section class="how">

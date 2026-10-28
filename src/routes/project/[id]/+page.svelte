@@ -9,7 +9,7 @@
 	import { inkForBrand } from '$lib/contrast.js';
 	import { timeAgo } from '$lib/standing.js';
 	import { invalidateAll } from '$app/navigation';
-	import { getClientActionState, getVisibleTabs, getMirrorTabs, isMirrorPanelTab } from '$lib/clientPortal.js';
+	import { getClientActionState, getMirrorTabs, isMirrorPanelTab } from '$lib/clientPortal.js';
 	import AppSidebar from '$lib/components/AppSidebar.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { invoiceStatusLabel, invoiceStatusVariant } from '$lib/invoiceLabels.js';
@@ -20,12 +20,10 @@
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
 	// brand color — white text on a light brand would be unreadable).
 	let brandInk = $derived(inkForBrand(brand.brandColor));
-	// UI mirror Phase 1 (flag-gated, default off). When on: Overview is the
-	// base page and the other workspace tabs present as centered panels.
-	const mirror = $derived(data.uiMirror === true);
-	// svelte-ignore state_referenced_locally -- intentional snapshot: the
-	// initial tab is chosen once from the flag; it does not track data.
-	let activeTab = $state(data.uiMirror === true ? 'overview' : 'vault');
+	// The workspace UI is locked in (the feature flag retired 2026-10-27):
+	// Overview is the base page and the other workspace tabs present as
+	// centered panels. There is no legacy tab mode.
+	let activeTab = $state('overview');
 	let previewOpen = $state(false);
 	// Tab indicator — sliding underline (250ms, research-backed)
 	/** @type {HTMLElement | null} */
@@ -33,9 +31,9 @@
 	/** @type {HTMLElement | null} */
 	let tabIndicator = $state(null);
 	$effect(() => {
-		// Re-run when activeTab or visible tabs change
+		// Re-run when activeTab or the tab set changes
 		activeTab;
-		visibleTabs;
+		mirrorTabs;
 		if (!tabsNav || !tabIndicator) return;
 		const activeBtn = tabsNav.querySelector(`[data-tab="${activeTab}"]`);
 		if (!activeBtn) return;
@@ -340,12 +338,11 @@
 	let isClientViewer = $derived(data.vaultRole === 'client');
 
 	// Phase 29: Smart tabs + action card (pure logic in $lib/clientPortal.js)
-	let visibleTabs = $derived(getVisibleTabs(isClientViewer, data.bookings ?? []));
 	let clientActionState = $derived(
 		isClientViewer ? getClientActionState(data.invoices ?? [], data.contracts ?? [], data.vaultFiles ?? []) : null
 	);
 
-	// ── UI mirror Phase 1 ──────────────────────────────────────────────────
+	// ── Workspace panels (locked-in UI) ───────────────────────────────────
 	// Tab rule: Overview is the base page (everything in play); Messages,
 	// Invoices, Files, Contracts are centered pop-out panels over it. The
 	// tabs stay real routes — the hash IS the route (#messages etc.), so a
@@ -354,7 +351,7 @@
 	// dismissal restores the exact prior state, ESC/backdrop close, and the
 	// page beneath never navigates while a panel lives.
 	let mirrorTabs = $derived(getMirrorTabs());
-	let panelOpen = $derived(mirror && isMirrorPanelTab(activeTab));
+	let panelOpen = $derived(isMirrorPanelTab(activeTab));
 	let panelTitle = $derived(mirrorTabs.find(([k]) => k === activeTab)?.[1] ?? '');
 	const PANEL_SUBTITLES = {
 		messages: 'Questions / feedback for this project',
@@ -387,7 +384,6 @@
 	// Hash is the panel route (mirror only): load + back/forward + sidebar
 	// deep links all sync through here.
 	onMount(() => {
-		if (!mirror) return;
 		const applyHash = () => {
 			const hash = window.location.hash.replace('#', '');
 			const keys = getMirrorTabs().map(([k]) => k);
@@ -403,7 +399,7 @@
 	// exact home on close. The section's own state, forms, and timers are
 	// untouched — only its parent changes.
 	$effect(() => {
-		if (!mirror || !panelOpen || !panelBodyEl) return;
+		if (!panelOpen || !panelBodyEl) return;
 		const key = activeTab;
 		const el = sectionEls[key];
 		if (!el) return;
@@ -429,13 +425,13 @@
 	// Overview base unmounts and the page's scroll position is clamped
 	// away, so a post-update read would only ever see the top.
 	$effect.pre(() => {
-		if (mirror && panelOpen && !mirrorScroll.saved) {
+		if (panelOpen && !mirrorScroll.saved) {
 			mirrorScroll.y = window.scrollY;
 			mirrorScroll.saved = true;
 		}
 	});
 	$effect(() => {
-		if (!mirror || panelOpen || !mirrorScroll.saved) return;
+		if (panelOpen || !mirrorScroll.saved) return;
 		mirrorScroll.saved = false;
 		const y = mirrorScroll.y;
 		requestAnimationFrame(() => window.scrollTo(0, y));
@@ -443,7 +439,7 @@
 
 	// ESC dismisses the panel (SlideOver contract rule 3).
 	$effect(() => {
-		if (!mirror || !panelOpen) return;
+		if (!panelOpen) return;
 		/** @param {KeyboardEvent} e */
 		const onKey = (e) => {
 			if (e.key === 'Escape') closeMirrorPanel();
@@ -547,16 +543,9 @@
 	// Under the mirror, valid keys are the mirror tabs (plus 'bookings', whose
 	// section lives in the Overview base) and the fallback is Overview.
 	$effect(() => {
-		if (mirror) {
-			const keys = getMirrorTabs().map((t) => t[0]);
-			if (!keys.includes(activeTab) && activeTab !== 'bookings') {
-				activeTab = 'overview';
-			}
-			return;
-		}
-		const keys = visibleTabs.map((t) => t[0]);
-		if (!keys.includes(activeTab)) {
-			activeTab = 'vault';
+		const keys = getMirrorTabs().map((t) => t[0]);
+		if (!keys.includes(activeTab) && activeTab !== 'bookings') {
+			activeTab = 'overview';
 		}
 	});
 
@@ -564,7 +553,7 @@
 	// Command Center) activates that tab on load.
 	onMount(() => {
 		const hash = window.location.hash.replace('#', '');
-		const keys = visibleTabs.map((t) => t[0]);
+		const keys = getMirrorTabs().map((t) => t[0]);
 		if (hash && keys.includes(hash)) {
 			activeTab = hash;
 		}
@@ -897,7 +886,7 @@
 
 <div class="portal-page" style="--brand: {brand.brandColor}; --brand-ink: {brandInk};">
 	<div class="background-mesh"></div>
-	<div class="portal-inner" class:mirror-fluid={mirror}>
+	<div class="portal-inner mirror-fluid">
 	{#if data.error}
 		<p class="error-text">{data.error}</p>
 	{:else if data.suspended}
@@ -950,27 +939,15 @@
 	{/if}
 
 	<nav class="portal-tabs" aria-label="Project sections" bind:this={tabsNav}>
-		{#if mirror}
-			{#each mirrorTabs as [key, label]}
-				<button
-					type="button"
-					class="portal-tab"
-					class:active={activeTab === key}
-					data-tab={key}
-					onclick={() => openMirrorTab(key)}
-				>{label}</button>
-			{/each}
-		{:else}
-			{#each visibleTabs as [key, label]}
-				<button
-					type="button"
-					class="portal-tab"
-					class:active={activeTab === key}
-					data-tab={key}
-					onclick={() => (activeTab = key)}
-				>{label}</button>
-			{/each}
-		{/if}
+		{#each mirrorTabs as [key, label]}
+			<button
+				type="button"
+				class="portal-tab"
+				class:active={activeTab === key}
+				data-tab={key}
+				onclick={() => openMirrorTab(key)}
+			>{label}</button>
+		{/each}
 		<span class="tab-indicator" bind:this={tabIndicator}></span>
 	</nav>
 
@@ -993,7 +970,7 @@
 		</div>
 	{/if}
 
-	{#if mirror && !isClientViewer && data.project}
+	{#if !isClientViewer && data.project}
 		<AppSidebar
 			active="projects"
 			studioName={brand.studioName || 'Mise Portal'}
@@ -1003,11 +980,11 @@
 		/>
 	{/if}
 
-	{#if mirror && data.project}
+	{#if data.project}
 		<ActivityRail activities={data.activities ?? []} isClient={isClientViewer} />
 	{/if}
 
-	{#if mirror && panelOpen}
+	{#if panelOpen}
 		<div class="mirror-scrim" role="presentation" onclick={closeMirrorPanel}></div>
 		<div class="mirror-panel" role="dialog" aria-modal="true" aria-label={panelTitle}>
 			<header class="mirror-panel-head">
@@ -1021,7 +998,7 @@
 		</div>
 	{/if}
 
-	{#if mirror && activeTab === 'overview'}
+	{#if activeTab === 'overview'}
 		<div class="mirror-overview">
 			<div class="mirror-metrics">
 				<div class="mirror-metric"><p>{isClientViewer ? 'Paid to date' : 'Total Revenue'}</p><b>{formatMoneyCents(overviewRevenueCents)}</b></div>
@@ -1508,7 +1485,7 @@
 	{/if}
 	</div>
 
-	<div hidden={mirror ? !(bookingsInOverview && (activeTab === 'overview' || activeTab === 'bookings')) : activeTab !== 'bookings'}>
+	<div hidden={!(bookingsInOverview && (activeTab === 'overview' || activeTab === 'bookings'))}>
 		<section class="card">
 			<h2 class="section-title">Bookings</h2>
 			{#if data.project?.booking_url}
@@ -2315,7 +2292,7 @@
 	.portal-page {
 		background: var(--bg);
 		min-height: 100vh;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: 'Montserrat', -apple-system, sans-serif;
 		color: var(--ink);
 		position: relative;
 	}
@@ -3136,7 +3113,7 @@
 		font: inherit;
 		font-size: var(--text-sm);
 		font-weight: 600;
-		color: #0369A1;
+		color: #9A7B3F;
 		cursor: pointer;
 	}
 	.contract-doc {

@@ -1,6 +1,6 @@
 // Design audit #3 — settings items: AC-1 (client Payment history to the
 // page's table standard + no amount-less rows), AC-3 (usage meter
-// gradient stays in the sky family), AC-4b (one success green: --ok).
+// gradient is the Champagne pair), AC-4b (one success green: --ok).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -23,15 +23,15 @@ describe('audit #3 · settings surfaces', () => {
 		assert.match(payments, /\.filter\(\(row\) => Number\.isFinite\(row\.amount\)\)/);
 	});
 
-	it('AC-3: the usage meter gradient stays in the sky family (no indigo terminus)', () => {
+	it('AC-3: the usage meter gradient is the Champagne pair (no indigo terminus)', () => {
 		const fill = settings.match(/\.meter-fill \{[^}]*\}/)?.[0] ?? '';
-		assert.match(fill, /linear-gradient\(90deg, #7DD3FC, #0EA5E9\)/);
+		assert.match(fill, /linear-gradient\(90deg, #E2C98F, #C8A66A\)/);
 		assert.ok(!/6366F1/i.test(fill));
 	});
 
-	it('AC-3 (QC extension): the avatar fallback gradient also stays in the sky family', () => {
+	it('AC-3 (QC extension): the avatar fallback gradient is also the Champagne pair', () => {
 		const avatar = settings.match(/\.avatar-fallback \{[^}]*\}/)?.[0] ?? '';
-		assert.match(avatar, /linear-gradient\(135deg, #0ea5e9, #0284c7\)/);
+		assert.match(avatar, /linear-gradient\(135deg, #E2C98F, #C8A66A\)/);
 		assert.ok(!/6366f1/i.test(avatar));
 	});
 

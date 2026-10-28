@@ -10,7 +10,7 @@ import { softDeleteUser, canSelfDelete } from '$lib/accountDeletion.js';
 import { getConnectState } from '$lib/connect.js';
 import { takeRateBpsForAgency } from '$lib/billing.js';
 import { readAvatar } from '$lib/avatar.js';
-import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND, FLAG_QUICKBOOKS_SYNC, FLAG_ZAPIER_API, FLAG_UI_MIRROR } from '$lib/features.js';
+import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND, FLAG_QUICKBOOKS_SYNC, FLAG_ZAPIER_API } from '$lib/features.js';
 import { getConnection, GMAIL_TABLE } from '$lib/googleDrive.js';
 import { getQboConnection } from '$lib/quickbooks.js';
 
@@ -70,8 +70,6 @@ export const load = async ({ locals }) => {
 		.limit(1)
 		.maybeSingle();
 	const connectP = getConnectState(getAdminClient(), user.email);
-	let uiMirror = false;
-	const uiMirrorTask = (async () => { uiMirror = await isFeatureEnabled(FLAG_UI_MIRROR); })();
 	const driveTask = (async () => {
 			if (!(await isFeatureEnabled(FLAG_DRIVE_IMPORT))) return { enabled: false, connected: false };
 			const { env } = serverEnv();
@@ -267,7 +265,7 @@ export const load = async ({ locals }) => {
 		}
 	})();
 
-	await Promise.all([subscriptionTask, usageTask, uiMirrorTask, driveTask, gmailTask, quickbooksTask, zapierTask]);
+	await Promise.all([subscriptionTask, usageTask, driveTask, gmailTask, quickbooksTask, zapierTask]);
 	const drive = await driveTask;
 	const gmail = await gmailTask;
 	const quickbooks = await quickbooksTask;
@@ -299,8 +297,6 @@ export const load = async ({ locals }) => {
 	return {
 		user,
 		role,
-		// UI mirror: the settings surface joins the shell when the flag is on.
-		uiMirror,
 		plans: PLANS,
 		planOrder: PLAN_ORDER,
 		drive,

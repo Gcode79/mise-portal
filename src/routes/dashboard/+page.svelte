@@ -4,6 +4,7 @@
     import { fade, scale } from 'svelte/transition';
     import { PLANS } from '$lib/pricing.js';
     import { studioWriteAccess, GRACE_PERIOD_DAYS } from '$lib/subscription.js';
+    import { localTrialDaysLeft } from '$lib/noCardTrial.js';
     import NavBar from '$lib/components/NavBar.svelte';
     import AppSidebar from '$lib/components/AppSidebar.svelte';
     import ActivityRail from '$lib/components/ActivityRail.svelte';
@@ -14,9 +15,12 @@
     let { data, form } = $props();
     let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices, actionItems } = $derived(data);
 
-    // UI mirror Phase 1 (flag-gated): sidebar shell replaces the top NavBar
-    // for studio roles; the sidebar search filters the project selector.
-    let mirrorShell = $derived(data.uiMirror === true && role !== 'client');
+    // The sidebar shell replaces the top NavBar for studio roles; the
+    // sidebar search filters the project selector.
+    // The workspace shell is the studio seat's UI (sidebar + rail). The
+    // client seat keeps its own portal presentation — a role split, not a
+    // UI generation split (the feature flag retired 2026-10-27).
+    let studioShell = $derived(role !== 'client');
     let searchTerm = $state('');
     onMount(() => {
         const q = new URLSearchParams(window.location.search).get('q');
@@ -93,9 +97,12 @@
         studioWriteAccess({
             role,
             subscription_status: userProfile?.subscription_status,
-            subscription_past_due_since: /** @type {any} */ (userProfile)?.subscription_past_due_since
+            subscription_past_due_since: /** @type {any} */ (userProfile)?.subscription_past_due_since,
+            trial_ends_at: /** @type {any} */ (userProfile)?.trial_ends_at
         })
     );
+    // No-card trial countdown for the banner (null when not on a local trial).
+    let trialDaysLeft = $derived(localTrialDaysLeft(userProfile));
     let subtitle = $derived(
         role === 'admin' ? 'Platform overview across all agencies.'
         : role === 'agency' ? 'Projects overview across your studio.'
@@ -287,7 +294,7 @@
 <svelte:window onresize={positionSeg} />
 <div class="app-layout">
     <div class="background-mesh"></div>
-    {#if mirrorShell}
+    {#if studioShell}
         <AppSidebar
             active="dashboard"
             projectId={activeProject?.id}
@@ -308,8 +315,8 @@
     />
     {/if}
 
-    <main class="main-content fade-in-up" class:mirror-fluid={mirrorShell}>
-        {#if mirrorShell && money}
+    <main class="main-content fade-in-up" class:mirror-fluid={studioShell}>
+        {#if studioShell && money}
             <!-- Dashboard alignment (demo spec surface 1, transposed):
                  the dashboard is the portal's Projects tab — workspace
                  title + tab row, a stat row with a solid hero card
@@ -452,6 +459,14 @@
                 </div>
                 <a href="/settings" class="btn-secondary">Fix billing</a>
             </div>
+        {:else if isAgency && trialDaysLeft != null}
+            <div class="billing-banner billing-banner-warning">
+                <div>
+                    <strong>Studio trial — {trialDaysLeft} {trialDaysLeft === 1 ? 'day' : 'days'} left.</strong>
+                    <span>Add your card in Settings → Billing before it ends to keep creating without a pause.</span>
+                </div>
+                <a href="/settings#billing" class="btn-secondary">Add your card</a>
+            </div>
         {:else if isAgency && access.status === 'past_due' && access.graceDaysLeft != null}
             <div class="billing-banner billing-banner-warning">
                 <div>
@@ -489,10 +504,10 @@
             {@const ob = /** @type {Record<string, any>} */ (onboarding)[activeProject.id]}
             {@const steps = [
                 { done: ob.hasProject, label: 'Create a project', cta: null },
-                { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: mirrorShell ? `/project/${activeProject.id}#vault` : `/dashboard/${activeProject.id}#files` },
-                { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: mirrorShell ? `/project/${activeProject.id}#invites` : `/dashboard/${activeProject.id}#invites` },
-                { done: ob.hasInvoice, label: 'Issue an invoice', hint: 'Milestones need a price before they can be invoiced.', cta: 'Create invoice', href: mirrorShell ? `/project/${activeProject.id}#invoices` : `/dashboard/${activeProject.id}#roadmap` },
-                { done: ob.hasPayment, label: 'Get paid', cta: 'Open project', href: mirrorShell ? `/project/${activeProject.id}` : `/dashboard/${activeProject.id}` },
+                { done: ob.hasUpload, label: 'Upload a file to the vault', cta: 'Upload', href: studioShell ? `/project/${activeProject.id}#vault` : `/dashboard/${activeProject.id}#files` },
+                { done: ob.hasClient, label: 'Invite your client', cta: 'Invite', href: studioShell ? `/project/${activeProject.id}#invites` : `/dashboard/${activeProject.id}#invites` },
+                { done: ob.hasInvoice, label: 'Issue an invoice', hint: 'Milestones need a price before they can be invoiced.', cta: 'Create invoice', href: studioShell ? `/project/${activeProject.id}#invoices` : `/dashboard/${activeProject.id}#roadmap` },
+                { done: ob.hasPayment, label: 'Get paid', cta: 'Open project', href: studioShell ? `/project/${activeProject.id}` : `/dashboard/${activeProject.id}` },
             ]}
             {@const doneCount = steps.filter((s) => s.done).length}
             {@const nextStep = steps.find((s) => !s.done)}
@@ -520,7 +535,7 @@
                                 <span class="step-hint">{step.hint}</span>
                             {/if}
                             {#if !step.done && step === nextStep && step.cta}
-                                {#if mirrorShell}
+                                {#if studioShell}
                                     <a href={step.href} class="step-cta">{step.cta} &rarr;</a>
                                 {:else}
                                     <a href={step.href} class="step-cta" use:slideover={{ title: activeProject.project_name ?? 'Project', subtitle: step.label }}>{step.cta} &rarr;</a>
@@ -564,7 +579,7 @@
                             </div>
                         {/if}
                         <div class="workspace-featured">
-                        {#if mirrorShell}
+                        {#if studioShell}
                             <a class="workspace-info p1-open" href={`/project/${activeProject.id}`}>
                                 <div class="workspace-name">{activeProject.project_name}</div>
                                 <div class="workspace-meta">
@@ -802,7 +817,7 @@
     .da-tabs { display: flex; gap: 1.375rem; border-bottom: 1px solid var(--border); }
     .da-tab { padding: 0.4375rem 0; font-size: var(--text-md); font-weight: 500; color: var(--ink-3); text-decoration: none; }
     a.da-tab:hover { color: var(--ink); }
-    .da-tab.active { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--sky); margin-bottom: -1px; }
+    .da-tab.active { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--accent); margin-bottom: -1px; }
     .da-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.875rem; }
     .da-stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1.125rem; }
     .da-stat strong { display: block; font-size: var(--text-2xl); letter-spacing: -0.02em; color: var(--ink); }
@@ -870,8 +885,8 @@
     /* Outstanding balance (client): impossible-to-miss payment CTA. */
     .outstanding-balance {
         padding: 1.25rem 1.5rem; border-radius: 14px; margin-bottom: 1.5rem;
-        border: 1px solid rgba(14, 165, 233, 0.35);
-        background: linear-gradient(180deg, rgba(14, 165, 233, 0.10), rgba(255,255,255,0.02));
+        border: 1px solid rgba(200, 166, 106, 0.35);
+        background: linear-gradient(180deg, rgba(200, 166, 106, 0.10), rgba(255,255,255,0.02));
     }
     .outstanding-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
     .outstanding-header h2 { margin: 0 0 0.25rem; font-size: var(--text-2lg); font-weight: 700; color: var(--ink); }
@@ -888,12 +903,12 @@
     .outstanding-meta { font-size: var(--text-sm); color: var(--ink-3); }
     .checkout-error { color: var(--err); font-size: var(--text-md); margin: 0 0 0.75rem; }
 
-    .onboarding-drive { margin-bottom: 1.5rem; border-color: rgba(14, 165, 233, 0.28); background: linear-gradient(180deg, rgba(14, 165, 233, 0.07), rgba(255,255,255,0.015)); }
+    .onboarding-drive { margin-bottom: 1.5rem; border-color: rgba(200, 166, 106, 0.28); background: linear-gradient(180deg, rgba(200, 166, 106, 0.07), rgba(255,255,255,0.015)); }
     .onboarding-head { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-bottom: 1rem; }
     .onboarding-head h2 { margin: 0 0 0.25rem; font-size: var(--text-lg); font-weight: 600; color: var(--ink); }
     .onboarding-head p { margin: 0; font-size: var(--text-sm); color: var(--ink-3); }
     .onboarding-bar { flex: 1; max-width: 280px; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
-    .onboarding-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #7DD3FC, #0EA5E9); transition: width 0.4s ease; }
+    .onboarding-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #E2C98F, #C8A66A); transition: width 0.4s ease; }
     .onboarding-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .onboarding-steps li { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0.25rem; border-bottom: 1px solid var(--border); }
     .onboarding-steps li:last-child { border-bottom: none; }
@@ -901,8 +916,8 @@
     .onboarding-steps li.done .step-check { background: var(--ok); border-color: var(--ok); color: #06121f; }
     .onboarding-steps li.done .step-label { color: var(--ink-3); text-decoration: line-through; }
     .step-label { font-size: var(--text-md); color: var(--ink-2); flex: 1; }
-    .onboarding-steps li.next { background: linear-gradient(90deg, rgba(14, 165, 233, 0.08), transparent); }
-    .onboarding-steps li.next .step-check { border-color: #0EA5E9; box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.2); }
+    .onboarding-steps li.next { background: linear-gradient(90deg, rgba(200, 166, 106, 0.08), transparent); }
+    .onboarding-steps li.next .step-check { border-color: #C8A66A; box-shadow: 0 0 0 3px rgba(200, 166, 106, 0.2); }
     .step-cta { font-size: var(--text-sm); font-weight: 600; color: var(--accent); text-decoration: none; white-space: nowrap; transition: color 0.15s var(--ease-out); }
     .step-cta:hover { color: var(--ink); }
     .step-cta:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
@@ -994,7 +1009,7 @@
        the whole info block is the link (the separate Open Project link
        and its slide-over are gone). */
     .workspace-info.p1-open { display: block; text-decoration: none; color: inherit; cursor: pointer; }
-    .workspace-info.p1-open:hover .workspace-name { color: var(--sky); }
+    .workspace-info.p1-open:hover .workspace-name { color: var(--accent); }
     .workspace-featured .quick-nav { margin-top: 0; flex: none; }
     @media (max-width: 640px) { .workspace-featured { flex-direction: column; align-items: flex-start; } }
     .workspace-name { font-size: var(--text-xl); font-weight: 600; color: var(--ink); margin-bottom: 0.5rem; letter-spacing: -0.01em; }

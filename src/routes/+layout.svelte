@@ -15,7 +15,7 @@
 <style>
     :global(body) {
         margin: 0;
-        font-family: 'Inter', -apple-system, sans-serif;
+        font-family: 'Montserrat', -apple-system, sans-serif;
         background: var(--bg);
         color: var(--ink);
         -webkit-font-smoothing: antialiased;

@@ -4,8 +4,8 @@
 // no database, no network, no SvelteKit. Run with: npm test
 //
 // Covers: ref-code normalization, unique-code generation (incl. collision
-// retry), commission math (200% first month / 30% annual, White-Label
-// excluded), one-attribution-per-customer idempotency, and the 30-day
+// retry), commission math (200% first month / 30% annual, all tiers
+// White-Label included), one-attribution-per-customer idempotency, and the 30-day
 // refund clawback. The DB half (migration 042 tables, UNIQUE(user_id), grant
 // contract) is verified by the deploy prompt's Phase 1 schema checks.
 
@@ -24,6 +24,7 @@ import {
 	recordAttributionForFirstPayment,
 	clawbackAttribution
 } from '../src/lib/affiliates.js';
+import { PLANS } from '../src/lib/pricing.js';
 
 // Minimal in-memory stand-in for the service-role client. Only the query
 // shapes affiliates.js uses are implemented.
@@ -189,10 +190,12 @@ describe('commissionForAttribution', () => {
 	it('pays 200% of the first monthly payment', () => {
 		assert.equal(commissionForAttribution(2900, 'month'), 5800); // Solo $29 → $58
 		assert.equal(commissionForAttribution(4900, 'month'), 9800); // Studio $49 → $98
+		assert.equal(commissionForAttribution(9900, 'month'), 19800); // White-Label $99 → $198
 	});
 	it('pays 30% of the annual payment', () => {
 		assert.equal(commissionForAttribution(29000, 'year'), 8700); // Solo $290 → $87
 		assert.equal(commissionForAttribution(49000, 'year'), 14700); // Studio $490 → $147
+		assert.equal(commissionForAttribution(99000, 'year'), 29700); // White-Label $990 → $297
 	});
 	it('rounds annual cents to the nearest cent', () => {
 		assert.equal(commissionForAttribution(3333, 'year'), 1000);
@@ -238,7 +241,7 @@ describe('recordAttributionForFirstPayment', () => {
 		assert.equal(second, null);
 		assert.equal(admin.state.attributions.length, 1);
 	});
-	it('excludes White-Label plans', async () => {
+	it('includes White-Label plans at the same terms (tier launched 2026-10-27)', async () => {
 		const admin = makeAdmin(seed());
 		const out = await recordAttributionForFirstPayment(admin, {
 			userId: 'user-1',
@@ -246,8 +249,11 @@ describe('recordAttributionForFirstPayment', () => {
 			interval: 'month',
 			amountCents: 9900
 		});
-		assert.equal(out, null);
-		assert.equal(admin.state.attributions.length, 0);
+		assert.ok(out?.id);
+		assert.equal(out.commission_cents, 19800); // 200% of $99 = $198
+		assert.equal(admin.state.attributions.length, 1);
+		assert.equal(admin.state.attributions[0].plan, 'whitelabel');
+		assert.equal(admin.state.attributions[0].status, 'pending'); // same 60-day gate + 30-day clawback machinery
 	});
 	it('ignores customers with no ref_code', async () => {
 		const admin = makeAdmin({ users: [{ id: 'user-9', ref_code: null }], affiliates: [], attributions: [] });
@@ -307,4 +313,28 @@ describe('cookie constants', () => {
 		assert.equal(REF_COOKIE_NAME, 'mise_ref');
 		assert.equal(REF_COOKIE_DAYS, 90);
 	});
+});
+
+describe('the six bounty values, welded to the price table (bounty ruling, 2026-10-27)', () => {
+	// 3 tiers x 2 paths: monthly = 200% of the monthly price, annual = 30%
+	// of the yearly price. Derived from PLANS so a price change breaks
+	// this pin until the bounty table is re-ruled — and the literal cents
+	// are asserted too, so the published numbers can never drift silently.
+	// Annual values live in code/terms only until annual checkout exists;
+	// the /partners page publishes the monthly column alone.
+	const EXPECTED = {
+		solo: { month: 5800, year: 8700 },
+		studio: { month: 9800, year: 14700 },
+		whitelabel: { month: 19800, year: 29700 }
+	};
+	for (const [key, want] of Object.entries(EXPECTED)) {
+		it(`${key}: $${want.month / 100} monthly / $${want.year / 100} annual`, () => {
+			const plan = PLANS[key];
+			assert.ok(plan, `PLANS.${key} exists`);
+			assert.equal(commissionForAttribution(plan.price * 100, 'month'), want.month);
+			assert.equal(commissionForAttribution(plan.yearly * 100, 'year'), want.year);
+			assert.equal(want.month, plan.price * 200);
+			assert.equal(want.year, Math.round(plan.yearly * 30));
+		});
+	}
 });

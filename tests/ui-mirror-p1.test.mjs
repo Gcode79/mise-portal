@@ -22,22 +22,22 @@ const server = await readFile(new URL('../src/routes/project/[id]/+page.server.j
 
 describe('P1 — dashboard entry under the mirror', () => {
 	it('the featured project block is itself the link to /project/[id]', () => {
-		assert.match(dash, /\{#if mirrorShell\}\s*<a class="workspace-info p1-open" href=\{`\/project\/\$\{activeProject\.id\}`\}/);
+		assert.match(dash, /\{#if studioShell\}\s*<a class="workspace-info p1-open" href=\{`\/project\/\$\{activeProject\.id\}`\}/);
 	});
-	it('the Open Project quick-nav survives ONLY in the flag-off branch', () => {
+	it('the Open Project quick-nav lives in the client-seat branch only', () => {
 		const featured = dash.slice(dash.indexOf('workspace-featured'), dash.indexOf('workspace-featured') + 4200);
 		assert.match(featured, /\{:else\}[\s\S]*quick-nav[\s\S]*use:slideover[\s\S]*Open Project/);
 		const mirrorPart = featured.slice(0, featured.indexOf('{:else}'));
 		assert.doesNotMatch(mirrorPart, /quick-nav|slideover|Open Project/);
 	});
-	it('both dashboard slide-over usages live in flag-off branches (steps + featured)', () => {
+	it('both dashboard slide-over usages live in client-seat branches (steps + featured)', () => {
 		assert.equal((dash.match(/use:slideover/g) || []).length, 2);
 	});
-	it('onboarding steps navigate directly under the mirror (vault / invites / invoices panels)', () => {
-		assert.match(dash, /mirrorShell \? `\/project\/\$\{activeProject\.id\}#vault` : `\/dashboard\/\$\{activeProject\.id\}#files`/);
-		assert.match(dash, /mirrorShell \? `\/project\/\$\{activeProject\.id\}#invites` : `\/dashboard\/\$\{activeProject\.id\}#invites`/);
-		assert.match(dash, /mirrorShell \? `\/project\/\$\{activeProject\.id\}#invoices` : `\/dashboard\/\$\{activeProject\.id\}#roadmap`/);
-		assert.match(dash, /\{#if mirrorShell\}\s*<a href=\{step\.href\} class="step-cta">/);
+	it('onboarding steps navigate directly in the studio shell (vault / invites / invoices panels)', () => {
+		assert.match(dash, /studioShell \? `\/project\/\$\{activeProject\.id\}#vault` : `\/dashboard\/\$\{activeProject\.id\}#files`/);
+		assert.match(dash, /studioShell \? `\/project\/\$\{activeProject\.id\}#invites` : `\/dashboard\/\$\{activeProject\.id\}#invites`/);
+		assert.match(dash, /studioShell \? `\/project\/\$\{activeProject\.id\}#invoices` : `\/dashboard\/\$\{activeProject\.id\}#roadmap`/);
+		assert.match(dash, /\{#if studioShell\}\s*<a href=\{step\.href\} class="step-cta">/);
 	});
 });
 

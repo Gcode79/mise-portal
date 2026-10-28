@@ -6,7 +6,6 @@ import { error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getSignatureEvents, verifyContract } from '$lib/contracts.js';
 import { loadProjectForUser } from '$lib/vault.js';
-import { isFeatureEnabled, FLAG_UI_MIRROR } from '$lib/features.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export async function load({ params, locals, request }) {
@@ -57,6 +56,5 @@ export async function load({ params, locals, request }) {
 		generatedAt: new Date().toISOString(),
 		// C1: mirror flag — the certificate presents as the product's
 		// paper card when the mirror is on.
-		uiMirror: await isFeatureEnabled(FLAG_UI_MIRROR)
 	};
 }

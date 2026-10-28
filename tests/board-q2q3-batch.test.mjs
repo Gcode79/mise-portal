@@ -194,9 +194,9 @@ describe('board Q3-3 · dead style block (extended pins in board-palette-pins)',
 
 describe('board Q3-4 · --scrim token', () => {
 	it('both hero-scrim layers derive from --scrim; no raw literal remains', () => {
-		assert.match(landing, /--scrim: 5, 7, 12;/);
+		assert.match(landing, /--scrim: 17, 17, 17;/);
 		assert.ok(!landing.includes('rgba(5, 7, 12'), 'no rgba(5, 7, 12, …) literal');
-		assert.equal(landing.split('rgba(var(--scrim)').length - 1, 6, '3 stops x 2 rules derive from the token');
+		assert.equal(landing.split('rgba(var(--scrim)').length - 1, 12, '6 stops x 2 rules derive from the token (both layers, since the brand system)');
 	});
 });
 

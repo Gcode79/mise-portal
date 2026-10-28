@@ -9,10 +9,6 @@
 
     let { data, form } = $props();
 
-    // UI mirror: settings joins the shell (sidebar + fluid layout) when
-    // the flag is on; flag off renders exactly as before.
-    let mirrorShell = $derived(data.uiMirror === true);
-
     let isBranding = $state(false);
     let isWhiteLabel = $state(false);
     let isAvatar = $state(false);
@@ -285,11 +281,9 @@
     <title>Settings — Mise Portal</title>
 </svelte:head>
 
-{#if mirrorShell}
-    <AppSidebar active="settings" studioName={data.branding?.studioName || 'Mise Portal'} logoUrl={data.branding?.logoUrl || null} cardSubline={data.user?.email ?? ''} onSearch={(/** @type {string} */ term) => goto('/dashboard?q=' + encodeURIComponent(term))} />
-{/if}
+<AppSidebar active="settings" studioName={data.branding?.studioName || 'Mise Portal'} logoUrl={data.branding?.logoUrl || null} cardSubline={data.user?.email ?? ''} onSearch={(/** @type {string} */ term) => goto('/dashboard?q=' + encodeURIComponent(term))} />
 
-<section class="settings-page" class:mirror-on={mirrorShell}>
+<section class="settings-page mirror-on">
     <div class="settings-inner">
         <a href="/dashboard" class="back-link">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
@@ -1082,7 +1076,7 @@
     .settings-page.mirror-on .settings-inner { max-width: none; }
     .settings-page.mirror-on .settings-header h1,
     .settings-page.mirror-on .plan-name,
-    .settings-page.mirror-on .panel h2 { font-family: 'Inter', -apple-system, sans-serif; }
+    .settings-page.mirror-on .panel h2 { font-family: 'Montserrat', -apple-system, sans-serif; }
     .settings-page.mirror-on .back-link { display: none; }
 
     .settings-inner {
@@ -1100,11 +1094,11 @@
         text-transform: uppercase;
         color: var(--accent);
         margin: 0 0 0.5rem;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .settings-header h1 {
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         font-size: var(--text-2xl);
         font-weight: 700;
         letter-spacing: -0.025em;
@@ -1116,14 +1110,14 @@
         font-size: var(--text-lg);
         color: var(--ink-3);
         margin: 0;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     /* Membership hero */
     .membership {
         border-radius: var(--radius-card);
         padding: 1px;
-        background: linear-gradient(135deg, rgba(14, 165, 233, 0.55), rgba(125, 211, 252, 0.06) 45%, rgba(255, 255, 255, 0.1));
+        background: linear-gradient(135deg, rgba(200, 166, 106, 0.55), rgba(200, 166, 106, 0.06) 45%, rgba(255, 255, 255, 0.1));
     }
 
     .membership-main {
@@ -1137,7 +1131,7 @@
     }
 
     .plan-name {
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         font-size: var(--text-xl);
         font-weight: 600;
         letter-spacing: -0.02em;
@@ -1149,7 +1143,7 @@
         font-size: var(--text-2lg);
         color: var(--ink-2);
         margin: 0.25rem 0 0;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .plan-price span {
@@ -1175,7 +1169,7 @@
         font-size: var(--text-xs);
         font-weight: 600;
         padding: 0.3rem 0.8rem;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .founding-badge {
@@ -1183,7 +1177,7 @@
         font-size: var(--text-xs);
         font-weight: 600;
         padding: 0.3rem 0.8rem;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         color: #1a1206;
         background: linear-gradient(135deg, #f5c86b, #d99a2b);
     }
@@ -1192,7 +1186,7 @@
     .renews {
         font-size: var(--text-sm);
         color: var(--ink-3);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .renews.warn {
@@ -1246,7 +1240,7 @@
         line-height: 1.6;
         margin: 0;
         max-width: 60ch;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .plan-options {
@@ -1266,7 +1260,7 @@
         border-radius: var(--radius-control);
         cursor: pointer;
         transition: border-color var(--dur-pop) var(--ease-out);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .plan-option:hover {
@@ -1353,7 +1347,7 @@
         font-size: var(--text-base);
         color: var(--ink-2);
         line-height: 1.6;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         max-width: 60ch;
     }
 
@@ -1367,7 +1361,7 @@
         font-size: var(--text-xl);
         font-weight: 700;
         color: var(--ink);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .plan-review-actions {
@@ -1392,7 +1386,7 @@
         letter-spacing: 0.06em;
         text-transform: uppercase;
         color: var(--ink-3);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     /* Panels */
@@ -1404,7 +1398,7 @@
     }
 
     .panel h2 {
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         font-size: var(--text-xl);
         font-weight: 600;
         letter-spacing: -0.015em;
@@ -1444,7 +1438,7 @@
         color: var(--ink-3);
         line-height: 1.6;
         margin: 0 0 1.25rem;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         max-width: 60ch;
     }
 
@@ -1469,11 +1463,11 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        background: linear-gradient(135deg, #0ea5e9, #0284c7);
+        background: linear-gradient(135deg, #E2C98F, #C8A66A);
         color: var(--ink);
         font-weight: 700;
         font-size: var(--text-3xl);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .avatar-form {
@@ -1509,21 +1503,21 @@
     .usage-label {
         font-size: var(--text-md);
         color: var(--ink-3);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .usage-value {
         font-size: var(--text-base);
         font-weight: 600;
         color: var(--ink);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .usage-note {
         font-size: var(--text-sm);
         color: var(--ink-4);
         margin: 0.5rem 0 0;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .meter {
@@ -1536,7 +1530,7 @@
     .meter-fill {
         height: 100%;
         border-radius: var(--radius-control);
-        background: linear-gradient(90deg, #7DD3FC, #0EA5E9);
+        background: linear-gradient(90deg, #E2C98F, #C8A66A);
         transition: width var(--dur-modal) var(--ease-out);
     }
 
@@ -1571,7 +1565,7 @@
         text-transform: uppercase;
         color: var(--ink-4);
         margin: 0 0 0.625rem;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .preview-portal {
@@ -1600,7 +1594,7 @@
         font-weight: 700;
         font-size: var(--text-md);
         color: var(--ink);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .preview-logo {
@@ -1615,7 +1609,7 @@
         font-size: var(--text-md);
         font-weight: 600;
         color: var(--ink);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .preview-body {
@@ -1639,7 +1633,7 @@
         font-size: var(--text-sm);
         font-weight: 600;
         color: var(--ink);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     /* Forms */
@@ -1653,7 +1647,7 @@
         font-size: var(--text-sm);
         font-weight: 500;
         color: var(--ink-3);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     input[type='text'],
@@ -1664,7 +1658,7 @@
         border-radius: var(--radius-control);
         padding: 0.625rem 0.875rem;
         font-size: var(--text-md);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         color: var(--ink);
         outline: none;
         transition: border-color var(--dur-pop) var(--ease-out), box-shadow var(--dur-pop) var(--ease-out);
@@ -1718,7 +1712,7 @@
         border-radius: var(--radius-control);
         padding: 0.625rem 0.875rem;
         font-size: var(--text-md);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         color: var(--ink);
         outline: none;
         transition: border-color var(--dur-pop) var(--ease-out), box-shadow var(--dur-pop) var(--ease-out);
@@ -1752,14 +1746,14 @@
     .info-label {
         font-size: var(--text-md);
         color: var(--ink-3);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .info-value {
         font-size: var(--text-md);
         font-weight: 500;
         color: var(--ink);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .toggle-row {
@@ -1784,13 +1778,13 @@
         font-size: var(--text-md);
         font-weight: 500;
         color: var(--ink);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .toggle-desc {
         font-size: var(--text-sm);
         color: var(--ink-3);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         line-height: 1.4;
     }
 
@@ -1816,7 +1810,7 @@
         border-radius: var(--radius-control);
         font-size: var(--text-md);
         font-weight: 500;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         cursor: pointer;
         border: none;
         transition: background-color var(--dur-pop) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-pop) var(--ease-out), filter var(--dur-pop) var(--ease-out);
@@ -1830,12 +1824,12 @@
     .btn-primary {
         background: var(--accent);
         color: #06121f;
-        box-shadow: 0 1px 2px rgba(14, 165, 233, 0.3);
+        box-shadow: 0 1px 2px rgba(200, 166, 106, 0.3);
     }
 
     .btn-primary:hover:not(:disabled) {
         filter: brightness(1.08);
-        box-shadow: 0 2px 4px rgba(14, 165, 233, 0.4);
+        box-shadow: 0 2px 4px rgba(200, 166, 106, 0.4);
     }
 
     .btn-primary:active:not(:disabled) {
@@ -1851,24 +1845,24 @@
         font-size: var(--text-lg);
         font-weight: 600;
         padding: 0.875rem 2rem;
-        box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35);
+        box-shadow: 0 4px 12px rgba(200, 166, 106, 0.35);
         animation: pulse-cta 2s ease-in-out infinite;
     }
 
     .btn-subscribe-cta:hover:not(:disabled) {
-        box-shadow: 0 6px 16px rgba(14, 165, 233, 0.45);
+        box-shadow: 0 6px 16px rgba(200, 166, 106, 0.45);
     }
 
     @keyframes pulse-cta {
-        0%, 100% { box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35); }
-        50% { box-shadow: 0 4px 20px rgba(14, 165, 233, 0.55); }
+        0%, 100% { box-shadow: 0 4px 12px rgba(200, 166, 106, 0.35); }
+        50% { box-shadow: 0 4px 20px rgba(200, 166, 106, 0.55); }
     }
 
     .banner {
         padding: 0.75rem 1rem;
         border-radius: var(--radius-control);
         font-size: var(--text-md);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         margin-bottom: 1rem;
     }
 
@@ -1888,7 +1882,7 @@
         font-size: var(--text-md);
         color: var(--err);
         margin-top: 0.75rem;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     /* Account deletion danger zone. */
@@ -1910,7 +1904,7 @@
         gap: 0.375rem;
         font-size: var(--text-md);
         color: var(--ink-2);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
     .danger-form .input {
         background: var(--surface-2);
@@ -1919,7 +1913,7 @@
         color: var(--ink);
         padding: 0.625rem 0.75rem;
         font-size: var(--text-md);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         transition: border-color var(--dur-pop) var(--ease-out), box-shadow var(--dur-pop) var(--ease-out);
     }
     .danger-form .input:focus-visible {
@@ -1936,7 +1930,7 @@
         border-radius: var(--radius-control);
         font-size: var(--text-md);
         font-weight: 600;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         cursor: pointer;
         transition: border-color var(--dur-pop) var(--ease-out), transform var(--dur-press) var(--ease-out);
     }

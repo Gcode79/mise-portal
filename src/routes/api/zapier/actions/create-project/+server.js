@@ -68,7 +68,7 @@ export const POST = async ({ request }) => {
 
 	const profile = await loadSubscriptionProfile(admin, auth.agencyId);
 	const blocked = requireStudioWriteAccess(
-		{ role: 'agency', subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since },
+		{ role: 'agency', subscription_status: profile?.subscription_status, subscription_past_due_since: profile?.subscription_past_due_since, trial_ends_at: profile?.trial_ends_at },
 		() => true
 	);
 	if (blocked) return new Response(JSON.stringify({ error: 'subscription_blocked' }), { status: 402 });

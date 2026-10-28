@@ -1,5 +1,6 @@
 // Type completion (audit #2: VH-5, VH-2 reopened, VH-6, VH-8, AC-6).
-// The pairing law is Fraunces + Inter. Pass #1 declared "zero
+// The pairing law is Cormorant Garamond + Montserrat (Fraunces + Inter
+// before the 2026-10-27 brand system). Pass #1 declared "zero
 // Georgia" from rendered states while FIVE first-position Georgia
 // rules hid in states the census never opens (invite error page,
 // settings billing panel, the client seat's settings). Hence the
@@ -66,17 +67,17 @@ describe('VH-5 — no first-position Georgia anywhere in src', () => {
 		}
 	});
 	it('the five converted rules are on the unified scale', () => {
-		assert.match(invite, /h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: var\(--text-2xl\);/);
-		assert.match(settings, /\.plan-name \{\s*font-family: 'Inter', sans-serif;\s*font-size: var\(--text-xl\);\s*font-weight: 600;/);
-		assert.match(settings, /\.panel h2 \{\s*font-family: 'Inter', sans-serif;/);
-		assert.match(settingsClient, /\.settings-header h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: var\(--text-2xl\);/);
-		assert.match(settingsClient, /\.panel h2 \{\s*font-family: 'Inter', sans-serif;/);
+		assert.match(invite, /h1 \{\s*font-family: 'Montserrat', sans-serif;\s*font-size: var\(--text-2xl\);/);
+		assert.match(settings, /\.plan-name \{\s*font-family: 'Montserrat', sans-serif;\s*font-size: var\(--text-xl\);\s*font-weight: 600;/);
+		assert.match(settings, /\.panel h2 \{\s*font-family: 'Montserrat', sans-serif;/);
+		assert.match(settingsClient, /\.settings-header h1 \{\s*font-family: 'Montserrat', sans-serif;\s*font-size: var\(--text-2xl\);/);
+		assert.match(settingsClient, /\.panel h2 \{\s*font-family: 'Montserrat', sans-serif;/);
 	});
 });
 
 describe('VH-2 reopened — the section kickers are the fixed elements', () => {
-	it('.kicker carries #0369A1 (the .eyebrow step, applied to the finding’s own class)', () => {
-		assert.match(homepage, /\.kicker \{[^}]*color: #0369A1;/);
+	it('.kicker carries the per-theme Champagne (the .eyebrow step, applied to the finding’s own class)', () => {
+		assert.match(homepage, /\.kicker \{[^}]*color: var\(--champ\);/);
 	});
 });
 

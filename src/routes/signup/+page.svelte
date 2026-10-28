@@ -5,7 +5,7 @@
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
-	let { plans, planOrder, selectedPlan, refCode, partnersOn, whitelabelLive } = $derived(data);
+	let { plans, planOrder, selectedPlan, refCode, partnersOn, whitelabelLive, noCardTrial } = $derived(data);
 	// svelte-ignore state_referenced_locally -- intentional snapshot: user picks
 	// a plan via radio buttons; must not reset if props update.
 	let plan = $state(form?.plan ?? selectedPlan ?? 'studio');
@@ -21,7 +21,11 @@
 <div class="signup-page">
 	<div class="signup-card">
 		<h1 class="signup-title">Start your studio portal</h1>
-		<p class="signup-subtitle">Pick a plan, enter your work email, and check out securely with Stripe.</p>
+		{#if noCardTrial}
+			<p class="signup-subtitle">Start with a 7-day Studio trial — no card required. Or pick a plan and check out securely with Stripe.</p>
+		{:else}
+			<p class="signup-subtitle">Pick a plan, enter your work email, and check out securely with Stripe.</p>
+		{/if}
 
 		<form method="POST" action="?/signup" class="signup-form">
 			<div class="plan-grid">
@@ -69,12 +73,21 @@
 			</label>
 
 			<button type="submit" class="cta-btn" disabled={!agreed}>Continue to secure checkout</button>
+			{#if noCardTrial}
+				<button type="submit" formaction="?/startTrial" class="cta-btn trial-btn" disabled={!agreed}>Start the 7-day Studio trial — no card</button>
+			{/if}
 		</form>
 
 		<ul class="assurances">
 			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>7-day free trial</li>
+			{#if noCardTrial}
+			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>No card required to start</li>
+			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Full Studio access during the trial</li>
+			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Card asked only if you stay</li>
+			{:else}
 			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Card required upfront</li>
 			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>No charge until it ends</li>
+			{/if}
 			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Cancel anytime</li>
 		</ul>
 
@@ -121,6 +134,7 @@
 	.clickwrap input[type="checkbox"] { margin-top: 0.2rem; accent-color: var(--accent); width: 1rem; height: 1rem; flex: none; cursor: pointer; }
 	.clickwrap a { color: var(--accent); text-decoration: none; }
 	.cta-btn:disabled { background: var(--surface-2); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--border-2); cursor: not-allowed; transform: none; }
+	.trial-btn { background: transparent; color: var(--accent); border: 1px solid var(--accent-line); }
 	.assurances { list-style: none; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 1.25rem 0 0; padding: 0; }
 	.assurances li { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--ink-3); font-size: var(--text-sm); font-weight: 500; }
 	.assurances svg { color: var(--ok); flex: none; }
