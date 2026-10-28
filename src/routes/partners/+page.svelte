@@ -74,7 +74,7 @@
 		<div class="examples">
 			<div><span>Solo monthly ($29)</span><strong>$58</strong></div>
 			<div><span>Studio monthly ($49)</span><strong>$98</strong></div>
-			<!-- WHITE-LABEL BOUNTY ROW: held — the tier is live, but the bounty term waits on Joshua's ruling (via main). Publish no number here until ruled. -->
+			<div><span>White-Label monthly ($99)</span><strong>$198</strong></div>
 		</div>
 		<p class="fine">One bounty per referred customer, ever. Paid after 60 days of their paid subscription; refunded payments within 30 days are voided.</p>
 	</section>
