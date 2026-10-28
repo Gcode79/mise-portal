@@ -5,7 +5,8 @@
 // Commission rule (approved 2026-10-07): one-time bounty —
 //   200% of the referral's first monthly payment, OR
 //   30% of the annual plan payment.
-// White-Label is excluded until launch. One commission per customer, ever
+// All three tiers earn, White-Label included (its pre-launch exclusion
+// was retired when the tier launched, 2026-10-27). One commission per customer, ever
 // (UNIQUE on affiliate_attributions.user_id makes redeliveries no-ops).
 // Paid after 60 retained paid days; 30-day clawback on refunds/chargebacks.
 
@@ -69,7 +70,7 @@ export async function findAffiliateByCode(admin, code) {
 
 /**
  * Commission math. amountCents is the actual first paid invoice amount.
- * White-Label is excluded — callers must not invoke this for whitelabel plans.
+ * Plan-agnostic: every tier, White-Label included, earns at the same rates.
  *
  * @param {number} amountCents first paid invoice amount in cents
  * @param {'month'|'year'} interval billing interval of that invoice
@@ -91,7 +92,7 @@ export function commissionForAttribution(amountCents, interval) {
  * @returns {Promise<{ id: string, commission_cents: number } | null>}
  */
 export async function recordAttributionForFirstPayment(admin, { userId, plan, interval, amountCents }) {
-	if (!userId || plan === 'whitelabel') return null;
+	if (!userId) return null;
 	const { data: user } = await admin.from('users').select('id, ref_code').eq('id', userId).maybeSingle();
 	const refCode = normalizeRefCode(user?.ref_code);
 	if (!refCode) return null;

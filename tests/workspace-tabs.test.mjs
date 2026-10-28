@@ -1,8 +1,9 @@
-// tests/ui-mirror.test.mjs
-// UI mirror Phase 1 — tab split logic (pure functions in clientPortal.js).
-// The rule under test (Joshua, 2026-10-13): Overview is the only base-page
-// tab; Messages / Invoices / Files / Contracts are centered pop-out panels
-// over it, each still a real hash-deep-linkable route.
+// tests/workspace-tabs.test.mjs
+// Workspace tab split logic (pure functions in clientPortal.js).
+// The rule under test (Joshua, 2026-10-13; locked in 2026-10-27 when the
+// feature flag retired): Overview is the only base-page tab; Messages /
+// Invoices / Files / Contracts are centered pop-out panels over it, each
+// still a real hash-deep-linkable route.
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

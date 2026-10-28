@@ -9,7 +9,7 @@
 // product's paper card under the mirror, gains a way back to the
 // project, and its status pills join the shared StatusPill language —
 // while print output stays exactly the legacy document.
-// Everything flag-gated; flag-off rendering is the legacy page.
+// The treatment is unconditional since the flag retired (2026-10-27).
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,8 +21,8 @@ const certServer = await readFile(new URL('../src/routes/project/[id]/certificat
 const certPage = await readFile(new URL('../src/routes/project/[id]/certificate/[contractId]/+page.svelte', import.meta.url), 'utf8');
 
 describe('C1 — invite landing', () => {
-	it('server returns the mirror flag and the project brand color', () => {
-		assert.match(inviteServer, /uiMirror: await isFeatureEnabled\(FLAG_UI_MIRROR\)/);
+	it('server returns the project brand color (and no flag — the UI is locked in)', () => {
+		assert.doesNotMatch(inviteServer, /uiMirror|FLAG_UI_MIRROR/);
 		assert.match(inviteServer, /brandColor: project\.brand_color \|\| null/);
 		assert.match(inviteServer, /\.select\('id, project_name, agency_id, brand_color'\)/);
 	});
@@ -44,21 +44,20 @@ describe('C1 — invite landing', () => {
 });
 
 describe('C1 — certificate of completion', () => {
-	it('server returns the mirror flag', () => {
-		assert.match(certServer, /uiMirror: await isFeatureEnabled\(FLAG_UI_MIRROR\)/);
+	it('server returns no flag (the UI is locked in)', () => {
+		assert.doesNotMatch(certServer, /uiMirror|FLAG_UI_MIRROR/);
 	});
-	it('presents as the product paper card under the mirror only', () => {
-		assert.match(certPage, /class="cert" class:mirror-on=\{data\.uiMirror\}/);
+	it('presents as the product paper card (mirror-on is a static class)', () => {
+		assert.match(certPage, /class="cert mirror-on"/);
 		assert.match(certPage, /\.cert\.mirror-on \{\s*background: var\(--surface\);/);
 	});
 	it('gains a screen-only way back to the project', () => {
-		assert.match(certPage, /\{#if data\.uiMirror\}[\s\S]*?class="cert-nav no-print"[\s\S]*?Back to project/);
+		assert.match(certPage, /<nav class="cert-nav no-print">[\s\S]*?Back to project/);
 	});
-	it('status pills join the shared StatusPill language on screen under the mirror; legacy pills remain flag-off AND in print', () => {
+	it('status pills speak the shared StatusPill language on screen; the legacy pill markup remains for print only', () => {
 		assert.match(certPage, /import StatusPill from '\$lib\/components\/StatusPill\.svelte'/);
 		assert.match(certPage, /<span class="pill-screen"><StatusPill variant="paid" label="Signed" \/><\/span>/);
 		assert.match(certPage, /<StatusPill variant="overdue" label="Verification failed" \/>/);
-		assert.match(certPage, /<span class="pill pill-success">Signed<\/span>/);
 		// Print twins: legacy pill markup rides along (hidden on screen)
 		assert.match(certPage, /<span class="pill-print pill pill-success">Signed<\/span>/);
 		assert.match(certPage, /\.cert \.pill-print \{ display: none; \}/);

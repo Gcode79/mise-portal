@@ -8,10 +8,6 @@
 
     let { data, form } = $props();
 
-    // UI mirror: settings joins the shell (sidebar + fluid layout) when
-    // the flag is on; flag off renders exactly as before.
-    let mirrorShell = $derived(data.uiMirror === true);
-
     let isBranding = $state(false);
     let isWhiteLabel = $state(false);
     let isAvatar = $state(false);
@@ -284,11 +280,9 @@
     <title>Settings — Mise Portal</title>
 </svelte:head>
 
-{#if mirrorShell}
-    <AppSidebar active="settings" studioName={data.branding?.studioName || 'Mise Portal'} logoUrl={data.branding?.logoUrl || null} cardSubline={data.user?.email ?? ''} onSearch={(/** @type {string} */ term) => goto('/dashboard?q=' + encodeURIComponent(term))} />
-{/if}
+<AppSidebar active="settings" studioName={data.branding?.studioName || 'Mise Portal'} logoUrl={data.branding?.logoUrl || null} cardSubline={data.user?.email ?? ''} onSearch={(/** @type {string} */ term) => goto('/dashboard?q=' + encodeURIComponent(term))} />
 
-<section class="settings-page" class:mirror-on={mirrorShell}>
+<section class="settings-page mirror-on">
     <div class="settings-inner">
         <a href="/dashboard" class="back-link">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>

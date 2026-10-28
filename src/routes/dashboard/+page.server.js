@@ -4,11 +4,12 @@ import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
-import { isFeatureEnabled, FLAG_UI_MIRROR } from '$lib/features.js';
+import { applyNoCardTrial, TRIAL_INTENT_COOKIE } from '$lib/noCardTrial.js';
+import { isFeatureEnabled, FLAG_NO_CARD_TRIAL } from '$lib/features.js';
 import { daysOverdue } from '$lib/billing.js';
 
 /** @type {import('./$types').PageServerLoad} */
-export const load = async ({ locals }) => {
+export const load = async ({ locals, cookies }) => {
     const user = locals.user;
     if (!user) throw redirect(303, '/login');
 
@@ -17,6 +18,23 @@ export const load = async ({ locals }) => {
         await applyPendingGrants(getAdminClient(), user);
     } catch (e) {
         console.error('grant apply failed:', e);
+    }
+
+    // No-card trial: apply a pending intent carried from /signup in a
+    // cookie. The cookie is consumed either way; the apply re-checks the
+    // flag and eligibility against the live users row.
+    const trialIntent = cookies.get(TRIAL_INTENT_COOKIE);
+    if (trialIntent) {
+        cookies.delete(TRIAL_INTENT_COOKIE, { path: '/' });
+        try {
+            if (await isFeatureEnabled(FLAG_NO_CARD_TRIAL)) {
+                /** @type {any} */ let consent = null;
+                try { consent = JSON.parse(trialIntent); } catch { consent = null; }
+                await applyNoCardTrial(getAdminClient(), user, consent);
+            }
+        } catch (e) {
+            console.error('no-card trial apply failed:', e);
+        }
     }
 
     const role = await getUserRole(locals.supabase, user);
@@ -33,7 +51,7 @@ export const load = async ({ locals }) => {
         {
             const withColumn = await locals.supabase
                 .from('users')
-                .select('subscription_status, stripe_customer_id, role, plan, email, created_at, subscription_past_due_since, studio_name, avatar_url')
+                .select('subscription_status, stripe_customer_id, role, plan, email, created_at, subscription_past_due_since, trial_ends_at, studio_name, avatar_url')
                 .eq('email', user.email)
                 .single();
             if (!withColumn.error) {
@@ -130,7 +148,6 @@ export const load = async ({ locals }) => {
     /** @type {any[]} */ let actionItems = [];
     /** @type {any[]} */ let archivedProjects = [];
     /** @type {any[]} */ let outstandingInvoices = [];
-    let uiMirror = false;
 
     const onboardingTask = (async () => {
         // Onboarding drive: progress toward the first paid delivery, the moment
@@ -356,9 +373,8 @@ export const load = async ({ locals }) => {
             }
         }
     })();
-    const uiMirrorTask = (async () => { uiMirror = await isFeatureEnabled(FLAG_UI_MIRROR); })();
 
-    await Promise.all([onboardingTask, moneyTask, actionItemsTask, archivedTask, outstandingTask, uiMirrorTask]);
+    await Promise.all([onboardingTask, moneyTask, actionItemsTask, archivedTask, outstandingTask]);
 
     // Dashboard alignment (2026-10-13): the D1 mirror feeds
     // (mirrorRecentInvoices / mirrorRecentFiles) are retired — the
@@ -389,8 +405,6 @@ export const load = async ({ locals }) => {
         // the first-run copy is about — a client seeing someone else's project in
         // the list is not a first-run situation.
         ownedProjectCount: role === ROLE_ADMIN || role === ROLE_AGENCY ? (projects || []).length : 0,
-        // UI mirror Phase 1 (flag-gated, default off): sidebar shell + search.
-        uiMirror
     };
 };
 

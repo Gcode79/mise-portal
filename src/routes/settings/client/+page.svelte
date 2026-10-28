@@ -109,7 +109,7 @@
 	<title>Settings — Mise Portal</title>
 </svelte:head>
 
-<section class="settings-page" class:mirror-on={data.uiMirror === true}>
+<section class="settings-page mirror-on">
 	<div class="settings-inner">
 		<header class="settings-header">
 			<p class="eyebrow">Account</p>
