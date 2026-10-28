@@ -24,14 +24,15 @@ describe('hero hardening — nav contrast, playback, text size', () => {
 		// AMENDED 2026-10-17 (Q3-4): the scrim color retired from raw
 		// rgba(5, 7, 12, …) literals to the --scrim token (RGB triplet
 		// 5, 7, 12 — same rendered color, both layers derive from it).
-		// The pin now freezes the token value + the derived layer form;
-		// the preview-2 horizontal layers stay frozen verbatim.
-		assert.match(home, /--scrim: 5, 7, 12;/, 'the --scrim token carries the scrim color');
+		// AMENDED 2026-10-27 (brand system): the token value is Midnight
+		// (17, 17, 17) and the horizontal layers derive from the token
+		// too — the derived form is what stays frozen now.
+		assert.match(home, /--scrim: 17, 17, 17;/, 'the --scrim token carries the scrim color');
 		const top = 'linear-gradient(180deg, rgba(var(--scrim), 0.78) 0, rgba(var(--scrim), 0.42) 52px, rgba(var(--scrim), 0) 118px)';
 		assert.equal(home.split(top).length - 1, 2, 'top scrim present in both hero-scrim rules');
-		assert.ok(home.includes(top + ', linear-gradient(90deg, rgba(6, 8, 14, 0.78)'), 'desktop: horizontal layer follows, unchanged');
-		assert.ok(home.includes(top + ', linear-gradient(90deg, rgba(6, 8, 14, 0.88)'), 'mobile: strengthened layer follows, unchanged');
-		assert.ok(!home.includes('rgba(5, 7, 12'), 'no raw scrim literal remains');
+		assert.ok(home.includes(top + ', linear-gradient(90deg, rgba(var(--scrim), 0.78)'), 'desktop: horizontal layer follows, token-derived');
+		assert.ok(home.includes(top + ', linear-gradient(90deg, rgba(var(--scrim), 0.88)'), 'mobile: strengthened layer follows, token-derived');
+		assert.ok(!home.includes('rgba(5, 7, 12') && !home.includes('rgba(6, 8, 14'), 'no raw scrim literal remains');
 	});
 	it('over-hero plain links are full cream with a text shadow (the .btn keeps its own surface)', () => {
 		assert.match(home, /nav\.topnav \.links a:not\(\.btn\) \{ color: var\(--cream\); text-shadow: 0 1px 2px rgba\(0, 0, 0, 0\.4\); \}/);

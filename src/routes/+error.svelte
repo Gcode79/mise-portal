@@ -45,7 +45,7 @@
         background: var(--bg);
         color: var(--ink);
         padding: 2rem;
-        font-family: Inter, system-ui, sans-serif;
+        font-family: Montserrat, system-ui, sans-serif;
     }
     .error-card {
         text-align: center;

@@ -29,7 +29,7 @@ describe('settings surfaces join the UI mirror', () => {
 	});
 	it('studio mirror treatment lifts the cap and takes the display face', () => {
 		assert.match(studioPage, /\.settings-page\.mirror-on \.settings-inner \{ max-width: none; \}/);
-		assert.match(studioPage, /\.settings-page\.mirror-on \.settings-header h1,\s*\.settings-page\.mirror-on \.plan-name,\s*\.settings-page\.mirror-on \.panel h2 \{ font-family: 'Inter', -apple-system, sans-serif; \}/);
+		assert.match(studioPage, /\.settings-page\.mirror-on \.settings-header h1,\s*\.settings-page\.mirror-on \.plan-name,\s*\.settings-page\.mirror-on \.panel h2 \{ font-family: 'Montserrat', -apple-system, sans-serif; \}/);
 	});
 	it('client settings server returns the flag', () => {
 		assert.match(clientServer, /uiMirror: await isFeatureEnabled\(FLAG_UI_MIRROR\)/);
@@ -38,6 +38,6 @@ describe('settings surfaces join the UI mirror', () => {
 		assert.match(clientPage, /class:mirror-on=\{data\.uiMirror === true\}/);
 		assert.doesNotMatch(clientPage, /AppSidebar/);
 		assert.match(clientPage, /\.settings-page\.mirror-on \.settings-inner \{ max-width: none; \}/);
-		assert.match(clientPage, /\.settings-page\.mirror-on \.settings-header h1,\s*\.settings-page\.mirror-on \.panel h2 \{ font-family: 'Inter', -apple-system, sans-serif; \}/);
+		assert.match(clientPage, /\.settings-page\.mirror-on \.settings-header h1,\s*\.settings-page\.mirror-on \.panel h2 \{ font-family: 'Montserrat', -apple-system, sans-serif; \}/);
 	});
 });

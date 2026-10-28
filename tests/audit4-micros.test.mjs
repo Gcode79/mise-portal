@@ -18,8 +18,8 @@ describe('audit #4 · micros', () => {
 		assert.match(dash, /\.da-title \{ margin: 0; font-size: var\(--text-2xl\); font-weight: 700;/);
 	});
 
-	it('AC-5: the btn-primary fallback is the sky accent value, not indigo', () => {
-		assert.match(domain, /\.btn-primary \{ background: var\(--accent, #0284C7\); color: #fff; \}/);
+	it('AC-5: the btn-primary fallback is the Champagne accent value, not indigo', () => {
+		assert.match(domain, /\.btn-primary \{ background: var\(--accent, #C8A66A\); color: #111111; \}/);
 		assert.ok(!domain.includes('#6366f1'));
 	});
 });

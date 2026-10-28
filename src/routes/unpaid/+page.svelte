@@ -87,7 +87,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.55rem;
-		font-family: 'Fraunces', serif;
+		font-family: 'Cormorant Garamond', serif;
 		font-weight: 600;
 		font-size: var(--text-xl);
 		letter-spacing: -0.01em;
@@ -103,7 +103,7 @@
 		margin: 0 0 1.1rem;
 	}
 	h1 {
-		font-family: 'Fraunces', serif;
+		font-family: 'Cormorant Garamond', serif;
 		font-weight: 500;
 		font-size: clamp(2.1rem, 6vw, 3.4rem);
 		letter-spacing: -0.02em;
@@ -197,7 +197,7 @@
 		margin: 0 0 0.4rem;
 	}
 	.up-figure {
-		font-family: 'Fraunces', serif;
+		font-family: 'Cormorant Garamond', serif;
 		font-weight: 500;
 		font-size: clamp(1.9rem, 12.5vw, 4.6rem);
 		line-height: 1.05;
