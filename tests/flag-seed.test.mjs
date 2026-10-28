@@ -73,6 +73,17 @@ test('the seed migrations seed nothing features.js does not declare', () => {
 test('seed migrations never reset an existing flag row', () => {
 	const statements = seedStatements();
 	assert.ok(statements.length > 0, 'at least one feature_flags seed statement exists');
+	// Scan-rot tripwire: the discovered set must include the two known
+	// seed files BY NAME. If one goes missing while the weld still
+	// passes (057's keys are all also seeded by their original
+	// migrations), the failure names the scan, not the flags.
+	const found = new Set(statements.map(({ file }) => file));
+	for (const known of ['056_no_card_trial.sql', '057_feature_flags_seed.sql']) {
+		assert.ok(
+			found.has(known),
+			`seed scan did not discover ${known} — the scan pattern has stopped matching (scan rot); suspect the scan, not the flags`
+		);
+	}
 	for (const { statement } of statements) {
 		const s = statement.toLowerCase();
 		assert.match(s, /on conflict \(key\) do nothing/, 'the seed is insert-only on conflict');
