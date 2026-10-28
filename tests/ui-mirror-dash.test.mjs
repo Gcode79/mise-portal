@@ -24,7 +24,7 @@ describe('dashboard alignment — composition (demo surface 1)', () => {
 		for (const [hash, label] of [['#messages', 'Messages'], ['#invoices', 'Invoices'], ['#vault', 'Files'], ['#agreements', 'Contracts']]) {
 			assert.match(dash, new RegExp(`href=\{\`/project/\\$\\{activeProject\\.id\\}${hash}\`\\}>${label}<`), `${label} tab targets the featured project's ${hash} panel`);
 		}
-		assert.match(dash, /\.da-tab\.active \{[^}]*border-bottom: 2px solid var\(--sky\)/);
+		assert.match(dash, /\.da-tab\.active \{[^}]*border-bottom: 2px solid var\(--accent\)/);
 	});
 	it('stat row: our four metrics, value-first, Collected is the solid hero', () => {
 		assert.match(dash, /<div class="da-stat hero"><strong>\{formatMoney\(money\.paidCents\)\}<\/strong><p>Collected<\/p>/);
@@ -88,11 +88,11 @@ describe('PR #75 — production-shape regressions', () => {
 		const oldKeys = items.map((i) => i.projectId + i.title);
 		assert.ok(new Set(oldKeys).size < oldKeys.length, 'the old key demonstrably duplicates on this fixture');
 	});
-	it('theme.css defines --sky in BOTH the dark root and the light block', async () => {
+	it('theme.css defines --sky in NEITHER block (retired by the brand system, 2026-10-27)', async () => {
 		const theme = await readFile(new URL('../src/lib/theme.css', import.meta.url), 'utf8');
 		const lightAt = theme.indexOf("[data-theme='light']");
 		assert.ok(lightAt > 0, 'light block present');
-		assert.match(theme.slice(0, lightAt), /--sky: #7DD3FC;/);
-		assert.match(theme.slice(lightAt), /--sky: #7DD3FC;/);
+		assert.doesNotMatch(theme.slice(0, lightAt), /--sky:/);
+		assert.doesNotMatch(theme.slice(lightAt), /--sky:/);
 	});
 });

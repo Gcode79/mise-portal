@@ -1,6 +1,6 @@
 // 4-Lens Board · Queue 1 (correctness & trust) + Q3-3 hex ratchet.
 // Q1-2: the creation CTA is a sky primary, never the success green.
-// Q1-3 (AC-7): settings' remaining indigo (rgba form) is sky-family.
+// Q1-3 (AC-7): settings' remaining indigo (rgba form) is Champagne-family.
 // Q1-4: settings copy carries no static fee string — the founding
 // badge derives from the same live takeRatePct the page renders.
 // Q3-3: raw-hex ratchet — hex literals in component source may only
@@ -36,10 +36,10 @@ describe('board queue 1 · palette semantics + copy truth', () => {
 		assert.match(dash, /\.da-stat\.hero \{[^}]*background: var\(--ok\)/);
 	});
 
-	it('Q1-3 (AC-7): no indigo tint remains in settings — frame, shadows, pulse', () => {
+	it('Q1-3 (AC-7): no indigo tint remains in settings — frame, shadows, pulse (Champagne now)', () => {
 		assert.ok(!settings.includes('99, 102, 241'), 'settings still carries indigo rgba');
-		assert.match(settings, /\.membership \{[^}]*linear-gradient\(135deg, rgba\(14, 165, 233, 0\.55\), rgba\(125, 211, 252, 0\.06\)/);
-		assert.match(settings, /50% \{ box-shadow: 0 4px 20px rgba\(14, 165, 233, 0\.55\); \}/);
+		assert.match(settings, /\.membership \{[^}]*linear-gradient\(135deg, rgba\(200, 166, 106, 0\.55\), rgba\(200, 166, 106, 0\.06\)/);
+		assert.match(settings, /50% \{ box-shadow: 0 4px 20px rgba\(200, 166, 106, 0\.55\); \}/);
 	});
 
 	it('Q1-4: the founding badge title derives from the live take rate', () => {

@@ -817,7 +817,7 @@
     .da-tabs { display: flex; gap: 1.375rem; border-bottom: 1px solid var(--border); }
     .da-tab { padding: 0.4375rem 0; font-size: var(--text-md); font-weight: 500; color: var(--ink-3); text-decoration: none; }
     a.da-tab:hover { color: var(--ink); }
-    .da-tab.active { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--sky); margin-bottom: -1px; }
+    .da-tab.active { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--accent); margin-bottom: -1px; }
     .da-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.875rem; }
     .da-stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1.125rem; }
     .da-stat strong { display: block; font-size: var(--text-2xl); letter-spacing: -0.02em; color: var(--ink); }
@@ -885,8 +885,8 @@
     /* Outstanding balance (client): impossible-to-miss payment CTA. */
     .outstanding-balance {
         padding: 1.25rem 1.5rem; border-radius: 14px; margin-bottom: 1.5rem;
-        border: 1px solid rgba(14, 165, 233, 0.35);
-        background: linear-gradient(180deg, rgba(14, 165, 233, 0.10), rgba(255,255,255,0.02));
+        border: 1px solid rgba(200, 166, 106, 0.35);
+        background: linear-gradient(180deg, rgba(200, 166, 106, 0.10), rgba(255,255,255,0.02));
     }
     .outstanding-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
     .outstanding-header h2 { margin: 0 0 0.25rem; font-size: var(--text-2lg); font-weight: 700; color: var(--ink); }
@@ -903,12 +903,12 @@
     .outstanding-meta { font-size: var(--text-sm); color: var(--ink-3); }
     .checkout-error { color: var(--err); font-size: var(--text-md); margin: 0 0 0.75rem; }
 
-    .onboarding-drive { margin-bottom: 1.5rem; border-color: rgba(14, 165, 233, 0.28); background: linear-gradient(180deg, rgba(14, 165, 233, 0.07), rgba(255,255,255,0.015)); }
+    .onboarding-drive { margin-bottom: 1.5rem; border-color: rgba(200, 166, 106, 0.28); background: linear-gradient(180deg, rgba(200, 166, 106, 0.07), rgba(255,255,255,0.015)); }
     .onboarding-head { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-bottom: 1rem; }
     .onboarding-head h2 { margin: 0 0 0.25rem; font-size: var(--text-lg); font-weight: 600; color: var(--ink); }
     .onboarding-head p { margin: 0; font-size: var(--text-sm); color: var(--ink-3); }
     .onboarding-bar { flex: 1; max-width: 280px; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
-    .onboarding-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #7DD3FC, #0EA5E9); transition: width 0.4s ease; }
+    .onboarding-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #E2C98F, #C8A66A); transition: width 0.4s ease; }
     .onboarding-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .onboarding-steps li { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0.25rem; border-bottom: 1px solid var(--border); }
     .onboarding-steps li:last-child { border-bottom: none; }
@@ -916,8 +916,8 @@
     .onboarding-steps li.done .step-check { background: var(--ok); border-color: var(--ok); color: #06121f; }
     .onboarding-steps li.done .step-label { color: var(--ink-3); text-decoration: line-through; }
     .step-label { font-size: var(--text-md); color: var(--ink-2); flex: 1; }
-    .onboarding-steps li.next { background: linear-gradient(90deg, rgba(14, 165, 233, 0.08), transparent); }
-    .onboarding-steps li.next .step-check { border-color: #0EA5E9; box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.2); }
+    .onboarding-steps li.next { background: linear-gradient(90deg, rgba(200, 166, 106, 0.08), transparent); }
+    .onboarding-steps li.next .step-check { border-color: #C8A66A; box-shadow: 0 0 0 3px rgba(200, 166, 106, 0.2); }
     .step-cta { font-size: var(--text-sm); font-weight: 600; color: var(--accent); text-decoration: none; white-space: nowrap; transition: color 0.15s var(--ease-out); }
     .step-cta:hover { color: var(--ink); }
     .step-cta:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
@@ -1009,7 +1009,7 @@
        the whole info block is the link (the separate Open Project link
        and its slide-over are gone). */
     .workspace-info.p1-open { display: block; text-decoration: none; color: inherit; cursor: pointer; }
-    .workspace-info.p1-open:hover .workspace-name { color: var(--sky); }
+    .workspace-info.p1-open:hover .workspace-name { color: var(--accent); }
     .workspace-featured .quick-nav { margin-top: 0; flex: none; }
     @media (max-width: 640px) { .workspace-featured { flex-direction: column; align-items: flex-start; } }
     .workspace-name { font-size: var(--text-xl); font-weight: 600; color: var(--ink); margin-bottom: 0.5rem; letter-spacing: -0.01em; }

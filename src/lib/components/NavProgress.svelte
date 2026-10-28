@@ -59,8 +59,8 @@
 	}
 	.np-fill {
 		height: 100%;
-		/* --accent is the Sky action color: #7DD3FC dark, sky-600
-		   (#0284C7) light — the prescribed values in both themes. */
+		/* --accent is the Champagne action color: #C8A66A in both
+		   themes — the prescribed value. */
 		background: var(--accent);
 		transform-origin: left;
 		transform: scaleX(0);

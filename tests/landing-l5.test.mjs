@@ -59,7 +59,7 @@ describe('L5 — story band, footer trim, budget lock', () => {
 			'.final { padding: 4.5rem 0 5rem; border-top: 1px solid var(--fx-line); }', // facelift close (2026-10-21 ruling)
 			'.story { padding: 1.1rem 0; }',
 			'.story-head h2 { margin: 0; font-size: clamp(1.9rem, 3vw, 2.3rem); }',
-			'footer { border-top: 1px solid rgba(125, 211, 252, 0.1); padding: 1.5rem 0 1.1rem; }'
+			'footer { border-top: 1px solid rgba(200, 166, 106, 0.1); padding: 1.5rem 0 1.1rem; }'
 		]) assert.ok(page.includes(rule), rule);
 	});
 });

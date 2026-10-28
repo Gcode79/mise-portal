@@ -14,15 +14,15 @@ const home = readFileSync(new URL('../src/routes/+page.svelte', import.meta.url)
 const project = readFileSync(new URL('../src/routes/project/[id]/+page.svelte', import.meta.url), 'utf8');
 const cert = readFileSync(new URL('../src/routes/project/[id]/certificate/[contractId]/+page.svelte', import.meta.url), 'utf8');
 
-describe('VH-1 — one page-title step: Inter 24px/700', () => {
+describe('VH-1 — one page-title step: Montserrat 24px/700', () => {
 	it('dashboard studio title is 24px (was 26)', () => {
 		assert.match(dash, /.da-title \{ margin: 0; font-size: var\(--text-2xl\); font-weight: 700;/);
 	});
 	it("dashboard's second H1 demotes to the section step 20px/600", () => {
 		assert.match(dash, /.welcome-header h1 \{ font-size: var\(--text-xl\); font-weight: 600;/);
 	});
-	it('settings title is Inter 24px/700 (was Georgia 36px)', () => {
-		assert.match(settings, /\.settings-header h1 \{\s*font-family: 'Inter', sans-serif;\s*font-size: var\(--text-2xl\);/);
+	it('settings title is Montserrat 24px/700 (was Georgia 36px)', () => {
+		assert.match(settings, /\.settings-header h1 \{\s*font-family: 'Montserrat', sans-serif;\s*font-size: var\(--text-2xl\);/);
 	});
 	it('login and signup titles are 24px (were 28)', () => {
 		assert.match(login, /\.login-title \{ font-size: var\(--text-2xl\); font-weight: 700;/);
@@ -31,11 +31,11 @@ describe('VH-1 — one page-title step: Inter 24px/700', () => {
 });
 
 describe('VH-2 — homepage eyebrows clear WCAG AA on white', () => {
-	it('the eyebrow color is #0369A1 (5.93:1), not the failing #0284C7 (4.09:1)', () => {
-		assert.match(home, /\.eyebrow \{[^}]*color: #0369A1;/);
+	it('the eyebrow color is the per-theme Champagne token (AA in both themes)', () => {
+		assert.match(home, /\.eyebrow \{[^}]*color: var\(--champ\);/);
 	});
-	it('the shared --cyan token is untouched (buttons/gradients keep it)', () => {
-		assert.match(home, /--cyan: #0284C7;/);
+	it('the shared Champagne tokens replaced cyan/indigo (buttons/gradients keep them)', () => {
+		assert.match(home, /--champ: #9A7B3F;/);
 	});
 });
 

@@ -173,7 +173,7 @@
         padding-top: 3.75rem;
         background: var(--bg);
         color: var(--ink);
-        font-family: 'Inter', -apple-system, sans-serif;
+        font-family: 'Montserrat', -apple-system, sans-serif;
         -webkit-font-smoothing: antialiased;
     }
     .legal-wrap {
@@ -207,7 +207,7 @@
         margin: 0 0 0.75rem;
     }
     h1 {
-        font-family: 'Fraunces', serif;
+        font-family: 'Cormorant Garamond', serif;
         font-size: 2.5rem;
         font-weight: 600;
         letter-spacing: -0.02em;

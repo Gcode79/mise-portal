@@ -75,11 +75,11 @@
         text-transform: uppercase;
         color: var(--accent);
         margin: 0 0 0.75rem;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     h1 {
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         font-size: var(--text-2xl);
         font-weight: 700;
         letter-spacing: -0.02em;
@@ -92,14 +92,14 @@
         color: var(--ink-3);
         line-height: 1.6;
         margin: 0 0 1.5rem;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .fine-print {
         font-size: var(--text-sm);
         color: var(--ink-4);
         margin: 1rem 0 0;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
     }
 
     .btn {
@@ -110,7 +110,7 @@
         border-radius: var(--radius-control);
         font-size: var(--text-md);
         font-weight: 500;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         cursor: pointer;
         border: none;
         text-decoration: none;
@@ -144,7 +144,7 @@
         padding: 0.75rem 1rem;
         border-radius: var(--radius-control);
         font-size: var(--text-md);
-        font-family: 'Inter', sans-serif;
+        font-family: 'Montserrat', sans-serif;
         margin-bottom: 1rem;
         text-align: left;
     }
@@ -160,7 +160,7 @@
        brand color carries the eyebrow + primary action, exactly as the
        portal behind this page does. Flag-off: rules never apply. */
     .invite-page.mirror-on h1 {
-        font-family: 'Inter', -apple-system, sans-serif;
+        font-family: 'Montserrat', -apple-system, sans-serif;
         letter-spacing: -0.03em;
     }
     .invite-page.mirror-on .eyebrow {

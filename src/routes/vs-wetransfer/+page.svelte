@@ -112,7 +112,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.55rem;
-		font-family: 'Fraunces', serif;
+		font-family: 'Cormorant Garamond', serif;
 		font-weight: 600;
 		font-size: var(--text-xl);
 		letter-spacing: -0.01em;
@@ -128,7 +128,7 @@
 		margin: 0 0 1.1rem;
 	}
 	h1 {
-		font-family: 'Fraunces', serif;
+		font-family: 'Cormorant Garamond', serif;
 		font-weight: 500;
 		font-size: clamp(2rem, 5.4vw, 3.2rem);
 		letter-spacing: -0.02em;

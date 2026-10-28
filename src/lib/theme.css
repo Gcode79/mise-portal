@@ -4,34 +4,36 @@
    script); `toggleTheme()` in $lib/theme.js flips it and persists. */
 
 /* Self-hosted brand fonts (variable woff2, same origin — zero external font
-   requests). Latin subsets; weights 100–900 so every surface shares one file. */
+   requests). Latin subsets. The settled brand faces (brand board of record,
+   2026-10-26; implemented 2026-10-27, audit M-1): Cormorant Garamond is the
+   display face (300–700), Montserrat the body/UI face (100–900). */
 @font-face {
-    font-family: 'Inter';
+    font-family: 'Montserrat';
     font-style: normal;
     font-weight: 100 900;
     font-display: swap;
-    src: url('/fonts/inter-normal.woff2') format('woff2');
+    src: url('/fonts/montserrat-normal.woff2') format('woff2');
 }
 @font-face {
-    font-family: 'Fraunces';
-    font-style: normal;
-    font-weight: 100 900;
-    font-display: swap;
-    src: url('/fonts/fraunces-normal.woff2') format('woff2');
-}
-@font-face {
-    font-family: 'Fraunces';
+    font-family: 'Montserrat';
     font-style: italic;
     font-weight: 100 900;
     font-display: swap;
-    src: url('/fonts/fraunces-italic.woff2') format('woff2');
+    src: url('/fonts/montserrat-italic.woff2') format('woff2');
 }
 @font-face {
-    font-family: 'JetBrains Mono';
+    font-family: 'Cormorant Garamond';
     font-style: normal;
-    font-weight: 400 800;
+    font-weight: 300 700;
     font-display: swap;
-    src: url('/fonts/jetbrains-mono.woff2') format('woff2');
+    src: url('/fonts/cormorant-garamond-normal.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'Cormorant Garamond';
+    font-style: italic;
+    font-weight: 300 700;
+    font-display: swap;
+    src: url('/fonts/cormorant-garamond-italic.woff2') format('woff2');
 }
 
 /* Text-inflation guard (2026-10-15): mobile Chrome/Android must not
@@ -41,30 +43,34 @@ html {
     text-size-adjust: 100%;
 }
 
+/* Form controls inherit the brand font (audit m-4, 2026-10-27): the UA
+   default must never leak through inputs, buttons, selects or textareas. */
+input, button, select, textarea { font: inherit; }
+
 :root {
-    --bg: #0a0a0a;
-    --bg-soft: #101010;
-    --bg-raise: #171717;
+    --bg: #111111; /* Midnight — settled brand base (board of record, 2026-10-26) */
+    --bg-soft: #171717;
+    --bg-raise: #1e1e1e;
     --surface: rgba(255, 255, 255, 0.03);
     --surface-2: rgba(255, 255, 255, 0.06);
     --surface-3: rgba(255, 255, 255, 0.1);
     --border: rgba(255, 255, 255, 0.08);
     --border-2: rgba(255, 255, 255, 0.14);
-    --ink: #fafafa;
-    --ink-2: rgba(250, 250, 250, 0.72);
-    --ink-3: rgba(250, 250, 250, 0.55);
+    --ink: #F5F0E6; /* Ivory — settled brand light */
+    --ink-2: rgba(245, 240, 230, 0.72);
+    --ink-3: rgba(245, 240, 230, 0.55);
     /* Q3-1 (cycle 3): alpha raised .38 → .50 — at .38 this token composited
        to ≈3.4:1 on --bg, below the 4.5:1 AA floor for the 11–13px
        informational text that uses it. At .50 it composites to ≈5.2:1 on
        --bg and ≈5.1:1 on --bg-raise. Lawful uses are enumerated in
        tests/board-q2q3-batch.test.mjs; new uses join the enumeration. */
-    --ink-4: rgba(250, 250, 250, 0.5);
+    --ink-4: rgba(245, 240, 230, 0.5);
     --color-scheme: dark;
-    --accent: #7DD3FC;
-    --sky: #7DD3FC; /* brand sky (tab underlines, hovers) — constant across themes */
-    --gold: #D4A546; /* brand gold (logo mark, endcard) — constant across themes */
-    --cream: #f5f2ec; /* hero overlay cream (approved hero mock, 2026-10-15) — constant across themes */
-    --coal: #0a0a0a; /* hero overlay near-black (approved hero mock) — constant across themes */
+    --accent: #C8A66A; /* Champagne — settled brand accent (audit M-2, 2026-10-27) */
+    --gold: #C8A66A; /* Champagne (logo mark, endcard) — constant across themes */
+    --stone: #B8ADA0; /* Warm Stone — settled brand support tone */
+    --cream: #F5F0E6; /* Ivory — hero overlay light (approved hero mock, 2026-10-15) */
+    --coal: #111111; /* Midnight — hero overlay dark (approved hero mock, 2026-10-15) */
     --shadow-soft: 0 0.5rem 2rem rgba(0, 0, 0, 0.5);
     --menu-bg: rgba(24, 24, 27, 0.92);
     /* Premium token layer — the site-wide feel system (set 2026-09-30).
@@ -87,21 +93,21 @@ html {
     --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
     /* Landing facelift tokens (design adoption, 2026-10-21): the preview's
        stacked surface shades + hairline + locked-amber + ledger face.
-       Accent rationing: sky = action only, --fx-amber = locked only,
+       Accent rationing: Champagne = action only, --fx-amber = locked only,
        --ok = paid/success only. */
-    --font-ledger: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    --font-ledger: 'Montserrat', -apple-system, 'Segoe UI', sans-serif;
     --fx-s1: #101311;
     --fx-s2: #151815;
     --fx-s3: #1b1e1b;
     --fx-line: rgba(245, 242, 236, 0.09);
     --fx-amber: #f5b544;
     --fx-amber-line: rgba(245, 181, 68, 0.45);
-    --fx-mut: #a49d8f;
-    --fx-thumb-a: #3d4a63;
-    --fx-thumb-b: #141a26;
-    --fx-thumb-ink: #cfe6ff;
-    --accent-quiet: rgba(125, 211, 252, 0.1);
-    --accent-line: rgba(125, 211, 252, 0.28);
+    --fx-mut: #B8ADA0;
+    --fx-thumb-a: #4a4238;
+    --fx-thumb-b: #171310;
+    --fx-thumb-ink: #F5F0E6;
+    --accent-quiet: rgba(200, 166, 106, 0.1);
+    --accent-line: rgba(200, 166, 106, 0.28);
     --ok: #4ade80;
     --ok-quiet: rgba(74, 222, 128, 0.1);
     --ok-line: rgba(74, 222, 128, 0.28);
@@ -136,27 +142,27 @@ html {
 }
 
 :root[data-theme='light'] {
-    --bg: #ffffff;
-    --bg-soft: #f6f7f9;
-    --bg-raise: #eceef1;
-    --surface: rgba(19, 21, 24, 0.03);
-    --surface-2: rgba(19, 21, 24, 0.055);
-    --surface-3: rgba(19, 21, 24, 0.09);
-    --border: rgba(19, 21, 24, 0.09);
-    --border-2: rgba(19, 21, 24, 0.16);
-    --ink: #141619;
-    --ink-2: rgba(20, 22, 25, 0.72);
-    --ink-3: rgba(20, 22, 25, 0.55);
+    --bg: #F5F0E6; /* Ivory — settled brand light base */
+    --bg-soft: #efe8d8;
+    --bg-raise: #e7ddc8;
+    --surface: rgba(17, 17, 17, 0.03);
+    --surface-2: rgba(17, 17, 17, 0.055);
+    --surface-3: rgba(17, 17, 17, 0.09);
+    --border: rgba(17, 17, 17, 0.09);
+    --border-2: rgba(17, 17, 17, 0.16);
+    --ink: #111111; /* Midnight as ink on Ivory */
+    --ink-2: rgba(17, 17, 17, 0.72);
+    --ink-3: rgba(17, 17, 17, 0.55);
     /* Q3-1 parity: raised .38 → .55 (the light --ink-3 alpha) so the
        faintest text token stays readable on the light ladder too. */
-    --ink-4: rgba(20, 22, 25, 0.55);
+    --ink-4: rgba(17, 17, 17, 0.55);
     --color-scheme: light;
-    --accent: #0284C7;
-    --sky: #7DD3FC;
-    --gold: #D4A546;
-    --cream: #f5f2ec;
-    --coal: #0a0a0a;
-    --shadow-soft: 0 0.5rem 2rem rgba(20, 22, 25, 0.12);
+    --accent: #C8A66A; /* Champagne — settled brand accent */
+    --gold: #C8A66A;
+    --stone: #B8ADA0;
+    --cream: #F5F0E6;
+    --coal: #111111;
+    --shadow-soft: 0 0.5rem 2rem rgba(17, 17, 17, 0.12);
     --menu-bg: rgba(255, 255, 255, 0.94);
     /* Type scale — max 3-4 per screen. Hierarchy via color/opacity, not size.
        13px body (Linear standard), tight tracking on display sizes. */
@@ -177,7 +183,7 @@ html {
     --radius-card: 12px;
     --radius-control: 8px;
     --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.6);
-    --shadow-overlay: 0 12px 32px rgba(20, 22, 25, 0.16), 0 2px 8px rgba(20, 22, 25, 0.1);
+    --shadow-overlay: 0 12px 32px rgba(17, 17, 17, 0.16), 0 2px 8px rgba(17, 17, 17, 0.1);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --dur-press: 120ms;
     --dur-pop: 180ms;
@@ -185,19 +191,19 @@ html {
     --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
     --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
     /* Landing facelift tokens — light counterparts (see dark block). */
-    --font-ledger: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-    --fx-s1: #f4f4f1;
-    --fx-s2: #ececea;
-    --fx-s3: #e1e1dc;
-    --fx-line: rgba(19, 21, 24, 0.1);
+    --font-ledger: 'Montserrat', -apple-system, 'Segoe UI', sans-serif;
+    --fx-s1: #f1ebdd;
+    --fx-s2: #eae1ce;
+    --fx-s3: #e0d4ba;
+    --fx-line: rgba(17, 17, 17, 0.1);
     --fx-amber: #b45309;
     --fx-amber-line: rgba(180, 83, 9, 0.45);
     --fx-mut: #65604f;
-    --fx-thumb-a: #b9c6da;
-    --fx-thumb-b: #dde4ee;
-    --fx-thumb-ink: #33506e;
-    --accent-quiet: rgba(2, 132, 199, 0.08);
-    --accent-line: rgba(2, 132, 199, 0.3);
+    --fx-thumb-a: #c9bba3;
+    --fx-thumb-b: #e7ddc8;
+    --fx-thumb-ink: #4a4238;
+    --accent-quiet: rgba(200, 166, 106, 0.08);
+    --accent-line: rgba(200, 166, 106, 0.3);
     --ok: #16a34a;
     --ok-quiet: rgba(22, 163, 74, 0.08);
     --ok-line: rgba(22, 163, 74, 0.3);
@@ -235,8 +241,8 @@ html {
     }
 }
 
-/* Brand mark theme pairing (logo swap, 2026-10-26): the gold diamond serves
-   dark surfaces, the mono-dark diamond serves light surfaces. Components
+/* Brand mark theme pairing (logo swap, 2026-10-26): the gold M serves
+   dark surfaces, the mono-dark M serves light surfaces. Components
    render both assets with .logo-mark-dark / .logo-mark-light; the theme
    shows exactly one. */
 :root[data-theme='dark'] .logo-mark-light { display: none; }

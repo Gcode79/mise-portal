@@ -2291,7 +2291,7 @@
 	.portal-page {
 		background: var(--bg);
 		min-height: 100vh;
-		font-family: 'Inter', -apple-system, sans-serif;
+		font-family: 'Montserrat', -apple-system, sans-serif;
 		color: var(--ink);
 		position: relative;
 	}
@@ -3112,7 +3112,7 @@
 		font: inherit;
 		font-size: var(--text-sm);
 		font-weight: 600;
-		color: #0369A1;
+		color: #9A7B3F;
 		cursor: pointer;
 	}
 	.contract-doc {
