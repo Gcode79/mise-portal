@@ -70,11 +70,17 @@
 		<h2>The bounty</h2>
 		<ul>
 			<li><strong>200%</strong> of their first monthly payment — whichever plan they choose.</li>
+			<li><strong>30%</strong> of their first annual payment — if they choose an annual plan.</li>
 		</ul>
 		<div class="examples">
 			<div><span>Solo monthly ($29)</span><strong>$58</strong></div>
 			<div><span>Studio monthly ($49)</span><strong>$98</strong></div>
 			<div><span>White-Label monthly ($99)</span><strong>$198</strong></div>
+		</div>
+		<div class="examples">
+			<div><span>Solo annual ($290)</span><strong>$87</strong></div>
+			<div><span>Studio annual ($490)</span><strong>$147</strong></div>
+			<div><span>White-Label annual ($990)</span><strong>$297</strong></div>
 		</div>
 		<p class="fine">One bounty per referred customer, ever. Paid after 60 days of their paid subscription; refunded payments within 30 days are voided.</p>
 	</section>
