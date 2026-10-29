@@ -6,6 +6,9 @@
     // Audit m-3: a signed-out visitor's primary action is Mise home —
     // 'Back to Dashboard' would land them on the sign-in wall, not back
     // anywhere. Signed-in users keep Dashboard as primary.
+    // Register 24 ticket (2026-10-28): the signed-out arm drops the
+    // Dashboard GHOST too — logged out, any dashboard door is a false
+    // door; Mise home is the only action.
     const signedIn = $derived(page.data?.signedIn === true);
     const headline = $derived(
         status === 404 ? 'This page is out of place.'
@@ -36,7 +39,6 @@
                 <a href="/" class="btn-ghost">Mise home</a>
             {:else}
                 <a href="/" class="btn-primary">Mise home</a>
-                <a href="/dashboard" class="btn-ghost">Back to Dashboard</a>
             {/if}
         </div>
     </div>

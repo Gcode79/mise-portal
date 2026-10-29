@@ -55,10 +55,15 @@ describe('m-3 — the 404 primary action follows auth state', () => {
 	it('the root layout load exposes signedIn from locals', () => {
 		assert.match(layoutServer, /signedIn: !!locals\.user/);
 	});
-	it('the error page makes Mise home primary for signed-out visitors, Dashboard for members', () => {
+	it('the error page makes Mise home the only door for signed-out visitors, Dashboard primary for members', () => {
 		assert.match(errorPage, /page\.data\?\.signedIn === true/);
+		const signedInArm = errorPage.split('{:else}')[0] ?? '';
+		assert.match(signedInArm, /<a href="\/dashboard" class="btn-primary">Back to Dashboard<\/a>/);
 		const signedOutArm = errorPage.split('{:else}')[1] ?? '';
 		assert.match(signedOutArm, /<a href="\/" class="btn-primary">Mise home<\/a>/);
+		// Register 24 ticket (2026-10-28): logged out, NO dashboard door
+		// at all — the ghost button was a false door to the sign-in wall.
+		assert.doesNotMatch(signedOutArm, /\/dashboard/);
 	});
 });
 
