@@ -230,6 +230,58 @@
 		}
 	</script>
 	{@html `<script type="application/ld+json">${softwareAppLd}</script>`}
+	<!--
+		Critical-path hero geometry (Register 24 load-state ticket, 2026-10-28).
+		The hero's safe layout used to exist only after this page's CSS chunk
+		arrived: on a slow path the browser paints the streamed HTML with no
+		styles applied, and the hero eyebrow landed inside the topnav band,
+		under the brand lockup (measured mid-load at y=88 against a settled
+		y=237; an earlier paint sits higher still). The rules below mirror the
+		geometry of this page's own stylesheet — the reset, the nav, the hero
+		box, the centered copy block, and the type metrics that set the copy
+		block's height — so the FIRST paint already holds the clearance, and
+		the late stylesheet changes nothing geometrically when it lands.
+		Token-driven colors are pinned to their settled values (the hero is
+		Midnight in both themes). If the component styles change geometry,
+		change these to match.
+	-->
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		:root[data-theme='dark'] .logo-mark-light { display: none; }
+		:root[data-theme='light'] .logo-mark-dark { display: none; }
+		:root[data-theme='light'] .logo-mark-light { display: inline-block; }
+		nav.topnav { position: absolute; top: 0; left: 0; right: 0; z-index: 50; color: #F5F0E6; }
+		nav.topnav .wrap { max-width: none; padding: 0 2.5rem; }
+		.nav-in { display: flex; align-items: center; justify-content: space-between; padding: 0.9rem 0; }
+		.brand { display: flex; align-items: center; gap: 0.7rem; }
+		.brand img { width: 34px; height: 34px; display: block; }
+		.brand span { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 1.35rem; line-height: 1.6; }
+		.links { display: flex; gap: 2rem; align-items: center; }
+		.links a:not(.btn) { font-size: 0.92rem; }
+		.btn { display: inline-flex; align-items: center; justify-content: center; font-size: 0.95rem; padding: 0.8rem 1.7rem; }
+		.btn-sm { padding: 0.55rem 1.2rem; font-size: 0.88rem; }
+		.theme-toggle { display: inline-flex; width: 2.1rem; height: 2.1rem; flex-shrink: 0; }
+		.hero { position: relative; height: 96vh; min-height: 760px; overflow: hidden; background: #111111; line-height: 1.6; }
+		.hero .wrap { max-width: none; padding: 0; }
+		.hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.22) translateX(11%); }
+		.hero-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(17, 17, 17, 0.78) 0, rgba(17, 17, 17, 0.42) 52px, rgba(17, 17, 17, 0) 118px), linear-gradient(90deg, rgba(17, 17, 17, 0.78) 0%, rgba(17, 17, 17, 0.55) 34%, rgba(17, 17, 17, 0) 62%); }
+		.hero-wrap { position: relative; z-index: 2; height: 100%; }
+		.hero-copy { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); max-width: 620px; }
+		.hero-copy .eyebrow { display: inline-block; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.28em; margin-bottom: 1.5rem; }
+		.hero-copy h1 { font-family: 'Cormorant Garamond', serif; font-size: clamp(2.75rem, 5vw, 4rem); line-height: 1.08; letter-spacing: -0.025em; font-weight: 500; }
+		.hero-sub { font-size: 1.1875rem; line-height: 1.55; margin-top: 1.5rem; max-width: 520px; }
+		.hero-copy .cta-row { display: flex; gap: 1rem; flex-wrap: wrap; margin: 2rem 0 0; }
+		.hero-cta-pri, .hero-cta-sec { padding: 0.875rem 1.75rem; font-size: 1.03rem; }
+		.hero-micro { font-size: 0.875rem; margin-top: 1.25rem; }
+		@media (max-width: 860px) {
+			nav.topnav .wrap { padding: 0 1rem; }
+			.hero-copy { left: 1rem; right: 1rem; }
+		}
+		@media (max-width: 389px) {
+			.hero-copy { top: 0; bottom: 0; transform: none; display: flex; flex-direction: column; justify-content: center; justify-content: safe center; padding-top: 5rem; }
+			.hero-copy h1 { font-size: clamp(1.375rem, 11.3vw, 2.75rem); }
+		}
+	</style>
 	<script type="application/ld+json">
 	{
 	  "@context": "https://schema.org",

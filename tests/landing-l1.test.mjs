@@ -59,3 +59,21 @@ describe('landing L1 — bindings preserved (audit inventory)', () => {
 		assert.ok(home.includes('/videos/mise-vault-loop.mp4'));
 	});
 });
+
+describe('landing — critical-path hero geometry (Register 24 load-state ticket, 2026-10-28)', () => {
+	// The clearance between the absolute topnav and the hero's first line
+	// must hold in the INITIAL layout, before the page CSS chunk arrives:
+	// an inline <style> in <svelte:head> mirrors the geometry of the
+	// component styles. Without it, a slow first paint sets the eyebrow
+	// inside the nav band (measured y=88 mid-load vs y=237 settled).
+	const head = home.slice(home.indexOf('<svelte:head>'), home.indexOf('</svelte:head>'));
+	it('the head carries the critical geometry block', () => {
+		assert.match(head, /<style>/);
+		assert.match(head, /nav\.topnav \{ position: absolute; top: 0; left: 0; right: 0; z-index: 50;/);
+		assert.match(head, /\.hero \{ position: relative; height: 96vh; min-height: 760px; overflow: hidden;/);
+		assert.match(head, /\.hero-copy \{ position: absolute; left: 40px; top: 50%; transform: translateY\(-50%\); max-width: 620px; \}/);
+	});
+	it('the narrow floor rides along: the <=389px copy floor is mirrored', () => {
+		assert.match(head, /@media \(max-width: 389px\) \{\s*\n\s*\.hero-copy \{ top: 0; bottom: 0; transform: none; display: flex; flex-direction: column; justify-content: center; justify-content: safe center; padding-top: 5rem; \}/);
+	});
+});
