@@ -896,12 +896,37 @@
 	<div class="portal-inner mirror-fluid">
 	{#if data.error}
 		<p class="error-text">{data.error}</p>
+	{:else if data.supportGate}
+		<div class="suspended-wall">
+			<h1 class="project-title">Support view</h1>
+			{#if data.supportGate.toggleOn}
+				<p class="project-sub">You're signed in as Mise admin. To open {data.supportGate.studioName}'s project, start a read-only support session. The studio sees the session — with your reason — in their access log, and nothing in the project can be changed while you view it.</p>
+				<form method="POST" action="?/enterSupportView" class="support-enter-form">
+					<label class="field">
+						Reason / ticket ID
+						<input name="reason" required minlength="10" class="input" placeholder="Why are you opening this project?" />
+					</label>
+					{#if form?.supportError}<p class="error-text">{form.supportError}</p>{/if}
+					<button type="submit" class="btn-dark">Enter Support View</button>
+				</form>
+			{:else}
+				<p class="project-sub">{data.supportGate.studioName} has not enabled support access, so this project can't be opened from the admin seat. They can turn it on in Settings, under Security.</p>
+			{/if}
+		</div>
 	{:else if data.suspended}
 		<div class="suspended-wall">
 			<h1 class="project-title">Access suspended</h1>
 			<p class="project-sub">{data.projectName} is currently on hold. Please contact your studio to restore access.</p>
 		</div>
 	{:else}
+	{#if data.supportView}
+		<div class="support-banner" role="status">
+			<span>Viewing {data.supportStudioName} · Read-Only Support Session</span>
+			<form method="POST" action="?/exitSupportView">
+				<button type="submit" class="support-exit">Exit</button>
+			</form>
+		</div>
+	{/if}
 	<header class="portal-header" class:client-header={isClientViewer}>
 		<div class="brand-row">
 			{#if brand.logoUrl}
@@ -1370,9 +1395,13 @@
 		{/if}
 
 		{#if (data.vaultFiles ?? []).length === 0}
-			<p class="muted-sm">{#if isClientViewer}No files yet. Files your studio shares with you appear here — they unlock as soon as their invoice is paid.{:else}Your vault is empty. Upload deliverables to share them with your client — files stay locked until their invoice is paid.{/if}</p>
-			{#if !isClientViewer && data.canIssueInvoice}
-				<label class="btn-dark btn-sm" for="fv-file">Upload to vault</label>
+			{#if data.vaultLoadFailed}
+				<p class="muted-sm">The vault could not load just now — this is not an empty vault. Reload the page to try again.</p>
+			{:else}
+				<p class="muted-sm">{#if isClientViewer}No files yet. Files your studio shares with you appear here — they unlock as soon as their invoice is paid.{:else}Your vault is empty. Upload deliverables to share them with your client — files stay locked until their invoice is paid.{/if}</p>
+				{#if !isClientViewer && data.canIssueInvoice}
+					<label class="btn-dark btn-sm" for="fv-file">Upload to vault</label>
+				{/if}
 			{/if}
 		{:else}
 			<ul class="file-list">
@@ -2307,6 +2336,36 @@
 </div>
 
 <style>
+	/* Support banner (Ruling 2): a Champagne-tinted strip mixed from
+	   theme tokens (no raw hexes — the board ratchet), so the session
+	   state reads as a platform element in both themes. */
+	.support-banner {
+		position: sticky;
+		top: 0;
+		z-index: 60;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.6rem 1rem;
+		margin-bottom: 1rem;
+		background: color-mix(in srgb, var(--gold) 18%, var(--bg));
+		color: var(--ink);
+		border-bottom: 2px solid var(--gold);
+		font-size: var(--text-sm);
+		font-weight: 600;
+	}
+	.support-banner form { margin: 0; }
+	.support-exit {
+		background: transparent;
+		color: var(--ink);
+		border: 1px solid var(--gold);
+		border-radius: 999px;
+		padding: 0.25rem 0.9rem;
+		font: inherit;
+		cursor: pointer;
+	}
+	.support-enter-form { display: grid; gap: 0.75rem; max-width: 30rem; margin-top: 1rem; text-align: left; }
 	.portal-page {
 		background: var(--bg);
 		min-height: 100vh;

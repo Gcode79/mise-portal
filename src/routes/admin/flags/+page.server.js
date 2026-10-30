@@ -3,6 +3,7 @@
 import { fail } from '@sveltejs/kit';
 import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { logAdminAction } from '$lib/adminAudit.js';
 import { FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND, FLAG_QUICKBOOKS_SYNC, FLAG_ZAPIER_API } from '$lib/features.js';
 
 const FLAGS = [
@@ -42,6 +43,11 @@ export const actions = {
 			.eq('key', key);
 		if (error) return fail(500, { error: 'Could not flip the flag. Try again.' });
 		console.log(`feature flag ${key} -> ${next ? 'ON' : 'OFF'}`);
+		await logAdminAction(admin, {
+			adminId: locals.user?.id,
+			action: 'Flag toggled',
+			target: `${key} -> ${next ? 'ON' : 'OFF'}`
+		});
 		return { ok: true };
 	}
 };

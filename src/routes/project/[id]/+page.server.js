@@ -7,6 +7,7 @@ import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices, annotateInvoic
 import { createRetainer, pauseRetainer, resumeRetainer, cancelRetainer } from '$lib/retainers.js';
 import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
 import { resolveBrandColor } from '$lib/brandColor.js';
+import { createSupportSession, endActiveSupportSession } from '$lib/supportAccess.js';
 import {
 	createContract,
 	sendContract,
@@ -136,6 +137,18 @@ export const load = async ({ params, cookies, locals }) => {
 	// entitlement itself so a policy regression cannot expose other tenants.
 	const access = await canAccessProject(supabase, locals.user, project);
 	if (!access.allowed) {
+		// Support gate (Ruling 2): an admin opening another studio's
+		// project without opt-in or a live session gets the entry gate —
+		// no project data renders in this state.
+		if (access.supportGate) {
+			return {
+				project: null,
+				deliverable: null,
+				vaultFiles: [],
+				milestones: [],
+				supportGate: access.supportGate
+			};
+		}
 		// Render in-portal (not a bare error page) and name the signed-in
 		// identity: the usual cause is the client signing in with a different
 		// address than the studio has on file. The expected address is never
@@ -176,6 +189,7 @@ export const load = async ({ params, cookies, locals }) => {
 	let canManageProject = false;
 	let canDestructive = false;
 	/** @type {any[]} */ let vaultRows = [];
+	let vaultLoadFailed = false;
 	/** @type {any[]} */ let milestoneRows = [];
 	/** @type {any[]} */ let invoiceRows = [];
 	/** @type {string | null} */ let studioName = null;
@@ -238,6 +252,7 @@ export const load = async ({ params, cookies, locals }) => {
 				vaultRows = (data || []).map(/** @param {any} r */ (r) => ({ ...r, milestone_id: null }));
 			} else if (withMs.error) {
 				console.error('project vault files load failed:', withMs.error);
+				vaultLoadFailed = true;
 			} else {
 				vaultRows = withMs.data || [];
 			}
@@ -524,6 +539,10 @@ export const load = async ({ params, cookies, locals }) => {
 		vaultFiles: vaultRows || [],
 		milestones: milestoneRows || [],
 		vaultRole: access.role,
+		supportView: access.supportView ?? false,
+		supportStudioName: access.studioName ?? null,
+		supportSessionExpiresAt: access.supportSession?.expiresAt ?? null,
+		vaultLoadFailed,
 		// MSG-1: the Messages thread's own-detection compares
 		// msg.sender_id === data.userId. The messages API stamps
 		// sender_id from locals.user.id — the load must surface the
@@ -671,6 +690,38 @@ async function p2SubscriptionGate(supabase, locals) {
 }
 
 export const actions = {
+	// ── Support view (Ruling 2): the admin-side entry + exit. Entry
+	// writes the support_sessions row that unlocks the read-only
+	// guard; exit ends it. The session helpers re-verify the studio's
+	// toggle and the reason server-side — the gate form is not trusted.
+	enterSupportView: async ({ request, params, cookies, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Not signed in.', supportError: 'Not signed in.' });
+		if (locals.user.role !== 'admin') return fail(403, { error: 'Support view is an admin path.', supportError: 'Support view is an admin path.' });
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project) return fail(404, { error: 'Project not found.', supportError: 'Project not found.' });
+		const formData = await request.formData();
+		const res = await createSupportSession(getAdminClient(), {
+			adminId: locals.user.id,
+			agencyId: project.agency_id,
+			reason: formData.get('reason')
+		});
+		if ('error' in res) return fail(400, { error: res.error, supportError: res.error });
+		throw redirect(303, `/project/${params.id}`);
+	},
+
+	exitSupportView: async ({ params, cookies, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Not signed in.' });
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (project) {
+			await endActiveSupportSession(getAdminClient(), {
+				adminId: locals.user.id,
+				agencyId: project.agency_id
+			});
+		}
+		throw redirect(303, '/admin');
+	},
 	// ── P1: management actions homed from the legacy project view ──────
 	// Semantics mirror dashboard/[id] and its settings route (same gate,
 	// same writes, same activity records). Only the landing targets

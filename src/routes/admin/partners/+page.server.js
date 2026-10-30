@@ -4,6 +4,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { logAdminAction } from '$lib/adminAudit.js';
 import { isFeatureEnabled, FLAG_MISE_PARTNERS } from '$lib/features.js';
 
 /** @type {import('./$types').PageServerLoad} */
@@ -58,6 +59,11 @@ export const actions = {
 			.eq('id', id)
 			.eq('status', 'pending');
 		if (uErr) return fail(500, { error: 'Could not update. Try again.' });
+		await logAdminAction(admin, {
+			adminId: locals.user?.id,
+			action: 'Partner payout marked paid',
+			target: `attribution ${id}`
+		});
 		return { ok: true };
 	}
 };

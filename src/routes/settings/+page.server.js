@@ -3,6 +3,7 @@ import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { resolveSubscriptionPlan, subscriptionComped } from '$lib/stripePlans.js';
+import { supportSessionDurationLabel, isSessionLive } from '$lib/supportAccess.js';
 import { validatePlanChange, assertSubscriptionChangeable, pendingScheduleId, subscriptionPeriodEnd, formatBillingDate, buildImmediateUpdateParams, buildDowngradeScheduleParams, downgradeMetadata, planChangeMessage, PRORATION_EXPLAINER } from '$lib/planChange.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
@@ -297,6 +298,39 @@ export const load = async ({ locals }) => {
 		pendingPlan: subscription?.metadata?.pending_plan || null
 	};
 
+	// Support access (Ruling 2): the studio's opt-in toggle state + their
+	// Support Access Log. support_sessions is service_role-only; the read
+	// is scoped to this studio's id, so a studio only ever sees its own
+	// sessions. Best-effort like the usage block — a failure leaves the
+	// panel at its defaults rather than failing Settings.
+	/** @type {{ allowed: boolean, sessions: Array<{ startedAt: string, reason: string, duration: string, live: boolean }> }} */
+	let supportAccess = { allowed: false, sessions: [] };
+	try {
+		const admin = getAdminClient();
+		const { data: me } = await admin.from('users').select('allow_support_access').eq('id', user.id).maybeSingle();
+		const { data: sess } = await admin
+			.from('support_sessions')
+			.select('started_at, reason, expires_at, ended_at')
+			.eq('agency_id', user.id)
+			.order('started_at', { ascending: false })
+			.limit(50);
+		supportAccess = {
+			allowed: me?.allow_support_access === true,
+			sessions: (sess ?? []).map(
+				/** @param {{ started_at: string, reason: string, expires_at: string, ended_at: string | null }} s */
+				(s) => ({
+					startedAt: s.started_at,
+					reason: s.reason,
+					duration: supportSessionDurationLabel(s),
+					live: isSessionLive(s)
+				})
+			)
+		};
+	} catch (e) {
+		console.error('support access load failed:', e);
+	}
+
+
 	return {
 		user,
 		role,
@@ -323,6 +357,7 @@ export const load = async ({ locals }) => {
 		prorationExplainer: PRORATION_EXPLAINER,
 		currentPlan,
 		membership,
+		supportAccess,
 		usage,
 		connectState,
 		branding,
@@ -441,6 +476,24 @@ async function getPlanChangeContext(locals, requestedPlan) {
 
 /** @type {import('./$types').Actions} */
 export const actions = {
+	updateSupportAccess: async ({ request, locals }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const role = await getUserRole(locals.supabase, locals.user);
+		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
+		const formData = await request.formData();
+		const allowed = formData.get('allow_support_access') === 'on';
+		const admin = getAdminClient();
+		const { error } = await admin
+			.from('users')
+			.update({ allow_support_access: allowed })
+			.eq('id', locals.user.id);
+		if (error) {
+			console.error('support access toggle failed:', error);
+			return fail(500, { error: 'Could not save the support access setting.', supportAccess: true });
+		}
+		return { supportAccessSaved: true };
+	},
+
 	updateBranding: async ({ request, locals }) => {
 		if (!locals.user) throw redirect(303, '/login');
 		const role = await getUserRole(locals.supabase, locals.user);

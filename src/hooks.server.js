@@ -3,6 +3,7 @@ import { redirect, isRedirect } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { resolveTenantByHost } from '$lib/studioDomains.js';
+import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 
 /** @type {import('@sveltejs/kit').Handle} */
 export async function handle({ event, resolve }) {
@@ -80,6 +81,54 @@ export async function handle({ event, resolve }) {
 		// in the log.
 		if (isRedirect(authError)) throw authError;
 		console.error('Auth session lookup failed:', authError);
+	}
+
+	// Support-view mutation block (Ruling 2, 2026-10-29): while an
+	// admin holds a LIVE support session for a studio, every non-GET
+	// request against that studio's project-keyed routes is refused
+	// server-side with the B1 string — read-only is enforced here, not
+	// by hiding buttons. The Enter/Exit actions are exempt (they start
+	// and end sessions). The admin's own projects never match (agency
+	// match), and without a live session an admin cannot be on the
+	// route at all (canAccessProject gates the render).
+	if (sessionUser && sessionUser.role === 'admin' && event.request.method !== 'GET') {
+		const path = event.url.pathname;
+		const projectKeyed =
+			path.startsWith('/project/') ||
+			path.startsWith('/dashboard/') ||
+			path.startsWith('/vault/') ||
+			path.startsWith('/api/projects/');
+		const isSessionAction = [...event.url.searchParams.keys()].some(
+			(k) => k === '/enterSupportView' || k === '/exitSupportView'
+		);
+		if (projectKeyed && !isSessionAction) {
+			try {
+				const pid = event.params?.id ?? event.params?.projectId;
+				if (pid) {
+					const admin = getAdminClient();
+					const { data: proj } = await admin
+						.from('projects')
+						.select('agency_id')
+						.eq('id', pid)
+						.maybeSingle();
+					if (proj?.agency_id && proj.agency_id !== sessionUser.id) {
+						const { data: sess } = await admin
+							.from('support_sessions')
+							.select('id')
+							.eq('admin_user_id', sessionUser.id)
+							.eq('agency_id', proj.agency_id)
+							.is('ended_at', null)
+							.gt('expires_at', new Date().toISOString())
+							.limit(1);
+						if (sess && sess.length > 0) {
+							return new Response(SUPPORT_VIEW_BLOCK_REASON, { status: 403 });
+						}
+					}
+				}
+			} catch (e) {
+				console.error('support-view mutation block failed:', e);
+			}
+		}
 	}
 
     // Auth guard is active for protected routes

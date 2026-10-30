@@ -1034,6 +1034,46 @@
                 <span class="info-label">Environment</span>
                 <span class="info-value">Production</span>
             </div>
+
+            <div class="support-block">
+                <h3>Mise Support access</h3>
+                <p class="panel-lede">
+                    When this is on, Mise Support can start a read-only support session on your
+                    projects. Every session needs a stated reason, lasts at most 30 minutes, and
+                    is recorded in the log below. Support can look — never change or delete your
+                    work — in a session.
+                </p>
+                <form method="POST" action="?/updateSupportAccess" class="support-toggle-form">
+                    <label class="support-toggle">
+                        <input type="checkbox" name="allow_support_access" checked={data.supportAccess?.allowed} />
+                        <span>Allow Mise Support access</span>
+                    </label>
+                    <button type="submit" class="btn-dark btn-sm">Save</button>
+                    {#if form?.supportAccessSaved}<span class="form-success">Saved.</span>{/if}
+                    {#if form?.supportAccess && form?.error}<span class="form-error">{form.error}</span>{/if}
+                </form>
+
+                <h3>Support Access Log</h3>
+                {#if (data.supportAccess?.sessions ?? []).length === 0}
+                    <p>Zero support access sessions recorded.</p>
+                {:else}
+                    <table class="support-log">
+                        <thead>
+                            <tr><th>Timestamp</th><th>Actor</th><th>Reason / Ticket ID</th><th>Duration</th></tr>
+                        </thead>
+                        <tbody>
+                            {#each data.supportAccess?.sessions ?? [] as s}
+                                <tr>
+                                    <td>{new Date(s.startedAt).toLocaleString()}</td>
+                                    <td>Mise Support</td>
+                                    <td>{s.reason}</td>
+                                    <td>{s.duration}</td>
+                                </tr>
+                            {/each}
+                        </tbody>
+                    </table>
+                {/if}
+            </div>
         </section>
 
         <section class="panel danger-zone" aria-label="Delete account">
@@ -1726,6 +1766,11 @@
         color: var(--ink);
     }
 
+    .support-block { margin-top: 1.5rem; display: grid; gap: 0.75rem; }
+    .support-toggle-form { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+    .support-toggle { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+    .support-log { border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
+    .support-log th, .support-log td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--ink-4); }
     .info-row {
         display: flex;
         justify-content: space-between;

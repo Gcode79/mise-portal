@@ -9,6 +9,7 @@
 // project. Both of those routes now call canAccessProject() so the rule is
 // defined once.
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from './roles.js';
+import { findActiveSupportSession } from './supportAccess.js';
 // NOTE: supabaseAdmin.js is imported lazily inside the functions that need
 // it — a static import would pull serverEnv.js -> $app/server, which does
 // not resolve outside SvelteKit (and breaks node --test).
@@ -140,18 +141,75 @@ export function formatBytes(bytes) {
  * client           -> only when their email matches project.client_email
  * anything else    -> denied
  *
- * @returns {Promise<{allowed: boolean, role: string|null, reason: string}>}
+ * @returns {Promise<{allowed: boolean, role: string|null, reason: string, supportView?: boolean, supportGate?: { agencyId: string, studioName: string, toggleOn: boolean }, supportSession?: { id: string, expiresAt: string }, studioName?: string}>}
  */
 /**
  * @param {any} supabase @param {any} user @param {any} project
- * @returns {Promise<{allowed: boolean, role: string|null, reason: string}>}
+ * @returns {Promise<{allowed: boolean, role: string|null, reason: string, supportView?: boolean, supportGate?: { agencyId: string, studioName: string, toggleOn: boolean }, supportSession?: { id: string, expiresAt: string }, studioName?: string}>}
  */
 export async function canAccessProject(supabase, user, project) {
 	if (!user) return { allowed: false, role: null, reason: 'Not signed in.' };
 	if (!project) return { allowed: false, role: null, reason: 'Project not found.' };
 
 	const role = await getUserRole(supabase, user);
-	if (role === ROLE_ADMIN) return { allowed: true, role, reason: 'admin' };
+	if (role === ROLE_ADMIN) {
+		// Mode A (Oct 15 model) is untouched: inside the admin's OWN
+		// workspace (projects carrying the admin's id as agency_id) the
+		// admin keeps full working controls.
+		if (project.agency_id === user.id) return { allowed: true, role, reason: 'admin' };
+		// Support view (Ruling 2 + Architecture Addendum, 2026-10-29):
+		// another studio's project renders for an admin only when the
+		// studio opted in (allow_support_access) AND a live
+		// support_sessions row exists for this (admin, agency) pair.
+		// Without both, the verdict carries a supportGate so the route
+		// renders the entry gate instead of project data. With both,
+		// access is READ-ONLY: supportView rides the verdict and the
+		// mutation gates (canManageVault, the hooks-level block, the
+		// owner-only destructive predicates) refuse every write.
+		try {
+			const { getAdminClient } = await import('./supabaseAdmin.js');
+			const admin = getAdminClient();
+			const { data: studio } = await admin
+				.from('users')
+				.select('allow_support_access, studio_name, email')
+				.eq('id', project.agency_id)
+				.maybeSingle();
+			const studioName = studio?.studio_name || studio?.email || 'this studio';
+			if (!studio?.allow_support_access) {
+				return {
+					allowed: false,
+					role,
+					reason: 'support access off',
+					supportGate: { agencyId: project.agency_id, studioName, toggleOn: false }
+				};
+			}
+			const session = await findActiveSupportSession(admin, user.id, project.agency_id);
+			if (!session) {
+				return {
+					allowed: false,
+					role,
+					reason: 'support session required',
+					supportGate: { agencyId: project.agency_id, studioName, toggleOn: true }
+				};
+			}
+			return {
+				allowed: true,
+				role,
+				reason: 'support view',
+				supportView: true,
+				supportSession: { id: session.id, expiresAt: session.expires_at },
+				studioName
+			};
+		} catch (e) {
+			console.error('support access check failed:', e);
+			return {
+				allowed: false,
+				role,
+				reason: 'support check failed',
+				supportGate: { agencyId: project.agency_id, studioName: 'this studio', toggleOn: false }
+			};
+		}
+	}
 	if (role === ROLE_AGENCY && project.agency_id === user.id) {
 		return { allowed: true, role, reason: 'owning agency' };
 	}
@@ -185,9 +243,19 @@ export async function canAccessProject(supabase, user, project) {
 }
 
 /** True when the caller may manage the vault (upload / release). */
-/** @param {{allowed: boolean, role: string|null, reason: string}} access */
+/** @param {{allowed: boolean, role: string|null, reason: string, supportView?: boolean}} access */
 export function canManageVault(access) {
-	return access.allowed && (access.role === ROLE_ADMIN || access.role === ROLE_AGENCY);
+	// Support view is read-only: a supportView verdict never manages.
+	return access.allowed && !access.supportView && (access.role === ROLE_ADMIN || access.role === ROLE_AGENCY);
+}
+
+/**
+ * Whether this access verdict is a read-only support view.
+ * @param {any} access a canAccessProject verdict
+ * @returns {boolean}
+ */
+export function isSupportView(access) {
+	return !!access?.supportView;
 }
 
 /**
@@ -235,7 +303,23 @@ export async function loadProjectForUser(supabase, user, projectId, adminOverrid
 			.eq('project_id', projectId)
 			.eq('user_id', user.id)
 			.maybeSingle();
-		if (!membership) return { project: null, viaMemberFallback: false };
+		if (!membership) {
+			// Admin leg: an admin's user-scoped read finds only its own
+			// projects, but support view needs the studio's project ROW
+			// loaded so canAccessProject can render its verdict (gate or
+			// read-only view). Loading is not entitlement — the access
+			// check still decides, and its denial branches return no
+			// project data to the client.
+			const role = await getUserRole(supabase, user);
+			if (role !== ROLE_ADMIN) return { project: null, viaMemberFallback: false };
+			const { data: adminProj, error: adminErr } = await admin
+				.from('projects')
+				.select('*')
+				.eq('id', projectId)
+				.single();
+			if (adminErr || !adminProj) return { project: null, viaMemberFallback: false };
+			return { project: adminProj, viaMemberFallback: true };
+		}
 		const { data: proj, error: projErr } = await admin
 			.from('projects')
 			.select('*')
