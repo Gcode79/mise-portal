@@ -441,8 +441,6 @@
                                                 <span class="plan-option-tag">Current plan</span>
                                             {:else if m.pendingPlan === key}
                                                 <span class="plan-option-tag">Starts {billingDate}</span>
-                                            {:else if !selectable}
-                                                <span class="plan-option-note">Coming soon — join the waitlist</span>
                                             {:else if delta > 0}
                                                 <span class="plan-option-delta tnum">+${delta}/mo</span>
                                             {:else}
@@ -1318,12 +1316,6 @@
 
     .plan-option.disabled:hover {
         border-color: var(--border-2);
-    }
-
-    .plan-option-note {
-        font-size: var(--text-sm);
-        color: var(--ink-3);
-        margin-top: 0.25rem;
     }
 
     .plan-change-step {

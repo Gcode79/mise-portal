@@ -2,6 +2,7 @@
     import { enhance } from '$app/forms';
     import { onMount } from 'svelte';
     import { inkForBrand } from '$lib/contrast.js';
+    import { DEFAULT_TTL_DAYS, DEFAULT_MAX_USES } from '$lib/invites.js';
     import NavBar from '$lib/components/NavBar.svelte';
     import { slideOver } from '$lib/slideover.svelte.js';
     import { milestoneStanding as milestoneStandingPure } from '$lib/standing.js';
@@ -263,7 +264,7 @@
                 </div>
                 <p class="invite-lede">
                     Share a link — no email needed. The client signs in and joins this project.
-                    Links expire after 14 days and allow up to 5 joins.
+                    Links expire after {DEFAULT_TTL_DAYS} days and allow up to {DEFAULT_MAX_USES} joins.
                 </p>
 
                 {#if inviteError}

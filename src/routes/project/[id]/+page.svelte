@@ -7,6 +7,7 @@
 	let { data, form } = $props();
 
 	import { inkForBrand } from '$lib/contrast.js';
+	import { DEFAULT_TTL_DAYS, DEFAULT_MAX_USES } from '$lib/invites.js';
 	import { timeAgo } from '$lib/standing.js';
 	import { invalidateAll } from '$app/navigation';
 	import { getClientActionState, getMirrorTabs, isMirrorPanelTab } from '$lib/clientPortal.js';
@@ -1112,7 +1113,7 @@
 						<button type="button" class="mirror-link" onclick={p1CreateInvite} disabled={p1InviteBusy}>{p1InviteBusy ? 'Creating…' : 'New invite link'}</button>
 					</div>
 					<div class="p1-body">
-						<p class="p1-lede">Share a link — no email needed. The client signs in and joins this project. Links expire after 14 days and allow up to 5 joins.</p>
+						<p class="p1-lede">Share a link — no email needed. The client signs in and joins this project. Links expire after {DEFAULT_TTL_DAYS} days and allow up to {DEFAULT_MAX_USES} joins.</p>
 						{#if p1InviteError}<p class="p1-error">{p1InviteError}</p>{/if}
 						{#if p1InviteUrl}
 							<div class="p1-new">

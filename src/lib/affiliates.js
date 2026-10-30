@@ -10,6 +10,8 @@
 // (UNIQUE on affiliate_attributions.user_id makes redeliveries no-ops).
 // Paid after 60 retained paid days; 30-day clawback on refunds/chargebacks.
 
+export const BOUNTY_MONTHLY_PCT = 200;
+export const BOUNTY_ANNUAL_PCT = 30;
 export const REF_COOKIE_NAME = 'mise_ref';
 export const REF_COOKIE_DAYS = 90;
 export const PAYOUT_QUALIFY_DAYS = 60;
@@ -78,8 +80,8 @@ export async function findAffiliateByCode(admin, code) {
  */
 export function commissionForAttribution(amountCents, interval) {
 	if (!Number.isFinite(amountCents) || amountCents <= 0) return 0;
-	if (interval === 'year') return Math.round(amountCents * 0.3);
-	return amountCents * 2;
+	if (interval === 'year') return Math.round(amountCents * (BOUNTY_ANNUAL_PCT / 100));
+	return amountCents * (BOUNTY_MONTHLY_PCT / 100);
 }
 
 /**

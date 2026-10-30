@@ -12,8 +12,8 @@
 //     Workers, Node, and the browser alike.
 
 const TOKEN_BYTES = 32;
-const DEFAULT_TTL_DAYS = 14;
-const DEFAULT_MAX_USES = 5;
+export const DEFAULT_TTL_DAYS = 14;
+export const DEFAULT_MAX_USES = 5;
 
 /** @param {Uint8Array} bytes */
 function base64url(bytes) {
