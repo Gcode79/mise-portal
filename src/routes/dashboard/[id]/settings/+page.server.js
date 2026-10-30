@@ -3,6 +3,7 @@ import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { validateProjectDeletion } from '$lib/projectDeletion.js';
 import { canRunDestructiveControls, SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
+import { resolveBrandColor } from '$lib/brandColor.js';
 import { sweepStorageCleanup } from '$lib/storageCleanup.js';
 
 export const load = async ({ params, locals: { supabase, user } }) => {
@@ -36,7 +37,9 @@ export const actions = {
         // lowercase) — a mixed-case value here would silently revoke the
         // client's portal access.
         const client_email = (formData.get('client_email') || '').toString().trim().toLowerCase() || null;
-        const brand_color = formData.get('brand_color') || '#171717';
+        const brand = resolveBrandColor(formData, '#171717');
+        if (brand.error) return fail(400, { error: brand.error });
+        const brand_color = brand.color;
         const logo_url = formData.get('logo_url') || null;
         const booking_url = (formData.get('booking_url') || '').toString().trim() || null;
         if (booking_url) {

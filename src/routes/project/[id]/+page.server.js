@@ -6,6 +6,7 @@ import { canAccessProject, canManageVault, isClientSuspended, loadProjectForUser
 import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices, annotateInvoicePaymentStates, resendInvoice as resendInvoiceLib, voidInvoice as voidInvoiceLib } from '$lib/invoices.js';
 import { createRetainer, pauseRetainer, resumeRetainer, cancelRetainer } from '$lib/retainers.js';
 import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
+import { resolveBrandColor } from '$lib/brandColor.js';
 import {
 	createContract,
 	sendContract,
@@ -729,7 +730,9 @@ export const actions = {
 		// lowercase) — a mixed-case value here would silently revoke the
 		// client's portal access.
 		const client_email = (formData.get('client_email') || '').toString().trim().toLowerCase() || null;
-		const brand_color = formData.get('brand_color') || '#171717';
+		const brand = resolveBrandColor(formData, '#171717');
+		if (brand.error) return fail(400, { error: brand.error });
+		const brand_color = brand.color;
 		const logo_url = formData.get('logo_url') || null;
 		const booking_url = (formData.get('booking_url') || '').toString().trim() || null;
 		if (booking_url) {
