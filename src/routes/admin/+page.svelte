@@ -96,7 +96,7 @@
                         {#each money.rows as r}
                             <tr>
                                 <td>
-                                    <div class="studio-name">{r.studioName}</div>
+                                    <div class="studio-name"><a class="studio-link" href="/admin/studios/{r.id}" title="Open the per-studio drill-down">{r.studioName}</a></div>
                                     <div class="studio-email">{r.email}</div>
                                     <div class="support-cell">
                                         {#if r.supportSessionActive}
@@ -405,6 +405,8 @@
     .money-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .money-table th.num { text-align: right; }
     .studio-name { font-weight: 600; color: var(--ink); }
+    .studio-link { color: inherit; text-decoration: none; }
+    .studio-link:hover { text-decoration: underline; }
     .studio-email { font-size: var(--text-xs); color: var(--ink-4); }
     .pending-amt { color: var(--warn); font-weight: 600; display: block; }
     .pending-count { font-size: var(--text-xs); color: var(--ink-4); }

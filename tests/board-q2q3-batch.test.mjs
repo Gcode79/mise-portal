@@ -170,6 +170,9 @@ describe('board Q3-1 · --ink-4 clears the contrast floor', () => {
 			'routes/+error.svelte',
 			'routes/+layout.svelte',
 			'routes/admin/+page.svelte',
+			// W2-1 (2026-10-30): the per-studio drill-down joins deliberately —
+			// it copies the observatory's own stat idiom (--ink-4 sub-labels).
+			'routes/admin/studios/[id]/+page.svelte',
 			'routes/dashboard/+page.svelte',
 			// dashboard/[id] left this set in this same batch: its only
 			// --ink-4 uses lived in the dead style block Q3-3 deleted.
