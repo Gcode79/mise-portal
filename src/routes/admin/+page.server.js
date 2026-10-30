@@ -6,6 +6,8 @@ import { softDeleteUser, restoreUser, purgeUser } from '$lib/accountDeletion.js'
 import { PLANS } from '$lib/pricing.js';
 import { TAKE_RATE_BPS } from '$lib/billing.js';
 import { collectedByUserId } from '$lib/observatoryBilling.js';
+import { createSupportSession, endActiveSupportSession } from '$lib/supportAccess.js';
+import { logAdminAction } from '$lib/adminAudit.js';
 import { previewImageCapForPlan, previewImageLabel, PLAN_VAULT_BYTES, formatBytes } from '$lib/vault.js';
 
 export const load = async ({ locals }) => {
@@ -23,10 +25,10 @@ export const load = async ({ locals }) => {
     // pre-030 select instead of breaking the admin view.
     let studios = null;
     {
-        const withDeleted = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, deleted_at, stripe_customer_id').eq('role', 'agency');
+        const withDeleted = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, deleted_at, stripe_customer_id, allow_support_access').eq('role', 'agency');
         if (withDeleted.error && /deleted_at/i.test(withDeleted.error.message || '')) {
-            const { data } = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, stripe_customer_id').eq('role', 'agency');
-            studios = (data || []).map(/** @param {any} s */ (s) => ({ ...s, deleted_at: null }));
+            const { data } = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, stripe_customer_id, allow_support_access').eq('role', 'agency');
+            studios = (data || []).map(/** @param {any} s */ (s) => ({ ...s, deleted_at: null, allow_support_access: s.allow_support_access ?? false }));
         } else if (withDeleted.error) {
             console.error('admin studios load failed:', withDeleted.error);
             studios = [];
@@ -50,7 +52,7 @@ export const load = async ({ locals }) => {
     const pendingStatuses = new Set(['sent', 'overdue']);
 
     const rows = (studios || []).map(
-        /** @param {{ id: string, email: string, studio_name: string | null, plan: string | null, subscription_status: string | null, deleted_at: string | null }} s */
+        /** @param {{ id: string, email: string, studio_name: string | null, plan: string | null, subscription_status: string | null, deleted_at: string | null, allow_support_access?: boolean }} s */
         (s) => {
         const studioProjects = (projects || []).filter(/** @param {{ agency_id: string }} p */ (p) => p.agency_id === s.id);
         const studioProjectIds = new Set(studioProjects.map(/** @param {{ id: string }} p */ (p) => p.id));
@@ -86,6 +88,8 @@ export const load = async ({ locals }) => {
             planUnrecognized: !planKey,
             previewRung: previewImageLabel(rungPx),
             subscriptionStatus: s.subscription_status || 'unknown',
+            supportAllowed: s.allow_support_access === true,
+            supportSessionActive: false,
             comped: billing?.comped ?? false,
             // Net-collected monthly value (Ruling 1): the Stripe-derived
             // figure when the lookup succeeded, else the listed price for
@@ -132,8 +136,50 @@ export const load = async ({ locals }) => {
         };
     });
 
+    // Support sessions live right now for THIS admin (Ruling 2): rows
+    // show the state; the banner mounts on the studio's routes.
+    try {
+        const { data: liveSessions } = await admin
+            .from('support_sessions')
+            .select('agency_id')
+            .eq('admin_user_id', locals.user?.id)
+            .is('ended_at', null)
+            .gt('expires_at', new Date().toISOString());
+        const liveFor = new Set((liveSessions || []).map(/** @param {{ agency_id: string }} s */ (s) => s.agency_id));
+        for (const r of rows) if (liveFor.has(r.id)) r.supportSessionActive = true;
+    } catch (e) {
+        console.error('support session state load failed:', e);
+    }
+
+    // W2-4b: the admin action audit log (recent 20, actor-resolved).
+    /** @type {Array<{ at: string, actor: string, action: string, target: string | null }>} */
+    let adminActions = [];
+    try {
+        const { data: acts } = await admin
+            .from('admin_actions')
+            .select('admin_user_id, action, target, created_at')
+            .order('created_at', { ascending: false })
+            .limit(20);
+        const actorIds = [...new Set((acts || []).map(/** @param {{ admin_user_id: string }} a */ (a) => a.admin_user_id))];
+        const { data: actors } = actorIds.length
+            ? await admin.from('users').select('id, email').in('id', actorIds)
+            : { data: [] };
+        const emailById = new Map((actors || []).map(/** @param {{ id: string, email: string }} u */ (u) => [u.id, u.email]));
+        adminActions = (acts || []).map(
+            /** @param {{ admin_user_id: string, action: string, target: string | null, created_at: string }} a */
+            (a) => ({
+                at: a.created_at,
+                actor: emailById.get(a.admin_user_id) || 'admin',
+                action: a.action,
+                target: a.target
+            })
+        );
+    } catch (e) {
+        console.error('admin actions load failed:', e);
+    }
+
     const reconcile = await dryRunReconcile();
-    return { money: { rows, totals, ladder }, reconcile };
+    return { money: { rows, totals, ladder }, reconcile, adminActions };
 
     // Reconciliation dry-run: paid milestone invoices whose files never
     // released (webhook missed, crashed mid-flight, pre-014 data). Read-only
@@ -210,6 +256,12 @@ export const actions = {
                 return fail(500, { error: `Database Error: ${error.message} (Code: ${error.code})` });
             }
 
+            await logAdminAction(getAdminClient(), {
+                adminId: locals.user?.id,
+                action: 'Project provisioned',
+                target: `${projectName} (${clientEmail || 'no client email'})`
+            });
+
             if (!newProject || !newProject.id) {
                 return fail(500, { error: 'Workspace created, but RLS blocked returning the ID. Check Supabase RLS policies.' });
             }
@@ -238,6 +290,11 @@ export const actions = {
                 console.error('reconcile fix failed:', error);
                 return fail(500, { error: `Reconciliation failed: ${error.message}` });
             }
+            await logAdminAction(getAdminClient(), {
+                adminId: locals.user?.id,
+                action: 'Reconcile run',
+                target: `${(data || []).length} project(s) fixed`
+            });
             return { reconciled: true, fixed: (data || []).length };
         } catch (err) {
             /** @type {any} */
@@ -245,6 +302,44 @@ export const actions = {
             console.error('Unhandled reconcile error:', reconcileErr);
             return fail(500, { error: `Server Crash: ${reconcileErr.message}` });
         }
+    },
+
+    // Support view entry from the observatory (Ruling 2): the same
+    // session the project-page gate creates — toggle + reason verified
+    // server-side by the helper. Lands on the studio's most recent
+    // project; a studio with no projects starts the session anyway
+    // (it renders when a project exists) and returns here.
+    enterSupport: async ({ request, locals }) => {
+        const role = await getUserRole(locals.supabase, locals.user);
+        requireRoles(role, [ROLE_ADMIN]);
+        const formData = await request.formData();
+        const studioId = formData.get('studio_id')?.toString().trim();
+        if (!studioId) return fail(400, { error: 'Missing studio.', support: true });
+        const admin = getAdminClient();
+        const res = await createSupportSession(admin, {
+            adminId: locals.user?.id,
+            agencyId: studioId,
+            reason: formData.get('reason')
+        });
+        if ('error' in res) return fail(400, { error: res.error, support: true });
+        const { data: latest } = await admin
+            .from('projects')
+            .select('id')
+            .eq('agency_id', studioId)
+            .order('created_at', { ascending: false })
+            .limit(1);
+        if (latest && latest[0]) throw redirect(303, `/project/${latest[0].id}`);
+        return { supportStarted: true };
+    },
+
+    exitSupport: async ({ request, locals }) => {
+        const role = await getUserRole(locals.supabase, locals.user);
+        requireRoles(role, [ROLE_ADMIN]);
+        const formData = await request.formData();
+        const studioId = formData.get('studio_id')?.toString().trim();
+        if (!studioId) return fail(400, { error: 'Missing studio.' });
+        await endActiveSupportSession(getAdminClient(), { adminId: locals.user?.id, agencyId: studioId });
+        return { supportEnded: true };
     },
 
     // Account deletion policy (Joshua 2026-09-30): only admins delete at the
@@ -261,6 +356,7 @@ export const actions = {
         }
         try {
             await softDeleteUser(getAdminClient(), userId);
+            await logAdminAction(getAdminClient(), { adminId: locals.user?.id, action: 'Account soft-deleted', target: userId });
             return { accountDeleted: true };
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Could not delete account.';
@@ -276,6 +372,7 @@ export const actions = {
         if (!userId) return fail(400, { error: 'Missing user.' });
         try {
             await restoreUser(getAdminClient(), userId);
+            await logAdminAction(getAdminClient(), { adminId: locals.user?.id, action: 'Account restored', target: userId });
             return { accountRestored: true };
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Could not restore account.';
@@ -294,6 +391,7 @@ export const actions = {
         }
         try {
             await purgeUser(getAdminClient(), userId);
+            await logAdminAction(getAdminClient(), { adminId: locals.user?.id, action: 'Account purged', target: userId });
             return { accountPurged: true };
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Could not purge account.';

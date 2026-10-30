@@ -98,6 +98,23 @@
                                 <td>
                                     <div class="studio-name">{r.studioName}</div>
                                     <div class="studio-email">{r.email}</div>
+                                    <div class="support-cell">
+                                        {#if r.supportSessionActive}
+                                            <span class="support-live">Support session active</span>
+                                            <form method="POST" action="?/exitSupport">
+                                                <input type="hidden" name="studio_id" value={r.id} />
+                                                <button type="submit" class="support-mini-btn">Exit</button>
+                                            </form>
+                                        {:else if r.supportAllowed}
+                                            <form method="POST" action="?/enterSupport" class="support-enter">
+                                                <input type="hidden" name="studio_id" value={r.id} />
+                                                <input name="reason" required minlength="10" placeholder="Reason / ticket" class="support-reason" aria-label="Support session reason for {r.studioName}" />
+                                                <button type="submit" class="support-mini-btn">Enter Support View</button>
+                                            </form>
+                                        {:else}
+                                            <span class="muted">Support access off</span>
+                                        {/if}
+                                    </div>
                                 </td>
                                 <td>
                                     {#if r.planUnrecognized}
@@ -193,8 +210,46 @@
         {#if form?.accountPurged}
             <p class="empty-note">Account purged.</p>
         {/if}
+        {#if form?.supportStarted}
+            <p class="empty-note">Support session started — it has no project to land on yet, and renders read-only on the studio's projects.</p>
+        {/if}
+        {#if form?.supportEnded}
+            <p class="empty-note">Support session ended.</p>
+        {/if}
+        {#if form?.support && form?.error}
+            <p class="form-error">{form.error}</p>
+        {/if}
         {#if form?.error}
             <p class="form-error">{form.error}</p>
+        {/if}
+
+        <h3 class="table-title">Admin actions</h3>
+        <p class="subtitle">The audit log: admin mutations on admin surfaces, newest first. Support sessions live in each studio's own access log, not here.</p>
+        {#if (data.adminActions ?? []).length === 0}
+            <p class="empty-note">No admin actions recorded yet.</p>
+        {:else}
+            <div class="table-wrap">
+                <table class="money-table">
+                    <thead>
+                        <tr>
+                            <th>When</th>
+                            <th>Actor</th>
+                            <th>Action</th>
+                            <th>Target</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {#each data.adminActions as a}
+                            <tr>
+                                <td>{new Date(a.at).toLocaleString()}</td>
+                                <td>{a.actor}</td>
+                                <td>{a.action}</td>
+                                <td>{a.target ?? '—'}</td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
         {/if}
 
         <h3 class="table-title">Reconciliation</h3>
@@ -357,7 +412,12 @@
     .pill { display: inline-block; font-size: var(--text-xs); font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px; }
     .pill-success { background: var(--ok-quiet); color: var(--ok); }
     .pill-muted { background: var(--surface-2); color: var(--ink-3); }
-    .comp-pill { background: var(--surface-2); color: var(--ink); border: 1px solid var(--champ, #C8A66A); }
+    .support-cell { margin-top: 0.4rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .support-live { font-size: var(--text-xs); font-weight: 700; color: var(--ok); }
+    .support-enter { display: inline-flex; gap: 0.4rem; align-items: center; }
+    .support-reason { font: inherit; font-size: var(--text-xs); padding: 0.25rem 0.5rem; }
+    .support-mini-btn { font: inherit; font-size: var(--text-xs); font-weight: 600; padding: 0.25rem 0.6rem; border-radius: 999px; border: 1px solid var(--gold); background: transparent; color: inherit; cursor: pointer; }
+    .comp-pill { background: var(--surface-2); color: var(--ink); border: 1px solid var(--gold); }
     .collected-line { font-size: var(--text-xs); color: var(--ink-3); margin-top: 0.3rem; }
     .pill-error { background: var(--err-quiet); color: var(--err); }
 
