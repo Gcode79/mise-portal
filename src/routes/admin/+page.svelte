@@ -30,7 +30,7 @@
         <div class="stat-grid">
             <div class="stat-card">
                 <span class="kpi-label">MRR</span>
-                <span class="kpi-value tnum">${money.totals.mrr ?? 0}/mo</span>
+                <span class="kpi-value tnum">{fmt(money.totals.mrrCents ?? 0)}/mo</span>
                 <span class="stat-sub">{money.totals.activeSubscriberCount ?? 0} active subscribers</span>
             </div>
             <div class="stat-card">
@@ -102,6 +102,9 @@
                                 <td>
                                     {#if r.planUnrecognized}
                                         <span class="plan-flag" title="Plan not recognized — clients get the Solo preview rung and this studio contributes $0 to MRR. Fix the plan to restore what they're paying for."><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align: -1px;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> unrecognized</span>
+                                    {:else if r.comped}
+                                        <span class="pill comp-pill">{r.plan} (${r.planPrice}) · 100% Comp</span>
+                                        <div class="collected-line">{fmt(r.collectedCents)}/mo collected</div>
                                     {:else}
                                         {r.plan}
                                     {/if}
@@ -354,6 +357,8 @@
     .pill { display: inline-block; font-size: var(--text-xs); font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px; }
     .pill-success { background: var(--ok-quiet); color: var(--ok); }
     .pill-muted { background: var(--surface-2); color: var(--ink-3); }
+    .comp-pill { background: var(--surface-2); color: var(--ink); border: 1px solid var(--champ, #C8A66A); }
+    .collected-line { font-size: var(--text-xs); color: var(--ink-3); margin-top: 0.3rem; }
     .pill-error { background: var(--err-quiet); color: var(--err); }
 
     /* Account management actions. */

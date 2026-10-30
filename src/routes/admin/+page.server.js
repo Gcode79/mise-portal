@@ -5,6 +5,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { softDeleteUser, restoreUser, purgeUser } from '$lib/accountDeletion.js';
 import { PLANS } from '$lib/pricing.js';
 import { TAKE_RATE_BPS } from '$lib/billing.js';
+import { collectedByUserId } from '$lib/observatoryBilling.js';
 import { previewImageCapForPlan, previewImageLabel, PLAN_VAULT_BYTES, formatBytes } from '$lib/vault.js';
 
 export const load = async ({ locals }) => {
@@ -22,9 +23,9 @@ export const load = async ({ locals }) => {
     // pre-030 select instead of breaking the admin view.
     let studios = null;
     {
-        const withDeleted = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, deleted_at').eq('role', 'agency');
+        const withDeleted = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, deleted_at, stripe_customer_id').eq('role', 'agency');
         if (withDeleted.error && /deleted_at/i.test(withDeleted.error.message || '')) {
-            const { data } = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at').eq('role', 'agency');
+            const { data } = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, stripe_customer_id').eq('role', 'agency');
             studios = (data || []).map(/** @param {any} s */ (s) => ({ ...s, deleted_at: null }));
         } else if (withDeleted.error) {
             console.error('admin studios load failed:', withDeleted.error);
@@ -38,6 +39,12 @@ export const load = async ({ locals }) => {
         admin.from('invoices').select('id, project_id, amount_cents, status, take_rate_bps'),
         admin.from('project_milestones').select('id, project_id, title')
     ]);
+
+    // Ruling 1 (2026-10-29): the observatory counts NET-COLLECTED value.
+    // The users table carries plan + status but never the coupons, so the
+    // collected basis comes from Stripe (fail-soft: studios absent from
+    // the map keep the listed-price basis below).
+    const collected = await collectedByUserId(studios || []);
 
     const projectAgency = new Map((projects || []).map(/** @param {{ id: string, agency_id: string }} p */ (p) => [p.id, p.agency_id]));
     const pendingStatuses = new Set(['sent', 'overdue']);
@@ -63,6 +70,7 @@ export const load = async ({ locals }) => {
         const planKey = s.plan && PLANS[/** @type {'solo' | 'studio' | 'whitelabel'} */ (s.plan)]
             ? /** @type {'solo' | 'studio' | 'whitelabel'} */ (s.plan)
             : null;
+        const billing = collected.get(s.id);
         // Owner lens: the plan is a bundle of scaled capabilities. planKey null
         // means the studio is NOT on a recognized plan - their clients silently
         // get the lowest preview rung and they contribute $0 to MRR. That is a
@@ -78,6 +86,14 @@ export const load = async ({ locals }) => {
             planUnrecognized: !planKey,
             previewRung: previewImageLabel(rungPx),
             subscriptionStatus: s.subscription_status || 'unknown',
+            comped: billing?.comped ?? false,
+            // Net-collected monthly value (Ruling 1): the Stripe-derived
+            // figure when the lookup succeeded, else the listed price for
+            // active studios, else 0. A comped studio contributes 0.
+            collectedCents:
+                s.subscription_status === 'active'
+                    ? (billing ? billing.collectedCents : planKey ? PLANS[planKey].price * 100 : 0)
+                    : 0,
             clientCount: studioProjects.length,
             pendingCount: pending.length,
             pendingCents,
@@ -91,7 +107,7 @@ export const load = async ({ locals }) => {
 
     const activeRows = rows.filter(/** @param {{ subscriptionStatus: string }} r */ (r) => r.subscriptionStatus === 'active');
     const totals = {
-        mrr: activeRows.reduce(/** @param {number} sum @param {{ planPrice: number }} r */ (sum, r) => sum + r.planPrice, 0),
+        mrrCents: activeRows.reduce(/** @param {number} sum @param {{ collectedCents: number }} r */ (sum, r) => sum + r.collectedCents, 0),
         subscriberCount: rows.length,
         activeSubscriberCount: activeRows.length,
         clientCount: rows.reduce(/** @param {number} sum @param {{ clientCount: number }} r */ (sum, r) => sum + r.clientCount, 0),
