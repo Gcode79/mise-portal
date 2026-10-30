@@ -206,6 +206,7 @@
 	// Leak Check quiz (embedded onboarding, added 2026-10-29). Self-contained:
 	// touches only #leak-check elements, no shared state.
 	onMount(() => {
+		/** @type {{ q: string, a: [string, number][], fact: string }[]} */
 		const QUESTIONS = [
 			{ q: 'When do your clients get their final files?',
 				a: [['Only after their invoice clears', 2], ['When they ask for them', 1], ['Whenever I get around to sending them', 0]],
@@ -224,12 +225,16 @@
 				fact: '<b>The hard truth:</b> delivery is part of the product your client paid for. It should carry your name and your standard \u2014 not a file app\u2019s.' }
 		];
 		let idx = 0;
+		/** @type {number[]} */
 		let picks = [];
-		const el = (id) => document.getElementById(id);
+		/** @param {string} id @returns {HTMLElement} */
+		const el = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 		const prog = el('mq-progress');
 		if (!prog) return;
 		for (let i = 0; i < QUESTIONS.length; i++) prog.appendChild(document.createElement('i'));
+		/** @param {number} n */
 		const mark = (n) => { const b = prog.children; for (let j = 0; j < b.length; j++) b[j].className = j < n ? 'on' : ''; };
+		/** @param {string} id */
 		const show = (id) => { document.querySelectorAll('#leak-check .mq-screen').forEach((s) => s.classList.remove('active')); el(id).classList.add('active'); };
 		const answered = () => picks.length > idx;
 		function renderQ() {
@@ -249,7 +254,7 @@
 				b.onclick = () => {
 					picks[idx] = ai;
 					picks.length = idx + 1;
-					[...box.children].forEach((k) => { k.disabled = true; k.style.borderColor = ''; k.style.background = ''; });
+					/** @type {HTMLButtonElement[]} */ ([...box.children]).forEach((k) => { k.disabled = true; k.style.borderColor = ''; k.style.background = ''; });
 					b.style.borderColor = 'var(--champagne)';
 					b.style.background = '#2A251C';
 					el('mq-insight').innerHTML = item.fact;
@@ -261,7 +266,7 @@
 				box.appendChild(b);
 			});
 			if (answered()) {
-				[...box.children].forEach((k) => (k.disabled = false));
+				/** @type {HTMLButtonElement[]} */ ([...box.children]).forEach((k) => (k.disabled = false));
 				el('mq-insight').innerHTML = item.fact;
 				el('mq-insight').style.display = 'block';
 				el('mq-next-btn').textContent = idx === QUESTIONS.length - 1 ? 'See my score' : 'Next question';
