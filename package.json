@@ -11,7 +11,10 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json --watch",
     "test": "node --test --import ./tests/helpers/register-alias.mjs \"tests/**/*.mjs\"",
-    "test:live": "node --env-file=.env.local --test tests/storage-vault-delete-api.live.mjs"
+    "test:live": "node --env-file=.env.local --test tests/storage-vault-delete-api.live.mjs",
+    "migrate": "node scripts/migrate.mjs",
+    "migrate:status": "node scripts/migrate.mjs --status",
+    "deploy": "npm run migrate && npx wrangler deploy"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -26,6 +29,7 @@
     "@sveltejs/kit": "^2.63.0",
     "@sveltejs/vite-plugin-svelte": "^7.1.2",
     "@types/node": "^22.20.5",
+    "pg": "^8.23.1",
     "svelte": "^5.56.1",
     "svelte-check": "^4.6.0",
     "typescript": "^6.0.3",
