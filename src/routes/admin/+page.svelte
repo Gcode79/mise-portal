@@ -74,6 +74,7 @@
             {/each}
         </div>
 
+        <p class="dunning-link"><a href="/admin/dunning">Dunning queue — studios failing to pay Mise →</a></p>
         <h3 class="table-title">Subscribers</h3>
         {#if money.rows.length === 0}
             <p class="empty-note">No subscribing studios yet.</p>
@@ -414,6 +415,9 @@
     .pill { display: inline-block; font-size: var(--text-xs); font-weight: 600; padding: 0.2rem 0.6rem; border-radius: 999px; }
     .pill-success { background: var(--ok-quiet); color: var(--ok); }
     .pill-muted { background: var(--surface-2); color: var(--ink-3); }
+    .dunning-link { font-size: var(--text-sm); margin: 1.25rem 0 0 0; }
+    .dunning-link a { color: var(--ink-3); text-decoration: none; font-weight: 600; }
+    .dunning-link a:hover { text-decoration: underline; }
     .support-cell { margin-top: 0.4rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
     .support-live { font-size: var(--text-xs); font-weight: 700; color: var(--ok); }
     .support-enter { display: inline-flex; gap: 0.4rem; align-items: center; }
