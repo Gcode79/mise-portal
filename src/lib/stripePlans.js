@@ -9,7 +9,7 @@
 // reverts out-of-band upgrades — on 2026-10-08 a Dashboard Solo->Studio
 // upgrade was reverted to Solo by a coupon-triggered subscription.updated
 // event because metadata.plan still said "solo".
-import { PLAN_PRICE_ENV, PLAN_ANNUAL_PRICE_ENV } from './pricing.js';
+import { PLANS, PLAN_PRICE_ENV, PLAN_ANNUAL_PRICE_ENV } from './pricing.js';
 
 /** @param {string} priceId @param {Record<string, string | undefined>} env @returns {string | null} */
 export const planKeyFromPriceId = (priceId, env) =>
@@ -63,8 +63,73 @@ export function resolveSubscriptionPlan(subscription, env) {
  * @returns {boolean}
  */
 export function subscriptionComped(subscription) {
+	return couponsOf(subscription).some((c) => c?.percent_off === 100);
+}
+
+/**
+ * Every coupon on the subscription, across both discount shapes.
+ * @param {any} subscription
+ * @returns {any[]}
+ */
+function couponsOf(subscription) {
 	const coupons = [];
 	if (subscription?.discount?.coupon) coupons.push(subscription.discount.coupon);
 	for (const d of subscription?.discounts ?? []) if (d?.coupon) coupons.push(d.coupon);
-	return coupons.some((c) => c?.percent_off === 100);
+	return coupons;
+}
+
+/**
+ * The strongest percent-off coupon on the subscription. 0 when the
+ * subscription carries no percent-off coupon.
+ * @param {any} subscription
+ * @returns {number}
+ */
+export function strongestPercentOff(subscription) {
+	let pct = 0;
+	for (const c of couponsOf(subscription)) {
+		if (typeof c?.percent_off === 'number') pct = Math.max(pct, c.percent_off);
+	}
+	return pct;
+}
+
+/**
+ * What this subscription actually COLLECTS per month, in cents —
+ * the observatory's basis (Ruling 1, 2026-10-29: MRR counts
+ * net-collected value only; a comped studio is $0.00 of MRR, not
+ * its tier's list price). Plan and interval resolve by the module's
+ * money rule (active price first, metadata fallback as monthly);
+ * annual prices monthlyize (yearly / 12). The strongest percent-off
+ * coupon reduces the take proportionally; an amount-off coupon
+ * reduces it flat. Returns null when the plan cannot be resolved —
+ * the caller falls back to the listed-price basis rather than
+ * inventing a number.
+ * @param {any} subscription Stripe subscription object
+ * @param {Record<string, string | undefined>} env
+ * @returns {number | null}
+ */
+export function collectedMonthlyCents(subscription, env) {
+	if (!subscription) return null;
+	/** @type {string | null} */
+	let plan = null;
+	/** @type {'month' | 'year'} */
+	let interval = 'month';
+	for (const item of subscription.items?.data ?? []) {
+		const r = planAndIntervalFromPriceId(item?.price?.id, env);
+		if (r.plan) {
+			plan = r.plan;
+			interval = r.interval;
+			break;
+		}
+	}
+	if (!plan) plan = subscription.metadata?.plan ?? null;
+	const def = plan ? PLANS[/** @type {keyof typeof PLANS} */ (plan)] : null;
+	if (!def) return null;
+	const base = interval === 'year' ? Math.round((def.yearly * 100) / 12) : def.price * 100;
+	const pct = strongestPercentOff(subscription);
+	if (pct > 0) return Math.max(0, Math.round(base * (1 - pct / 100)));
+	let off = 0;
+	for (const c of couponsOf(subscription)) {
+		if (typeof c?.amount_off === 'number') off = Math.max(off, c.amount_off);
+	}
+	return Math.max(0, base - off);
 }

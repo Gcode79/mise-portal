@@ -13,13 +13,20 @@ export const PLAN_MRR_CENTS = {
 
 /**
  * Calculate MRR from active subscriptions.
- * @param {Array<{plan: string, subscription_status: string}>} users
+ * @param {Array<{id?: string, plan: string, subscription_status: string}>} users
+ * @param {Map<string, number>} [collectedOverrides] net-collected monthly
+ *   cents per user id (Ruling 1) — when a user has an override it replaces
+ *   the listed-price basis, so a comped studio contributes 0.
  * @returns {number} MRR in cents
  */
-export function calculateMRR(users) {
+export function calculateMRR(users, collectedOverrides) {
 	return users
 		.filter((u) => u.subscription_status === 'active' && u.plan in PLAN_MRR_CENTS)
-		.reduce((sum, u) => sum + (PLAN_MRR_CENTS[/** @type {keyof typeof PLAN_MRR_CENTS} */ (u.plan)] || 0), 0);
+		.reduce(
+			(sum, u) =>
+				sum + ((u.id ? collectedOverrides?.get(u.id) : undefined) ?? PLAN_MRR_CENTS[/** @type {keyof typeof PLAN_MRR_CENTS} */ (u.plan)] ?? 0),
+			0
+		);
 }
 
 /**
