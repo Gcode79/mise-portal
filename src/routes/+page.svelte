@@ -203,6 +203,92 @@
 			submitting = false;
 		}
 	}
+	// Leak Check quiz (embedded onboarding, added 2026-10-29). Self-contained:
+	// touches only #leak-check elements, no shared state.
+	onMount(() => {
+		const QUESTIONS = [
+			{ q: 'When do your clients get their final files?',
+				a: [['Only after their invoice clears', 2], ['When they ask for them', 1], ['Whenever I get around to sending them', 0]],
+				fact: '<b>The fix that pays:</b> gate the finals behind the invoice. When paying is how a client unlocks their gallery, invoices stop aging \u2014 and chasing stops being your job.' },
+			{ q: 'How do your files reach clients today?',
+				a: [['One client portal, always the same address', 2], ['Cloud drive links', 1], ['WeTransfer and email threads', 0]],
+				fact: '<b>The hard truth:</b> transfer links expire and threads bury files. Three months from now, your client will ask you to resend \u2014 and you will do it for free, again.' },
+			{ q: 'How often does a client ask, \u201cWhere are my photos?\u201d',
+				a: [['Never \u2014 they can see the progress', 2], ['Now and then', 1], ['It is a regular thing', 0]],
+				fact: '<b>The hard truth:</b> every status chase is unpaid admin, and it always arrives mid-shoot or mid-edit. A progress view answers the question before it is asked.' },
+			{ q: 'Where do your invoices live?',
+				a: [['In the same place as my projects', 2], ['In a separate app', 1], ['In my head, or a spreadsheet', 0]],
+				fact: '<b>The hard truth:</b> when projects and payments live apart, the money trail breaks \u2014 and you find out at tax time, or never.' },
+			{ q: 'What does a new client see when they book you?',
+				a: [['My own branded studio space', 2], ['A plain folder link', 1], ['Whatever the file app decides to show', 0]],
+				fact: '<b>The hard truth:</b> delivery is part of the product your client paid for. It should carry your name and your standard \u2014 not a file app\u2019s.' }
+		];
+		let idx = 0;
+		let picks = [];
+		const el = (id) => document.getElementById(id);
+		const prog = el('mq-progress');
+		if (!prog) return;
+		for (let i = 0; i < QUESTIONS.length; i++) prog.appendChild(document.createElement('i'));
+		const mark = (n) => { const b = prog.children; for (let j = 0; j < b.length; j++) b[j].className = j < n ? 'on' : ''; };
+		const show = (id) => { document.querySelectorAll('#leak-check .mq-screen').forEach((s) => s.classList.remove('active')); el(id).classList.add('active'); };
+		const answered = () => picks.length > idx;
+		function renderQ() {
+			const item = QUESTIONS[idx];
+			el('mq-kicker').textContent = 'Question ' + (idx + 1) + ' of ' + QUESTIONS.length;
+			el('mq-text').textContent = item.q;
+			const box = el('mq-answers');
+			box.innerHTML = '';
+			el('mq-insight').style.display = 'none';
+			el('mq-next-btn').style.display = 'none';
+			el('mq-back-btn').style.display = idx > 0 ? 'block' : 'none';
+			item.a.forEach((pair, ai) => {
+				const b = document.createElement('button');
+				b.className = 'mq-answer';
+				b.textContent = pair[0];
+				if (picks[idx] === ai) { b.style.borderColor = 'var(--champagne)'; b.style.background = '#2A251C'; }
+				b.onclick = () => {
+					picks[idx] = ai;
+					picks.length = idx + 1;
+					[...box.children].forEach((k) => { k.disabled = true; k.style.borderColor = ''; k.style.background = ''; });
+					b.style.borderColor = 'var(--champagne)';
+					b.style.background = '#2A251C';
+					el('mq-insight').innerHTML = item.fact;
+					el('mq-insight').style.display = 'block';
+					el('mq-next-btn').textContent = idx === QUESTIONS.length - 1 ? 'See my score' : 'Next question';
+					el('mq-next-btn').style.display = 'block';
+					mark(idx + 1);
+				};
+				box.appendChild(b);
+			});
+			if (answered()) {
+				[...box.children].forEach((k) => (k.disabled = false));
+				el('mq-insight').innerHTML = item.fact;
+				el('mq-insight').style.display = 'block';
+				el('mq-next-btn').textContent = idx === QUESTIONS.length - 1 ? 'See my score' : 'Next question';
+				el('mq-next-btn').style.display = 'block';
+				mark(idx + 1);
+			} else mark(idx);
+		}
+		el('mq-start-btn').onclick = () => { show('mq-q'); renderQ(); };
+		el('mq-back-btn').onclick = () => { if (idx > 0) { idx--; renderQ(); } };
+		el('mq-next-btn').onclick = () => {
+			idx++;
+			if (idx < QUESTIONS.length) renderQ();
+			else {
+				mark(QUESTIONS.length);
+				const total = picks.reduce((sum, ai, i) => sum + QUESTIONS[i].a[ai][1], 0);
+				let v, body;
+				if (total >= 8) { v = 'Your studio runs tight.'; body = 'The back half of your business is already a system, not a scramble. Mise would mostly polish it \u2014 one branded home for the portal, invoices, and delivery you are already disciplined about.'; }
+				else if (total >= 4) { v = 'You are leaking hours every week.'; body = 'Nothing above is a talent problem \u2014 it is a plumbing problem. Finals that unlock on payment, one portal address, a progress view: those three fixes are exactly what Mise was built to be.'; }
+				else { v = 'You are leaking money, not just time.'; body = 'Ungated finals, expiring links, invoices in a spreadsheet \u2014 that is revenue walking out between the shoot and the delivery. Put the back half in one place and the leaks close in order.'; }
+				el('mq-r-score').textContent = 'Your score: ' + total + ' of 10';
+				el('mq-r-verdict').textContent = v;
+				el('mq-r-body').textContent = body;
+				show('mq-result');
+			}
+		};
+		el('mq-restart-btn').onclick = () => { idx = 0; picks = []; mark(0); show('mq-intro'); };
+	});
 </script>
 
 <svelte:head>
@@ -432,6 +518,38 @@
 		</div>
 	</div>
 </header>
+
+<section class="leakcheck" id="leak-check" aria-labelledby="leak-check-h">
+	<div class="mq-wrap">
+		<p class="mq-eyebrow">The Leak Check &middot; 60 seconds</p>
+		<h2 id="leak-check-h">Where does your studio leak time?</h2>
+		<div class="mq-card">
+			<div class="mq-progress" id="mq-progress"></div>
+			<div class="mq-screen active" id="mq-intro">
+				<p class="mq-lede">Answer for how things actually run today &mdash; not how they are supposed to. Five questions &rarr; your score &rarr; the one fix that buys back the most hours. No email required to take the check.</p>
+				<button class="mq-start" id="mq-start-btn">Start the check</button>
+			</div>
+			<div class="mq-screen" id="mq-q">
+				<div class="mq-kicker" id="mq-kicker"></div>
+				<div class="mq-h" id="mq-text"></div>
+				<div class="mq-answers" id="mq-answers"></div>
+				<div class="mq-insight" id="mq-insight"></div>
+				<button class="mq-next" id="mq-next-btn">Next question</button>
+				<button class="mq-back" id="mq-back-btn">&larr; Back</button>
+			</div>
+			<div class="mq-screen" id="mq-result">
+				<div class="mq-score" id="mq-r-score"></div>
+				<div class="mq-verdict" id="mq-r-verdict"></div>
+				<p class="mq-lede" id="mq-r-body"></p>
+				<div class="mq-cta-row">
+					<a class="mq-cta primary" href="/signup">Start the 7-day free trial &mdash; card required, cancel anytime</a>
+					<a class="mq-cta secondary" href="#pricing">See plans first</a>
+				</div>
+				<button class="mq-back" id="mq-restart-btn" style="display:block">&#8635; Start over</button>
+			</div>
+		</div>
+	</div>
+</section>
 
 <section class="fx-persp">
 	<div class="wrap" use:reveal>
@@ -1393,4 +1511,32 @@
 	.mock-vault .vault-note { margin-top: 1.25rem; }
 	.mock-vault .vault-image { width: 100%; border-radius: 14px; }
 	.vstate.is-open.active { border-color: var(--ok-line); }
+
+	/* Leak Check quiz (embedded onboarding, 2026-10-29) */
+	.leakcheck { background: #111111; padding: 4.5rem 1.25rem 4rem; }
+	.leakcheck .mq-wrap { max-width: 46rem; margin: 0 auto; }
+	.leakcheck .mq-eyebrow { font-family: 'Montserrat', sans-serif; font-size: 11.5px; letter-spacing: 0.2em; text-transform: uppercase; color: #C8A66A; font-weight: 700; margin-bottom: 10px; }
+	.leakcheck h2 { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 34px; line-height: 1.15; color: #F5F0E6; margin-bottom: 20px; }
+	.leakcheck .mq-card { background: #1E1B17; border: 1px solid #37312A; border-radius: 18px; padding: 26px 22px 30px; }
+	.leakcheck .mq-progress { display: flex; gap: 6px; margin-bottom: 22px; }
+	.leakcheck .mq-progress :global(i) { flex: 1; height: 6px; border-radius: 3px; background: #2C2822; }
+	.leakcheck .mq-progress :global(i.on) { background: #C8A66A; }
+	.leakcheck .mq-screen { display: none; }
+	.leakcheck .mq-screen.active { display: block; }
+	.leakcheck .mq-lede { font-family: 'Montserrat', sans-serif; font-size: 15.5px; line-height: 1.6; color: #B8ADA0; margin-bottom: 20px; }
+	.leakcheck .mq-kicker { font-family: 'Montserrat', sans-serif; font-size: 11.5px; letter-spacing: 0.2em; text-transform: uppercase; color: #C8A66A; font-weight: 700; margin-bottom: 10px; }
+	.leakcheck .mq-h { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 27px; line-height: 1.25; color: #F5F0E6; margin-bottom: 18px; }
+	.leakcheck .mq-answers { display: grid; gap: 10px; }
+	.leakcheck :global(button.mq-answer) { font-family: 'Montserrat', sans-serif; text-align: left; font-size: 15.5px; line-height: 1.45; padding: 14px 16px; border: 1.5px solid #37312A; border-radius: 12px; background: #242019; color: #F5F0E6; cursor: pointer; width: 100%; }
+	.leakcheck .mq-insight { display: none; margin-top: 16px; background: #242019; border-left: 4px solid #C8A66A; border-radius: 0 12px 12px 0; padding: 14px 16px; font-family: 'Montserrat', sans-serif; font-size: 14.5px; line-height: 1.6; color: #F5F0E6; }
+	.leakcheck .mq-insight :global(b) { color: #C8A66A; }
+	.leakcheck .mq-next { display: none; margin-top: 18px; width: 100%; font-family: 'Montserrat', sans-serif; font-size: 16px; font-weight: 700; padding: 15px; border: none; border-radius: 12px; background: #C8A66A; color: #111111; cursor: pointer; }
+	.leakcheck .mq-start { width: 100%; font-family: 'Montserrat', sans-serif; font-size: 16px; font-weight: 700; padding: 15px; border: none; border-radius: 12px; background: #C8A66A; color: #111111; cursor: pointer; }
+	.leakcheck .mq-back { display: none; margin-top: 10px; width: 100%; font-family: 'Montserrat', sans-serif; font-size: 14.5px; padding: 11px; border: 1.5px solid #37312A; border-radius: 12px; background: transparent; color: #B8ADA0; cursor: pointer; }
+	.leakcheck .mq-score { font-family: 'Montserrat', sans-serif; font-size: 13.5px; letter-spacing: 0.16em; text-transform: uppercase; color: #C8A66A; font-weight: 700; margin-bottom: 8px; }
+	.leakcheck .mq-verdict { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 30px; line-height: 1.2; color: #F5F0E6; margin-bottom: 12px; }
+	.leakcheck .mq-cta-row { display: grid; gap: 10px; margin-top: 18px; }
+	.leakcheck .mq-cta { display: block; text-align: center; font-family: 'Montserrat', sans-serif; font-size: 16px; font-weight: 700; padding: 15px; border-radius: 12px; text-decoration: none; }
+	.leakcheck .mq-cta.primary { background: #C8A66A; color: #111111; }
+	.leakcheck .mq-cta.secondary { border: 1.5px solid #37312A; color: #F5F0E6; }
 </style>
