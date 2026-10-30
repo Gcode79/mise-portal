@@ -3,6 +3,7 @@ import { fail, error, redirect } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, canManageVault, isClientSuspended, loadProjectForUser, sniffContent, vaultCapForPlan, studioUsage, formatBytes } from '$lib/vault.js';
+import { intakeLimitMessage, planIntakeBatch } from '$lib/fileIntake.js';
 import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices, annotateInvoicePaymentStates, resendInvoice as resendInvoiceLib, voidInvoice as voidInvoiceLib } from '$lib/invoices.js';
 import { createRetainer, pauseRetainer, resumeRetainer, cancelRetainer } from '$lib/retainers.js';
 import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
@@ -110,6 +111,46 @@ function failIfClientSuspended(project, access) {
 export const load = async ({ params, cookies, locals }) => {
 	// Auth is enforced by src/hooks.server.js before this runs.
 	const supabase = getSupabase(cookies);
+
+	// Client Intake (Wave 3, Ruling 4): an anonymous visitor reaches
+	// this load only because hooks verified this project's intake is
+	// enabled. They receive the drop zone and NOTHING else — no
+	// project data beyond the names the zone itself prints, no file
+	// lists, no invoices. The toggle is re-read here (never trust
+	// the guard alone), and a closed zone collapses to the same
+	// not-found shape as a missing project.
+	if (!locals.user) {
+		const admin = getAdminClient();
+		const { data: proj } = await admin
+			.from('projects')
+			.select('id, project_name, agency_id, intake_enabled, is_archived')
+			.eq('id', params.id)
+			.maybeSingle();
+		if (proj?.intake_enabled && !proj.is_archived) {
+			const { data: studio } = await admin
+				.from('users')
+				.select('studio_name, email, plan')
+				.eq('id', proj.agency_id)
+				.maybeSingle();
+			const cap = vaultCapForPlan(studio?.plan ?? 'solo');
+			let remaining = cap;
+			try {
+				remaining = Math.max(0, cap - (await studioUsage(admin, proj.agency_id)));
+			} catch (e) {
+				console.error('intake allowance failed:', e);
+			}
+			return {
+				intakeOnly: true,
+				intakeZone: {
+					projectId: proj.id,
+					projectName: proj.project_name ?? 'This project',
+					studioName: studio?.studio_name || studio?.email || 'Your studio',
+					remainingBytes: remaining
+				}
+			};
+		}
+		return { project: null, deliverable: null, vaultFiles: [], milestones: [], error: 'Project not found.' };
+	}
 
 	// Magic-invite members have no leg in the user-scoped projects RLS
 	// policy, so loadProjectForUser() falls back to a membership-gated
@@ -518,7 +559,26 @@ export const load = async ({ params, cookies, locals }) => {
 		}
 	})();
 
-	await Promise.all([deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, trashTask, usageTask]);
+	// Client intake files (Wave 3): guest-drop rows. Read for every
+	// viewer like the trash; the RETURN exposes them to managers
+	// only — a client never sees the intake list (write-only).
+	/** @type {any[]} */ let intakeFileRows = [];
+	const intakeFilesTask = (async () => {
+		try {
+			const { data } = await getAdminClient()
+				.from('project_files')
+				.select('id, file_name, file_size, content_type, created_at')
+				.eq('project_id', project.id)
+				.eq('is_intake', true)
+				.is('deleted_at', null)
+				.order('created_at', { ascending: false });
+			intakeFileRows = data || [];
+		} catch (e) {
+			console.error('intake files load failed:', e);
+		}
+	})();
+
+	await Promise.all([deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, trashTask, usageTask, intakeFilesTask]);
 
 	return {
 		project,
@@ -530,6 +590,8 @@ export const load = async ({ params, cookies, locals }) => {
 		// Drive picker state, and the live-invoice milestone set the
 		// milestone editor's guards present in the UI.
 		trashedFiles: canManageProject ? trashedRows : [],
+		intakeFiles: canManageProject ? intakeFileRows : [],
+		intakeEnabled: !!project.intake_enabled,
 		usage: canIssue ? usageObj : null,
 		drive: driveState,
 		liveInvoiceMilestoneIds: [...new Set((invoiceRows || []).filter(/** @param {any} i */ (i) => i.milestone_id && (i.status === 'sent' || i.status === 'overdue')).map(/** @param {any} i */ (i) => i.milestone_id))],
@@ -2012,6 +2074,157 @@ export const actions = {
 			console.error('voidInvoice failed:', e);
 			return fail(400, { error: e instanceof Error ? e.message : 'Could not void the invoice.' });
 		}
+	},
+
+	// Client Intake toggle (Wave 3, Ruling 4): the owning studio
+	// opens or closes this project's drop zone. Manager gate, which
+	// also vetoes read-only support view.
+	setIntake: async ({ request, params, cookies, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Not signed in.' });
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project) return fail(404, { error: 'Project not found.' });
+		const access = await canAccessProject(supabase, locals.user, project);
+		if (!access.allowed || !canManageVault(access)) return fail(403, { error: 'Only the owning studio can manage client intake.' });
+
+		const formData = await request.formData();
+		const enabled = formData.get('enabled') === 'true';
+		const admin = getAdminClient();
+		const { error: upErr } = await admin.from('projects').update({ intake_enabled: enabled }).eq('id', project.id);
+		if (upErr) {
+			console.error('setIntake failed:', upErr);
+			return fail(500, { error: 'Could not save that setting. Please try again.' });
+		}
+		return { intakeSaved: true, intakeEnabled: enabled };
+	},
+
+	// Remove one intake file (soft delete, same shape as the trash):
+	// the studio can clear junk out of the drop zone. Manager gate.
+	deleteIntakeFile: async ({ request, params, cookies, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Not signed in.' });
+		const supabase = getSupabase(cookies);
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project) return fail(404, { error: 'Project not found.' });
+		const access = await canAccessProject(supabase, locals.user, project);
+		if (!access.allowed || !canManageVault(access)) return fail(403, { error: 'Only the owning studio can manage client intake.' });
+
+		const formData = await request.formData();
+		const fileId = String(formData.get('fileId') ?? '');
+		const admin = getAdminClient();
+		const { data: row } = await admin
+			.from('project_files')
+			.select('id')
+			.eq('id', fileId)
+			.eq('project_id', project.id)
+			.eq('is_intake', true)
+			.is('deleted_at', null)
+			.maybeSingle();
+		if (!row) return fail(404, { error: 'That intake file was not found.' });
+		const { error: delErr } = await admin
+			.from('project_files')
+			.update({ deleted_at: new Date().toISOString() })
+			.eq('id', row.id);
+		if (delErr) {
+			console.error('deleteIntakeFile failed:', delErr);
+			return fail(500, { error: 'Could not remove that file. Please try again.' });
+		}
+		return { intakeFileRemoved: true };
+	},
+
+	// Client Intake drop (Wave 3, Ruling 4 + B5): the ONE action on
+	// this page that runs without a session. Authorization is the
+	// toggle itself, re-verified here on every POST — never trust
+	// that hooks checked. Write-only: the success response carries
+	// a receipt count and nothing else (no ids, no list, no URLs),
+	// and no read path for guests exists anywhere.
+	submitIntakeFiles: async ({ request, params }) => {
+		const admin = getAdminClient();
+		const { data: project } = await admin
+			.from('projects')
+			.select('id, agency_id, intake_enabled, is_archived')
+			.eq('id', params.id)
+			.maybeSingle();
+		if (!project?.intake_enabled || project.is_archived) {
+			return fail(403, { error: 'This drop zone is not open.', intakeFailed: true });
+		}
+		const { data: studio } = await admin
+			.from('users')
+			.select('studio_name, email, plan')
+			.eq('id', project.agency_id)
+			.maybeSingle();
+		const studioName = studio?.studio_name || studio?.email || 'Your studio';
+		const cap = vaultCapForPlan(studio?.plan ?? 'solo');
+
+		const formData = await request.formData();
+		const files = formData.getAll('files').filter((f) => f instanceof File && f.size > 0);
+
+		let used = 0;
+		try {
+			used = await studioUsage(admin, project.agency_id);
+		} catch (e) {
+			console.error('intake usage check failed:', e);
+			return fail(500, { error: 'Upload failed. Please try again.', intakeFailed: true });
+		}
+		const plan = planIntakeBatch(/** @type {File[]} */ (files), { usedBytes: used, capBytes: cap });
+		if (!plan.ok) {
+			if (plan.reason === 'empty') return fail(400, { error: 'Choose at least one file to send.', intakeFailed: true });
+			// B5: every size refusal speaks the same neutral sentence —
+			// the portal's remaining allowance, never the studio's plan.
+			return fail(413, { error: intakeLimitMessage(cap - used, studioName), intakeFailed: true });
+		}
+
+		/** @type {Array<{ file: File, contentType: string, previewKind: string, objectPath: string }>} */
+		const written = [];
+		try {
+			for (const file of /** @type {File[]} */ (files)) {
+				const head = new Uint8Array(await file.slice(0, 512).arrayBuffer());
+				const { contentType, previewKind } = sniffContent(head);
+				const safeName = file.name.replace(/[^\w.\-]+/g, '_').slice(0, 120);
+				const objectPath = `${project.id}/intake/${crypto.randomUUID()}-${safeName}`;
+				const { error: upErr } = await admin.storage
+					.from('workspace_files')
+					.upload(objectPath, file, { contentType, upsert: false });
+				if (upErr) throw upErr;
+				written.push({ file, contentType, previewKind, objectPath });
+			}
+		} catch (e) {
+			await admin.storage.from('workspace_files').remove(written.map((w) => w.objectPath));
+			console.error('intake storage write failed:', e);
+			return fail(500, { error: 'Upload failed. Please try again.', intakeFailed: true });
+		}
+
+		const { error: insErr } = await admin.from('project_files').insert(
+			written.map((w) => ({
+				project_id: project.id,
+				file_name: w.file.name,
+				file_size: w.file.size,
+				file_path: w.objectPath,
+				uploaded_by: null,
+				content_type: w.contentType,
+				preview_kind: w.previewKind,
+				is_vault: false,
+				is_intake: true,
+				released_at: null
+			}))
+		);
+		if (insErr) {
+			await admin.storage.from('workspace_files').remove(written.map((w) => w.objectPath));
+			// The migration-015 trigger is the atomic backstop: a race
+			// filled the cap between the pre-check and this insert.
+			if (/STORAGE_CAP_EXCEEDED/.test(insErr.message || '')) {
+				return fail(413, { error: intakeLimitMessage(cap - used, studioName), intakeFailed: true });
+			}
+			console.error('intake row insert failed:', insErr);
+			return fail(500, { error: 'Upload could not be recorded. Please try again.', intakeFailed: true });
+		}
+
+		await admin.from('project_activities').insert({
+			project_id: project.id,
+			action_type: 'intake_upload',
+			description: `Client intake: ${files.length} file${files.length === 1 ? '' : 's'} received through the drop zone (${formatBytes(plan.totalBytes)})`
+		});
+
+		return { intakeDone: true, intakeCount: files.length };
 	},
 
 	// Vault upload, homed from /vault/[projectId] (AC-5): same gate
