@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { canRunDestructiveControls, SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 import { listInvites, listMembers } from '$lib/invites.js';
 import { resendInvoice, voidInvoice } from '$lib/invoices.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
@@ -960,11 +961,17 @@ export const actions = {
 
     archiveProject: async ({ params, locals }) => {
         const { data: project } = await locals.supabase.from('projects').select('agency_id').eq('id', params.id).single();
-        if (!(await isOwner(locals, project))) return fail(403, { error: 'Unauthorized' });
+        // B1 (2026-10-29): archive is owner-only (agency match). Admin on
+        // another studio's project: the locked support-view reason.
+        if (!canRunDestructiveControls(locals.user?.id, project)) {
+            const role = await getUserRole(locals.supabase, locals.user);
+            return fail(403, { error: role === ROLE_ADMIN ? SUPPORT_VIEW_BLOCK_REASON : 'Unauthorized' });
+        }
         const { id } = params;
 
-        const { error } = await locals.supabase.from('projects').update({ is_archived: true }).eq('id', id);
+        const { data: archivedRows, error } = await locals.supabase.from('projects').update({ is_archived: true }).eq('id', id).select('id');
         if (error) return fail(500, { error: error.message });
+        if (!archivedRows?.length) return fail(500, { error: 'Archive did not take effect — nothing was changed.' });
 
         throw redirect(303, '/dashboard');
     },

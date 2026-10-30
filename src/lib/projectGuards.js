@@ -33,3 +33,26 @@ export function isArchivedProject(project) {
 export function archivedProjectRedirectTarget(project) {
 	return isArchivedProject(project) ? '/dashboard' : null;
 }
+
+/**
+ * The locked refusal for destructive controls in a read-only support
+ * context (Joshua's ruling B1, 2026-10-29 — exact string, do not paraphrase).
+ */
+export const SUPPORT_VIEW_BLOCK_REASON = 'Disabled in read-only support view';
+
+/**
+ * Whether this user may run the DESTRUCTIVE controls (revoke invite,
+ * archive, delete) on a project. B1 (2026-10-29): destructive controls are
+ * strictly owner-only — the user's id must match the project's agency_id.
+ * An admin matches inside its OWN workspace (its projects carry its id as
+ * agency_id) and nowhere else; inside another studio's project the admin
+ * is on the read-only support path and these controls are blocked with
+ * SUPPORT_VIEW_BLOCK_REASON. Deliberately role-free: agency match is the
+ * whole rule.
+ * @param {string | null | undefined} userId
+ * @param {{ agency_id?: string } | null | undefined} project
+ * @returns {boolean}
+ */
+export function canRunDestructiveControls(userId, project) {
+	return !!userId && !!project && project.agency_id === userId;
+}

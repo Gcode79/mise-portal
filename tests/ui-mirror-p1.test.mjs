@@ -46,11 +46,20 @@ describe('P1 — the legacy actions, homed on the project page (server)', () => 
 		assert.match(server, /async function p1IsOwner\(supabase, user, project\) \{\s*const role = await getUserRole\(supabase, user\);\s*if \(role === ROLE_ADMIN\) return true;\s*if \(role !== ROLE_AGENCY\) return false;\s*return project\?\.agency_id === user\?\.id;\s*\}/);
 	});
 	it('all five management actions exist and re-check the gate', () => {
-		for (const name of ['archiveProject', 'suspendClient', 'resumeClient', 'updateProject', 'deleteProject']) {
+		for (const name of ['suspendClient', 'resumeClient', 'updateProject']) {
 			const at = server.indexOf(`${name}: async`);
 			assert.ok(at > 0, `${name} action present`);
 			assert.match(server.slice(at, at + 700), /p1IsOwner\(supabase, locals\.user, project\)/, `${name} is owner-gated`);
 		}
+	});
+	it('B1 (2026-10-29): archive + delete re-check the DESTRUCTIVE gate (owner-only)', () => {
+		for (const name of ['archiveProject', 'deleteProject']) {
+			const at = server.indexOf(`${name}: async`);
+			assert.ok(at > 0, `${name} action present`);
+			assert.match(server.slice(at, at + 700), /p1DestructiveBlock\(supabase, locals\.user, project\)/, `${name} is destructive-gated`);
+		}
+		assert.match(server, /canRunDestructiveControls\(user\?\.id, project\)/);
+		assert.match(server, /SUPPORT_VIEW_BLOCK_REASON/);
 	});
 	it('archive + suspend keep the legacy writes (and suspend leaves its activity record)', () => {
 		assert.match(server, /update\(\{ is_archived: true \}\)/);

@@ -13,6 +13,7 @@
 	import AppSidebar from '$lib/components/AppSidebar.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { invoiceStatusLabel, invoiceStatusVariant } from '$lib/invoiceLabels.js';
+	import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 	import ActivityRail from '$lib/components/ActivityRail.svelte';
 	import { onMount } from 'svelte';
 	import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
@@ -528,6 +529,10 @@
 		const res = await fetch(`/api/projects/${data.project.id}/invites/${inviteId}`, { method: 'DELETE' });
 		if (res.ok) {
 			p1Invites = p1Invites.map((i) => (i.id === inviteId ? { ...i, revoked_at: new Date().toISOString() } : i));
+		} else {
+			// Never silent (W1-1): the server's reason reaches the user.
+			const body = await res.json().catch(() => null);
+			p1InviteError = body?.message || 'Revoke failed — the link is still active.';
 		}
 	}
 	// Bookings has no mirror tab — its section joins the Overview base under
@@ -1078,8 +1083,9 @@
 									<button type="submit" class="p1-btn">Suspend client</button>
 								</form>
 							{/if}
-							<form method="POST" action="?/archiveProject" onsubmit={(e) => { if (!confirm('Archive this project? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
-								<button type="submit" class="p1-btn p1-danger">Archive Project</button>
+							{#if !data.canDestructive}<p class="p1-error">{SUPPORT_VIEW_BLOCK_REASON}</p>{/if}
+						<form method="POST" action="?/archiveProject" onsubmit={(e) => { if (!confirm('Archive this project? It will be hidden from the dashboard but client data will safely be preserved.')) e.preventDefault(); }}>
+								<button type="submit" class="p1-btn p1-danger" disabled={!data.canDestructive}>Archive Project</button>
 							</form>
 						</div>
 						{#if p1EditOpen}
@@ -1092,8 +1098,8 @@
 								<button type="submit" class="p1-btn p1-primary">Save changes</button>
 							</form>
 							<form method="POST" action="?/deleteProject" class="p1-form p1-delete" onsubmit={(e) => { if (!confirm('Delete this project permanently? This cannot be undone.')) e.preventDefault(); }}>
-								<label>Type the project name to delete it<input type="text" name="confirm_name" placeholder={data.project.project_name} /></label>
-								<button type="submit" class="p1-btn p1-danger">Delete Project</button>
+								<label>Type the project name to delete it<input type="text" name="confirm_name" placeholder={data.project.project_name} disabled={!data.canDestructive} /></label>
+								<button type="submit" class="p1-btn p1-danger" disabled={!data.canDestructive}>Delete Project</button>
 							</form>
 						{/if}
 						{#if form?.error}<p class="p1-error">{form.error}</p>{/if}
@@ -1120,7 +1126,7 @@
 									<li class="p1-row">
 										<span>{inv.uses}/{inv.max_uses} joins · expires {inv.expires_at ? new Date(inv.expires_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''} · {p1InviteStatus(inv)}</span>
 										{#if p1InviteStatus(inv) === 'active'}
-											<button type="button" class="mirror-link p1-revoke" onclick={() => p1RevokeInvite(inv.id)}>Revoke</button>
+											<button type="button" class="mirror-link p1-revoke" onclick={() => p1RevokeInvite(inv.id)} disabled={!data.canDestructive} title={data.canDestructive ? undefined : SUPPORT_VIEW_BLOCK_REASON}>Revoke</button>
 										{/if}
 									</li>
 								{/each}
