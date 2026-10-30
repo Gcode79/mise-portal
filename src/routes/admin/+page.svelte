@@ -174,6 +174,8 @@
                             <td>
                                 {#if r.deletedAt}
                                     <span class="pill pill-error">Deleted</span>
+                                {:else if r.suspended}
+                                    <span class="pill pill-error">Suspended</span>
                                 {:else}
                                     <span class="pill pill-success">Active</span>
                                 {/if}

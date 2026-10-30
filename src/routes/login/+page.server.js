@@ -39,6 +39,14 @@ export const load = async ({ url, locals }) => {
 	}
 	// hooks.server.js bounces soft-deleted accounts here after destroying
 	// their session — explain why they landed on the login page.
+	if (url.searchParams.get('error') === 'account-suspended') {
+		return {
+			linkError: 'This studio account is suspended. Contact support@miseportal.com if you think this was a mistake.',
+			next,
+			brandName,
+			brandLogoUrl
+		};
+	}
 	if (url.searchParams.get('error') === 'account-deleted') {
 		return {
 			linkError: 'This account has been deleted. Contact support@miseportal.com if this was a mistake.',

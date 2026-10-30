@@ -1,5 +1,5 @@
 <script>
-    let { data } = $props();
+    let { data, form } = $props();
     const s = $derived(data.studio);
     /** @param {number} cents @returns {string} */
     const fmt = (cents) =>
@@ -85,6 +85,58 @@
                 </tr>
             </tbody>
         </table>
+    </div>
+
+    <h3 class="table-title">Controls</h3>
+    <p class="subtitle">Every control writes to the admin audit log. Suspending blocks the studio's workspace sign-in only — their subscription keeps billing and their clients keep portal access.</p>
+    {#if form?.controlError}
+        <p class="error-note">{form.controlError}</p>
+    {/if}
+    {#if form?.controlDone}
+        <p class="success-note">{form.controlDone}</p>
+    {/if}
+    <div class="controls-grid">
+        <div class="control-card">
+            <h4>Access</h4>
+            {#if s.suspendedAt}
+                <p class="control-state">Suspended since {day(s.suspendedAt)}.</p>
+                <form method="POST" action="?/reinstateStudio" onsubmit={(e) => { if (!confirm('Reinstate this studio? Their workspace sign-in works again immediately.')) e.preventDefault(); }}>
+                    <button type="submit" class="btn">Reinstate studio</button>
+                </form>
+            {:else}
+                <p class="control-state">This studio can sign in.</p>
+                <form method="POST" action="?/suspendStudio" onsubmit={(e) => { if (!confirm('Suspend this studio? They will be locked out of the workspace immediately; their subscription and their clients\' portal access are not changed.')) e.preventDefault(); }}>
+                    <button type="submit" class="btn btn-danger">Suspend studio</button>
+                </form>
+            {/if}
+        </div>
+        <div class="control-card">
+            <h4>Comp</h4>
+            {#if s.comped}
+                <p class="control-state">Comped — this studio is charged $0 on its plan.</p>
+                <form method="POST" action="?/removeComp" onsubmit={(e) => { if (!confirm('Remove the comp? Normal billing resumes at the next invoice.')) e.preventDefault(); }}>
+                    <button type="submit" class="btn">Remove comp</button>
+                </form>
+            {:else}
+                <p class="control-state">No comp on this subscription.</p>
+                <form method="POST" action="?/applyComp" onsubmit={(e) => { if (!confirm('Apply a 100% comp to this studio\'s subscription? They will be charged $0 while it is on.')) e.preventDefault(); }}>
+                    <button type="submit" class="btn">Apply 100% comp</button>
+                </form>
+            {/if}
+        </div>
+        <div class="control-card">
+            <h4>Plan</h4>
+            <p class="control-state">Currently {s.planName}. Admin changes apply immediately, with Stripe proration.</p>
+            <form method="POST" action="?/changePlan" onsubmit={(e) => { if (!confirm('Change this studio\'s plan immediately, with Stripe proration?')) e.preventDefault(); }}>
+                <label class="plan-label" for="plan-select">New plan</label>
+                <select id="plan-select" name="plan" class="plan-select">
+                    {#each data.planOptions as opt}
+                        <option value={opt.key} selected={opt.name === s.planName}>{opt.name} — ${opt.price}/mo</option>
+                    {/each}
+                </select>
+                <button type="submit" class="btn">Change plan</button>
+            </form>
+        </div>
     </div>
 
     <h3 class="table-title">Invoices</h3>
@@ -191,5 +243,15 @@
     .pill-err { background: color-mix(in srgb, var(--err) 14%, transparent); color: var(--err); }
     .comp-pill { background: var(--surface-2); color: var(--ink); border: 1px solid var(--gold); }
     .fail-flag { font-size: var(--text-xs); font-weight: 700; color: var(--err); margin-left: 0.4rem; }
+    .controls-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; }
+    .control-card { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); padding: 1rem 1.1rem; }
+    .control-card h4 { font-size: var(--text-md); color: var(--ink); margin: 0 0 0.5rem 0; }
+    .control-state { font-size: var(--text-sm); color: var(--ink-3); margin: 0 0 0.75rem 0; }
+    .plan-label { display: block; font-size: var(--text-xs); color: var(--ink-3); margin-bottom: 0.3rem; }
+    .plan-select { display: block; width: 100%; margin-bottom: 0.75rem; padding: 0.45rem 0.6rem; border-radius: var(--radius-control); border: 1px solid var(--border); background: var(--surface); color: var(--ink); }
+    .btn { font-size: var(--text-sm); font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-control); border: 1px solid var(--border); background: var(--surface-2); color: var(--ink); cursor: pointer; }
+    .btn-danger { border-color: var(--err); color: var(--err); }
+    .success-note { background: var(--ok-quiet); color: var(--ok); padding: 0.75rem; border-radius: var(--radius-control); font-size: var(--text-md); border: 1px solid var(--ok-line); margin-bottom: 0.75rem; }
+    .error-note { background: color-mix(in srgb, var(--err) 10%, transparent); color: var(--err); padding: 0.75rem; border-radius: var(--radius-control); font-size: var(--text-md); border: 1px solid var(--err); margin-bottom: 0.75rem; }
     .tnum { font-variant-numeric: tabular-nums; }
 </style>
