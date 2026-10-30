@@ -8,6 +8,7 @@ import { notifyStudioPaymentFailed, notifyStudioPaymentRecovered } from '$lib/em
 import { ROLE_ADMIN } from '$lib/roles.js';
 import { isFeatureEnabled, FLAG_MISE_PARTNERS } from '$lib/features.js';
 import { normalizeRefCode, recordAttributionForFirstPayment, clawbackAttribution } from '$lib/affiliates.js';
+import { recordDunningEvent, dunningRowFromInvoiceEvent, dunningRowFromDisputeEvent } from '$lib/dunningLedger.js';
 
 export const POST = async ({ request }) => {
 	// Resolved per-request: `$env/dynamic/private` compiles to an empty object
@@ -239,6 +240,38 @@ export const POST = async ({ request }) => {
 							plan: owner.plan
 						});
 					}
+					// W2-2 ledger: record the failure WITH its detail
+					// (amount due, attempt count, next attempt, decline
+					// code) for the observatory dunning queue. Only
+					// events whose customer resolves to a studio are
+					// recorded (B4 stream 1 purity). Fail-soft: the
+					// guarded flip above is the money path and keeps
+					// its own fail-hard semantics.
+					try {
+						const { data: agency } = await admin
+							.from('users')
+							.select('id')
+							.eq('stripe_customer_id', customerId)
+							.maybeSingle();
+						if (agency) {
+							let declineCode = invoice.last_finalization_error?.decline_code || invoice.last_finalization_error?.code || null;
+							if (!declineCode) {
+								try {
+									const piRef = (/** @type {any} */ (invoice)).payment_intent;
+									const piId = typeof piRef === 'string' ? piRef : piRef?.id;
+									if (piId) {
+										const pi = await stripe.paymentIntents.retrieve(piId);
+										declineCode = pi.last_payment_error?.decline_code || pi.last_payment_error?.code || null;
+									}
+								} catch (piErr) {
+									console.error('dunning decline lookup failed:', /** @type {any} */ (piErr)?.message ?? piErr);
+								}
+							}
+							await recordDunningEvent(admin, dunningRowFromInvoiceEvent(event, { agencyId: agency.id, declineCode }));
+						}
+					} catch (ledgerErr) {
+						console.error('dunning ledger (payment_failed) failed:', /** @type {any} */ (ledgerErr)?.message ?? ledgerErr);
+					}
 				} else {
 					// No customer id: fall back to the email on the Stripe
 					// invoice (brand-new agency that never logged in). The
@@ -301,6 +334,23 @@ export const POST = async ({ request }) => {
 						}
 					}
 				}
+				// W2-2 ledger: record the payment (amount paid, attempt
+				// count). Recoveries are derived at read time — a paid
+				// invoice with attempt_count > 1, or an earlier failure
+				// row for the same invoice, is a recovery. Studio-
+				// resolved only (B4 stream 1). Fail-soft, as above.
+				try {
+					const { data: agency } = await admin
+						.from('users')
+						.select('id')
+						.eq('stripe_customer_id', customerId)
+						.maybeSingle();
+					if (agency) {
+						await recordDunningEvent(admin, dunningRowFromInvoiceEvent(event, { agencyId: agency.id }));
+					}
+				} catch (ledgerErr) {
+					console.error('dunning ledger (payment_succeeded) failed:', /** @type {any} */ (ledgerErr)?.message ?? ledgerErr);
+				}
 				// Mise Partners: first paid invoice → one-time attribution.
 				// Flag-gated; idempotent per customer via UNIQUE(user_id), so
 				// renewals and redeliveries are no-ops. A throw here fails the
@@ -341,18 +391,59 @@ export const POST = async ({ request }) => {
 
 			case 'charge.refunded':
 			case 'charge.dispute.created': {
+				// Resolve the charge ONCE for this event: a refund
+				// event's object IS the charge; a dispute carries its
+				// charge id and needs one retrieve, shared by the
+				// Partners clawback below and the W2-2 dunning ledger.
+				const charge = event.type === 'charge.dispute.created'
+					? (typeof event.data.object.charge === 'string'
+						? await stripe.charges.retrieve(event.data.object.charge) : event.data.object.charge)
+					: event.data.object;
+				const customerId = typeof charge.customer === 'string' ? charge.customer : charge.customer?.id;
 				// Mise Partners clawback: a refund/chargeback within 30 days
 				// of attribution voids the pending bounty.
 				if (await isFeatureEnabled(FLAG_MISE_PARTNERS)) {
-					const charge = event.type === 'charge.dispute.created'
-						? (typeof event.data.object.charge === 'string'
-							? await stripe.charges.retrieve(event.data.object.charge) : event.data.object.charge)
-						: event.data.object;
-					const customerId = typeof charge.customer === 'string' ? charge.customer : charge.customer?.id;
 					if (customerId) {
 						const clawed = await clawbackAttribution(admin, customerId);
 						if (clawed) console.log('affiliate attribution clawed back for customer', customerId);
 					}
+				}
+				// W2-2 ledger: a platform dispute is stream 1 — record
+				// it with its response deadline. Studio-resolved only,
+				// the same rule as the invoice events. Fail-soft.
+				if (event.type === 'charge.dispute.created' && customerId) {
+					try {
+						const { data: agency } = await admin.from('users').select('id').eq('stripe_customer_id', customerId).maybeSingle();
+						if (agency) {
+							await recordDunningEvent(admin, dunningRowFromDisputeEvent(event, { agencyId: agency.id, customerId }));
+						}
+					} catch (ledgerErr) {
+						console.error('dunning ledger (dispute) failed:', /** @type {any} */ (ledgerErr)?.message ?? ledgerErr);
+					}
+				}
+				break;
+			}
+
+			case 'charge.dispute.closed': {
+				// W2-2 ledger: the dispute's outcome (won / lost /
+				// warning_closed) completes its story in the dunning
+				// view. Same handling and resolution rule as created.
+				try {
+					const dispute = event.data.object;
+					const chargeId = typeof dispute.charge === 'string' ? dispute.charge : dispute.charge?.id;
+					let disputeCustomerId = null;
+					if (chargeId) {
+						const disputeCharge = await stripe.charges.retrieve(chargeId);
+						disputeCustomerId = typeof disputeCharge.customer === 'string' ? disputeCharge.customer : (disputeCharge.customer?.id ?? null);
+					}
+					if (disputeCustomerId) {
+						const { data: agency } = await admin.from('users').select('id').eq('stripe_customer_id', disputeCustomerId).maybeSingle();
+						if (agency) {
+							await recordDunningEvent(admin, dunningRowFromDisputeEvent(event, { agencyId: agency.id, customerId: disputeCustomerId }));
+						}
+					}
+				} catch (ledgerErr) {
+					console.error('dunning ledger (dispute closed) failed:', /** @type {any} */ (ledgerErr)?.message ?? ledgerErr);
 				}
 				break;
 			}
