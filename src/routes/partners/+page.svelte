@@ -1,5 +1,28 @@
 <script>
+	import { PLANS, PLAN_ORDER } from '$lib/pricing.js';
+	import {
+		commissionForAttribution,
+		BOUNTY_MONTHLY_PCT,
+		BOUNTY_ANNUAL_PCT,
+		REF_COOKIE_DAYS,
+		PAYOUT_QUALIFY_DAYS,
+		CLAWBACK_DAYS
+	} from '$lib/affiliates.js';
+
 	let { data } = $props();
+
+	// Every number on this page derives from the config of record
+	// (PLANS + the affiliates rule) — the bounty table used to be typed
+	// by hand, six rows of prices and payouts that could drift from the
+	// amounts the webhook actually pays (W1-3 audit).
+	const monthlyRows = PLAN_ORDER.map((k) => {
+		const p = PLANS[/** @type {keyof typeof PLANS} */ (k)];
+		return { name: p.name, price: p.price, bounty: commissionForAttribution(p.price * 100, 'month') / 100 };
+	});
+	const annualRows = PLAN_ORDER.map((k) => {
+		const p = PLANS[/** @type {keyof typeof PLANS} */ (k)];
+		return { name: p.name, price: p.yearly, bounty: commissionForAttribution(p.yearly * 100, 'year') / 100 };
+	});
 	let name = $state('');
 	let email = $state('');
 	let payoutMethod = $state('cashapp');
@@ -47,17 +70,17 @@
 
 <svelte:head>
 	<title>Mise Partners — Refer studios, earn bounties</title>
-	<meta name="description" content="Refer a studio to Mise and earn a one-time bounty when they pay: 200% of their first monthly payment." />
+	<meta name="description" content="Refer a studio to Mise and earn a one-time bounty when they pay: {BOUNTY_MONTHLY_PCT}% of their first monthly payment." />
 	<link rel="canonical" href="https://miseportal.com/partners" />
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="Mise" />
 	<meta property="og:title" content="Mise Partners — Refer studios, earn bounties" />
-	<meta property="og:description" content="Refer a studio to Mise and earn a one-time bounty when they pay: 200% of their first monthly payment." />
+	<meta property="og:description" content="Refer a studio to Mise and earn a one-time bounty when they pay: {BOUNTY_MONTHLY_PCT}% of their first monthly payment." />
 	<meta property="og:url" content="https://miseportal.com/partners" />
 	<meta property="og:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:title" content="Mise Partners — Refer studios, earn bounties" />
-	<meta name="twitter:description" content="Refer a studio to Mise and earn a one-time bounty when they pay: 200% of their first monthly payment." />
+	<meta name="twitter:description" content="Refer a studio to Mise and earn a one-time bounty when they pay: {BOUNTY_MONTHLY_PCT}% of their first monthly payment." />
 	<meta name="twitter:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
 </svelte:head>
 
@@ -69,31 +92,30 @@
 	<section class="math">
 		<h2>The bounty</h2>
 		<ul>
-			<li><strong>200%</strong> of their first monthly payment — whichever plan they choose.</li>
-			<li><strong>30%</strong> of their first annual payment — if they choose an annual plan.</li>
+			<li><strong>{BOUNTY_MONTHLY_PCT}%</strong> of their first monthly payment — whichever plan they choose.</li>
+			<li><strong>{BOUNTY_ANNUAL_PCT}%</strong> of their first annual payment — if they choose an annual plan.</li>
 		</ul>
 		<div class="examples">
-			<div><span>Solo monthly ($29)</span><strong>$58</strong></div>
-			<div><span>Studio monthly ($49)</span><strong>$98</strong></div>
-			<div><span>White-Label monthly ($99)</span><strong>$198</strong></div>
+			{#each monthlyRows as r}
+				<div><span>{r.name} monthly (${r.price})</span><strong>${r.bounty}</strong></div>
+			{/each}
 		</div>
 		<div class="examples">
-			<div><span>Solo annual ($290)</span><strong>$87</strong></div>
-			<div><span>Studio annual ($490)</span><strong>$147</strong></div>
-			<div><span>White-Label annual ($990)</span><strong>$297</strong></div>
+			{#each annualRows as r}
+				<div><span>{r.name} annual (${r.price})</span><strong>${r.bounty}</strong></div>
+			{/each}
 		</div>
-		<p class="fine">One bounty per referred customer, ever. Paid after 60 days of their paid subscription; refunded payments within 30 days are voided.</p>
+		<p class="fine">One bounty per referred customer, ever. Paid after {PAYOUT_QUALIFY_DAYS} days of their paid subscription; refunded payments within {CLAWBACK_DAYS} days are voided.</p>
 	</section>
 
 	<section class="how">
 		<h2>How it works</h2>
 		<ol>
 			<li>Sign up below — you get a personal code and link.</li>
-			<li>Share it. Anyone who lands on it is tracked for 90 days.</li>
+			<li>Share it. Anyone who lands on it is tracked for {REF_COOKIE_DAYS} days.</li>
 			<li>They sign up and pay. The bounty lands in your ledger.</li>
-			<li>After 60 days, we pay you out — Cash App, Venmo, Zelle, or bank.</li>
+			<li>After {PAYOUT_QUALIFY_DAYS} days, we pay you out — Cash App, Venmo, Zelle, or bank.</li>
 		</ol>
-		<p class="fine">They also get 20% off their first year for coming through you.</p>
 	</section>
 
 	<section class="form-card">

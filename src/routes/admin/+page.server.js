@@ -4,6 +4,7 @@ import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { softDeleteUser, restoreUser, purgeUser } from '$lib/accountDeletion.js';
 import { PLANS } from '$lib/pricing.js';
+import { TAKE_RATE_BPS } from '$lib/billing.js';
 import { previewImageCapForPlan, previewImageLabel, PLAN_VAULT_BYTES, formatBytes } from '$lib/vault.js';
 
 export const load = async ({ locals }) => {
@@ -54,7 +55,7 @@ export const load = async ({ locals }) => {
         const pendingCents = pending.reduce(/** @param {number} sum @param {{ amount_cents: number }} inv */ (sum, inv) => sum + inv.amount_cents, 0);
         const paidCents = paid.reduce(/** @param {number} sum @param {{ amount_cents: number }} inv */ (sum, inv) => sum + inv.amount_cents, 0);
         const takeCents = paid.reduce(
-            /** @param {number} sum @param {{ amount_cents: number, take_rate_bps?: number | null }} inv */ (sum, inv) => sum + Math.round((inv.amount_cents * (inv.take_rate_bps ?? 300)) / 10000),
+            /** @param {number} sum @param {{ amount_cents: number, take_rate_bps?: number | null }} inv */ (sum, inv) => sum + Math.round((inv.amount_cents * (inv.take_rate_bps ?? TAKE_RATE_BPS.standard)) / 10000),
             0
         );
 
