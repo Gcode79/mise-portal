@@ -15,7 +15,7 @@
 	import { invoiceStatusLabel, invoiceStatusVariant } from '$lib/invoiceLabels.js';
 	import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 	import ActivityRail from '$lib/components/ActivityRail.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: DEFAULT_BRAND_COLOR, logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
@@ -478,6 +478,7 @@
 	let p1InviteError = $state('');
 	let p1Copied = $state(false);
 	let p1EditOpen = $state(false);
+	let p1BrandColor = $state(untrack(() => data.project.brand_color || '#171717'));
 
 	/** @param {any} inv */
 	function p1InviteStatus(inv) {
@@ -1092,7 +1093,7 @@
 							<form method="POST" action="?/updateProject" class="p1-form">
 								<label>Project name<input type="text" name="project_name" value={data.project.project_name} required /></label>
 								<label>Client email<input type="email" name="client_email" value={data.project.client_email || ''} /></label>
-								<label>Brand color<input type="color" name="brand_color" value={data.project.brand_color || '#171717'} /></label>
+								<label>Brand color<span class="p1-color-row"><input type="color" name="brand_color" bind:value={p1BrandColor} /><input type="text" name="brand_color_text" bind:value={p1BrandColor} placeholder="#171717" /></span></label>
 								<label>Logo URL<input type="url" name="logo_url" value={data.project.logo_url || ''} /></label>
 								<label>Booking URL<input type="url" name="booking_url" value={data.project.booking_url || ''} placeholder="https://…" /></label>
 								<button type="submit" class="p1-btn p1-primary">Save changes</button>
@@ -3592,6 +3593,9 @@
 	.p1-form label { display: flex; flex-direction: column; gap: 0.35rem; font-size: var(--text-xs); font-weight: 600; color: var(--ink-3); }
 	.p1-form input { font: inherit; font-size: var(--text-md); color: var(--ink); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 0.5rem 0.65rem; }
 	.p1-form input[type="color"] { padding: 0.2rem; height: 2.4rem; }
+	.p1-color-row { display: flex; gap: 0.5rem; align-items: center; }
+	.p1-color-row input[type="color"] { flex: 0 0 3.25rem; }
+	.p1-color-row input[type="text"] { flex: 1; min-width: 0; }
 	.p1-lede, .p1-note { margin: 0; font-size: var(--text-sm); color: var(--ink-3); }
 	.p1-error { margin: 0; font-size: var(--text-sm); color: var(--err); }
 	.p1-new { display: flex; gap: 0.5rem; }

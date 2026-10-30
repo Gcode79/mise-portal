@@ -1,8 +1,10 @@
 <script>
     import { enhance } from '$app/forms';
+    import { untrack } from 'svelte';
 
     let { data, form } = $props();
     let isSubmitting = $state(false);
+    let brandColor = $state(untrack(() => form?.brand_color ?? '#171717'));
 </script>
 
 <svelte:head>
@@ -66,13 +68,22 @@
             <div class="field-row">
                 <div class="input-group">
                     <label for="brand_color">Brand color</label>
-                    <input
-                        type="color"
-                        id="brand_color"
-                        name="brand_color"
-                        value={form?.brand_color ?? '#171717'}
-                        disabled={isSubmitting}
-                    />
+                    <div class="color-input-row">
+                        <input
+                            type="color"
+                            id="brand_color"
+                            name="brand_color"
+                            bind:value={brandColor}
+                            disabled={isSubmitting}
+                        />
+                        <input
+                            type="text"
+                            name="brand_color_text"
+                            bind:value={brandColor}
+                            placeholder="#171717"
+                            disabled={isSubmitting}
+                        />
+                    </div>
                 </div>
 
                 <div class="input-group">
@@ -128,6 +139,9 @@
     input:focus-visible { border-color: var(--border-2); box-shadow: var(--focus-ring); }
     input:disabled { background: var(--surface-2); color: var(--ink-4); cursor: not-allowed; }
     input[type="color"] { padding: 0.25rem; height: 2.5rem; cursor: pointer; }
+    .color-input-row { display: flex; gap: 0.5rem; align-items: center; }
+    .color-input-row input[type="color"] { flex: 0 0 3.25rem; }
+    .color-input-row input[type="text"] { flex: 1; min-width: 0; }
 
     .submit-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; background: var(--accent); color: var(--bg); border: none; padding: 0.75rem; border-radius: var(--radius-control); font-size: var(--text-md); font-weight: 600; cursor: pointer; transition: filter var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); margin-top: 0.25rem; }
     .submit-btn:hover:not(:disabled) { filter: brightness(1.08); }

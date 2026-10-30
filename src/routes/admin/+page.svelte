@@ -4,6 +4,7 @@
 
     let { data, form } = $props();
     let isSubmitting = $state(false);
+    let brandColor = $state('#171717');
 
     const money = $derived(data.money ?? { rows: [], totals: {} });
     const reconcile = $derived(data.reconcile ?? { available: false, stuck: [] });
@@ -268,7 +269,10 @@
 
                 <div class="input-group">
                     <label for="brand_color">Brand Color (Hex)</label>
-                    <input type="color" id="brand_color" name="brand_color" value="#171717" disabled={isSubmitting} />
+                    <div class="color-input-row">
+                        <input type="color" id="brand_color" name="brand_color" bind:value={brandColor} disabled={isSubmitting} />
+                        <input type="text" name="brand_color_text" bind:value={brandColor} placeholder="#171717" disabled={isSubmitting} />
+                    </div>
                 </div>
 
                 <div class="input-group">
@@ -290,6 +294,9 @@
 
 <style>
     .admin-layout { min-height: 100vh; display: flex; justify-content: center; background: var(--bg); padding: 2rem; }
+    .color-input-row { display: flex; gap: 0.5rem; align-items: center; }
+    .color-input-row input[type="color"] { flex: 0 0 3.25rem; }
+    .color-input-row input[type="text"] { flex: 1; min-width: 0; }
     .admin-inner { width: 100%; max-width: 1080px; }
     .fade-in-up { animation: fadeInUp 0.3s var(--ease-out) forwards; }
     @keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }

@@ -6,6 +6,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { clientCapForPlan, planLabel } from '$lib/vault.js';
+import { resolveBrandColor } from '$lib/brandColor.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MAX_NAME = 120;
@@ -47,7 +48,8 @@ export const actions = {
         const formData = await request.formData();
         const projectName = (formData.get('project_name') || '').toString().trim();
         const rawClientEmail = (formData.get('client_email') || '').toString().trim().toLowerCase();
-        const brandColor = (formData.get('brand_color') || '#171717').toString().trim();
+        const brand = resolveBrandColor(formData, '#171717');
+        const brandColor = brand.color ?? '#171717';
         const logoUrl = (formData.get('logo_url') || '').toString().trim();
 
         const values = {
@@ -57,6 +59,9 @@ export const actions = {
             logo_url: logoUrl
         };
 
+        if (brand.error) {
+            return fail(400, { ...values, error: brand.error });
+        }
         if (!projectName) {
             return fail(400, { ...values, error: 'Give the project a name.' });
         }

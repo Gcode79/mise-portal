@@ -1,3 +1,4 @@
+import { resolveBrandColor } from '$lib/brandColor.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
@@ -169,7 +170,9 @@ export const actions = {
                 return fail(400, { error: 'Workspace name is required.' });
             }
 
-            const brandColor = formData.get('brand_color') || '#171717';
+            const brand = resolveBrandColor(formData, '#171717');
+            if (brand.error) return fail(400, { error: brand.error });
+            const brandColor = brand.color;
             const logoUrl = formData.get('logo_url');
 
             const { data: newProject, error } = await locals.supabase.from('projects').insert({
