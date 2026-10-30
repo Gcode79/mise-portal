@@ -25,9 +25,9 @@ export const load = async ({ locals }) => {
     // pre-030 select instead of breaking the admin view.
     let studios = null;
     {
-        const withDeleted = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, deleted_at, stripe_customer_id, allow_support_access').eq('role', 'agency');
+        const withDeleted = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, deleted_at, stripe_customer_id, allow_support_access, suspended_at').eq('role', 'agency');
         if (withDeleted.error && /deleted_at/i.test(withDeleted.error.message || '')) {
-            const { data } = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, stripe_customer_id, allow_support_access').eq('role', 'agency');
+            const { data } = await admin.from('users').select('id, email, studio_name, plan, subscription_status, created_at, stripe_customer_id, allow_support_access, suspended_at').eq('role', 'agency');
             studios = (data || []).map(/** @param {any} s */ (s) => ({ ...s, deleted_at: null, allow_support_access: s.allow_support_access ?? false }));
         } else if (withDeleted.error) {
             console.error('admin studios load failed:', withDeleted.error);
@@ -51,7 +51,7 @@ export const load = async ({ locals }) => {
     const projectAgency = new Map((projects || []).map(/** @param {{ id: string, agency_id: string }} p */ (p) => [p.id, p.agency_id]));
 
     const rows = (studios || []).map(
-        /** @param {{ id: string, email: string, studio_name: string | null, plan: string | null, subscription_status: string | null, deleted_at: string | null, allow_support_access?: boolean }} s */
+        /** @param {{ id: string, email: string, studio_name: string | null, plan: string | null, subscription_status: string | null, deleted_at: string | null, allow_support_access?: boolean, suspended_at?: string | null }} s */
         (s) => {
         const studioProjects = (projects || []).filter(/** @param {{ agency_id: string }} p */ (p) => p.agency_id === s.id);
         const studioProjectIds = new Set(studioProjects.map(/** @param {{ id: string }} p */ (p) => p.id));
@@ -85,6 +85,7 @@ export const load = async ({ locals }) => {
             previewRung: previewImageLabel(rungPx),
             subscriptionStatus: s.subscription_status || 'unknown',
             supportAllowed: s.allow_support_access === true,
+            suspended: !!s.suspended_at,
             supportSessionActive: false,
             comped: billing?.comped ?? false,
             // Net-collected monthly value (Ruling 1): the Stripe-derived

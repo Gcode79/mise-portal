@@ -34,14 +34,14 @@ export async function handle({ event, resolve }) {
 			// deleted_at only exists once migration 030 is applied; fall
 			// back to the role-only select pre-migration (fail-open: no
 			// deleted accounts can exist before the column does).
-			/** @type {{ role: any, deleted_at?: string | null } | null} */
+			/** @type {{ role: any, deleted_at?: string | null, suspended_at?: string | null } | null} */
 			let userRecord = null;
 			const withDeleted = await supabase
 				.from('users')
-				.select('role, deleted_at')
+				.select('role, deleted_at, suspended_at')
 				.eq('email', sessionUser.email)
 				.single();
-			if (withDeleted.error && /deleted_at/i.test(withDeleted.error.message || '')) {
+			if (withDeleted.error && /deleted_at|suspended_at/i.test(withDeleted.error.message || '')) {
 				const { data } = await supabase
 					.from('users')
 					.select('role')
@@ -68,6 +68,25 @@ export async function handle({ event, resolve }) {
 					event.locals.user = null;
 					if (!event.url.pathname.startsWith('/login')) {
 						throw redirect(303, '/login?error=account-deleted');
+					}
+				}
+				if (userRecord.suspended_at && userRecord.role !== 'admin') {
+					// Studio suspension gate (W2-5): the same central
+					// enforcement point as deletion, one notch softer —
+					// the account still exists, its subscription keeps
+					// billing, and its clients keep portal access; only
+					// the studio's own sign-in stops, until an admin
+					// reinstates it from the drill-down controls.
+					console.log(`suspended account blocked at login: ${sessionUser?.email}`);
+					try {
+						await supabase.auth.signOut();
+					} catch (signOutError) {
+						console.error('suspended-account sign-out failed:', signOutError);
+					}
+					sessionUser = null;
+					event.locals.user = null;
+					if (!event.url.pathname.startsWith('/login')) {
+						throw redirect(303, '/login?error=account-suspended');
 					}
 				}
 			} else {
