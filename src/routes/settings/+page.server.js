@@ -2,6 +2,7 @@ import { fail, redirect, error } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
+import { resolveSubscriptionPlan, subscriptionComped } from '$lib/stripePlans.js';
 import { validatePlanChange, assertSubscriptionChangeable, pendingScheduleId, subscriptionPeriodEnd, formatBillingDate, buildImmediateUpdateParams, buildDowngradeScheduleParams, downgradeMetadata, planChangeMessage, PRORATION_EXPLAINER } from '$lib/planChange.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
@@ -16,13 +17,6 @@ import { getQboConnection } from '$lib/quickbooks.js';
 
 // Public storage bucket for studio profile photos (see migration 017).
 const AVATAR_BUCKET = 'avatars';
-
-/** @param {string | null | undefined} priceId @param {Record<string, string>} [env] @returns {string | null} */
-const planKeyFromPriceId = (priceId, env) =>
-	Object.keys(PLAN_PRICE_ENV).find(
-		/** @param {string} k @returns {boolean} */
-		(k) => env?.[/** @type {keyof typeof PLAN_PRICE_ENV} */ (k)] === priceId
-	) ?? null;
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ locals }) => {
@@ -200,14 +194,22 @@ export const load = async ({ locals }) => {
 				const stripe = new Stripe(env.STRIPE_SECRET_KEY);
 				const subs = await stripe.subscriptions.list({
 					customer: userRecord.stripe_customer_id,
-					limit: 1
+					limit: 10
 				});
 				if (subs.data.length > 0) {
-					subscription = subs.data[0];
-					currentPlan =
-						subscription.metadata?.plan ??
-						planKeyFromPriceId(subscription.items.data[0]?.price?.id) ??
-						currentPlan;
+					// Bind to the LIVE subscription: the newest record can be
+					// a canceled leftover shadowing the active one.
+					subscription =
+						subs.data.find((s) => s.status === 'active' || s.status === 'trialing') ??
+						subs.data[0];
+					// The shared resolver (the webhook's own rule): the ACTIVE
+					// PRICE is the source of truth, metadata.plan only as a
+					// fallback, the local users.plan row last. This page used
+					// to re-implement the lookup inline — metadata first, and
+					// the price helper called WITHOUT env, so the price path
+					// never matched and a stale local row won (W1-3: a
+					// White-Label subscription displayed as Studio $49).
+					currentPlan = resolveSubscriptionPlan(subscription, env) ?? currentPlan;
 				}
 			} catch (err) {
 				console.error('Stripe subscription lookup failed:', err);
@@ -283,6 +285,7 @@ export const load = async ({ locals }) => {
 			plan: currentPlan
 		}),
 		isFounding: userRecord?.is_founding === true,
+		comped: subscriptionComped(subscription),
 		subscriptionStatus: userRecord?.subscription_status ?? 'none',
 		billingPeriodEnd: (() => {
 			const end = subscriptionPeriodEnd(subscription);

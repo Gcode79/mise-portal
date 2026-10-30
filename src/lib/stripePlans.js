@@ -51,3 +51,20 @@ export function resolveSubscriptionPlan(subscription, env) {
 	}
 	return subscription.metadata?.plan ?? null;
 }
+
+/**
+ * Whether the subscription is fully comped: a 100%-off coupon is
+ * attached, so invoices come to $0 while the plan's list price stays
+ * the price of record. Both discount shapes are read — the legacy
+ * singular `discount` and the current `discounts` array — because the
+ * API has carried each in turn. Anything less than 100% off is a
+ * discount, not a comp, and does not read as one.
+ * @param {any} subscription Stripe subscription object
+ * @returns {boolean}
+ */
+export function subscriptionComped(subscription) {
+	const coupons = [];
+	if (subscription?.discount?.coupon) coupons.push(subscription.discount.coupon);
+	for (const d of subscription?.discounts ?? []) if (d?.coupon) coupons.push(d.coupon);
+	return coupons.some((c) => c?.percent_off === 100);
+}
