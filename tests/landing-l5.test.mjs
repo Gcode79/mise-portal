@@ -21,7 +21,9 @@ describe('L5 — story band, footer trim, budget lock', () => {
 	it('section census: the facelift pair + the receipts strip + the wave’s six sections, in order, plus hero + one footer', () => {
 		const sections = [...page.matchAll(/<section class="([a-z-]+)"/g)].map((m) => m[1]);
 		// Facelift (2026-10-21): fx-persp + fx-how lead, below the hero.
-		assert.deepEqual(sections, ['fx-persp', 'fx-how', 'receipts', 'notfor', 'stage', 'founding', 'closing', 'final', 'story']);
+		// 2026-10-29: the Leak Check quiz section (#157) sits directly under
+		// the hero, ahead of the facelift pair — recorded, in order.
+		assert.deepEqual(sections, ['leakcheck', 'fx-persp', 'fx-how', 'receipts', 'notfor', 'stage', 'founding', 'closing', 'final', 'story']);
 		assert.ok(page.includes('<header class="hero">'));
 		assert.equal(page.split('<footer>').length - 1, 1);
 	});

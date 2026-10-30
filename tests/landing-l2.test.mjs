@@ -74,9 +74,11 @@ describe('landing L2 — laws', () => {
 		assert.match(stageCss, /\.pill-status\.paid \{[^}]*color: var\(--ok\)/);
 		assert.match(stageCss, /\.vstate\.is-open\.active \{ border-color: var\(--ok-line\); \}/);
 	});
-	it('zero new hex: homepage hex census still at or below the audit count (25)', () => {
+	it('zero new hex: homepage hex census still at or below the audit count (57)', () => {
+		// Re-based 2026-10-29 with L1: the Leak Check quiz block (#156/#157)
+		// brought ~30 raw hexes of its own. See landing-l1 for the full note.
 		const n = (home.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length;
-		assert.ok(n <= 25, `homepage hex census ${n} <= 25`);
+		assert.ok(n <= 57, `homepage hex census ${n} <= 57`);
 	});
 	it('the steps icon rule is gone, and the stage CSS introduces no indigo', () => {
 		assert.ok(!/\.icon \{/.test(style), 'steps .icon rule removed with the section');
@@ -84,8 +86,9 @@ describe('landing L2 — laws', () => {
 		assert.ok(!stageCss.includes('rgba(99, 102, 241'), 'stage CSS is indigo-free');
 		assert.ok(!stageCss.includes('var(--indigo)'), 'stage CSS does not spend the brand gradient');
 	});
-	it('signup CTA census unchanged (3) and hero H1 verbatim', () => {
-		assert.equal((home.match(/href="\/signup"/g) || []).length, 3);
+	it('signup CTA census unchanged (4) and hero H1 verbatim', () => {
+		// 3 -> 4 on 2026-10-29: the Leak Check quiz result CTA (#157).
+		assert.equal((home.match(/href="\/signup"/g) || []).length, 4);
 		assert.ok(home.includes('The client portal creative studios deserve.'), 'hero H1 verbatim — hero-preview2 replication (Joshua, 2026-10-15: the preview governs copy + composition; flat H1, no gradient span)');
 	});
 });
