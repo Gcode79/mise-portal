@@ -16,6 +16,7 @@ import { validateProjectDeletion, PROJECT_DELETE_CHILD_TABLES } from '../src/lib
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const migration031 = readFileSync(join(repoRoot, 'migrations/031_project_delete_rpc.sql'), 'utf8');
+const migration059 = readFileSync(join(repoRoot, 'migrations/059_delete_project_owner_only.sql'), 'utf8');
 
 describe('validateProjectDeletion', () => {
 	it('allows deletion when the typed name matches exactly and no paid invoices exist', () => {
@@ -102,5 +103,12 @@ describe('PROJECT_DELETE_CHILD_TABLES', () => {
 	it('matches migration 031 wipe list exactly (app contract and RPC must never drift)', () => {
 		const deletes = [...migration031.matchAll(/delete from public\.(\w+)/g)].map((m) => m[1]);
 		assert.deepEqual(deletes, [...PROJECT_DELETE_CHILD_TABLES, 'projects']);
+	});
+
+	it('migration 059 keeps the same wipe and makes the RPC owner-only (B1)', () => {
+		const deletes = [...migration059.matchAll(/delete from public\.(\w+)/g)].map((m) => m[1]);
+		assert.deepEqual(deletes, [...PROJECT_DELETE_CHILD_TABLES, 'projects']);
+		assert.match(migration059, /if v_project\.agency_id is distinct from p_actor_id then/);
+		assert.doesNotMatch(migration059, /v_role is distinct from 'admin'/);
 	});
 });

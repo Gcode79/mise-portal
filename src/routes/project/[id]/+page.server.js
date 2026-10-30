@@ -28,7 +28,7 @@ import {
 import { getConnectState } from '$lib/connect.js';
 import { sendEmail, portalBaseUrl, sendContractEmail, notifyStudioContractSigned, notifyStudioIntakeSubmitted } from '$lib/email.js';
 import { getUserRole, ROLE_CLIENT, ROLE_AGENCY, ROLE_ADMIN } from '$lib/roles.js';
-import { isArchivedProject } from '$lib/projectGuards.js';
+import { isArchivedProject, canRunDestructiveControls, SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
 import { isFeatureEnabled, FLAG_DRIVE_IMPORT } from '$lib/features.js';
 import { listInvites } from '$lib/invites.js';
@@ -173,6 +173,7 @@ export const load = async ({ params, cookies, locals }) => {
 	let canIssue = false;
 	let connectOnboarded = false;
 	let canManageProject = false;
+	let canDestructive = false;
 	/** @type {any[]} */ let vaultRows = [];
 	/** @type {any[]} */ let milestoneRows = [];
 	/** @type {any[]} */ let invoiceRows = [];
@@ -489,6 +490,7 @@ export const load = async ({ params, cookies, locals }) => {
 		// invites list loads only for the owner, and the management actions
 		// below re-check the same gate server-side.
 		canManageProject = await p1IsOwner(supabase, locals.user, project);
+		canDestructive = canRunDestructiveControls(locals.user?.id, project);
 		/** @type {import('$lib/invites.js').InviteRow[]} */
 		projectInvites = [];
 		if (canManageProject) {
@@ -504,6 +506,7 @@ export const load = async ({ params, cookies, locals }) => {
 
 	return {
 		project,
+		canDestructive,
 		canManageProject,
 		projectInvites,
 		// P2 + AC-5 homes: trash (owner-only), the vault storage meter
@@ -636,6 +639,22 @@ async function p1IsOwner(supabase, user, project) {
 }
 
 /**
+ * B1 gate for the destructive controls (archive / delete; revoke lives in
+ * the invites API). Returns null when the caller owns the project
+ * (agency_id match — an admin inside its own workspace matches), otherwise
+ * the refusal to surface: the locked support-view reason for an admin
+ * looking at another studio's project, 'Unauthorized' for anyone else.
+ * Never silent — the caller fails the action with this string.
+ * @param {any} supabase @param {any} user @param {any} project
+ * @returns {Promise<string | null>}
+ */
+async function p1DestructiveBlock(supabase, user, project) {
+	if (canRunDestructiveControls(user?.id, project)) return null;
+	const role = await getUserRole(supabase, user);
+	return role === ROLE_ADMIN ? SUPPORT_VIEW_BLOCK_REASON : 'Unauthorized';
+}
+
+/**
  * P2: the milestone actions' subscription gate, factored out of the
  * legacy bodies (identical check in all three): a studio past grace
  * can't add/edit milestones or reassign files.
@@ -659,9 +678,12 @@ export const actions = {
 	archiveProject: async ({ params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
-		const { error: upErr } = await supabase.from('projects').update({ is_archived: true }).eq('id', params.id);
+		if (!project) return fail(404, { error: 'Project not found' });
+		const block = await p1DestructiveBlock(supabase, locals.user, project);
+		if (block) return fail(403, { error: block });
+		const { data: archivedRows, error: upErr } = await supabase.from('projects').update({ is_archived: true }).eq('id', params.id).select('id');
 		if (upErr) return fail(500, { error: upErr.message });
+		if (!archivedRows?.length) return fail(500, { error: 'Archive did not take effect — nothing was changed.' });
 		throw redirect(303, '/dashboard');
 	},
 
@@ -732,7 +754,8 @@ export const actions = {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
 		if (!project) return fail(404, { error: 'Project not found', deleteProject: true });
-		if (!(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized', deleteProject: true });
+		const deleteBlock = await p1DestructiveBlock(supabase, locals.user, project);
+		if (deleteBlock) return fail(403, { error: deleteBlock, deleteProject: true });
 
 		const formData = await request.formData();
 		const typedName = (formData.get('confirm_name') || '').toString();

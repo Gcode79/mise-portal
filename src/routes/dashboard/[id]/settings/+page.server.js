@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { validateProjectDeletion } from '$lib/projectDeletion.js';
+import { canRunDestructiveControls, SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 import { sweepStorageCleanup } from '$lib/storageCleanup.js';
 
 export const load = async ({ params, locals: { supabase, user } }) => {
@@ -66,9 +67,12 @@ export const actions = {
             .select('id, agency_id, project_name')
             .eq('id', params.id)
             .single();
-        const owner = role === ROLE_ADMIN || (role === ROLE_AGENCY && project?.agency_id === user?.id);
-        if (!owner) return fail(403, { error: 'Unauthorized', deleteProject: true });
         if (!project) return fail(404, { error: 'Project not found', deleteProject: true });
+        // B1 (2026-10-29): delete is owner-only — agency match, no admin
+        // bypass. An admin on another studio's project gets the locked
+        // support-view reason, never a silent no-op.
+        if (!canRunDestructiveControls(user?.id, project))
+            return fail(403, { error: role === ROLE_ADMIN ? SUPPORT_VIEW_BLOCK_REASON : 'Unauthorized', deleteProject: true });
 
         const formData = await request.formData();
         const typedName = (formData.get('confirm_name') || '').toString();

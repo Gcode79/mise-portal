@@ -3,6 +3,7 @@ import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { canRunDestructiveControls, SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 import { applyPendingGrants } from '$lib/grants.js';
 import { applyNoCardTrial, TRIAL_INTENT_COOKIE } from '$lib/noCardTrial.js';
 import { isFeatureEnabled, FLAG_NO_CARD_TRIAL } from '$lib/features.js';
@@ -423,9 +424,9 @@ export const actions = {
             .select('agency_id')
             .eq('id', projectId)
             .maybeSingle();
-        const owner =
-            role === ROLE_ADMIN || (role === ROLE_AGENCY && project?.agency_id === user.id);
-        if (!owner) return fail(403, { error: 'Unauthorized' });
+        // B1 (2026-10-29): restore pairs with archive — owner-only.
+        if (!canRunDestructiveControls(user.id, project))
+            return fail(403, { error: role === ROLE_ADMIN ? SUPPORT_VIEW_BLOCK_REASON : 'Unauthorized' });
 
         const { error } = await locals.supabase
             .from('projects')

@@ -11,7 +11,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { isArchivedProject, archivedProjectRedirectTarget } from '../src/lib/projectGuards.js';
+import { isArchivedProject, archivedProjectRedirectTarget, canRunDestructiveControls, SUPPORT_VIEW_BLOCK_REASON } from '../src/lib/projectGuards.js';
 
 describe('isArchivedProject', () => {
 	it('returns true when is_archived is set', () => {
@@ -61,5 +61,29 @@ describe('archivedProjectRedirectTarget', () => {
 	it('treats truthy non-boolean values as archived', () => {
 		assert.equal(archivedProjectRedirectTarget({ is_archived: 1 }), '/dashboard');
 		assert.equal(archivedProjectRedirectTarget({ is_archived: 0 }), null);
+	});
+});
+
+describe('canRunDestructiveControls (B1, 2026-10-29)', () => {
+	it('allows the owning agency (agency_id match)', () => {
+		assert.equal(canRunDestructiveControls('agency-1', { agency_id: 'agency-1' }), true);
+	});
+	it('allows an admin inside its OWN workspace (its id is the agency_id)', () => {
+		assert.equal(canRunDestructiveControls('admin-1', { agency_id: 'admin-1' }), true);
+	});
+	it('blocks an admin inside another studio\'s project (no bypass)', () => {
+		assert.equal(canRunDestructiveControls('admin-1', { agency_id: 'agency-1' }), false);
+	});
+	it('blocks any other non-owner, and never throws on missing data', () => {
+		assert.equal(canRunDestructiveControls('agency-2', { agency_id: 'agency-1' }), false);
+		assert.equal(canRunDestructiveControls(null, { agency_id: 'agency-1' }), false);
+		assert.equal(canRunDestructiveControls('agency-1', null), false);
+		assert.equal(canRunDestructiveControls('agency-1', {}), false);
+	});
+});
+
+describe('SUPPORT_VIEW_BLOCK_REASON', () => {
+	it('is the exact locked string (B1 — do not paraphrase)', () => {
+		assert.equal(SUPPORT_VIEW_BLOCK_REASON, 'Disabled in read-only support view');
 	});
 });
