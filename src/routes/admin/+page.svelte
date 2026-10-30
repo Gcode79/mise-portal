@@ -74,7 +74,7 @@
             {/each}
         </div>
 
-        <p class="dunning-link"><a href="/admin/dunning">Dunning queue — studios failing to pay Mise →</a></p>
+        <p class="dunning-link"><a href="/admin/dunning">Dunning queue — studios failing to pay Mise →</a> · <a href="/admin/webhooks">Webhook health →</a> · <a href="/admin/pulse">Business pulse →</a></p>
         <h3 class="table-title">Subscribers</h3>
         {#if money.rows.length === 0}
             <p class="empty-note">No subscribing studios yet.</p>
