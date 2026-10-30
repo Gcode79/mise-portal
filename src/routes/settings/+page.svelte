@@ -350,6 +350,9 @@
                         {:else if m.planName}
                             <span class="take-rate">Mise take: {takeRatePct}% per client payment</span>
                         {/if}
+                        {#if m.comped}
+                            <span class="take-rate">Comped — $0 due on this plan</span>
+                        {/if}
                         {#if billingDate}
                             <span class="renews">Renews {billingDate}</span>
                         {/if}
