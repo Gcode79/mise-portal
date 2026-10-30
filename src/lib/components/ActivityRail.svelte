@@ -64,7 +64,7 @@
 	{#if !collapsed}
 		<div class="ar-list">
 			{#if entries.length === 0}
-				<p class="ar-empty">No activity yet.</p>
+				<p class="ar-empty">{#if isClient}No activity yet. Updates from your studio will appear here.{:else}No activity yet. Upload a file, issue an invoice, or send a contract — it lands here.{/if}</p>
 			{:else}
 				{#each entries as e, i (e.id ?? i)}
 					<div class="ar-entry">
