@@ -71,8 +71,15 @@ describe('invite copy derives (hit 5)', () => {
 
 describe('admin observatory fallback derives (hit 6)', () => {
 	it('uses TAKE_RATE_BPS.standard, no bare 300 fallback', () => {
-		assert.match(adminServer, /import \{ TAKE_RATE_BPS \} from '\$lib\/billing\.js'/);
-		assert.match(adminServer, /take_rate_bps \?\? TAKE_RATE_BPS\.standard/);
+		// W2-1 extraction (2026-10-30): the per-invoice take derivation moved
+		// out of the admin server into src/lib/studioMoney.js, the ONE
+		// derivation the observatory and the drill-down share. The rule this
+		// pin protects is unchanged — the fallback names the constant, never
+		// a bare 300 — it is now asserted where the derivation lives.
+		const studioMoney = read('../src/lib/studioMoney.js');
+		assert.match(studioMoney, /take_rate_bps \?\? TAKE_RATE_BPS\.standard/);
+		assert.ok(!studioMoney.includes('?? 300'));
+		assert.match(adminServer, /summarizeStudioInvoices\(studioInvoices\)/);
 		assert.ok(!adminServer.includes('?? 300'));
 	});
 });

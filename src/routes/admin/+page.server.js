@@ -4,8 +4,8 @@ import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { softDeleteUser, restoreUser, purgeUser } from '$lib/accountDeletion.js';
 import { PLANS } from '$lib/pricing.js';
-import { TAKE_RATE_BPS } from '$lib/billing.js';
 import { collectedByUserId } from '$lib/observatoryBilling.js';
+import { summarizeStudioInvoices } from '$lib/studioMoney.js';
 import { createSupportSession, endActiveSupportSession } from '$lib/supportAccess.js';
 import { logAdminAction } from '$lib/adminAudit.js';
 import { previewImageCapForPlan, previewImageLabel, PLAN_VAULT_BYTES, formatBytes } from '$lib/vault.js';
@@ -49,7 +49,6 @@ export const load = async ({ locals }) => {
     const collected = await collectedByUserId(studios || []);
 
     const projectAgency = new Map((projects || []).map(/** @param {{ id: string, agency_id: string }} p */ (p) => [p.id, p.agency_id]));
-    const pendingStatuses = new Set(['sent', 'overdue']);
 
     const rows = (studios || []).map(
         /** @param {{ id: string, email: string, studio_name: string | null, plan: string | null, subscription_status: string | null, deleted_at: string | null, allow_support_access?: boolean }} s */
@@ -58,15 +57,12 @@ export const load = async ({ locals }) => {
         const studioProjectIds = new Set(studioProjects.map(/** @param {{ id: string }} p */ (p) => p.id));
         const studioInvoices = (invoices || []).filter(/** @param {{ project_id: string }} inv */ (inv) => studioProjectIds.has(inv.project_id));
 
-        const pending = studioInvoices.filter(/** @param {{ status: string }} inv */ (inv) => pendingStatuses.has(inv.status));
-        const paid = studioInvoices.filter(/** @param {{ status: string }} inv */ (inv) => inv.status === 'paid');
-
-        const pendingCents = pending.reduce(/** @param {number} sum @param {{ amount_cents: number }} inv */ (sum, inv) => sum + inv.amount_cents, 0);
-        const paidCents = paid.reduce(/** @param {number} sum @param {{ amount_cents: number }} inv */ (sum, inv) => sum + inv.amount_cents, 0);
-        const takeCents = paid.reduce(
-            /** @param {number} sum @param {{ amount_cents: number, take_rate_bps?: number | null }} inv */ (sum, inv) => sum + Math.round((inv.amount_cents * (inv.take_rate_bps ?? TAKE_RATE_BPS.standard)) / 10000),
-            0
-        );
+        // One shared derivation (src/lib/studioMoney.js) feeds this row
+        // AND the per-studio drill-down, so the two can never disagree.
+        const summary = summarizeStudioInvoices(studioInvoices);
+        const pendingCents = summary.pendingCents;
+        const paidCents = summary.paidCents;
+        const takeCents = summary.takeCents;
 
         /** @type {'solo' | 'studio' | 'whitelabel' | null} */
         const planKey = s.plan && PLANS[/** @type {'solo' | 'studio' | 'whitelabel'} */ (s.plan)]
@@ -99,7 +95,7 @@ export const load = async ({ locals }) => {
                     ? (billing ? billing.collectedCents : planKey ? PLANS[planKey].price * 100 : 0)
                     : 0,
             clientCount: studioProjects.length,
-            pendingCount: pending.length,
+            pendingCount: summary.pendingCount,
             pendingCents,
             paidCents,
             takeCents
