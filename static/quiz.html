@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Leak Check — Mise</title>
+<meta name="description" content="Five questions that show where your studio leaks time and money between the shoot and the final delivery. Mise — client portals, invoicing, and delivery for independent studios.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
+<script defer src="https://umami-jet-alpha.vercel.app/script.js" data-website-id="e69ec9e2-835b-4fb6-b611-20219e26447e"></script>
+<style>
+  :root{
+    --midnight:#111111; --champagne:#C8A66A; --ivory:#F5F0E6; --stone:#B8ADA0;
+    --paper:#171512; --card:#1E1B17; --ink:#F5F0E6; --muted:#B8ADA0; --line:#37312A;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Montserrat',sans-serif;background:var(--midnight);color:var(--ink);min-height:100vh}
+  a{color:var(--champagne)}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 18px 48px}
+  header.site{display:flex;justify-content:space-between;align-items:center;padding:6px 0 18px}
+  .brand{font-family:'Cormorant Garamond',serif;font-size:26px;color:var(--champagne);letter-spacing:.04em}
+  .home-link{font-size:13px;letter-spacing:.06em}
+  main.stage{display:block}
+  .brand-panel{display:none}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 22px 30px;box-shadow:0 14px 40px rgba(0,0,0,.45)}
+  .progress{display:flex;gap:6px;margin-bottom:22px}
+  .progress i{flex:1;height:6px;border-radius:3px;background:#2C2822}
+  .progress i.on{background:var(--champagne)}
+  .kicker{font-size:11.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--champagne);font-weight:700;margin-bottom:10px}
+  h1{font-family:'Cormorant Garamond',serif;font-weight:600;font-size:34px;line-height:1.15;color:var(--ivory);margin-bottom:12px}
+  h2.q{font-family:'Cormorant Garamond',serif;font-weight:600;font-size:27px;line-height:1.25;color:var(--ivory);margin-bottom:18px}
+  p.lede{font-size:15.5px;line-height:1.6;color:var(--muted);margin-bottom:20px}
+  .answers{display:grid;gap:10px}
+  button.answer{font-family:inherit;text-align:left;font-size:15.5px;line-height:1.45;padding:14px 16px;border:1.5px solid var(--line);border-radius:12px;background:#242019;color:var(--ink);cursor:pointer}
+  button.answer:active{border-color:var(--champagne);background:#2A251C}
+  .insight{display:none;margin-top:16px;background:#242019;border-left:4px solid var(--champagne);border-radius:0 12px 12px 0;padding:14px 16px;font-size:14.5px;line-height:1.6;color:var(--ivory)}
+  .insight b{color:var(--champagne)}
+  .next{display:none;margin-top:18px;width:100%;font-family:inherit;font-size:16px;font-weight:700;padding:15px;border:none;border-radius:12px;background:var(--champagne);color:var(--midnight);cursor:pointer}
+  .start-btn{width:100%;font-family:inherit;font-size:16px;font-weight:700;padding:15px;border:none;border-radius:12px;background:var(--champagne);color:var(--midnight);cursor:pointer}
+  .fineprint{font-size:12.5px;color:var(--muted);margin-top:14px;line-height:1.55}
+  .score{font-size:13.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--champagne);font-weight:700;margin-bottom:8px}
+  .verdict{font-family:'Cormorant Garamond',serif;font-weight:600;font-size:30px;line-height:1.2;color:var(--ivory);margin-bottom:12px}
+  .cta-row{display:grid;gap:10px;margin-top:18px}
+  .cta{display:block;text-align:center;font-size:16px;font-weight:700;padding:15px;border-radius:12px;text-decoration:none}
+  .cta.primary{background:var(--champagne);color:var(--midnight)}
+  .cta.secondary{border:1.5px solid var(--line);color:var(--ivory)}
+  .screen{display:none}
+  .screen.active{display:block}
+  @media (min-width:1000px){
+    main.stage{display:grid;grid-template-columns:1fr 1.15fr;gap:44px;align-items:stretch;padding-top:22px}
+    .brand-panel{display:flex;flex-direction:column;justify-content:center;padding:10px 6px}
+    .brand-panel .big{font-family:'Cormorant Garamond',serif;font-weight:600;font-size:46px;line-height:1.12;color:var(--ivory);margin-bottom:16px}
+    .brand-panel .big em{color:var(--champagne);font-style:normal}
+    .brand-panel p{font-size:16px;line-height:1.65;color:var(--muted);max-width:44ch}
+    .card{padding:36px 34px 38px}
+    h1{font-size:38px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="site">
+    <div class="brand">Mise</div>
+    <a class="home-link" href="/">miseportal.com</a>
+  </header>
+
+  <main class="stage">
+    <aside class="brand-panel">
+      <div class="big">The shoot is the art. <em>Everything after it</em> is where the hours go.</div>
+      <p>Delivery, invoices, clients asking where their files are — five honest questions measure what that back half of your studio is really costing you.</p>
+    </aside>
+
+    <section class="card">
+      <div class="progress" id="progress"></div>
+
+      <div class="screen active" id="scr-intro">
+        <div class="kicker">The Leak Check · 60 seconds</div>
+        <h1>Where does your studio leak time?</h1>
+        <p class="lede">Answer for how things actually run today — not how they're supposed to. At the end: a straight score, and the one fix that buys back the most hours.</p>
+        <button class="start-btn" id="btn-start">Start the check</button>
+        <p class="fineprint">Mise is the client portal, invoicing, and delivery system built for independent studios and creators. No email required to take the check.</p>
+      </div>
+
+      <div class="screen" id="scr-q">
+        <div class="kicker" id="q-kicker"></div>
+        <h2 class="q" id="q-text"></h2>
+        <div class="answers" id="q-answers"></div>
+        <div class="insight" id="q-insight"></div>
+        <button class="next" id="btn-next">Next question</button>
+      </div>
+
+      <div class="screen" id="scr-result">
+        <div class="score" id="r-score"></div>
+        <div class="verdict" id="r-verdict"></div>
+        <p class="lede" id="r-body"></p>
+        <div class="cta-row">
+          <a class="cta primary" href="https://miseportal.com/signup">Start the 7-day free trial — card required, cancel anytime</a>
+          <a class="cta secondary" href="https://miseportal.com/">Explore Mise first</a>
+        </div>
+        <p class="fineprint">Solo $29/mo · Studio $49/mo · White-Label $99/mo — and you only pay the small platform fee (3% / 3% / 2%) when your client pays you.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+var QUESTIONS = [
+  { q:"When do your clients get their final files?",
+    a:[["Only after their invoice clears",2],["When they ask for them",1],["Whenever I get around to sending them",0]],
+    fact:"<b>The fix that pays:</b> gate the finals behind the invoice. When paying is how a client unlocks their gallery, invoices stop aging — and chasing stops being your job." },
+  { q:"How do your files reach clients today?",
+    a:[["One client portal, always the same address",2],["Cloud drive links",1],["WeTransfer and email threads",0]],
+    fact:"<b>The hard truth:</b> transfer links expire and threads bury files. Three months from now, your client will ask you to resend — and you'll do it for free, again." },
+  { q:"How often does a client ask, “Where are my photos?”",
+    a:[["Never — they can see the progress",2],["Now and then",1],["It's a regular thing",0]],
+    fact:"<b>The hard truth:</b> every status chase is unpaid admin, and it always arrives mid-shoot or mid-edit. A progress view answers the question before it's asked." },
+  { q:"Where do your invoices live?",
+    a:[["In the same place as my projects",2],["In a separate app",1],["In my head, or a spreadsheet",0]],
+    fact:"<b>The hard truth:</b> when projects and payments live apart, the money trail breaks — and you find out at tax time, or never." },
+  { q:"What does a new client see when they book you?",
+    a:[["My own branded studio space",2],["A plain folder link",1],["Whatever the file app decides to show",0]],
+    fact:"<b>The hard truth:</b> delivery is part of the product your client paid for. It should carry your name and your standard — not a file app's." }
+];
+var idx = 0, total = 0;
+var $ = function(id){ return document.getElementById(id); };
+var prog = $("progress");
+for (var i=0;i<QUESTIONS.length;i++){ var s=document.createElement("i"); prog.appendChild(s); }
+function markProgress(done){ var bars=prog.children; for (var j=0;j<bars.length;j++){ bars[j].className = j<done ? "on":""; } }
+function show(id){ var sc=document.querySelectorAll(".screen"); for (var j=0;j<sc.length;j++) sc[j].classList.remove("active"); $(id).classList.add("active"); }
+function renderQ(){
+  var item = QUESTIONS[idx];
+  $("q-kicker").textContent = "Question " + (idx+1) + " of " + QUESTIONS.length;
+  $("q-text").textContent = item.q;
+  var box = $("q-answers"); box.innerHTML = "";
+  $("q-insight").style.display = "none"; $("btn-next").style.display = "none";
+  item.a.forEach(function(pair){
+    var b = document.createElement("button"); b.className="answer"; b.textContent = pair[0];
+    b.onclick = function(){
+      total += pair[1];
+      var all = box.children; for (var k=0;k<all.length;k++) all[k].disabled = true;
+      b.style.borderColor = "var(--champagne)"; b.style.background = "#2A251C";
+      $("q-insight").innerHTML = item.fact; $("q-insight").style.display = "block";
+      $("btn-next").textContent = idx === QUESTIONS.length-1 ? "See my score" : "Next question";
+      $("btn-next").style.display = "block";
+      markProgress(idx+1);
+    };
+    box.appendChild(b);
+  });
+}
+$("btn-start").onclick = function(){ show("scr-q"); renderQ(); };
+$("btn-next").onclick = function(){
+  idx++;
+  if (idx < QUESTIONS.length){ renderQ(); }
+  else {
+    markProgress(QUESTIONS.length);
+    var v, body;
+    if (total >= 8){ v = "Your studio runs tight."; body = "The back half of your business is already a system, not a scramble. Mise would mostly polish it — one branded home for the portal, invoices, and delivery you're already disciplined about."; }
+    else if (total >= 4){ v = "You're leaking hours every week."; body = "Nothing above is a talent problem — it's a plumbing problem. Finals that unlock on payment, one portal address, a progress view: those three fixes are exactly what Mise was built to be."; }
+    else { v = "You're leaking money, not just time."; body = "Ungated finals, expiring links, invoices in a spreadsheet — that's revenue walking out between the shoot and the delivery. Put the back half in one place and the leaks close in order."; }
+    $("r-score").textContent = "Your score: " + total + " of 10";
+    $("r-verdict").textContent = v;
+    $("r-body").textContent = body;
+    show("scr-result");
+  }
+};
+</script>
+</body>
+</html>
