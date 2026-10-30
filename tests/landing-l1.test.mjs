@@ -54,15 +54,15 @@ describe('landing L1 — bindings preserved (audit inventory)', () => {
 	it('CP-3: the step-03 one-liner is verbatim (it moves in L2, unchanged)', () => {
 		assert.ok(home.includes('Lock finals in the vault — they release automatically when the client pays.'));
 	});
-	it('hex ratchet for this file: census at or below the audit count (57)', () => {
-		// Re-based 2026-10-29 (baseline repair): the Leak Check quiz block
-		// (#156/#157) styles itself in raw hexes — 30 of the 57 live in the
-		// quiz's CSS/JS. The ratchet's job is catching silent growth; this
-		// growth was a deliberate shipped feature, so the count is recorded,
-		// not hidden. Follow-up (not this PR): convert the quiz block to the
-		// brand tokens and re-tighten.
+	it('hex ratchet for this file: census at or below the audit count (35)', () => {
+		// Re-based 2026-10-29 (baseline repair) at 57 when the Leak Check
+		// quiz block (#156/#157) landed styling itself in raw hexes.
+		// Tightened the same day (quiz hex cleanup): the quiz block now
+		// runs on scoped tokens (--mq-* defined once on .leakcheck), which
+		// removed 22 raw hexes (29 CSS uses -> 9 definitions, 2 JS literals
+		// -> var(--mq-selected)). Measured census after the cleanup: 35.
 		const n = (home.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length;
-		assert.ok(n <= 57, `homepage hex census ${n} <= 57`);
+		assert.ok(n <= 35, `homepage hex census ${n} <= 35`);
 	});
 	it('vault video asset still referenced', () => {
 		assert.ok(home.includes('/videos/mise-vault-loop.mp4'));

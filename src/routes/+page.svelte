@@ -250,13 +250,13 @@
 				const b = document.createElement('button');
 				b.className = 'mq-answer';
 				b.textContent = pair[0];
-				if (picks[idx] === ai) { b.style.borderColor = 'var(--champagne)'; b.style.background = '#2A251C'; }
+				if (picks[idx] === ai) { b.style.borderColor = 'var(--champagne)'; b.style.background = 'var(--mq-selected)'; }
 				b.onclick = () => {
 					picks[idx] = ai;
 					picks.length = idx + 1;
 					/** @type {HTMLButtonElement[]} */ ([...box.children]).forEach((k) => { k.disabled = true; k.style.borderColor = ''; k.style.background = ''; });
 					b.style.borderColor = 'var(--champagne)';
-					b.style.background = '#2A251C';
+					b.style.background = 'var(--mq-selected)';
 					el('mq-insight').innerHTML = item.fact;
 					el('mq-insight').style.display = 'block';
 					el('mq-next-btn').textContent = idx === QUESTIONS.length - 1 ? 'See my score' : 'Next question';
@@ -1518,30 +1518,30 @@
 	.vstate.is-open.active { border-color: var(--ok-line); }
 
 	/* Leak Check quiz (embedded onboarding, 2026-10-29) */
-	.leakcheck { background: #111111; padding: 4.5rem 1.25rem 4rem; }
+	.leakcheck { --mq-bg: #111111; --mq-gold: #C8A66A; --mq-ink: #F5F0E6; --mq-stone: #B8ADA0; --mq-card: #1E1B17; --mq-panel: #242019; --mq-line: #37312A; --mq-track: #2C2822; --mq-selected: #2A251C; background: var(--mq-bg); padding: 4.5rem 1.25rem 4rem; }
 	.leakcheck .mq-wrap { max-width: 46rem; margin: 0 auto; }
-	.leakcheck .mq-eyebrow { font-family: 'Montserrat', sans-serif; font-size: 11.5px; letter-spacing: 0.2em; text-transform: uppercase; color: #C8A66A; font-weight: 700; margin-bottom: 10px; }
-	.leakcheck h2 { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 34px; line-height: 1.15; color: #F5F0E6; margin-bottom: 20px; }
-	.leakcheck .mq-card { background: #1E1B17; border: 1px solid #37312A; border-radius: 18px; padding: 26px 22px 30px; }
+	.leakcheck .mq-eyebrow { font-family: 'Montserrat', sans-serif; font-size: 11.5px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--mq-gold); font-weight: 700; margin-bottom: 10px; }
+	.leakcheck h2 { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 34px; line-height: 1.15; color: var(--mq-ink); margin-bottom: 20px; }
+	.leakcheck .mq-card { background: var(--mq-card); border: 1px solid var(--mq-line); border-radius: 18px; padding: 26px 22px 30px; }
 	.leakcheck .mq-progress { display: flex; gap: 6px; margin-bottom: 22px; }
-	.leakcheck .mq-progress :global(i) { flex: 1; height: 6px; border-radius: 3px; background: #2C2822; }
-	.leakcheck .mq-progress :global(i.on) { background: #C8A66A; }
+	.leakcheck .mq-progress :global(i) { flex: 1; height: 6px; border-radius: 3px; background: var(--mq-track); }
+	.leakcheck .mq-progress :global(i.on) { background: var(--mq-gold); }
 	.leakcheck .mq-screen { display: none; }
 	.leakcheck .mq-screen.active { display: block; }
-	.leakcheck .mq-lede { font-family: 'Montserrat', sans-serif; font-size: 15.5px; line-height: 1.6; color: #B8ADA0; margin-bottom: 20px; }
-	.leakcheck .mq-kicker { font-family: 'Montserrat', sans-serif; font-size: 11.5px; letter-spacing: 0.2em; text-transform: uppercase; color: #C8A66A; font-weight: 700; margin-bottom: 10px; }
-	.leakcheck .mq-h { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 27px; line-height: 1.25; color: #F5F0E6; margin-bottom: 18px; }
+	.leakcheck .mq-lede { font-family: 'Montserrat', sans-serif; font-size: 15.5px; line-height: 1.6; color: var(--mq-stone); margin-bottom: 20px; }
+	.leakcheck .mq-kicker { font-family: 'Montserrat', sans-serif; font-size: 11.5px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--mq-gold); font-weight: 700; margin-bottom: 10px; }
+	.leakcheck .mq-h { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 27px; line-height: 1.25; color: var(--mq-ink); margin-bottom: 18px; }
 	.leakcheck .mq-answers { display: grid; gap: 10px; }
-	.leakcheck :global(button.mq-answer) { font-family: 'Montserrat', sans-serif; text-align: left; font-size: 15.5px; line-height: 1.45; padding: 14px 16px; border: 1.5px solid #37312A; border-radius: 12px; background: #242019; color: #F5F0E6; cursor: pointer; width: 100%; }
-	.leakcheck .mq-insight { display: none; margin-top: 16px; background: #242019; border-left: 4px solid #C8A66A; border-radius: 0 12px 12px 0; padding: 14px 16px; font-family: 'Montserrat', sans-serif; font-size: 14.5px; line-height: 1.6; color: #F5F0E6; }
-	.leakcheck .mq-insight :global(b) { color: #C8A66A; }
-	.leakcheck .mq-next { display: none; margin-top: 18px; width: 100%; font-family: 'Montserrat', sans-serif; font-size: 16px; font-weight: 700; padding: 15px; border: none; border-radius: 12px; background: #C8A66A; color: #111111; cursor: pointer; }
-	.leakcheck .mq-start { width: 100%; font-family: 'Montserrat', sans-serif; font-size: 16px; font-weight: 700; padding: 15px; border: none; border-radius: 12px; background: #C8A66A; color: #111111; cursor: pointer; }
-	.leakcheck .mq-back { display: none; margin-top: 10px; width: 100%; font-family: 'Montserrat', sans-serif; font-size: 14.5px; padding: 11px; border: 1.5px solid #37312A; border-radius: 12px; background: transparent; color: #B8ADA0; cursor: pointer; }
-	.leakcheck .mq-score { font-family: 'Montserrat', sans-serif; font-size: 13.5px; letter-spacing: 0.16em; text-transform: uppercase; color: #C8A66A; font-weight: 700; margin-bottom: 8px; }
-	.leakcheck .mq-verdict { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 30px; line-height: 1.2; color: #F5F0E6; margin-bottom: 12px; }
+	.leakcheck :global(button.mq-answer) { font-family: 'Montserrat', sans-serif; text-align: left; font-size: 15.5px; line-height: 1.45; padding: 14px 16px; border: 1.5px solid var(--mq-line); border-radius: 12px; background: var(--mq-panel); color: var(--mq-ink); cursor: pointer; width: 100%; }
+	.leakcheck .mq-insight { display: none; margin-top: 16px; background: var(--mq-panel); border-left: 4px solid var(--mq-gold); border-radius: 0 12px 12px 0; padding: 14px 16px; font-family: 'Montserrat', sans-serif; font-size: 14.5px; line-height: 1.6; color: var(--mq-ink); }
+	.leakcheck .mq-insight :global(b) { color: var(--mq-gold); }
+	.leakcheck .mq-next { display: none; margin-top: 18px; width: 100%; font-family: 'Montserrat', sans-serif; font-size: 16px; font-weight: 700; padding: 15px; border: none; border-radius: 12px; background: var(--mq-gold); color: var(--mq-bg); cursor: pointer; }
+	.leakcheck .mq-start { width: 100%; font-family: 'Montserrat', sans-serif; font-size: 16px; font-weight: 700; padding: 15px; border: none; border-radius: 12px; background: var(--mq-gold); color: var(--mq-bg); cursor: pointer; }
+	.leakcheck .mq-back { display: none; margin-top: 10px; width: 100%; font-family: 'Montserrat', sans-serif; font-size: 14.5px; padding: 11px; border: 1.5px solid var(--mq-line); border-radius: 12px; background: transparent; color: var(--mq-stone); cursor: pointer; }
+	.leakcheck .mq-score { font-family: 'Montserrat', sans-serif; font-size: 13.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--mq-gold); font-weight: 700; margin-bottom: 8px; }
+	.leakcheck .mq-verdict { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 30px; line-height: 1.2; color: var(--mq-ink); margin-bottom: 12px; }
 	.leakcheck .mq-cta-row { display: grid; gap: 10px; margin-top: 18px; }
 	.leakcheck .mq-cta { display: block; text-align: center; font-family: 'Montserrat', sans-serif; font-size: 16px; font-weight: 700; padding: 15px; border-radius: 12px; text-decoration: none; }
-	.leakcheck .mq-cta.primary { background: #C8A66A; color: #111111; }
-	.leakcheck .mq-cta.secondary { border: 1.5px solid #37312A; color: #F5F0E6; }
+	.leakcheck .mq-cta.primary { background: var(--mq-gold); color: var(--mq-bg); }
+	.leakcheck .mq-cta.secondary { border: 1.5px solid var(--mq-line); color: var(--mq-ink); }
 </style>
