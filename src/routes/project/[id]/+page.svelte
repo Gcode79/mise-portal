@@ -894,7 +894,23 @@
 <div class="portal-page" style="--brand: {brand.brandColor}; --brand-ink: {brandInk};">
 	<div class="background-mesh"></div>
 	<div class="portal-inner mirror-fluid">
-	{#if data.error}
+	{#if data.intakeOnly && data.intakeZone}
+		<section class="intake-zone">
+			<p class="intake-kicker">{data.intakeZone.studioName}</p>
+			<h1 class="project-title">Send files for {data.intakeZone.projectName}</h1>
+			<p class="project-sub">This is a one-way drop box. You can send files to {data.intakeZone.studioName} here — you won't be able to see, download, or delete them afterwards, and there is no list of what has been sent. Sending is all this page does.</p>
+			<p class="project-sub">This portal has {Math.max(0, Math.floor(data.intakeZone.remainingBytes / (1024 * 1024)))} MB of upload allowance remaining.</p>
+			{#if form?.intakeDone}
+				<p class="intake-done">Received — {form.intakeCount} file{form.intakeCount === 1 ? '' : 's'} sent to {data.intakeZone.studioName}. Thank you, and happy holidays.</p>
+			{:else}
+				{#if form?.intakeFailed}<p class="error-text">{form.error}</p>{/if}
+				<form method="POST" action="?/submitIntakeFiles" enctype="multipart/form-data" class="intake-form">
+					<input type="file" name="files" multiple required />
+					<button type="submit" class="p1-btn">Send files</button>
+				</form>
+			{/if}
+		</section>
+	{:else if data.error}
 		<p class="error-text">{data.error}</p>
 	{:else if data.supportGate}
 		<div class="suspended-wall">
@@ -2266,6 +2282,44 @@
 			{#if form?.intakeForm && form?.error}
 				<p class="form-error">{form.error}</p>
 			{/if}
+
+			<!-- Client Intake files (Wave 3, Ruling 4): the studio side
+			     of the write-only drop zone. Guests never see this list;
+			     the load exposes intakeFiles to managers only. -->
+			{#if data.canManageProject}
+				<div class="intake-files">
+					<h3 class="section-title">Client intake — files</h3>
+					<p class="section-sub">Clients can drop source files — photos, logos, raw footage — into this project through a one-way link. No login, and they can't see or take back what they send. Intake files count toward your studio's storage.</p>
+					{#if form?.intakeSaved}<p class="intake-saved">Saved — client intake is now {form.intakeEnabled ? 'on' : 'off'} for this project.</p>{/if}
+					{#if form?.intakeFileRemoved}<p class="intake-saved">Intake file removed.</p>{/if}
+					<form method="POST" action="?/setIntake" class="intake-toggle">
+						<input type="hidden" name="enabled" value={data.intakeEnabled ? 'false' : 'true'} />
+						<button type="submit" class="btn-ghost">{data.intakeEnabled ? 'Turn off client intake' : 'Enable Client Intake'}</button>
+						{#if data.intakeEnabled}<span class="muted-sm">The drop zone is open at this project's page address — share that link with your client.</span>{/if}
+					</form>
+					{#if (data.intakeFiles ?? []).length === 0}
+						<p class="muted-sm">No client files have been dropped here yet.</p>
+					{:else}
+						<ul class="file-list">
+							{#each data.intakeFiles as f (f.id)}
+								<li class="file-row">
+									<div class="contract-main">
+										<strong>{f.file_name}</strong>
+										<span class="muted-sm">{(f.file_size / (1024 * 1024)).toFixed(2)} MB · {new Date(f.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+									</div>
+									<div class="retainer-actions">
+										<a class="btn-ghost" href={`/project/${data.project.id}/intake/${f.id}`}>Download</a>
+										<form method="POST" action="?/deleteIntakeFile">
+											<input type="hidden" name="fileId" value={f.id} />
+											<button type="submit" class="btn-ghost danger">Remove</button>
+										</form>
+									</div>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+			{/if}
 		</section>
 	{/if}
 	</div>
@@ -3148,6 +3202,13 @@
 	/* PR-E — Contracts window mirror (demo grammar): one surface in
 	   the panel (no nested card-on-card), contracts as paper
 	   documents, creation behind its action. */
+	.intake-zone { max-width: 40rem; margin: 3rem auto; display: grid; gap: 0.9rem; }
+	.intake-kicker { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-3); font-weight: 600; margin: 0; }
+	.intake-form { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+	.intake-done { border: 1px solid var(--ok-line); background: var(--ok-quiet); color: var(--ink); border-radius: var(--radius-card); padding: 0.9rem 1.1rem; }
+	.intake-files { margin-top: 2.5rem; display: grid; gap: 0.75rem; }
+	.intake-toggle { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+	.intake-saved { color: var(--ok); font-size: var(--text-sm); margin: 0; }
 	#section-agreements .retainer-section {
 		background: transparent;
 		border: none;

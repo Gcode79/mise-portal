@@ -154,10 +154,32 @@ export async function handle({ event, resolve }) {
     const protectedRoutes = ['/project', '/dashboard', '/settings'];
 	const isProtectedRoute = protectedRoutes.some((route) => event.url.pathname.startsWith(route));
 	if (isProtectedRoute && !event.locals.user) {
-		// Preserve the destination so the post-login landing continues where
-		// the client was headed (e.g. an invoice email link) instead of
-		// stranding them on the dashboard.
-		throw redirect(303, `/login?next=${encodeURIComponent(event.url.pathname + event.url.search)}`);
+		// Client Intake exemption (Wave 3, Ruling 4): a project with
+		// intake enabled exposes a write-only, no-login drop zone on
+		// its own page. Anonymous requests to that ONE page pass;
+		// the load renders only the drop zone for them and the
+		// intake action re-verifies the toggle before accepting
+		// bytes. Fail-closed: any doubt keeps the login redirect.
+		let intakeOpen = false;
+		const intakeMatch = event.url.pathname.match(/^\/project\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\/?$/);
+		if (intakeMatch) {
+			try {
+				const { data } = await getAdminClient()
+					.from('projects')
+					.select('intake_enabled')
+					.eq('id', intakeMatch[1])
+					.maybeSingle();
+				intakeOpen = data?.intake_enabled === true;
+			} catch (e) {
+				console.error('intake guard check failed:', e);
+			}
+		}
+		if (!intakeOpen) {
+			// Preserve the destination so the post-login landing continues where
+			// the client was headed (e.g. an invoice email link) instead of
+			// stranding them on the dashboard.
+			throw redirect(303, `/login?next=${encodeURIComponent(event.url.pathname + event.url.search)}`);
+		}
 	}
 
 	return await resolve(event);
