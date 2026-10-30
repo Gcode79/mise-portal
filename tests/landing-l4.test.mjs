@@ -69,10 +69,11 @@ describe('L4 — closing viewport + founding band', () => {
 		assert.ok(page.includes('onsubmit={submitInterest}'));
 		assert.ok(page.includes('id="founding-email"'));
 	});
-	it('no new hex colors (census stays <= 55)', () => {
-		// Re-based 2026-10-29 with L1/L2 (6-digit census): the Leak Check
-		// quiz block (#156/#157) styles itself in raw hexes. See L1's note.
+	it('no new hex colors (census stays <= 33)', () => {
+		// Re-based 2026-10-29 with L1/L2 (6-digit census) at 55 for the
+		// Leak Check quiz block; tightened to the measured 33 by the quiz
+		// hex cleanup (scoped --mq-* tokens). See L1's note.
 		const hexes = page.match(/#[0-9a-fA-F]{6}\b/g) ?? [];
-		assert.ok(hexes.length <= 55, `hex census ${hexes.length}`);
+		assert.ok(hexes.length <= 33, `hex census ${hexes.length}`);
 	});
 });

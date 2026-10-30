@@ -74,11 +74,12 @@ describe('landing L2 — laws', () => {
 		assert.match(stageCss, /\.pill-status\.paid \{[^}]*color: var\(--ok\)/);
 		assert.match(stageCss, /\.vstate\.is-open\.active \{ border-color: var\(--ok-line\); \}/);
 	});
-	it('zero new hex: homepage hex census still at or below the audit count (57)', () => {
-		// Re-based 2026-10-29 with L1: the Leak Check quiz block (#156/#157)
-		// brought ~30 raw hexes of its own. See landing-l1 for the full note.
+	it('zero new hex: homepage hex census still at or below the audit count (35)', () => {
+		// Was 57 after the baseline re-base for the Leak Check quiz block;
+		// tightened to the measured 35 by the quiz hex cleanup (scoped
+		// --mq-* tokens). See landing-l1 for the full note.
 		const n = (home.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length;
-		assert.ok(n <= 57, `homepage hex census ${n} <= 57`);
+		assert.ok(n <= 35, `homepage hex census ${n} <= 35`);
 	});
 	it('the steps icon rule is gone, and the stage CSS introduces no indigo', () => {
 		assert.ok(!/\.icon \{/.test(style), 'steps .icon rule removed with the section');
