@@ -454,7 +454,7 @@
                 </div>
                 <div class="metric-body">
                     {#if (invoices ?? []).length === 0}
-                        <p class="empty-note">No invoices yet. Issue one from a priced milestone above or the Invoices tab of the client portal.</p>
+                        <p class="empty-note">No invoices yet. Issue one from a priced milestone above or the <a href={`/project/${project.id}#invoices`}>Invoices tab of the client portal</a>.</p>
                     {:else}
                         <ul class="invoice-history">
                             {#each invoices as inv (inv.id)}

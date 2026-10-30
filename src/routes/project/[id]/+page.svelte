@@ -1371,6 +1371,9 @@
 
 		{#if (data.vaultFiles ?? []).length === 0}
 			<p class="muted-sm">{#if isClientViewer}No files yet. Files your studio shares with you appear here — they unlock as soon as their invoice is paid.{:else}Your vault is empty. Upload deliverables to share them with your client — files stay locked until their invoice is paid.{/if}</p>
+			{#if !isClientViewer && data.canIssueInvoice}
+				<label class="btn-dark btn-sm" for="fv-file">Upload to vault</label>
+			{/if}
 		{:else}
 			<ul class="file-list">
 				{#each data.vaultFiles as f (f.id)}
@@ -1841,6 +1844,13 @@
 
 		{#if (data.invoices ?? []).length === 0}
 			<p class="muted-sm">{#if isClientViewer}No invoices yet. When your studio sends you an invoice, it appears here.{:else}No invoices yet. Use Issue invoice to start getting paid.{/if}</p>
+			{#if !isClientViewer && data.canIssueInvoice}
+				{#if data.connectOnboarded}
+					<button type="button" class="btn-dark btn-sm" onclick={() => (showIssueForm = true)}>Issue invoice</button>
+				{:else}
+					<a href="/settings" class="btn-dark btn-sm">Connect Stripe to issue invoices</a>
+				{/if}
+			{/if}
 		{:else}
 			{#if form?.resent}<p class="form-success">Invoice email re-sent.</p>{/if}
 			{#if form?.voided}<p class="form-success">Invoice voided.</p>{/if}
