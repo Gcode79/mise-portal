@@ -1,12 +1,16 @@
 <script>
 	let { data, form } = $props();
+	// The header states the LIVE count, derived from this page's own
+	// flag data. It used to hard-code a ship-state claim from the
+	// two-flag era — false on both axes since (six flags, most ON).
+	const onCount = $derived(data.flags.filter((f) => f.enabled).length);
 </script>
 
 <svelte:head><title>Admin — Feature flags</title></svelte:head>
 
 <main class="wrap">
 	<h1>Feature flags</h1>
-	<p class="muted">Going live is one flip. No deploy. Both ship OFF.</p>
+	<p class="muted">Going live is one flip. No deploy. {onCount} of {data.flags.length} on.</p>
 	{#if form?.error}<p class="err">{form.error}</p>{/if}
 	<div class="rows">
 		{#each data.flags as f}
