@@ -333,9 +333,9 @@
                         <span class="da-tab active" aria-current="page">Projects</span>
                         {#if activeProject}
                             <a class="da-tab" href={`/project/${activeProject.id}#messages`}>Messages</a>
-                            <a class="da-tab" href={`/project/${activeProject.id}#invoices`}>Invoices</a>
-                            <a class="da-tab" href={`/project/${activeProject.id}#vault`}>Files</a>
                             <a class="da-tab" href={`/project/${activeProject.id}#agreements`}>Contracts</a>
+                            <a class="da-tab" href={`/project/${activeProject.id}#invoices`}>Invoices</a>
+                            <a class="da-tab" href={`/project/${activeProject.id}#vault`}>Vault</a>
                         {/if}
                     </nav>
                 </div>

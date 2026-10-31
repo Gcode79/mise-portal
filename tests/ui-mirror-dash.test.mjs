@@ -21,7 +21,8 @@ describe('dashboard alignment — composition (demo surface 1)', () => {
 	it('title + tab row: Projects active, the rest act on the featured project', () => {
 		assert.match(dash, /<p class="da-title">\{userProfile\?\.studio_name \|\| 'Mise Portal'\}<\/p>/); // VH-3 (audit #4): wordmark demoted from h1 — Overview is the page's single H1
 		assert.match(dash, /<span class="da-tab active" aria-current="page">Projects<\/span>/);
-		for (const [hash, label] of [['#messages', 'Messages'], ['#invoices', 'Invoices'], ['#vault', 'Files'], ['#agreements', 'Contracts']]) {
+		// Labels follow the sidebar (Oct 31 consistency ruling): 'Vault', not 'Files'.
+		for (const [hash, label] of [['#messages', 'Messages'], ['#invoices', 'Invoices'], ['#vault', 'Vault'], ['#agreements', 'Contracts']]) {
 			assert.match(dash, new RegExp(`href=\{\`/project/\\$\\{activeProject\\.id\\}${hash}\`\\}>${label}<`), `${label} tab targets the featured project's ${hash} panel`);
 		}
 		assert.match(dash, /\.da-tab\.active \{[^}]*border-bottom: 2px solid var\(--accent\)/);

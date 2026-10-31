@@ -11,13 +11,16 @@ import assert from 'node:assert/strict';
 import { getMirrorTabs, isMirrorPanelTab, MIRROR_PANEL_TABS } from '../src/lib/clientPortal.js';
 
 describe('getMirrorTabs', () => {
+	// AMENDED 2026-10-31 (consistency ruling): order + labels follow the
+	// app sidebar — Messages · Contracts · Invoices · Vault ('Files' retired
+	// as a tab label; the sidebar's word governs).
 	it('returns the five mirror tabs in order with demo labels on existing keys', () => {
 		assert.deepEqual(getMirrorTabs(), [
 			['overview', 'Overview'],
 			['messages', 'Messages'],
+			['agreements', 'Contracts'],
 			['invoices', 'Invoices'],
-			['vault', 'Files'],
-			['agreements', 'Contracts']
+			['vault', 'Vault']
 		]);
 	});
 });
