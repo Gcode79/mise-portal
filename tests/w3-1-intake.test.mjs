@@ -77,6 +77,15 @@ describe('storage + gates', () => {
 		assert.ok(!zone.includes('contract'));
 		assert.ok(!zone.includes('file'));
 	});
+	it('the intake return carries the page-shell project field (the 2026-10-30 acceptance 500)', () => {
+		const server = read('../src/routes/project/[id]/+page.server.js');
+		const branch = server.slice(server.indexOf('if (!locals.user) {'), server.indexOf('Magic-invite members'));
+		// The page shell reads project.brand_color while it initializes;
+		// a return without a project field 500s the guest page before
+		// the zone can render (acceptance finding, 2026-10-30).
+		assert.match(branch, /project: \{ id: proj\.id, project_name: proj\.project_name \?\? null, brand_color: proj\.brand_color \?\? null \}/);
+		assert.match(branch, /select\('id, project_name, agency_id, intake_enabled, is_archived, brand_color'\)/);
+	});
 	it('manager exposure only: intake files follow the trash pattern', () => {
 		const server = read('../src/routes/project/[id]/+page.server.js');
 		assert.match(server, /intakeFiles: canManageProject \? intakeFileRows : \[\]/);
