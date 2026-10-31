@@ -118,3 +118,32 @@ describe('the mechanical chain (spec sections 3 + 7)', () => {
 		}
 	});
 });
+
+describe('migration 000 — the chain bootstraps itself (Lane A finding, 2026-10-31)', () => {
+	const base = read('../migrations/000_base_schema.sql');
+	const sqlOnly = base.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+
+	it('creates the six pre-chain tables, each IF NOT EXISTS', async () => {
+		for (const t of ['users', 'projects', 'project_files', 'project_milestones', 'project_activities', 'deliverables']) {
+			assert.match(sqlOnly, new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${t} \\(`), `000 must create ${t}`);
+		}
+	});
+	it('carries NO data statements — the production no-op is by construction, not by promise', () => {
+		assert.ok(!/\binsert\s+into\b/i.test(sqlOnly), '000 must not insert data');
+		assert.ok(!/\bupdate\s+public\./i.test(sqlOnly), '000 must not update data');
+		assert.ok(!/\bdelete\s+from\b/i.test(sqlOnly), '000 must not delete data');
+		assert.ok(!/\bdrop\s+(table|column|policy)\b/i.test(sqlOnly), '000 must not drop anything');
+	});
+	it('carries the two columns 001 reads before the timestamp file can add them', () => {
+		assert.match(sqlOnly, /subscription_status text/);
+		assert.match(sqlOnly, /stripe_customer_id text/);
+	});
+	it('parses as version 000 and sorts FIRST in the real chain', async () => {
+		const { listMigrationFiles } = await import('../scripts/migrateLogic.mjs');
+		const { readdirSync } = await import('node:fs');
+		const files = listMigrationFiles(readdirSync(new URL('../migrations/', import.meta.url)));
+		assert.equal(files[0].file, '000_base_schema.sql');
+		assert.equal(files[1].file, '001_add_plan.sql');
+		assert.equal(files.at(-1).file, '20260920195409_add_subscription_fields_to_users.sql');
+	});
+});

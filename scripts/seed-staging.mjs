@@ -38,15 +38,15 @@ const client = new pg.Client({ connectionString: url });
 await client.connect();
 try {
 	const studio = await client.query(
-		`INSERT INTO users (id, email) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING RETURNING id`,
+		`INSERT INTO users (id, email, role) VALUES ($1, $2, 'agency') ON CONFLICT (id) DO NOTHING RETURNING id`,
 		[STUDIO_ID, 'staging-studio@example.invalid']
 	);
 	console.log(studio.rowCount ? 'seed: created the synthetic studio row' : 'seed: studio row already present');
 
 	const project = await client.query(
-		`INSERT INTO projects (id, agency_id, project_name, client_email, client_name)
-		 VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING RETURNING id`,
-		[PROJECT_ID, STUDIO_ID, 'Staging Sample Project', 'staging-client@example.invalid', 'Staging Client']
+		`INSERT INTO projects (id, agency_id, project_name, client_email)
+		 VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING RETURNING id`,
+		[PROJECT_ID, STUDIO_ID, 'Staging Sample Project', 'staging-client@example.invalid']
 	);
 	console.log(project.rowCount ? 'seed: created the synthetic project row' : 'seed: project row already present');
 	console.log('seed: staging world ready (all values synthetic).');
