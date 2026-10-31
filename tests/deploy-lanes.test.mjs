@@ -1,0 +1,120 @@
+// tests/deploy-lanes.test.mjs
+//
+// PR-D1 — deploy decoupling (spec 2026-10-30). The lanes' safety
+// properties are pinned here so a future edit cannot quietly break
+// them:
+//   * staging isolation — no production identifier (Supabase ref,
+//     live Stripe price IDs, the production queue) may appear in the
+//     staging env block, the staging workflow, or the seed script;
+//   * production integrity — the top of wrangler.toml (everything
+//     above [env.staging]) keeps the account pin (exactly one) and
+//     the production values;
+//   * the mechanical chain — deploy needs migrate, migrate needs
+//     test, one production concurrency group; Lane C dispatch exists;
+//     Lane A migrates the STAGING database and comments the URL.
+
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+
+const toml = read('../wrangler.toml');
+const stagingBlock = toml.slice(toml.indexOf('[env.staging]'));
+const prodBlock = toml.slice(0, toml.indexOf('[env.staging]'));
+const deployYml = read('../.github/workflows/deploy.yml');
+const stagingYml = read('../.github/workflows/staging.yml');
+const ciYml = read('../.github/workflows/ci.yml');
+const seed = read('../scripts/seed-staging.mjs');
+
+const LIVE_PRICE_IDS = [
+	'price_1ULwaLRWLMU0M2J3PsXrxrZf',
+	'price_1ULwaLRWLMU0M2J33MZEKqlc',
+	'price_1ULwaLRWLMU0M2J3b3a76Z4j',
+	'price_1UVGuWRWLMU0M2J3UXhY9Iru',
+	'price_1UVGuXRWLMU0M2J3k9GSPGg1',
+	'price_1UVGuZRWLMU0M2J37dkDRVug'
+];
+
+describe('staging isolation (spec section 5)', () => {
+	it('no production identifier appears in the staging block, Lane A, or the seed', () => {
+		for (const [name, text] of [['wrangler [env.staging]', stagingBlock], ['staging.yml', stagingYml]]) {
+			assert.ok(!text.includes('zhfpvkiqumzemknpfitp'), `${name} must not carry the production Supabase ref`);
+			for (const id of LIVE_PRICE_IDS) assert.ok(!text.includes(id), `${name} must not carry live price ${id}`);
+		}
+		// The seed is the one lawful exception: the production ref may
+		// appear EXACTLY ONCE in it — as the refusal guard's constant,
+		// never as data. Any second appearance fails here.
+		const seedRefs = seed.match(/zhfpvkiqumzemknpfitp/g) ?? [];
+		assert.equal(seedRefs.length, 1, 'the prod ref appears in the seed only as the guard');
+		assert.match(seed, /const PROD_REF = 'zhfpvkiqumzemknpfitp'/);
+		for (const id of LIVE_PRICE_IDS) assert.ok(!seed.includes(id), `seed must not carry live price ${id}`);
+	});
+	it('staging binds its OWN queue, never the production queue', () => {
+		assert.match(stagingBlock, /queue = "portal-events-staging"/);
+		assert.ok(!stagingBlock.includes('queue = "portal-events-queue"'), 'the production queue binding must not appear in staging');
+	});
+	it('staging has no custom domains (production routes are not inherited)', () => {
+		assert.match(stagingBlock, /routes = \[\]/);
+		assert.ok(!stagingBlock.includes('custom_domain'), 'no custom domain may be claimed by staging');
+		assert.match(stagingBlock, /name = "mise-portal-staging"/);
+		assert.match(stagingBlock, /workers_dev = true/);
+	});
+	it('the seed refuses the production database by ref, and synthetic values only', () => {
+		assert.match(seed, /PROD_REF = 'zhfpvkiqumzemknpfitp'/);
+		assert.match(seed, /url\.includes\(PROD_REF\)/);
+		assert.match(seed, /example\.invalid/);
+		assert.ok(!seed.includes('joshortiz56'), 'no real person appears in the seed');
+	});
+});
+
+describe('production integrity (spec section 6)', () => {
+	it('the account_id pin appears exactly once in the whole file', () => {
+		const count = (toml.match(/account_id = "b10d2ee39fa75abc3de1799de8903ebc"/g) ?? []).length;
+		assert.equal(count, 1);
+	});
+	it('the production block keeps its worker, routes, bindings, and values', () => {
+		assert.match(prodBlock, /name = "mise-portal"/);
+		assert.match(prodBlock, /miseportal\.com", custom_domain = true/);
+		assert.match(prodBlock, /binding = "PORTAL_EVENTS_QUEUE"/);
+		assert.match(prodBlock, /queue = "portal-events-queue"/);
+		assert.match(prodBlock, /zhfpvkiqumzemknpfitp\.supabase\.co/);
+		for (const id of LIVE_PRICE_IDS) assert.ok(prodBlock.includes(id), `production keeps live price ${id}`);
+	});
+});
+
+describe('the mechanical chain (spec sections 3 + 7)', () => {
+	it('CI is reusable and both lanes gate on it', () => {
+		assert.match(ciYml, /workflow_call:/);
+		assert.match(deployYml, /uses: \.\/\.github\/workflows\/ci\.yml/);
+		assert.match(stagingYml, /uses: \.\/\.github\/workflows\/ci\.yml/);
+	});
+	it('Lane B: migrate needs test, deploy needs migrate, one concurrency group', () => {
+		assert.match(deployYml, /group: production-deploy/);
+		assert.match(deployYml, /cancel-in-progress: false/);
+		const migrateJob = deployYml.slice(deployYml.indexOf('  migrate:'), deployYml.indexOf('  deploy:'));
+		assert.match(migrateJob, /needs: test/);
+		assert.match(migrateJob, /DATABASE_URL: \$\{\{ secrets\.DATABASE_URL \}\}/);
+		const deployJob = deployYml.slice(deployYml.indexOf('  deploy:'));
+		assert.match(deployJob, /needs: migrate/);
+		assert.match(deployJob, /cloudflare\/wrangler-action@v4/);
+		assert.match(deployJob, /intake-zone/, 'the in-pipeline smoke check inspects the guest door');
+	});
+	it('Lane C: dispatch offers migrate-status (read-only) and redeploy', () => {
+		assert.match(deployYml, /workflow_dispatch:/);
+		assert.match(deployYml, /options: \[migrate-status, redeploy\]/);
+		assert.match(deployYml, /npm run migrate:status/);
+	});
+	it('Lane A: PR trigger, staging-database migrate, staging deploy, URL comment', () => {
+		assert.match(stagingYml, /pull_request:/);
+		assert.match(stagingYml, /DATABASE_URL: \$\{\{ secrets\.DATABASE_URL_STAGING \}\}/);
+		assert.match(stagingYml, /deploy --env staging/);
+		assert.match(stagingYml, /gh pr comment/);
+		assert.match(stagingYml, /group: staging/);
+	});
+	it('no workflow prints a secret value (names only)', () => {
+		for (const yml of [deployYml, stagingYml]) {
+			assert.ok(!/echo.*secrets\./.test(yml), 'a secret must never be echoed');
+		}
+	});
+});

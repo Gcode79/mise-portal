@@ -1,0 +1,88 @@
+# Staging — Lane A (PR staging).
+#
+# Opening or updating a PR runs the CI test job, applies migrations to
+# the STAGING database, deploys the branch to the mise-portal-staging
+# worker (wrangler [env.staging]), and posts the staging URL on the PR.
+# Staging is a separate country: its own Supabase project, synthetic
+# data only, Stripe TEST prices, its own queue. Production's live
+# version never moves on a PR.
+#
+# Last PR updated wins the staging slot (the concurrency group cancels
+# the older run) — acceptable at our scale, stated plainly in the spec.
+#
+# Secrets by name only: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID,
+# DATABASE_URL_STAGING.
+
+name: Staging
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: staging
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  migrate-staging:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Apply migrations (staging database)
+        run: npm run migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_STAGING }}
+
+  deploy-staging:
+    needs: migrate-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Ensure the staging queue exists (idempotent; inert — nothing consumes it)
+        run: npx wrangler queues create portal-events-staging || true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Deploy the staging worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --env staging
+      - name: Post the staging URL on the PR
+        run: |
+          set -euo pipefail
+          subdomain=$(curl -s -H "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/subdomain" \
+            | sed -n 's/.*"subdomain"[^"]*"\([^"]*\)".*/\1/p')
+          url="https://mise-portal-staging.${subdomain}.workers.dev"
+          echo "Staging URL: $url"
+          gh pr comment "$PR_NUMBER" --body "Staging deploy for ${SHA}: ${url} (staging data is synthetic; Stripe is in test mode)."
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}

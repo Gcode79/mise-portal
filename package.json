@@ -14,7 +14,8 @@
     "test:live": "node --env-file=.env.local --test tests/storage-vault-delete-api.live.mjs",
     "migrate": "node scripts/migrate.mjs",
     "migrate:status": "node scripts/migrate.mjs --status",
-    "deploy": "npm run migrate && npx wrangler deploy"
+    "deploy": "npm run migrate && npx wrangler deploy",
+    "seed:staging": "node scripts/seed-staging.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

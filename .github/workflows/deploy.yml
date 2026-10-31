@@ -1,0 +1,130 @@
+# Deploy — Lane B (production on merge) + Lane C (manual dispatch).
+#
+# Lane B: a push to main (i.e. a merged PR — direct pushes are blocked
+# by the branch ruleset) runs the CI test job, then migrations against
+# production, then the deploy, then an in-pipeline smoke check. The
+# chain is mechanical: the migrate job NEEDS the test job, the deploy
+# job NEEDS the migrate job. A red suite or a failed migration makes
+# the deploy step unreachable — migrate-first abort-on-fail as a job
+# dependency, not a hope (migration doctrine, 2026-10-29).
+#
+# Lane C: workflow_dispatch — run `migrate:status` alone (read-only),
+# or redeploy a chosen commit (test -> migrate -> deploy -> smoke).
+#
+# Secrets are referenced by NAME only and never printed:
+# CLOUDFLARE_API_TOKEN (scoped CI token), CLOUDFLARE_ACCOUNT_ID,
+# DATABASE_URL. Values live in GitHub repo secrets, entered once by
+# Joshua; they never pass through any file or chat.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'migrate-status (read-only) or redeploy a chosen commit'
+        type: choice
+        options: [migrate-status, redeploy]
+        default: migrate-status
+      ref:
+        description: 'Commit SHA or branch to redeploy (redeploy only; blank = main)'
+        required: false
+        default: ''
+
+# One production chain at a time: two quick merges can never race
+# migrations or deploys.
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'push' || inputs.action == 'redeploy'
+    uses: ./.github/workflows/ci.yml
+
+  migrate-status:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'migrate-status'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Migration status (read-only)
+        run: npm run migrate:status
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+  migrate:
+    if: github.event_name == 'push' || inputs.action == 'redeploy'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Apply migrations (production; abort-on-fail gates the deploy)
+        run: npm run migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+  deploy:
+    needs: migrate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Deploy the production worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+      - name: Smoke check (the deployed edge answers, the guest door is intact)
+        run: |
+          set -euo pipefail
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://miseportal.com/)
+          echo "miseportal.com -> $code"
+          [ "$code" = "200" ]
+          body=$(curl -s https://miseportal.com/project/4df2f7eb-e958-4114-bf5e-6ad6544a24ae)
+          echo "$body" | grep -q 'intake-zone' && echo 'drop zone renders cookieless'
+          if echo "$body" | grep -qi 'amount_paid\|invoice_number\|file_name'; then
+            echo 'SMOKE FAIL: project data leaked into the guest view'
+            exit 1
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://miseportal.com/login)
+          echo "login -> $code"
+          [ "$code" = "200" ]
+          curl -s -H "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/mise-portal/deployments" \
+            | head -c 600
+          echo
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
