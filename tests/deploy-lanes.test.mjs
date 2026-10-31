@@ -128,30 +128,11 @@ describe('migration 000 — the chain bootstraps itself (Lane A finding, 2026-10
 			assert.match(sqlOnly, new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${t} \\(`), `000 must create ${t}`);
 		}
 	});
-	it('carries NO unguarded data statements — the production no-op is by construction, not by promise', () => {
-		// AMENDED DELIBERATELY 2026-10-31 (Part 2, Lane A finding #2): the
-		// handle_new_user function body legitimately contains the chain's
-		// only INSERT — inside an existence-guarded creation that never
-		// executes where the function already lives. The pin now reads:
-		// exactly one INSERT in the file, it is the function's, and the
-		// destructive verbs stay banned outright.
-		const inserts = sqlOnly.match(/\binsert\s+into\b/gi) || [];
-		assert.equal(inserts.length, 1, 'the only INSERT in 000 is the guarded function body');
-		assert.match(sqlOnly, /INSERT INTO public\.users \(id, email\)/);
+	it('carries NO data statements — the production no-op is by construction, not by promise', () => {
+		assert.ok(!/\binsert\s+into\b/i.test(sqlOnly), '000 must not insert data');
 		assert.ok(!/\bupdate\s+public\./i.test(sqlOnly), '000 must not update data');
 		assert.ok(!/\bdelete\s+from\b/i.test(sqlOnly), '000 must not delete data');
 		assert.ok(!/\bdrop\s+(table|column|policy)\b/i.test(sqlOnly), '000 must not drop anything');
-	});
-	it('Part 2: handle_new_user + its trigger are created only behind existence guards (never CREATE OR REPLACE)', () => {
-		assert.ok(!/create\s+or\s+replace\s+function\s+public\.handle_new_user/i.test(sqlOnly),
-			'replacing the live function body would be a rewrite, not a no-op');
-		const fnAt = sqlOnly.indexOf('CREATE FUNCTION public.handle_new_user()');
-		const guardAt = sqlOnly.indexOf("p.proname = 'handle_new_user'");
-		assert.ok(guardAt !== -1 && fnAt > guardAt, 'the pg_proc existence check precedes the creation');
-		assert.match(sqlOnly, /IF NOT EXISTS \(\s*SELECT 1 FROM pg_trigger t/);
-		assert.match(sqlOnly, /p\.oid = t\.tgfoid/);
-		assert.match(sqlOnly, /CREATE TRIGGER on_auth_user_created\s+AFTER INSERT ON auth\.users/);
-		assert.match(sqlOnly, /SECURITY DEFINER/);
 	});
 	it('carries the two columns 001 reads before the timestamp file can add them', () => {
 		assert.match(sqlOnly, /subscription_status text/);
@@ -162,7 +143,38 @@ describe('migration 000 — the chain bootstraps itself (Lane A finding, 2026-10
 		const { readdirSync } = await import('node:fs');
 		const files = listMigrationFiles(readdirSync(new URL('../migrations/', import.meta.url)));
 		assert.equal(files[0].file, '000_base_schema.sql');
-		assert.equal(files[1].file, '001_add_plan.sql');
+		assert.equal(files[1].file, '0_base_functions.sql'); // since 2026-10-31: the base function layer sorts second (name tiebreak at version 0)
+		assert.equal(files[2].file, '001_add_plan.sql');
 		assert.equal(files.at(-1).file, '20260920195409_add_subscription_fields_to_users.sql');
+	});
+});
+
+describe('migration 0 — the base function layer is its own file (Lane A finding #3, 2026-10-31)', () => {
+	const fns = read('../migrations/0_base_functions.sql');
+	const fnsSql = fns.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+
+	it('is NOT recorded where 000 already is — the regression pin for the dead-letter failure', async () => {
+		const { parseMigrationFile, isRecorded } = await import('../scripts/migrateLogic.mjs');
+		const file = parseMigrationFile('0_base_functions.sql');
+		assert.equal(file.version, '0');
+		// staging's exact state after the tables-only 000 run:
+		const stagingLedger = [{ version: '000', name: '000_base_schema' }];
+		assert.equal(isRecorded(file, stagingLedger), false, 'a fix inside 000 could never run here; this file can');
+		// and once it has run, it IS recorded (no double execution):
+		assert.equal(isRecorded(file, [...stagingLedger, { version: '0', name: '0_base_functions' }]), true);
+	});
+	it('creates the pair only behind existence guards — never CREATE OR REPLACE', () => {
+		assert.ok(!/create\s+or\s+replace\s+function\s+public\.handle_new_user/i.test(fnsSql),
+			'replacing the live function body would be a rewrite, not a no-op');
+		const fnAt = fnsSql.indexOf('CREATE FUNCTION public.handle_new_user()');
+		const guardAt = fnsSql.indexOf("p.proname = 'handle_new_user'");
+		assert.ok(guardAt !== -1 && fnAt > guardAt, 'the pg_proc existence check precedes the creation');
+		assert.match(fnsSql, /IF NOT EXISTS \(\s*SELECT 1 FROM pg_trigger t/);
+		assert.match(fnsSql, /p\.oid = t\.tgfoid/);
+		assert.match(fnsSql, /CREATE TRIGGER on_auth_user_created\s+AFTER INSERT ON auth\.users/);
+		assert.match(fnsSql, /SECURITY DEFINER/);
+		const inserts = fnsSql.match(/\binsert\s+into\b/gi) || [];
+		assert.equal(inserts.length, 1, "the function body carries the file's only INSERT");
+		assert.ok(!/\bdrop\s+(table|column|policy|function|trigger)\b/i.test(fnsSql), 'nothing drops');
 	});
 });
