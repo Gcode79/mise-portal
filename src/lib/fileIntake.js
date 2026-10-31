@@ -18,6 +18,24 @@
 export const MAX_INTAKE_FILE_BYTES = 100 * 1024 * 1024;
 
 /**
+ * Human units for the zone's allowance line — the same format the
+ * vault meter uses (src/lib/vault.js formatBytes), so a 2 TB cap
+ * reads "2.0 TB", never "2097147 MB". (Rider, 2026-10-30.)
+ * @param {number} bytes
+ * @returns {string}
+ */
+export function formatAllowance(bytes) {
+	const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+	let n = Number(bytes) || 0;
+	let i = 0;
+	while (n >= 1024 && i < units.length - 1) {
+		n /= 1024;
+		i += 1;
+	}
+	return `${n < 10 && i > 0 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
+}
+
+/**
  * B5's neutral limit message, verbatim in shape.
  * @param {number} remainingBytes the portal's remaining allowance
  * @param {string} studioName

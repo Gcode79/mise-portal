@@ -15,6 +15,7 @@
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { invoiceStatusLabel, invoiceStatusVariant } from '$lib/invoiceLabels.js';
 	import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
+	import { formatAllowance } from '$lib/fileIntake.js';
 	import ActivityRail from '$lib/components/ActivityRail.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
@@ -899,7 +900,7 @@
 			<p class="intake-kicker">{data.intakeZone.studioName}</p>
 			<h1 class="project-title">Send files for {data.intakeZone.projectName}</h1>
 			<p class="project-sub">This is a one-way drop box. You can send files to {data.intakeZone.studioName} here — you won't be able to see, download, or delete them afterwards, and there is no list of what has been sent. Sending is all this page does.</p>
-			<p class="project-sub">This portal has {Math.max(0, Math.floor(data.intakeZone.remainingBytes / (1024 * 1024)))} MB of upload allowance remaining.</p>
+			<p class="project-sub">This portal has {formatAllowance(Math.max(0, data.intakeZone.remainingBytes))} of upload allowance remaining.</p>
 			{#if form?.intakeDone}
 				<p class="intake-done">Received — {form.intakeCount} file{form.intakeCount === 1 ? '' : 's'} sent to {data.intakeZone.studioName}. Thank you, and happy holidays.</p>
 			{:else}

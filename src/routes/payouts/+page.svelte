@@ -17,7 +17,7 @@
 <section class="payouts-page">
     <header class="page-head">
         <h1>Payouts</h1>
-        <p class="subtitle">Money your clients paid you, on its way to your bank through your Stripe account. Amounts are what Stripe sends your bank, after Stripe's fees and Mise's platform fee. What you pay Mise for your subscription is separate — that's under Settings, Membership.</p>
+        <p class="subtitle">Money your clients paid you, on its way to your bank through your Stripe account. Amounts are what Stripe sends your bank, after Stripe's fees and Mise's platform fee. What you pay Mise for your subscription is separate — that's under Settings, Billing.</p>
     </header>
 
     {#if data.state === 'not_connected'}
@@ -44,6 +44,9 @@
             <p>Your payout information couldn't load — this is a connection problem, not missing money. Reload the page to try again.</p>
         </div>
     {:else}
+        {#if data.takeRateBps != null}
+            <p class="schedule-note">Mise's platform fee on your client payments: {`${(data.takeRateBps / 100).toFixed(2).replace(/\.?0+$/, '')}%`} — your stamped rate, taken before payout.</p>
+        {/if}
         {#if data.scheduleLabel}
             <p class="schedule-note">{data.scheduleLabel}</p>
         {/if}

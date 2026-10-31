@@ -3,6 +3,10 @@ import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { resolveSubscriptionPlan, subscriptionComped } from '$lib/stripePlans.js';
+import { shapeBillingInvoices, shapePaymentMethod } from '$lib/billingDocs.js';
+import { platformStripe } from '$lib/connect.js';
+import { balanceByCurrency, summarizePayouts, payoutScheduleLabel } from '$lib/payouts.js';
+import { formatCents as formatMoneyCents } from '$lib/planChange.js';
 import { supportSessionDurationLabel, isSessionLive } from '$lib/supportAccess.js';
 import { validatePlanChange, assertSubscriptionChangeable, pendingScheduleId, subscriptionPeriodEnd, formatBillingDate, buildImmediateUpdateParams, buildDowngradeScheduleParams, downgradeMetadata, planChangeMessage, PRORATION_EXPLAINER } from '$lib/planChange.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
@@ -218,6 +222,30 @@ export const load = async ({ locals }) => {
 		}
 	})();
 
+	// Billing documents (Wave 3 item 2): the studio's Mise-issued
+	// invoices + the payment method on file, for the Billing panel.
+	// Fail-soft like the subscription lookup: nulls mean unavailable,
+	// never a fabricated record.
+	/** @type {{ invoices: any[] | null, paymentMethod: any | null }} */
+	let billingDocs = { invoices: null, paymentMethod: null };
+	const billingDocsTask = (async () => {
+		if (userRecord?.stripe_customer_id && env.STRIPE_SECRET_KEY) {
+			try {
+				const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+				const [invRes, pmRes] = await Promise.allSettled([
+					stripe.invoices.list({ customer: userRecord.stripe_customer_id, limit: 5 }),
+					stripe.paymentMethods.list({ customer: userRecord.stripe_customer_id, type: 'card', limit: 1 })
+				]);
+				billingDocs = {
+					invoices: invRes.status === 'fulfilled' ? shapeBillingInvoices(invRes.value.data ?? []) : null,
+					paymentMethod: pmRes.status === 'fulfilled' ? shapePaymentMethod((pmRes.value.data ?? [])[0] ?? null) : null
+				};
+			} catch (err) {
+				console.error('billing docs lookup failed:', err);
+			}
+		}
+	})();
+
 	// Connect state: whether the studio can accept client payments yet.
 	// Best-effort — a lookup failure leaves the card in the unconnected state
 	// rather than failing the whole settings page.
@@ -233,6 +261,45 @@ export const load = async ({ locals }) => {
 	} catch (err) {
 		console.error('connect state lookup failed:', err);
 	}
+
+	// Payout summary (Wave 3 item 2): the studio's Connect money for
+	// the Payouts panel — the same reads the /payouts page makes,
+	// shaped by the same pure module. Fail-soft null: the panel says
+	// the record lives on the Payouts page rather than printing a
+	// fabricated zero.
+	/** @type {any} */
+	let payoutSummary = null;
+	const payoutSummaryTask = (async () => {
+		if (connectState.onboarded && connectState.accountId) {
+			try {
+				const stripe = platformStripe();
+				const opts = { stripeAccount: connectState.accountId };
+				const account = await stripe.accounts.retrieve(connectState.accountId);
+				const [balanceRes, payoutsRes] = await Promise.allSettled([
+					stripe.balance.retrieve({}, opts),
+					stripe.payouts.list({ limit: 50 }, opts)
+				]);
+				if (balanceRes.status === 'fulfilled' && payoutsRes.status === 'fulfilled') {
+					const balances = balanceByCurrency(balanceRes.value);
+					const sum = summarizePayouts(payoutsRes.value.data ?? []);
+					payoutSummary = {
+						balances: balances.map((b) => ({
+							currency: b.currency,
+							availableLabel: formatMoneyCents(b.availableCents),
+							pendingLabel: formatMoneyCents(b.pendingCents)
+						})),
+						inFlightLabel: formatMoneyCents(sum.inFlightCents),
+						nextArrivalLabel: sum.nextArrival ? formatBillingDate(Date.parse(sum.nextArrival) / 1000) : null,
+						paidTotalLabel: formatMoneyCents(sum.paidTotalCents),
+						hasPaid: sum.paidTotalCents > 0,
+						scheduleLabel: payoutScheduleLabel(account)
+					};
+				}
+			} catch (err) {
+				console.error('payout summary lookup failed:', err);
+			}
+		}
+	})();
 
 	// Usage: active clients (distinct client emails across the agency's
 	// projects) and vault storage used. Best-effort — a failure leaves the
@@ -268,7 +335,7 @@ export const load = async ({ locals }) => {
 		}
 	})();
 
-	await Promise.all([subscriptionTask, usageTask, driveTask, gmailTask, quickbooksTask, zapierTask]);
+	await Promise.all([subscriptionTask, usageTask, driveTask, gmailTask, quickbooksTask, zapierTask, billingDocsTask, payoutSummaryTask]);
 	const drive = await driveTask;
 	const gmail = await gmailTask;
 	const quickbooks = await quickbooksTask;
@@ -357,6 +424,8 @@ export const load = async ({ locals }) => {
 		prorationExplainer: PRORATION_EXPLAINER,
 		currentPlan,
 		membership,
+		billingDocs,
+		payoutSummary,
 		supportAccess,
 		usage,
 		connectState,

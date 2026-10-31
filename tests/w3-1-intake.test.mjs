@@ -12,7 +12,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { MAX_INTAKE_FILE_BYTES, intakeLimitMessage, planIntakeBatch } from '../src/lib/fileIntake.js';
+import { MAX_INTAKE_FILE_BYTES, intakeLimitMessage, planIntakeBatch, formatAllowance } from '../src/lib/fileIntake.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const MB = 1024 * 1024;
@@ -35,6 +35,15 @@ describe('B5 rules', () => {
 		const ok = planIntakeBatch([{ size: 10 * MB }], { usedBytes: 80 * MB, capBytes: cap });
 		assert.equal(ok.ok, true);
 		assert.equal(ok.totalBytes, 10 * MB);
+	});
+});
+
+describe('allowance formatting (rider, 2026-10-30)', () => {
+	it('human units the way the vault meter reads: a 2 TB cap is "2.0 TB", never raw MB', () => {
+		assert.equal(formatAllowance(2 * 1024 * 1024 * 1024 * 1024), '2.0 TB');
+		assert.equal(formatAllowance(500 * 1024 * 1024), '500 MB');
+		assert.equal(formatAllowance(5 * 1024 * 1024), '5.0 MB');
+		assert.equal(formatAllowance(0), '0 B');
 	});
 });
 
