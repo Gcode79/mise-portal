@@ -4,6 +4,8 @@
     import { formatBillingDate } from '$lib/planChange.js';
     import { PLAN_VAULT_BYTES, formatVaultCap } from '$lib/vaultCaps.js';
     import CustomDomainPanel from '$lib/components/CustomDomainPanel.svelte';
+    import BillingDocs from '$lib/components/BillingDocs.svelte';
+    import PayoutsSummary from '$lib/components/PayoutsSummary.svelte';
     import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
     import AppSidebar from '$lib/components/AppSidebar.svelte';
 
@@ -309,7 +311,8 @@
             <nav class="settings-sidebar" aria-label="Settings sections">
                 <div class="settings-group">
                     <span class="settings-group-label">Account</span>
-                    <a href="#billing">Membership & Billing</a>
+                    <a href="#billing">Billing</a>
+                    <a href="#payouts">Payouts</a>
                     {#if data.role === 'admin'}<a href="#admin">Admin</a>{/if}
                 </div>
                 <div class="settings-group">
@@ -323,10 +326,10 @@
         </header>
 
         <!-- Membership hero -->
-        <section class="membership" id="billing" aria-label="Membership">
+        <section class="membership" id="billing" aria-label="Billing">
             <div class="membership-main">
                 <div>
-                    <p class="eyebrow">Membership</p>
+                    <p class="eyebrow">Billing</p>
                     {#if m.planName}
                         <h2 class="plan-name">{m.planName}</h2>
                         <p class="plan-price tnum">${m.planPrice}<span>/month</span></p>
@@ -508,6 +511,7 @@
                     </div>
                 {/if}
             </div>
+            <BillingDocs invoices={data.billingDocs?.invoices ?? null} paymentMethod={data.billingDocs?.paymentMethod ?? null} portalAction="?/customerPortal" />
         </section>
 
         <!-- Usage -->
@@ -542,18 +546,22 @@
             </section>
         {/if}
 
-        <!-- Client payments -->
-        <section class="panel" aria-label="Client payments">
-            <p class="eyebrow">Money in</p>
-            <h2>Client payments</h2>
+        <!-- Payouts (Wave 3 item 2): the studio's Connect money, isolated
+             from Billing above by the governing split — this panel never
+             shows subscription figures, and Billing never shows these. -->
+        <section class="panel" id="payouts" aria-label="Payouts">
+            <p class="eyebrow">Payouts</p>
+            <h2>Payouts</h2>
             <p class="panel-lede">
-                Connect Stripe to invoice clients and get paid through the portal. Paid invoices
-                unlock the project's locked files automatically.
+                Money your clients pay you through the portal, moving through your Stripe
+                account to your bank. Paid invoices unlock the project's locked files
+                automatically. What you pay Mise for your subscription lives under Billing.
             </p>
             {#if data.connectState?.onboarded}
                 <div class="banner banner-success" style="margin: 0;">
                     Payouts connected — you can issue invoices from any project.
                 </div>
+                <PayoutsSummary summary={data.payoutSummary ?? null} takeRateLabel={`${(m.takeRateBps / 100).toFixed(2).replace(/\.?0+$/, '')}%`} payoutsHref="/payouts" dashboardHref="/dashboard" />
             {:else}
                 <p class="panel-lede">
                     {data.connectState?.accountId

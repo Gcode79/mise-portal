@@ -29,6 +29,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { platformStripe } from '$lib/connect.js';
 import { balanceByCurrency, summarizePayouts, payoutScheduleLabel } from '$lib/payouts.js';
+import { takeRateBpsForAgency } from '$lib/billing.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export async function load({ locals }) {
@@ -41,7 +42,7 @@ export async function load({ locals }) {
 	const admin = getAdminClient();
 	const { data: me } = await admin
 		.from('users')
-		.select('stripe_connect_account_id, stripe_connect_onboarded')
+		.select('stripe_connect_account_id, stripe_connect_onboarded, is_founding, founding_take_rate_bps, plan')
 		.eq('id', user.id)
 		.maybeSingle();
 
@@ -69,6 +70,7 @@ export async function load({ locals }) {
 
 	return {
 		state: 'ready',
+		takeRateBps: takeRateBpsForAgency(me),
 		scheduleLabel: payoutScheduleLabel(account),
 		balance: balanceRes.status === 'fulfilled' ? balanceByCurrency(balanceRes.value) : null,
 		payouts: payoutsRes.status === 'fulfilled' ? summarizePayouts(payoutsRes.value.data ?? []) : null

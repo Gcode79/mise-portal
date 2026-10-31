@@ -45,7 +45,10 @@ describe('PERF-1 — load waterfalls collapsed', () => {
 		for (const p of ['userRecordP', 'brandP', 'projP', 'connectP']) {
 			assert.ok(settings.includes(`const ${p} =`), `missing pre-launch ${p}`);
 		}
-		assert.match(settings, /await Promise\.all\(\[subscriptionTask, usageTask, driveTask, gmailTask, quickbooksTask, zapierTask\]\)/);
+		// Task list amended deliberately, 2026-10-30 (Wave 3 item 2):
+		// billingDocsTask + payoutSummaryTask feed the separated
+		// Billing / Payouts panels.
+		assert.match(settings, /await Promise\.all\(\[subscriptionTask, usageTask, driveTask, gmailTask, quickbooksTask, zapierTask, billingDocsTask, payoutSummaryTask\]\)/);
 	});
 
 	it('legacy project view launches its section reads together', () => {
