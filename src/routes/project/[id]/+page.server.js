@@ -123,7 +123,7 @@ export const load = async ({ params, cookies, locals }) => {
 		const admin = getAdminClient();
 		const { data: proj } = await admin
 			.from('projects')
-			.select('id, project_name, agency_id, intake_enabled, is_archived')
+			.select('id, project_name, agency_id, intake_enabled, is_archived, brand_color')
 			.eq('id', params.id)
 			.maybeSingle();
 		if (proj?.intake_enabled && !proj.is_archived) {
@@ -140,6 +140,11 @@ export const load = async ({ params, cookies, locals }) => {
 				console.error('intake allowance failed:', e);
 			}
 			return {
+				// The page shell reads project.brand_color while it
+				// initializes — every load return carries a project
+				// field, and this one is no exception. The object
+				// holds only what the drop zone itself prints.
+				project: { id: proj.id, project_name: proj.project_name ?? null, brand_color: proj.brand_color ?? null },
 				intakeOnly: true,
 				intakeZone: {
 					projectId: proj.id,
