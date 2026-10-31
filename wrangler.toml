@@ -46,3 +46,41 @@ STRIPE_PRICE_WHITELABEL = "price_1ULwaLRWLMU0M2J3b3a76Z4j"
 STRIPE_PRICE_SOLO_ANNUAL = "price_1UVGuWRWLMU0M2J3UXhY9Iru"
 STRIPE_PRICE_STUDIO_ANNUAL = "price_1UVGuXRWLMU0M2J3k9GSPGg1"
 STRIPE_PRICE_WHITELABEL_ANNUAL = "price_1UVGuZRWLMU0M2J37dkDRVug"
+# ── Staging environment (PR-D1 — deploy decoupling, 2026-10-30) ────────
+# A separate worker, mise-portal-staging, on workers.dev only, backed by
+# the STAGING Supabase project with synthetic data only, and Stripe TEST
+# price IDs. It never touches production data or live money.
+#
+# PLACEHOLDER values: the staging Supabase project (mise-staging) and its
+# Stripe test prices do not exist yet — Joshua's one-time setup creates
+# them, and a one-line follow-up commit fills these three spots:
+# PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY, and the six
+# STRIPE_PRICE_* values. Until then Lane A deploys the worker with the
+# placeholders visible (staging data calls fail loudly, never silently
+# against production — the isolation test forbids every production
+# identifier anywhere in this block).
+[env.staging]
+name = "mise-portal-staging"
+workers_dev = true
+# Explicitly no custom domains: production's routes are never inherited.
+routes = []
+
+# Staging produces into its OWN queue, which nothing consumes in
+# Phase 1 (inert by design). The app's send sites guard on the
+# binding's presence, so even its absence could not throw — but a
+# staging event must never reach the production queue, whose consumer
+# fires real webhooks.
+[[env.staging.queues.producers]]
+binding = "PORTAL_EVENTS_QUEUE"
+queue = "portal-events-staging"
+
+[env.staging.vars]
+PUBLIC_SUPABASE_URL = "https://PLACEHOLDER-STAGING-REF.supabase.co"
+PUBLIC_SITE_URL = "https://mise-portal-staging.workers.dev"
+PUBLIC_SUPABASE_ANON_KEY = "PLACEHOLDER-STAGING-ANON-KEY"
+STRIPE_PRICE_SOLO = "price_PLACEHOLDER_TEST_SOLO"
+STRIPE_PRICE_STUDIO = "price_PLACEHOLDER_TEST_STUDIO"
+STRIPE_PRICE_WHITELABEL = "price_PLACEHOLDER_TEST_WHITELABEL"
+STRIPE_PRICE_SOLO_ANNUAL = "price_PLACEHOLDER_TEST_SOLO_ANNUAL"
+STRIPE_PRICE_STUDIO_ANNUAL = "price_PLACEHOLDER_TEST_STUDIO_ANNUAL"
+STRIPE_PRICE_WHITELABEL_ANNUAL = "price_PLACEHOLDER_TEST_WHITELABEL_ANNUAL"
