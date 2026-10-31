@@ -109,9 +109,6 @@ function failIfClientSuspended(project, access) {
 }
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ params, cookies, locals }) => {
-	// Auth is enforced by src/hooks.server.js before this runs.
-	const supabase = getSupabase(cookies);
-
 	// Client Intake (Wave 3, Ruling 4): an anonymous visitor reaches
 	// this load only because hooks verified this project's intake is
 	// enabled. They receive the drop zone and NOTHING else — no
@@ -119,38 +116,48 @@ export const load = async ({ params, cookies, locals }) => {
 	// lists, no invoices. The toggle is re-read here (never trust
 	// the guard alone), and a closed zone collapses to the same
 	// not-found shape as a missing project.
+	// Check anonymous intake BEFORE calling getSupabase() to avoid
+	// env-dependent failures that would produce a 500 for session-less
+	// visitors.
 	if (!locals.user) {
-		const admin = getAdminClient();
-		const { data: proj } = await admin
-			.from('projects')
-			.select('id, project_name, agency_id, intake_enabled, is_archived')
-			.eq('id', params.id)
-			.maybeSingle();
-		if (proj?.intake_enabled && !proj.is_archived) {
-			const { data: studio } = await admin
-				.from('users')
-				.select('studio_name, email, plan')
-				.eq('id', proj.agency_id)
+		try {
+			const admin = getAdminClient();
+			const { data: proj } = await admin
+				.from('projects')
+				.select('id, project_name, agency_id, intake_enabled, is_archived')
+				.eq('id', params.id)
 				.maybeSingle();
-			const cap = vaultCapForPlan(studio?.plan ?? 'solo');
-			let remaining = cap;
-			try {
-				remaining = Math.max(0, cap - (await studioUsage(admin, proj.agency_id)));
-			} catch (e) {
-				console.error('intake allowance failed:', e);
-			}
-			return {
-				intakeOnly: true,
-				intakeZone: {
-					projectId: proj.id,
-					projectName: proj.project_name ?? 'This project',
-					studioName: studio?.studio_name || studio?.email || 'Your studio',
-					remainingBytes: remaining
+			if (proj?.intake_enabled && !proj.is_archived) {
+				const { data: studio } = await admin
+					.from('users')
+					.select('studio_name, email, plan')
+					.eq('id', proj.agency_id)
+					.maybeSingle();
+				const cap = vaultCapForPlan(studio?.plan ?? 'solo');
+				let remaining = cap;
+				try {
+					remaining = Math.max(0, cap - (await studioUsage(admin, proj.agency_id)));
+				} catch (e) {
+					console.error('intake allowance failed:', e);
 				}
-			};
+				return {
+					intakeOnly: true,
+					intakeZone: {
+						projectId: proj.id,
+						projectName: proj.project_name ?? 'This project',
+						studioName: studio?.studio_name || studio?.email || 'Your studio',
+						remainingBytes: remaining
+					}
+				};
+			}
+		} catch (e) {
+			console.error('anonymous intake lookup failed:', e);
 		}
 		return { project: null, deliverable: null, vaultFiles: [], milestones: [], error: 'Project not found.' };
 	}
+
+	// Auth is enforced by src/hooks.server.js before this runs.
+	const supabase = getSupabase(cookies);
 
 	// Magic-invite members have no leg in the user-scoped projects RLS
 	// policy, so loadProjectForUser() falls back to a membership-gated
