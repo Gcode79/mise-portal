@@ -143,8 +143,9 @@ describe('migration 000 — the chain bootstraps itself (Lane A finding, 2026-10
 		const { readdirSync } = await import('node:fs');
 		const files = listMigrationFiles(readdirSync(new URL('../migrations/', import.meta.url)));
 		assert.equal(files[0].file, '000_base_schema.sql');
-		assert.equal(files[1].file, '0_base_functions.sql'); // since 2026-10-31: the base function layer sorts second (name tiebreak at version 0)
-		assert.equal(files[2].file, '001_add_plan.sql');
+		assert.equal(files[1].file, '00_base_functions_align.sql'); // since 2026-10-31: the production-fidelity alignment sorts second (name tiebreak at version 0)
+		assert.equal(files[2].file, '0_base_functions.sql'); // the base function layer (name tiebreak at version 0)
+		assert.equal(files[3].file, '001_add_plan.sql');
 		assert.equal(files.at(-1).file, '20260920195409_add_subscription_fields_to_users.sql');
 	});
 });
@@ -176,5 +177,45 @@ describe('migration 0 — the base function layer is its own file (Lane A findin
 		const inserts = fnsSql.match(/\binsert\s+into\b/gi) || [];
 		assert.equal(inserts.length, 1, "the function body carries the file's only INSERT");
 		assert.ok(!/\bdrop\s+(table|column|policy|function|trigger)\b/i.test(fnsSql), 'nothing drops');
+	});
+});
+
+describe('migration 00 — production-fidelity alignment for handle_new_user (main cross-check, 2026-10-31)', () => {
+	const al = read('../migrations/00_base_functions_align.sql');
+	const alSql = al.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+
+	it('is its own ledger key — unrecorded where 000 and 0 already are', async () => {
+		const { parseMigrationFile, isRecorded } = await import('../scripts/migrateLogic.mjs');
+		const file = parseMigrationFile('00_base_functions_align.sql');
+		assert.equal(file.version, '00');
+		const ledger = [
+			{ version: '000', name: '000_base_schema' },
+			{ version: '0', name: '0_base_functions' }
+		];
+		assert.equal(isRecorded(file, ledger), false, 'must run on staging AND production despite both base files being recorded');
+		assert.equal(isRecorded(file, [...ledger, { version: '00', name: '00_base_functions_align' }]), true);
+	});
+	it('reads the live definition back and keys on the reconstruction fingerprint', () => {
+		assert.match(alSql, /pg_get_functiondef\(p\.oid\)/);
+		assert.match(alSql, /fn_def LIKE '%ON CONFLICT%'/);
+		assert.match(alSql, /fn_def LIKE '%lower\(NEW\.email\)%'/);
+	});
+	it('the aligned body is production verbatim — explicit role, email as-is, no conflict swallow', () => {
+		const body = alSql.slice(alSql.indexOf('CREATE OR REPLACE FUNCTION'));
+		assert.match(body, /INSERT INTO public\.users \(id, email, role\) VALUES \(NEW\.id, NEW\.email, 'client'\)/);
+		assert.match(body, /SET search_path TO 'public'/);
+		assert.ok(!/lower\(/i.test(body), "the replacement body must not lowercase (the guard's fingerprint LIKE is outside the body slice)");
+		assert.ok(!/ON CONFLICT/i.test(body), 'the replacement body must not swallow duplicates');
+	});
+	it('the replace is conditional — no unconditional CREATE OR REPLACE, nothing drops, no data statements', () => {
+		const doAt = alSql.indexOf('DO $$');
+		const createAt = alSql.indexOf('CREATE OR REPLACE FUNCTION');
+		const guardAt = alSql.indexOf('fn_def IS NULL');
+		assert.ok(doAt !== -1 && createAt > doAt && guardAt !== -1 && guardAt < createAt,
+			'the only CREATE OR REPLACE sits inside the guarded DO block, after the fingerprint test');
+		assert.equal((alSql.match(/CREATE OR REPLACE FUNCTION/g) || []).length, 1, 'exactly one replacement statement');
+		assert.ok(!/\bdrop\s+(table|column|policy|function|trigger)\b/i.test(alSql), 'nothing drops');
+		assert.ok(!/\bupdate\s+public\./i.test(alSql) && !/\bdelete\s+from\b/i.test(alSql), 'no data mutation');
+		assert.ok(!/CREATE TRIGGER/.test(alSql), 'the trigger is not this file’s business — 0_base_functions owns it');
 	});
 });
