@@ -56,4 +56,22 @@ describe('CI security job — secret scanning (2026-10-31)', () => {
 		assert.equal(dated.length, entries.length, 'every allowlist entry carries a dated reason');
 		assert.ok(!/stopwords/i.test(gitleaksToml), 'no stopword blanket suppressions');
 	});
+
+	it('the anon-key allowlist binds the full payload span (ref + role + iat + exp), regex-only (QC narrowing, 2026-10-31)', () => {
+		// The service-role key for the same project carries the SAME ref
+		// fragment in its payload; the payloads diverge at the role claim,
+		// after the ref. A ref-only regex would let a service-role key
+		// ride this exception — the regex must span the payload through
+		// the "role":"anon" claim (and beyond, to the iat/exp claims, so
+		// the exception identifies this one issued public key).
+		assert.match(gitleaksToml, /InpoZnB2a2lxdW16ZW1rbnBmaXRwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk3NjQxNTcsImV4cCI6MjEwNTM0MDE1N30/,
+			'the allowlist regex spans the full payload claim set');
+		assert.ok(!/regexes = \['''InpoZnB2a2lxdW16ZW1rbnBmaXRw'''\]/.test(gitleaksToml),
+			'the ref-only fragment must never return as the whole regex');
+		// REGEX-ONLY, pinned (bisection on gitleaks 8.30.1, 2026-10-31):
+		// an entry that also carried a paths condition suppressed
+		// findings by path alone, defeating its own regex.
+		const entry = gitleaksToml.slice(gitleaksToml.indexOf('[[allowlists]]'));
+		assert.ok(!/^\s*paths\s*=/m.test(entry), 'no paths condition — it defeats the regex (proven 2026-10-31)');
+	});
 });
