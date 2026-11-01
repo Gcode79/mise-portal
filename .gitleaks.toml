@@ -1,0 +1,17 @@
+# gitleaks configuration — Mise Portal (adopted 2026-10-31 with the CI
+# secret-scanning job; see .github/workflows/ci.yml).
+#
+# The default gitleaks ruleset stays fully in force ([extend] useDefault).
+# Exceptions live ONLY as [[allowlists]] entries below — one entry per
+# case, each carrying a dated reason in its description. Never a blanket
+# suppression, never a disabled rule: if a scan finding is real, the fix
+# is to remove the secret, not to widen this file.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "2026-10-31: wrangler.toml carries the production Supabase ANON key (PUBLIC_SUPABASE_ANON_KEY, the jwt finding). An anon key is public by design — it ships in every browser bundle and is protected by Row Level Security; the actual secret (the service-role key) is set via wrangler secret and never committed. This entry allows that one key, identified by its embedded project-ref claim, in that one file only."
+matchCondition = "AND"
+paths = ['''wrangler\.toml''']
+regexes = ['''InpoZnB2a2lxdW16ZW1rbnBmaXRw''']
