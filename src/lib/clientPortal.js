@@ -62,9 +62,13 @@ export function getVisibleTabs(isClient, bookings = []) {
  * UI mirror (Phase 1) workspace tabs. Overview is the base page; the other
  * four are real routes (hash deep-links) presented as centered pop-out
  * panels over it. Keys reuse the existing section keys so all section
- * state, forms, and deep links keep working: Files = 'vault',
- * Contracts = 'agreements'. Bookings is not a mirror tab — its section
- * renders inside the Overview base.
+ * state, forms, and deep links keep working: the vault tab's key is
+ * 'vault', Contracts = 'agreements'. Bookings is not a mirror tab — its
+ * section renders inside the Overview base.
+ *
+ * ORDER + LABELS follow the app sidebar, the primary nav (Oct 31
+ * consistency ruling): Messages · Contracts · Invoices · Vault — the
+ * tab formerly labelled 'Files' carries the sidebar's word, 'Vault'.
  *
  * @returns {Array<Array<string>>} [key, label] pairs
  */
@@ -72,9 +76,9 @@ export function getMirrorTabs() {
 	return [
 		['overview', 'Overview'],
 		['messages', 'Messages'],
+		['agreements', 'Contracts'],
 		['invoices', 'Invoices'],
-		['vault', 'Files'],
-		['agreements', 'Contracts']
+		['vault', 'Vault']
 	];
 }
 

@@ -16,6 +16,14 @@
     let isAvatar = $state(false);
     let showPlanChange = $state(false);
 
+    // Settings section nav (Oct 31 consistency ruling): four top-level
+    // entries — Account and Integrations are categories that open their
+    // children; Billing and Payouts are leaves. One category open at a time.
+    let openNavGroup = $state('');
+    function toggleNavGroup(/** @type {string} */ group) {
+        openNavGroup = openNavGroup === group ? '' : group;
+    }
+
     // Google Drive connect/disconnect. Disconnect is a POST endpoint, not a
     // link, so a prefetch can't silently unpair someone's Drive.
     let driveBusy = $state(false);
@@ -305,23 +313,39 @@
                 <div class="banner banner-error">Checkout was canceled. No charges were made.</div>
             {/if}
 
-            <!-- Grouped section nav. Settings is one long page; without this the
-                 integrations and admin panels are only findable by scrolling.
-                 Items are flag-gated the same way their panels are. -->
+            <!-- Section nav — the house scheme (Oct 31 consistency ruling):
+                 one row of top-level entries; an entry is a LEAF (Billing,
+                 Payouts — they go somewhere) or a CATEGORY (Account,
+                 Integrations — they hold children, shown one level deep in
+                 page order when opened). Never wraps to two lines. Items are
+                 flag-gated the same way their panels are. -->
             <nav class="settings-sidebar" aria-label="Settings sections">
-                <div class="settings-group">
-                    <span class="settings-group-label">Account</span>
-                    <a href="#billing">Billing</a>
-                    <a href="#payouts">Payouts</a>
-                    {#if data.role === 'admin'}<a href="#admin">Admin</a>{/if}
+                <div class="settings-row">
+                    <button type="button" class="settings-top" aria-expanded={openNavGroup === 'account'} onclick={() => toggleNavGroup('account')}>Account</button>
+                    <a class="settings-top" href="#billing">Billing</a>
+                    <a class="settings-top" href="#payouts">Payouts</a>
+                    <button type="button" class="settings-top" aria-expanded={openNavGroup === 'integrations'} onclick={() => toggleNavGroup('integrations')}>Integrations</button>
                 </div>
-                <div class="settings-group">
-                    <span class="settings-group-label">Integrations</span>
-                    {#if data.drive?.enabled}<a href="#drive">Google Drive</a>{/if}
-                    {#if data.gmail?.enabled}<a href="#gmail">Gmail</a>{/if}
-                    {#if data.quickbooks?.enabled}<a href="#quickbooks">QuickBooks</a>{/if}
-                    <a href="#zapier">Zapier</a>
-                </div>
+                {#if openNavGroup === 'account'}
+                    <div class="settings-sub">
+                        <a href="#profile">Profile</a>
+                        <a href="#branding">Branding</a>
+                        <a href="#domain">Custom domain</a>
+                        <a href="#preferences">Preferences</a>
+                        <a href="#security">Security</a>
+                        {#if data.role === 'admin'}<a href="#admin">Admin</a>{/if}
+                        <a href="#delete-account">Delete account</a>
+                    </div>
+                {/if}
+                {#if openNavGroup === 'integrations'}
+                    <div class="settings-sub">
+                        {#if data.drive?.enabled}<a href="#drive">Google Drive</a>{/if}
+                        {#if data.gmail?.enabled}<a href="#gmail">Gmail</a>{/if}
+                        {#if data.quickbooks?.enabled}<a href="#quickbooks">QuickBooks</a>{/if}
+                        <a href="#zapier">Zapier</a>
+                        <a href="#integration-request">Request an integration</a>
+                    </div>
+                {/if}
             </nav>
         </header>
 
@@ -576,7 +600,7 @@
         </section>
 
         <!-- Profile photo -->
-        <section class="panel" aria-label="Profile photo">
+        <section class="panel" id="profile" aria-label="Profile photo">
             <p class="eyebrow">Account</p>
             <h2>Profile photo</h2>
             <p class="panel-lede">
@@ -650,7 +674,7 @@
         </section>
 
         <!-- Branding -->
-        <section class="panel" aria-label="Branding">
+        <section class="panel" id="branding" aria-label="Branding">
             <p class="eyebrow">Brand</p>
             <h2>Studio branding</h2>
             <p class="panel-lede">
@@ -787,7 +811,7 @@
 
         <!-- Custom domain (White-Label plan only) -->
         {#if data.currentPlan === 'whitelabel'}
-            <section class="panel" aria-label="Custom domain">
+            <section class="panel" id="domain" aria-label="Custom domain">
                 <p class="eyebrow">Brand</p>
                 <h2>Custom domain</h2>
                 <p class="panel-lede">
@@ -986,7 +1010,7 @@
         {/if}
 
         <!-- Preferences -->
-        <section class="panel" aria-label="Preferences">
+        <section class="panel" id="preferences" aria-label="Preferences">
             <p class="eyebrow">Workspace</p>
             <h2>Preferences</h2>
             <form
@@ -1027,7 +1051,7 @@
         </section>
 
         <!-- Security -->
-        <section class="panel" aria-label="Security">
+        <section class="panel" id="security" aria-label="Security">
             <p class="eyebrow">Security</p>
             <h2>Sign-in &amp; access</h2>
             <div class="info-row">
@@ -1084,7 +1108,7 @@
             </div>
         </section>
 
-        <section class="panel danger-zone" aria-label="Delete account">
+        <section class="panel danger-zone" id="delete-account" aria-label="Delete account">
             <p class="eyebrow eyebrow-danger">Danger zone</p>
             <h2>Delete my account</h2>
             <p class="panel-lede">
@@ -1258,6 +1282,14 @@
     .btn-ghost { padding: 0.5rem 1.5rem; border: 1px solid var(--border-2); border-radius: var(--radius-control); color: var(--ink-2); font-weight: 500; background: transparent; cursor: pointer; font-family: inherit; text-decoration: none; display: inline-block; }
     .settings-sidebar a { color: var(--ink-2); text-decoration: none; }
     .settings-sidebar a:hover { color: var(--ink); }
+    /* Section nav layout (Oct 31): ONE row of top-level entries — never
+       wraps; a category's children ride a single sub-row beneath it. */
+    .settings-sidebar { display: flex; flex-direction: column; gap: 0.5rem; }
+    .settings-row { display: flex; flex-wrap: nowrap; gap: 1.25rem; overflow-x: auto; }
+    .settings-top { font: inherit; font-size: var(--text-md); font-weight: 600; color: var(--ink); background: none; border: none; padding: 0; cursor: pointer; white-space: nowrap; text-decoration: none; }
+    button.settings-top { color: var(--ink-2); }
+    button.settings-top[aria-expanded="true"] { color: var(--ink); }
+    .settings-sub { display: flex; flex-wrap: nowrap; gap: 1rem; overflow-x: auto; padding-left: 0.25rem; font-size: var(--text-sm); white-space: nowrap; }
     .btn-secondary {
         background: var(--surface-2);
         border: 1px solid var(--border-2);
