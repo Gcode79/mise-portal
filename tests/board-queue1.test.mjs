@@ -43,9 +43,17 @@ describe('board queue 1 · palette semantics + copy truth', () => {
 	});
 
 	it('Q1-4: the founding badge title derives from the live take rate', () => {
-		assert.match(settings, /title="Your take rate is locked at \{takeRatePct\}% for life\."/);
+		// Amended 2026-11-01 (Joshua's Finding-4 ruling): the badge
+		// still derives dynamically from backend configuration —
+		// never a static string — but from the FOUNDING figure
+		// (foundingPct, from data.foundingTakeRateBps), not the
+		// effective rate: since the resolver went tier-first, the
+		// effective rate for a founding White-Label studio is 2%
+		// while the badge is a founding-status marker reading its
+		// locked 3%. The 'derives, never hardcoded' law stands.
+		assert.match(settings, /title="Your take rate is locked at \{foundingPct\}% for life\."/);
 		assert.ok(!/locked at 3%/.test(settings), 'static fee string in settings copy');
-		assert.match(settings, /Founding Studio · \{takeRatePct\}% locked for life/);
+		assert.match(settings, /Founding Studio · \{foundingPct\}% locked for life/);
 	});
 
 	it('single success green: the dashboard meta-dot shadow is the --ok family', () => {

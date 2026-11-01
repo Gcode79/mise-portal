@@ -130,18 +130,28 @@ describe('RENDER: PayoutsSummary (the real component, real payloads)', () => {
 	});
 });
 
-describe('walk Finding 4 (2026-10-31) — the Payouts rate is the tier rate', () => {
-	it('both Payouts surfaces resolve the tier resolver, never the founding-first one', () => {
+describe('walk Finding 4, as ruled 2026-11-01 — ONE rate root, tier first', () => {
+	it('single source of truth: the stamper and both Payouts surfaces draw from takeRateBpsForAgency', () => {
+		const invoices = read('../src/lib/invoices.js');
+		assert.match(invoices, /const takeBps = takeRateBpsForAgency\(agency\)/);
+		assert.match(invoices, /take_rate_bps: takeBps/);
 		const payoutsServer = read('../src/routes/payouts/+page.server.js');
-		assert.match(payoutsServer, /takeRateBps: tierTakeRateBps\(me\?\.plan\)/);
-		const settingsServer = read('../src/routes/settings/+page.server.js');
-		assert.match(settingsServer, /payoutTakeRateBps: tierTakeRateBps\(currentPlan\)/);
-	});
-	it('the Billing badge keeps the founding rate: membership still resolves founding-first', () => {
+		assert.match(payoutsServer, /takeRateBps: takeRateBpsForAgency\(me\)/);
 		const settingsServer = read('../src/routes/settings/+page.server.js');
 		assert.match(settingsServer, /takeRateBps: takeRateBpsForAgency\(/);
+	});
+	it('no parallel resolver survives: billing.js carries no tier-only twin', () => {
+		const billing = read('../src/lib/billing.js');
+		assert.ok(!billing.includes('tierTakeRateBps'), 'the parallel tier resolver is deleted, not left to drift');
+		assert.ok(!read('../src/routes/settings/+page.server.js').includes('tierTakeRateBps'));
+		assert.ok(!read('../src/routes/payouts/+page.server.js').includes('tierTakeRateBps'));
+	});
+	it('the Billing badge renders the FOUNDING figure from its own field (a status marker, not the fee)', () => {
+		const settingsServer = read('../src/routes/settings/+page.server.js');
+		assert.match(settingsServer, /foundingTakeRateBps: userRecord\?\.is_founding \? \(userRecord\?\.founding_take_rate_bps \?\? FOUNDING_TAKE_RATE_BPS\) : null/);
 		const page = read('../src/routes/settings/+page.svelte');
-		assert.match(page, /Founding Studio · \{takeRatePct\}% locked for life/, 'the badge still renders the membership (founding) rate');
+		assert.match(page, /Founding Studio · \{foundingPct\}% locked for life/, 'the badge text reads the founding figure');
+		assert.match(page, /title="Your take rate is locked at \{foundingPct\}% for life\."/, 'and so does its title');
 	});
 });
 
@@ -161,11 +171,12 @@ describe('separation pins (source)', () => {
 	});
 	it('figures bind dynamically: the rate comes from the stamped bps, never static copy', () => {
 		const page = read('../src/routes/settings/+page.svelte');
-		// Amended 2026-10-31 (walk Finding 4): the Payouts label binds
-		// the TIER rate (data.payoutTakeRateBps), not the membership
-		// rate — m.takeRateBps carries the founding lock, which is a
-		// Billing-badge fact and must not bleed into Payouts.
-		assert.match(page, /takeRateLabel=\{`?\$\{?\(?data\.payoutTakeRateBps/);
+		// Amended twice, deliberately. 2026-10-31 (walk Finding 4):
+		// the label briefly bound a separate tier field. 2026-11-01
+		// (Joshua's ruling): ONE root — the core resolver itself is
+		// tier-first now, so m.takeRateBps IS the tier-correct rate
+		// for every consumer, and the label binds it again.
+		assert.match(page, /takeRateLabel=\{`?\$\{?\(?m\.takeRateBps/);
 		const server = read('../src/routes/settings/+page.server.js');
 		assert.match(server, /billingDocsTask/);
 		assert.match(server, /payoutSummaryTask/);

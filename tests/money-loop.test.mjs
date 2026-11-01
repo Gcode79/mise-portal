@@ -14,7 +14,6 @@ import {
 	TAKE_RATE_BPS,
 	FOUNDING_TAKE_RATE_BPS,
 	takeRateBpsForAgency,
-	tierTakeRateBps,
 	applicationFeeFor,
 	INVOICE_STATUSES,
 	canTransitionInvoice
@@ -87,13 +86,24 @@ describe('take rate resolution', () => {
 		assert.equal(takeRateBpsForAgency({ plan: 'whitelabel' }), 200);
 	});
 
-	it('pins founding studios at their founding rate forever', () => {
+	it('pins founding studios at their founding rate on the standard tiers', () => {
 		assert.equal(FOUNDING_TAKE_RATE_BPS, 300);
 		assert.equal(takeRateBpsForAgency({ is_founding: true, founding_take_rate_bps: 300 }), 300);
-		// Even if the platform later raises the standard rate, founding stays.
+		assert.equal(takeRateBpsForAgency({ is_founding: true, founding_take_rate_bps: 300, plan: 'studio' }), 300);
+	});
+
+	// Joshua's ruling, 2026-11-01 (supersedes the earlier pin that
+	// founding+White-Label resolved 300 "even if the platform later
+	// raises the standard rate"): the PLAN TIER evaluates first. A
+	// founder who upgrades to White-Label pays for that tier and
+	// gets the tier's transaction fee — the premium tier rate
+	// overrides the baseline founding rate. Display 2% / charge 3%
+	// was ruled a critical financial desync: the platform does not
+	// state one fee and take another.
+	it('a founding White-Label studio resolves the TIER rate — tier evaluates first', () => {
 		assert.equal(
 			takeRateBpsForAgency({ is_founding: true, founding_take_rate_bps: 300, plan: 'whitelabel' }),
-			300
+			200
 		);
 	});
 
@@ -101,17 +111,16 @@ describe('take rate resolution', () => {
 		assert.equal(takeRateBpsForAgency({ is_founding: true }), FOUNDING_TAKE_RATE_BPS);
 	});
 
-	// W3-2 walk Finding 4 (2026-10-31): the Payouts surfaces state the
-	// PLAN TIER's rate. The founding lock is a Billing fact (it lives
-	// on the Billing badge); it is not the Payouts rate, and a
-	// White-Label studio's Payouts rate is its tier's 2% — founding
-	// or not. The tier resolver reads the plan alone.
-	it('tier rate reads the plan alone (the Payouts surfaces’ source)', () => {
-		assert.equal(tierTakeRateBps('whitelabel'), 200);
-		assert.equal(tierTakeRateBps('studio'), 300);
-		assert.equal(tierTakeRateBps('solo'), 300);
-		assert.equal(tierTakeRateBps(null), 300);
-		assert.equal(tierTakeRateBps(undefined), 300);
+	// The proof the ruling orders: the invoice stamper (invoices.js)
+	// stamps take_rate_bps from this exact resolver call, so a
+	// Founding White-Label profile's invoice carries 200 bps and
+	// its application fee is exactly 2%.
+	it('a Founding White-Label profile generates an invoice stamped at exactly 2%', () => {
+		const profile = { is_founding: true, founding_take_rate_bps: 300, plan: 'whitelabel' };
+		const stampBps = takeRateBpsForAgency(profile);
+		assert.equal(stampBps, 200);
+		assert.equal(applicationFeeFor(100000, stampBps), 2000); // $20.00 on a $1,000 invoice
+		assert.equal(applicationFeeFor(50000, stampBps), 1000); // $10.00 on $500
 	});
 });
 

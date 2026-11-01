@@ -13,37 +13,36 @@ export const TAKE_RATE_BPS = {
 export const FOUNDING_TAKE_RATE_BPS = 300;
 
 /**
- * Resolve the take rate for an agency row.
- * Founding studios are pinned at their founding rate forever — a later
- * platform rate rise must never move them. Everyone else pays the plan rate.
+ * Resolve the take rate for an agency row — the ONE rate root for
+ * the whole platform: the invoice fee stamper, the Payouts panel,
+ * the /payouts page, and the admin drill-down all read this
+ * function, so the fee a studio is shown is the fee it is charged.
+ *
+ * The PLAN TIER evaluates first (Joshua's ruling, 2026-11-01): a
+ * White-Label studio's rate is its tier's 200 — a founder who
+ * upgrades to White-Label pays for that tier and gets the tier's
+ * transaction fee; the premium tier rate overrides the baseline
+ * founding rate. (Before the ruling the founding branch shadowed
+ * the tier, so panels displayed 2% logic nowhere and charged 3% —
+ * and a display-only patch would have stated 2% while charging
+ * 3%: a financial desync, rejected on sight.)
+ *
+ * On the standard tiers the founding pin still holds: founding
+ * studios are pinned at their founding rate forever — a later
+ * platform rate rise must never move them. The founding figure
+ * itself survives as the Billing badge's status marker, read from
+ * the row at the settings server; it is not a fee source.
  *
  * @param {{ is_founding?: boolean, founding_take_rate_bps?: number | null, plan?: string | null } | null | undefined} agency
  * @returns {number} basis points
  */
 export function takeRateBpsForAgency(agency) {
 	if (!agency) return TAKE_RATE_BPS.standard;
+	if (agency.plan === 'whitelabel') return TAKE_RATE_BPS.whitelabel;
 	if (agency.is_founding) {
 		return agency.founding_take_rate_bps ?? FOUNDING_TAKE_RATE_BPS;
 	}
-	return agency.plan === 'whitelabel' ? TAKE_RATE_BPS.whitelabel : TAKE_RATE_BPS.standard;
-}
-
-/**
- * The plan tier's own take rate — the rate the PAYOUTS surfaces
- * state (W3-2 walk Finding 4, 2026-10-31). Payouts answers "what
- * does my plan take on client payments": White-Label's tier rate is
- * 2%, every other tier's is the standard 3%. The founding lock is a
- * separate Billing fact (it renders on the Billing badge via
- * takeRateBpsForAgency); it is never the Payouts rate, and reading
- * it here was the cross-contamination the walk caught — a founding
- * White-Label studio's Payouts panel showed the founding 3% where
- * its tier's 2% belongs.
- *
- * @param {string | null | undefined} plan
- * @returns {number} basis points
- */
-export function tierTakeRateBps(plan) {
-	return plan === 'whitelabel' ? TAKE_RATE_BPS.whitelabel : TAKE_RATE_BPS.standard;
+	return TAKE_RATE_BPS.standard;
 }
 
 /**
