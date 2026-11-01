@@ -1,0 +1,15 @@
+# gitleaks configuration — Mise Portal (adopted 2026-10-31 with the CI
+# secret-scanning job; see .github/workflows/ci.yml).
+#
+# The default gitleaks ruleset stays fully in force ([extend] useDefault).
+# Exceptions live ONLY as [[allowlists]] entries below — one entry per
+# case, each carrying a dated reason in its description. Never a blanket
+# suppression, never a disabled rule: if a scan finding is real, the fix
+# is to remove the secret, not to widen this file.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "2026-10-31: wrangler.toml carries the production Supabase ANON key (PUBLIC_SUPABASE_ANON_KEY, the jwt finding). An anon key is public by design — it ships in every browser bundle and is protected by Row Level Security; the actual secret (the service-role key) is set via wrangler secret and never committed. This entry allows that one key only, identified by its full payload span: the regex covers the base64 of the payload from the project ref through the role, issued-at, and expiry claims (\"role\":\"anon\" included), so the same project's service-role key — identical ref, different role claim — can never ride this exception. REGEX-ONLY ON PURPOSE (proven by bisection on gitleaks 8.30.1, main's QC round, 2026-10-31): an entry that also carried a paths condition suppressed findings by path alone, defeating the regex; the regex-only form was verified case by case (real tree clean, a planted service-role-shaped key fires, a planted private-key fixture fires)."
+regexes = ['''InpoZnB2a2lxdW16ZW1rbnBmaXRwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk3NjQxNTcsImV4cCI6MjEwNTM0MDE1N30''']
