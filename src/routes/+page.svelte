@@ -820,7 +820,7 @@
 					<label for="calc-amt">Invoice amount ($)</label>
 					<input id="calc-amt" type="number" min="0" step="any" bind:value={calcAmt} />
 				</div>
-				<div>
+				<div class="fx-rate">
 					<label for="calc-rate">Plan rate</label>
 					<select id="calc-rate" bind:value={calcRate}>
 						<option value={0.03}>3% — Solo / Studio</option>
@@ -1459,6 +1459,13 @@
 	.fx-settle .net b { color: var(--ok); }
 	.fx-calc { margin-top: 1.6rem; background: var(--fx-s1); border: 1px solid var(--fx-line); border-radius: 18px; padding: 1.75rem 2rem; display: flex; flex-wrap: wrap; gap: 1.6rem; align-items: end; }
 	.fx-calc > div { min-width: 0; flex: 1 1 160px; }
+	/* The Plan rate select needs ~205px (option text 147px + padding +
+	   the native arrow): the equal 160px share squeezed it to ~190px
+	   and the closed select clipped the last character of both option
+	   labels at desktop widths (UX audit P1, measured live
+	   2026-11-01). The rate field carries its own wider share; the
+	   two output fields are short and give the room up. */
+	.fx-calc > .fx-rate { flex: 1.35 1 220px; }
 	.fx-calc label { font-family: var(--font-ledger); font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--fx-mut); display: block; margin-bottom: 0.55rem; }
 	.fx-calc input, .fx-calc select { background: var(--fx-s3); border: 1px solid var(--fx-line); color: var(--ink); border-radius: 10px; min-height: 44px; padding: 0.65rem 0.9rem; font-family: var(--font-ledger); font-size: 1rem; font-weight: 500; font-variant-numeric: tabular-nums; width: 100%; min-width: 0; }
 	.fx-calc input:focus, .fx-calc select:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
