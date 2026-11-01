@@ -26,9 +26,9 @@
 		{/each}
 		<p class="ps-line">Mise's platform fee on client payments: {takeRateLabel} — your stamped rate.</p>
 		{#if summary.nextArrivalLabel}
-			<p class="ps-line">Next payout arrives {summary.nextArrivalLabel} · {summary.scheduleLabel}.</p>
+			<p class="ps-line">Next payout arrives {summary.nextArrivalLabel} · {summary.scheduleLabel}</p>
 		{:else}
-			<p class="ps-line">{summary.scheduleLabel}.</p>
+			<p class="ps-line">{summary.scheduleLabel}</p>
 		{/if}
 		{#if !summary.hasPaid}
 			<p class="ps-note">No client payments yet — paid invoices land here automatically.</p>

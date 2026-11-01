@@ -223,6 +223,11 @@
     );
 
     const takeRatePct = $derived((m.takeRateBps / 100).toFixed(m.takeRateBps % 100 === 0 ? 0 : 1));
+    const foundingPct = $derived(
+        data.foundingTakeRateBps == null
+            ? null
+            : (data.foundingTakeRateBps / 100).toFixed(data.foundingTakeRateBps % 100 === 0 ? 0 : 1)
+    );
     const clientLimitLabel = $derived(m.clientLimit == null ? 'Unlimited' : m.clientLimit);
     const clientPct = $derived(
         m.clientLimit == null || m.clientLimit === 0
@@ -370,9 +375,9 @@
                         >
                             {statusLabel}
                         </span>
-                        {#if m.isFounding}
-                            <span class="founding-badge" title="Your take rate is locked at {takeRatePct}% for life.">
-                                Founding Studio · {takeRatePct}% locked for life
+                        {#if m.isFounding && foundingPct}
+                            <span class="founding-badge" title="Your take rate is locked at {foundingPct}% for life.">
+                                Founding Studio · {foundingPct}% locked for life
                             </span>
                         {:else if m.planName}
                             <span class="take-rate">Mise take: {takeRatePct}% per client payment</span>

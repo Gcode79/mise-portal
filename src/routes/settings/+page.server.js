@@ -14,7 +14,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
 import { softDeleteUser, canSelfDelete } from '$lib/accountDeletion.js';
 import { getConnectState } from '$lib/connect.js';
-import { takeRateBpsForAgency } from '$lib/billing.js';
+import { takeRateBpsForAgency, FOUNDING_TAKE_RATE_BPS } from '$lib/billing.js';
 import { readAvatar } from '$lib/avatar.js';
 import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND, FLAG_QUICKBOOKS_SYNC, FLAG_ZAPIER_API } from '$lib/features.js';
 import { getConnection, GMAIL_TABLE } from '$lib/googleDrive.js';
@@ -477,6 +477,15 @@ export const load = async ({ locals, platform }) => {
 		membership,
 		billingDocs,
 		payoutSummary,
+		// The Billing badge's founding figure: the founding LOCK
+		// rate, carried as its own field because it is a founding-
+		// STATUS marker, not the effective fee. Since Joshua's
+		// 2026-11-01 ruling the effective rate (membership
+		// .takeRateBps, the platform's one rate root) is tier-first —
+		// a founding White-Label studio's fee is 2% while its badge
+		// still reads the founding 3%. Two facts, two fields, no
+		// bleed in either direction.
+		foundingTakeRateBps: userRecord?.is_founding ? (userRecord?.founding_take_rate_bps ?? FOUNDING_TAKE_RATE_BPS) : null,
 		supportAccess,
 		usage,
 		connectState,
