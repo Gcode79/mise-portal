@@ -99,6 +99,13 @@ describe('the mechanical chain (spec sections 3 + 7)', () => {
 		assert.match(deployJob, /needs: migrate/);
 		assert.match(deployJob, /cloudflare\/wrangler-action@v4/);
 		assert.match(deployJob, /intake-zone/, 'the in-pipeline smoke check inspects the guest door');
+		// The deployments readout at the end of the smoke step is
+		// diagnostic only (fix 2026-10-31): `curl | head -c 600` died
+		// with exit 23 when head closed the pipe, false-reddening a
+		// fully-passing Lane B run. The capture must stay non-fatal.
+		const deployCode = deployJob.split('\n').filter((l) => !l.trimStart().startsWith('#')).join('\n');
+		assert.ok(!/\|\s*head\s+-c/.test(deployCode), 'no curl|head pipe in the deploy job — it false-reds on SIGPIPE (exit 23)');
+		assert.match(deployJob, /deployments=\$\(curl[\s\S]*?\|\| true\)/, 'the deployments diagnostic is captured under || true');
 	});
 	it('Lane C: dispatch offers migrate-status (read-only) and redeploy', () => {
 		assert.match(deployYml, /workflow_dispatch:/);

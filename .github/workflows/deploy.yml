@@ -121,9 +121,14 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' https://miseportal.com/login)
           echo "login -> $code"
           [ "$code" = "200" ]
-          curl -s -H "Authorization: Bearer $CF_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/mise-portal/deployments" \
-            | head -c 600
+          # Diagnostic only — must never fail the step (fix 2026-10-31:
+          # the previous `curl | head -c 600` died with exit 23 when
+          # head closed the pipe early, false-reddening Deploy #3's
+          # Lane B run after every substantive check had passed).
+          # Capture the full read into a variable, print its head.
+          deployments=$(curl -s -H "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/mise-portal/deployments" || true)
+          echo "${deployments:0:600}"
           echo
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
