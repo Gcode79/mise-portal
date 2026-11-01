@@ -75,7 +75,7 @@ describe('settings page wiring (source pins)', () => {
 		assert.match(page, /\{#if m\.comped\}/);
 		assert.match(page, /Comped — \$0 due on this plan/);
 	});
-	it('the renewal date still comes from the UTC-pinned formatter (no drift reintroduced)', () => {
-		assert.match(page, /formatBillingDate\(Date\.parse\(m\.billingPeriodEnd\) \/ 1000\)/);
+	it('the renewal date renders in the studio local timezone for the Billing panel (W3-2 walk Finding 2, 2026-10-31 — this pin deliberately amends the earlier UTC-only pin; the formatter default stays UTC everywhere else)', () => {
+		assert.match(page, /formatBillingDate\(Date\.parse\(m\.billingPeriodEnd\) \/ 1000, m\.billingTimeZone \?\? 'UTC'\)/);
 	});
 });

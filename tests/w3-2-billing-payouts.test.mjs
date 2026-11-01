@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
 import { render } from 'svelte/server';
 
-import { shapeBillingInvoices, shapePaymentMethod } from '../src/lib/billingDocs.js';
+import { shapeBillingInvoices, shapePaymentMethod, defaultPaymentMethodRef } from '../src/lib/billingDocs.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -51,6 +51,34 @@ describe('billingDocs shaping (pure)', () => {
 			expLabel: 'Expires 4/2030'
 		});
 		assert.equal(shapePaymentMethod(null), null);
+	});
+	it('invoice dates render in the timezone they are given (walk Finding 2)', () => {
+		const inv = [{ id: 'in_1', created: Date.parse('2026-11-09T01:18:00Z') / 1000, amount_paid: 0, amount_due: 0, status: 'paid', hosted_invoice_url: null }];
+		assert.equal(shapeBillingInvoices(inv)[0].label, 'November 9, 2026');
+		assert.equal(shapeBillingInvoices(inv, 'Pacific/Honolulu')[0].label, 'November 8, 2026');
+	});
+	it('a direct card source shapes like a payment method (walk Finding 1 robustness)', () => {
+		assert.deepEqual(shapePaymentMethod({ brand: 'visa', last4: '1108', exp_month: 8, exp_year: 2029 }), {
+			brandLabel: 'Visa',
+			last4: '1108',
+			expLabel: 'Expires 8/2029'
+		});
+	});
+});
+
+describe('default payment method resolution (walk Finding 1, 2026-10-31)', () => {
+	it('the customer invoice-settings default wins; the subscription default is the fallback', () => {
+		const customer = { invoice_settings: { default_payment_method: 'pm_customer' } };
+		const subscription = { default_payment_method: 'pm_subscription' };
+		assert.equal(defaultPaymentMethodRef(customer, subscription), 'pm_customer');
+		assert.equal(defaultPaymentMethodRef(null, subscription), 'pm_subscription');
+		assert.equal(defaultPaymentMethodRef({ invoice_settings: {} }, subscription), 'pm_subscription');
+	});
+	it('an expanded object passes through as-is; nothing found reads null', () => {
+		const pm = { id: 'pm_x', card: { brand: 'visa', last4: '1108' } };
+		assert.equal(defaultPaymentMethodRef({ invoice_settings: { default_payment_method: pm } }), pm);
+		assert.equal(defaultPaymentMethodRef(null, null), null);
+		assert.equal(defaultPaymentMethodRef({}), null);
 	});
 });
 
@@ -158,6 +186,38 @@ describe('separation pins (source)', () => {
 			const src = read(f);
 			assert.ok(!/#[0-9a-fA-F]{6}\b/.test(src), `${f} must style with tokens`);
 		}
+	});
+});
+
+describe('walk findings 1–3 (2026-10-31) — server wiring pins', () => {
+	it('Finding 1: the panel resolves the DEFAULT payment method, list is only the fallback', () => {
+		const server = read('../src/routes/settings/+page.server.js');
+		assert.match(server, /customers\.retrieve/, 'the customer record (invoice settings) is read');
+		assert.match(server, /defaultPaymentMethodRef/, 'the default PM reference drives the read');
+		assert.match(server, /paymentMethods\.retrieve/, 'a default PM id is retrieved directly');
+		assert.match(server, /paymentMethods\.list/, 'the card list remains as the fallback');
+	});
+	it('Finding 2: billing dates carry the studio timezone from the request to the panel', () => {
+		const server = read('../src/routes/settings/+page.server.js');
+		assert.match(server, /platform\?\.cf\?\.timezone/, 'the timezone comes off the Cloudflare request properties');
+		assert.match(server, /billingTimeZone/);
+		assert.match(server, /shapeBillingInvoices\(invRes\.value\.data \?\? \[\], billingTimeZone\)/, 'invoice labels shape in the studio zone');
+		const page = read('../src/routes/settings/+page.svelte');
+		assert.match(page, /m\.billingTimeZone \?\? 'UTC'/, 'the renewal renders in the studio zone');
+	});
+	it('Finding 3: subscription discounts are expanded so the comp state reads real data', () => {
+		const server = read('../src/routes/settings/+page.server.js');
+		assert.match(server, /expand: \['data\.discounts'\]/, 'unexpanded discount ids read as no discount at all');
+		assert.match(server, /amountDueLabel: subscriptionComped\(subscription\) \? '\$0\.00' : null/);
+		const page = read('../src/routes/settings/+page.svelte');
+		assert.match(page, /plan-due/, 'the amount due renders beside the face price');
+		assert.match(page, /m\.amountDueLabel/);
+	});
+	it('the Payouts panel is untouched by the Billing fixes', () => {
+		const page = read('../src/routes/settings/+page.svelte');
+		const payouts = page.slice(page.indexOf('id="payouts"'), page.indexOf('<!-- Profile photo -->'));
+		assert.ok(!payouts.includes('amountDueLabel'), 'no billing due figure inside Payouts');
+		assert.ok(!payouts.includes('plan-due'), 'no billing styling inside Payouts');
 	});
 });
 

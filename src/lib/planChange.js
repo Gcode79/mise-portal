@@ -103,24 +103,46 @@ export function subscriptionPeriodEnd(subscription) {
 
 /**
  * Format a Stripe epoch-seconds timestamp as a billing date ("October 30,
- * 2026"). Pinned to UTC: Stripe timestamps are UTC instants, and every
- * surface (membership card, downgrade preview, confirm message) must show
- * the SAME date for the same instant. An unpinned toLocaleDateString
- * renders in the ambient timezone — the browser's for the card, the
- * worker's (UTC) for server-rendered previews — so the same renewal read
- * as Oct 29 in HST and Oct 30 in UTC. One timezone everywhere, no drift.
+ * 2026"). The DEFAULT is pinned to UTC: Stripe timestamps are UTC
+ * instants, and every surface (membership card, downgrade preview,
+ * confirm message) must show the SAME date for the same instant. An
+ * unpinned toLocaleDateString renders in the ambient timezone — the
+ * browser's for the card, the worker's (UTC) for server-rendered
+ * previews — so the same renewal read as Oct 29 in HST and Oct 30 in
+ * UTC. One timezone everywhere, no drift.
+ *
+ * The one deliberate exception (W3-2 walk Finding 2, 2026-10-31): the
+ * Billing PANEL passes the studio's local timezone explicitly, because
+ * the studio reads its renewal and invoice dates against the Stripe
+ * portal, which renders the studio's local calendar day — a UTC panel
+ * disagreed with the portal by a day on the same instant. Only the
+ * panel's callers pass a zone; the default above is unchanged.
+ *
+ * An unrecognized zone falls back to the UTC pin rather than throwing
+ * inside a page load.
  *
  * @param {number | null | undefined} epochSeconds
+ * @param {string} [timeZone]
  * @returns {string | null} formatted date, or null when unreadable
  */
-export function formatBillingDate(epochSeconds) {
+export function formatBillingDate(epochSeconds, timeZone = 'UTC') {
 	if (epochSeconds == null || Number.isNaN(Number(epochSeconds))) return null;
-	return new Date(Number(epochSeconds) * 1000).toLocaleDateString('en-US', {
-		timeZone: 'UTC',
-		month: 'long',
-		day: 'numeric',
-		year: 'numeric'
-	});
+	const date = new Date(Number(epochSeconds) * 1000);
+	try {
+		return date.toLocaleDateString('en-US', {
+			timeZone,
+			month: 'long',
+			day: 'numeric',
+			year: 'numeric'
+		});
+	} catch {
+		return date.toLocaleDateString('en-US', {
+			timeZone: 'UTC',
+			month: 'long',
+			day: 'numeric',
+			year: 'numeric'
+		});
+	}
 }
 
 /**

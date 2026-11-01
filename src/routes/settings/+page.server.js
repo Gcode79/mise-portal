@@ -3,7 +3,7 @@ import Stripe from 'stripe';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { resolveSubscriptionPlan, subscriptionComped } from '$lib/stripePlans.js';
-import { shapeBillingInvoices, shapePaymentMethod } from '$lib/billingDocs.js';
+import { shapeBillingInvoices, shapePaymentMethod, defaultPaymentMethodRef } from '$lib/billingDocs.js';
 import { platformStripe } from '$lib/connect.js';
 import { balanceByCurrency, summarizePayouts, payoutScheduleLabel } from '$lib/payouts.js';
 import { formatCents as formatMoneyCents } from '$lib/planChange.js';
@@ -24,10 +24,16 @@ import { getQboConnection } from '$lib/quickbooks.js';
 const AVATAR_BUCKET = 'avatars';
 
 /** @type {import('./$types').PageServerLoad} */
-export const load = async ({ locals }) => {
+export const load = async ({ locals, platform }) => {
 	const { env } = serverEnv();
 	const user = locals.user;
 	if (!user) throw redirect(303, '/login');
+
+	// The studio's local timezone for Billing-panel dates (W3-2 walk
+	// Finding 2, 2026-10-31): Cloudflare carries the visitor's IANA
+	// zone on the request. Anywhere else (local dev, tests) it is
+	// absent and billing dates stay on the UTC pin.
+	const billingTimeZone = platform?.cf?.timezone ?? 'UTC';
 
 	// Promote brand-new agencies whose grant is waiting (paid before first login).
 	try {
@@ -199,7 +205,13 @@ export const load = async ({ locals }) => {
 				const stripe = new Stripe(env.STRIPE_SECRET_KEY);
 				const subs = await stripe.subscriptions.list({
 					customer: userRecord.stripe_customer_id,
-					limit: 10
+					limit: 10,
+					// Current API responses carry subscription discounts as
+					// unexpanded ids; without the expansion the coupon
+					// objects never arrive and comp detection reads "no
+					// discount" on a fully comped subscription (W3-2 walk
+					// Finding 3, 2026-10-31).
+					expand: ['data.discounts']
 				});
 				if (subs.data.length > 0) {
 					// Bind to the LIVE subscription: the newest record can be
@@ -226,19 +238,52 @@ export const load = async ({ locals }) => {
 	// invoices + the payment method on file, for the Billing panel.
 	// Fail-soft like the subscription lookup: nulls mean unavailable,
 	// never a fabricated record.
+	//
+	// The payment method resolves DEFAULT-FIRST (W3-2 walk Finding 1,
+	// 2026-10-31): the customer's invoice-settings default, then the
+	// subscription's own default, each retrieved directly by id. The
+	// card list is only the fallback — the walk caught the list
+	// reading empty while a default Visa sat attached on the record,
+	// and the panel printed a false "No payment method on file".
 	/** @type {{ invoices: any[] | null, paymentMethod: any | null }} */
 	let billingDocs = { invoices: null, paymentMethod: null };
 	const billingDocsTask = (async () => {
 		if (userRecord?.stripe_customer_id && env.STRIPE_SECRET_KEY) {
 			try {
 				const stripe = new Stripe(env.STRIPE_SECRET_KEY);
-				const [invRes, pmRes] = await Promise.allSettled([
+				const [invRes, custRes] = await Promise.allSettled([
 					stripe.invoices.list({ customer: userRecord.stripe_customer_id, limit: 5 }),
-					stripe.paymentMethods.list({ customer: userRecord.stripe_customer_id, type: 'card', limit: 1 })
+					stripe.customers.retrieve(userRecord.stripe_customer_id)
 				]);
+				/** @type {any} */
+				let pm = null;
+				/** @param {any} ref a default-PM reference: id string or expanded object */
+				const resolvePmRef = async (ref) => {
+					if (!ref) return null;
+					if (typeof ref === 'object') return ref;
+					try {
+						return await stripe.paymentMethods.retrieve(ref);
+					} catch {
+						return null;
+					}
+				};
+				pm = await resolvePmRef(defaultPaymentMethodRef(custRes.status === 'fulfilled' ? custRes.value : null));
+				if (!pm) {
+					// The subscription's own default is the second source.
+					await subscriptionTask;
+					pm = await resolvePmRef(defaultPaymentMethodRef(null, subscription));
+				}
+				if (!pm) {
+					try {
+						const list = await stripe.paymentMethods.list({ customer: userRecord.stripe_customer_id, type: 'card', limit: 1 });
+						pm = (list.data ?? [])[0] ?? null;
+					} catch {
+						pm = null;
+					}
+				}
 				billingDocs = {
-					invoices: invRes.status === 'fulfilled' ? shapeBillingInvoices(invRes.value.data ?? []) : null,
-					paymentMethod: pmRes.status === 'fulfilled' ? shapePaymentMethod((pmRes.value.data ?? [])[0] ?? null) : null
+					invoices: invRes.status === 'fulfilled' ? shapeBillingInvoices(invRes.value.data ?? [], billingTimeZone) : null,
+					paymentMethod: shapePaymentMethod(pm)
 				};
 			} catch (err) {
 				console.error('billing docs lookup failed:', err);
@@ -354,6 +399,12 @@ export const load = async ({ locals }) => {
 		}),
 		isFounding: userRecord?.is_founding === true,
 		comped: subscriptionComped(subscription),
+		// What the studio actually owes on this plan, beside the face
+		// price (W3-2 walk Finding 3, 2026-10-31): a fully comped
+		// subscription owes $0.00, and the panel says so in figures —
+		// not only in the comp note below.
+		amountDueLabel: subscriptionComped(subscription) ? '$0.00' : null,
+		billingTimeZone,
 		subscriptionStatus: userRecord?.subscription_status ?? 'none',
 		billingPeriodEnd: (() => {
 			const end = subscriptionPeriodEnd(subscription);

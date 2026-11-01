@@ -218,7 +218,7 @@
 
     const billingDate = $derived(
         m.billingPeriodEnd
-            ? formatBillingDate(Date.parse(m.billingPeriodEnd) / 1000)
+            ? formatBillingDate(Date.parse(m.billingPeriodEnd) / 1000, m.billingTimeZone ?? 'UTC')
             : null
     );
 
@@ -356,7 +356,7 @@
                     <p class="eyebrow">Billing</p>
                     {#if m.planName}
                         <h2 class="plan-name">{m.planName}</h2>
-                        <p class="plan-price tnum">${m.planPrice}<span>/month</span></p>
+                        <p class="plan-price tnum">${m.planPrice}<span>/month</span>{#if m.amountDueLabel}<span class="plan-due">{m.amountDueLabel} due</span>{/if}</p>
                     {:else}
                         <h2 class="plan-name">No plan yet</h2>
                         <p class="plan-price muted">Choose a plan below to unlock invoicing and the vault.</p>
@@ -1222,6 +1222,12 @@
     .plan-price span {
         font-size: var(--text-md);
         color: var(--ink-3);
+    }
+
+    .plan-price .plan-due {
+        font-size: var(--text-md);
+        color: var(--ok);
+        margin-left: 0.625rem;
     }
 
     .plan-price.muted {

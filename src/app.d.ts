@@ -18,6 +18,9 @@ declare global {
 			env: {
 				PORTAL_EVENTS_QUEUE: Queue;
 			};
+			/** Cloudflare request properties (supplied by adapter-cloudflare):
+			 *  timezone is the visitor's IANA zone, used for Billing-panel dates. */
+			cf?: { timezone?: string };
 		}
 	}
 }

@@ -360,6 +360,22 @@ describe('formatBillingDate', () => {
 		assert.equal(formatBillingDate(epoch), 'October 30, 2026');
 	});
 
+	// W3-2 walk Finding 2 (2026-10-31): the Billing PANEL's dates are
+	// the exception to the UTC pin — the studio reads its renewal
+	// against the Stripe portal, which renders the studio's local
+	// day. The panel passes its timezone explicitly; every other
+	// caller keeps the UTC default above.
+	it('renders in an explicit timezone when one is passed (Billing panel)', () => {
+		const epoch = Date.parse('2026-11-09T01:18:00Z') / 1000;
+		assert.equal(formatBillingDate(epoch, 'Pacific/Honolulu'), 'November 8, 2026');
+		assert.equal(formatBillingDate(epoch, 'UTC'), 'November 9, 2026');
+	});
+
+	it('falls back to UTC for an unrecognized timezone instead of throwing', () => {
+		const epoch = Date.parse('2026-11-09T01:18:00Z') / 1000;
+		assert.equal(formatBillingDate(epoch, 'Not/AZone'), 'November 9, 2026');
+	});
+
 	it('returns null for missing or unreadable input', () => {
 		assert.equal(formatBillingDate(null), null);
 		assert.equal(formatBillingDate(undefined), null);
