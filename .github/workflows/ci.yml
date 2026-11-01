@@ -73,8 +73,14 @@ jobs:
       # A finding fails this job (gitleaks exits non-zero). Exceptions
       # live only in .gitleaks.toml — one allowlist entry per case,
       # each with a dated reason; no blanket suppressions.
+      # --log-opts="HEAD" scopes the walk to THIS change's history:
+      # with fetch-depth 0 the clone carries every branch, and an
+      # unscoped scan reads sibling branches too (proven 2026-10-31:
+      # planted-secret proof branches failed unrelated scans until
+      # they were deleted — the gate judges the change in front of
+      # it, nothing else).
       - name: Scan full history for secrets
-        run: /tmp/gitleaks git --redact --verbose .
+        run: /tmp/gitleaks git --redact --verbose --log-opts="HEAD" .
 
       - uses: actions/setup-node@v4
         with:

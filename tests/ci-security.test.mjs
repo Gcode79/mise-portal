@@ -40,6 +40,14 @@ describe('CI security job — secret scanning (2026-10-31)', () => {
 			'the scan runs on the clean checkout — node_modules never enters it');
 	});
 
+	it('scopes the scan to this change’s history (HEAD), never sibling branches (2026-10-31)', () => {
+		// fetch-depth 0 clones every branch; an unscoped gitleaks walk
+		// reads them all — planted-secret proof branches failed
+		// unrelated scans until deleted. The gate judges the history
+		// of the change in front of it.
+		assert.match(security, /--log-opts="HEAD"/);
+	});
+
 	it('npm audit is report-only: captured under || true, counts surfaced, never a failure', () => {
 		assert.match(security, /npm audit --json > \/tmp\/audit\.json \|\| true/);
 		assert.match(security, /report-only/);
