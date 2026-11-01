@@ -40,3 +40,14 @@ npm run build
 You can preview the production build with `npm run preview`.
 
 > To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+
+## Local secret-scan hook
+
+This repo carries a pre-commit hook (`.githooks/pre-commit`) that runs the pinned [gitleaks](https://github.com/gitleaks/gitleaks) **v8.30.1** — the same version CI verifies by checksum — against staged content, using the repo's `.gitleaks.toml`. It is an early catch for commits made in a local clone; the CI security job remains the enforcement of record (pushes that never pass through a local clone, such as Git Data API pushes, bypass local hooks by construction and are gated by CI alone).
+
+One-time setup per clone:
+
+```sh
+# install gitleaks v8.30.1 (https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) on PATH, then:
+git config core.hooksPath .githooks
+```

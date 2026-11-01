@@ -1,0 +1,32 @@
+#!/bin/sh
+# Mise Portal — pre-commit secret scan (adopted 2026-10-31).
+#
+# Runs the pinned gitleaks (v8.30.1, the same version CI verifies by
+# sha256 in .github/workflows/ci.yml) against STAGED content, so
+# commits made in a local clone (PC / Kilo lane) get caught before
+# push. The repo's .gitleaks.toml applies exactly as it does in CI.
+#
+# Scope, honestly: this hook is an EARLY CATCH on the local lane
+# only. The CI security job is the enforcement of record — pushes
+# that never pass through a local clone (the Git Data API lane)
+# bypass local hooks by construction and are gated by CI alone.
+#
+# One-time setup per clone:  git config core.hooksPath .githooks
+# Requires: gitleaks v8.30.1 on PATH —
+#   https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1
+set -eu
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+	echo "pre-commit: gitleaks not found on PATH." >&2
+	echo "pre-commit: install the pinned v8.30.1 release, then re-commit:" >&2
+	echo "pre-commit:   https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1" >&2
+	echo "pre-commit: (CI's secret scan still gates the push — this hook is the local early catch.)" >&2
+	exit 1
+fi
+
+version=$(gitleaks version 2>/dev/null || echo unknown)
+if [ "$version" != "8.30.1" ]; then
+	echo "pre-commit: warning — gitleaks $version found; CI pins 8.30.1. Running yours; results may differ slightly." >&2
+fi
+
+exec gitleaks protect --staged --redact --verbose

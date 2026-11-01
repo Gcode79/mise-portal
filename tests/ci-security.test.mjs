@@ -48,6 +48,16 @@ describe('CI security job — secret scanning (2026-10-31)', () => {
 		assert.match(security, /--log-opts="HEAD"/);
 	});
 
+	it('a repo-tracked pre-commit hook runs the same pinned scanner on staged content (2026-10-31)', () => {
+		const hookPath = new URL('../.githooks/pre-commit', import.meta.url);
+		assert.ok(existsSync(hookPath), '.githooks/pre-commit must exist');
+		const hook = readFileSync(hookPath, 'utf8');
+		assert.match(hook, /gitleaks protect --staged --redact/, 'the hook scans staged content with the repo config');
+		assert.match(hook, /8\.30\.1/, 'the hook names the pinned version it pairs with');
+		const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+		assert.match(readme, /git config core\.hooksPath \.githooks/, 'the setup note carries the one-time hooksPath step');
+	});
+
 	it('npm audit is report-only: captured under || true, counts surfaced, never a failure', () => {
 		assert.match(security, /npm audit --json > \/tmp\/audit\.json \|\| true/);
 		assert.match(security, /report-only/);
