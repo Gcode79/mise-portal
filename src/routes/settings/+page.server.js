@@ -14,7 +14,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
 import { softDeleteUser, canSelfDelete } from '$lib/accountDeletion.js';
 import { getConnectState } from '$lib/connect.js';
-import { takeRateBpsForAgency, FOUNDING_TAKE_RATE_BPS } from '$lib/billing.js';
+import { takeRateBpsForAgency, FOUNDING_TAKE_RATE_BPS, foundingPillLabel } from '$lib/billing.js';
 import { readAvatar } from '$lib/avatar.js';
 import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND, FLAG_QUICKBOOKS_SYNC, FLAG_ZAPIER_API } from '$lib/features.js';
 import { getConnection, GMAIL_TABLE } from '$lib/googleDrive.js';
@@ -486,6 +486,9 @@ export const load = async ({ locals, platform }) => {
 		// still reads the founding 3%. Two facts, two fields, no
 		// bleed in either direction.
 		foundingTakeRateBps: userRecord?.is_founding ? (userRecord?.founding_take_rate_bps ?? FOUNDING_TAKE_RATE_BPS) : null,
+		// Wave 3 Item 3 (Ruling 3): the header pill label, from the
+		// same row and the same founding figure as the badge below.
+		foundingPillLabel: foundingPillLabel(userRecord),
 		supportAccess,
 		usage,
 		connectState,

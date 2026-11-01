@@ -36,6 +36,7 @@ import { requireStudioWriteAccess, loadSubscriptionProfile } from '$lib/subscrip
 import { isFeatureEnabled, FLAG_DRIVE_IMPORT } from '$lib/features.js';
 import { listInvites } from '$lib/invites.js';
 import { validateProjectDeletion } from '$lib/projectDeletion.js';
+import { foundingPillLabel } from '$lib/billing.js';
 import { sweepStorageCleanup } from '$lib/storageCleanup.js';
 import { releaseVaultFile } from '$lib/vaultRelease.js';
 
@@ -240,6 +241,7 @@ export const load = async ({ params, cookies, locals }) => {
 	/** @type {any[]} */ let invoiceRows = [];
 	/** @type {string | null} */ let studioName = null;
 	let whiteLabel = false;
+	/** @type {string | null} */ let foundingLabel = null;
 	/** @type {string[]} */ let failedInvoiceIds = [];
 	/** @type {any} */ let retainerRow = null;
 	/** @type {any[]} */ let contractRows = [];
@@ -380,14 +382,19 @@ export const load = async ({ params, cookies, locals }) => {
 		// neutral branding rather than failing the page.
 		studioName = null;
 		whiteLabel = false;
+		foundingLabel = null;
 		try {
 			const { data: agencyRow, error: agencyErr } = await admin
 				.from('users')
-				.select('studio_name, hide_mise_branding, plan')
+				.select('studio_name, hide_mise_branding, plan, is_founding, founding_take_rate_bps')
 				.eq('id', project.agency_id)
 				.maybeSingle();
 			if (!agencyErr && agencyRow) {
 				studioName = agencyRow.studio_name ?? null;
+				// Wave 3 Item 3 (Ruling 3): the workspace header pill —
+				// the label of the studio whose workspace this is;
+				// null unless that studio is founding.
+				foundingLabel = foundingPillLabel(agencyRow);
 				// The toggle only takes effect on the White-Label plan — enforced
 				// here, not just in the settings UI.
 				whiteLabel = agencyRow.hide_mise_branding === true && agencyRow.plan === 'whitelabel';
@@ -641,7 +648,8 @@ export const load = async ({ params, cookies, locals }) => {
 			studioName,
 			brandColor: project.brand_color || DEFAULT_BRAND_COLOR,
 			logoUrl: project.logo_url || null,
-			whiteLabel
+			whiteLabel,
+			foundingLabel
 		}
 	};
 };

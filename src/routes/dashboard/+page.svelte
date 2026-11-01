@@ -301,6 +301,7 @@
             studioName={userProfile?.studio_name || 'Mise Portal'}
             logoUrl={data.studioLogoUrl}
             cardSubline={user?.email ?? ''}
+            foundingLabel={data.foundingPillLabel}
             searchValue={searchTerm}
             onSearch={(q) => (searchTerm = q)}
         />

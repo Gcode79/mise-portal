@@ -7,7 +7,7 @@ import { canRunDestructiveControls, SUPPORT_VIEW_BLOCK_REASON } from '$lib/proje
 import { applyPendingGrants } from '$lib/grants.js';
 import { applyNoCardTrial, TRIAL_INTENT_COOKIE } from '$lib/noCardTrial.js';
 import { isFeatureEnabled, FLAG_NO_CARD_TRIAL } from '$lib/features.js';
-import { daysOverdue } from '$lib/billing.js';
+import { daysOverdue, foundingPillLabel } from '$lib/billing.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ locals, cookies }) => {
@@ -52,7 +52,7 @@ export const load = async ({ locals, cookies }) => {
         {
             const withColumn = await locals.supabase
                 .from('users')
-                .select('subscription_status, stripe_customer_id, role, plan, email, created_at, subscription_past_due_since, trial_ends_at, studio_name, avatar_url')
+                .select('subscription_status, stripe_customer_id, role, plan, email, created_at, subscription_past_due_since, trial_ends_at, studio_name, avatar_url, is_founding, founding_take_rate_bps')
                 .eq('email', user.email)
                 .single();
             if (!withColumn.error) {
@@ -61,7 +61,7 @@ export const load = async ({ locals, cookies }) => {
                 // Migration 013 pending: fall back without the new column.
                 const withoutColumn = await locals.supabase
                     .from('users')
-                    .select('subscription_status, stripe_customer_id, role, plan, email, created_at, studio_name, avatar_url')
+                    .select('subscription_status, stripe_customer_id, role, plan, email, created_at, studio_name, avatar_url, is_founding, founding_take_rate_bps')
                     .eq('email', user.email)
                     .single();
                 if (withoutColumn.error && withoutColumn.error.code !== 'PGRST116') {
@@ -394,6 +394,9 @@ export const load = async ({ locals, cookies }) => {
         role,
         studioLogoUrl,
         userProfile: userProfile || null,
+        // Wave 3 Item 3 (Ruling 3): the header pill label for the
+        // viewer's own studio row — non-null only when founding.
+        foundingPillLabel: foundingPillLabel(userProfile),
         projects: projects || [],
         activities: activities || [],
         onboarding,
