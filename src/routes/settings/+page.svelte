@@ -296,7 +296,7 @@
     <title>Settings — Mise Portal</title>
 </svelte:head>
 
-<AppSidebar active="settings" studioName={data.branding?.studioName || 'Mise Portal'} logoUrl={data.branding?.logoUrl || null} cardSubline={data.user?.email ?? ''} onSearch={(/** @type {string} */ term) => goto('/dashboard?q=' + encodeURIComponent(term))} />
+<AppSidebar active="settings" studioName={data.branding?.studioName || 'Mise Portal'} logoUrl={data.branding?.logoUrl || null} cardSubline={data.user?.email ?? ''} foundingLabel={data.foundingPillLabel} onSearch={(/** @type {string} */ term) => goto('/dashboard?q=' + encodeURIComponent(term))} />
 
 <section class="settings-page mirror-on">
     <div class="settings-inner">

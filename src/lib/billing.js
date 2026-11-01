@@ -46,6 +46,26 @@ export function takeRateBpsForAgency(agency) {
 }
 
 /**
+ * The Founding status marker's label (Ruling 3: studio seat only) —
+ * the text of the Settings Membership badge and the app-shell header
+ * pill. Reads the FOUNDING figure (the pinned founding rate, or the
+ * founding default), never the tier-first effective rate: after the
+ * 2026-11-01 founder-upgrade ruling, a Founding White-Label studio
+ * is CHARGED 2% while its founding lock — what this marker states —
+ * remains the founding figure. Null for non-founding studios, which
+ * is what keeps the pill off their shells.
+ *
+ * @param {{ is_founding?: boolean, founding_take_rate_bps?: number | null } | null | undefined} agency
+ * @returns {string | null}
+ */
+export function foundingPillLabel(agency) {
+	if (!agency?.is_founding) return null;
+	const bps = agency.founding_take_rate_bps ?? FOUNDING_TAKE_RATE_BPS;
+	const pct = (bps / 100).toFixed(2).replace(/\.?0+$/, '');
+	return `Founding Studio · ${pct}% locked for life`;
+}
+
+/**
  * Application fee in cents for a charge, rounded to the nearest cent.
  * @param {number} amountCents
  * @param {number} bps

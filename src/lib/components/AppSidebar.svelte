@@ -15,6 +15,7 @@
 	 *   studioName?: string,
 	 *   logoUrl?: string | null,
 	 *   cardSubline?: string,
+	 *   foundingLabel?: string | null,
 	 *   projectId?: string | null,
 	 *   searchValue?: string,
 	 *   onSearch?: ((term: string) => void) | null
@@ -25,6 +26,7 @@
 		studioName = 'Mise Portal',
 		logoUrl = null,
 		cardSubline = 'Studio',
+		foundingLabel = null,
 		projectId = null,
 		searchValue = '',
 		onSearch = null
@@ -98,6 +100,18 @@
 			<span class="sb-wordmark">Mise Portal</span>
 		{/if}
 	</div>
+
+	{#if foundingLabel}
+		<!-- Ruling 3 (Wave 3 Item 3): the Founding marker in the
+		     workspace header, studio seat only. This shell mounts
+		     only on studio seats (dashboard studioShell, project's
+		     !isClientViewer, studio-only /settings), and the label
+		     itself is non-null only for a founding studio's row —
+		     clients and non-founding studios never see it. -->
+		<div class="sb-founding-row">
+			<span class="sb-founding">{foundingLabel}</span>
+		</div>
+	{/if}
 
 	<form class="sb-search" onsubmit={submitSearch} role="search">
 		<input
@@ -184,6 +198,23 @@
 		flex-shrink: 0;
 	}
 	.sb-wordmark { font-size: var(--text-2lg); font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+	.sb-founding-row {
+		padding: 0.75rem 1.25rem 0.25rem;
+	}
+	/* Gold-tinted pill in the shell's own token family (the raw-hex
+	   ratchet: new styles use theme tokens; the Settings badge keeps
+	   its solid-gold gradient as the census-grandfathered original). */
+	.sb-founding {
+		display: inline-block;
+		border-radius: 9999px;
+		font-size: var(--text-2xs);
+		font-weight: 600;
+		padding: 0.3rem 0.7rem;
+		color: var(--accent);
+		background: var(--accent-quiet);
+		border: 1px solid var(--accent-line);
+		white-space: nowrap;
+	}
 	.sb-logo-img {
 		width: 2rem;
 		height: 2rem;
