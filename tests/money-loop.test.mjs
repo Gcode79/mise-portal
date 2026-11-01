@@ -14,6 +14,7 @@ import {
 	TAKE_RATE_BPS,
 	FOUNDING_TAKE_RATE_BPS,
 	takeRateBpsForAgency,
+	tierTakeRateBps,
 	applicationFeeFor,
 	INVOICE_STATUSES,
 	canTransitionInvoice
@@ -98,6 +99,19 @@ describe('take rate resolution', () => {
 
 	it('falls back to the founding default when the pinned rate is missing', () => {
 		assert.equal(takeRateBpsForAgency({ is_founding: true }), FOUNDING_TAKE_RATE_BPS);
+	});
+
+	// W3-2 walk Finding 4 (2026-10-31): the Payouts surfaces state the
+	// PLAN TIER's rate. The founding lock is a Billing fact (it lives
+	// on the Billing badge); it is not the Payouts rate, and a
+	// White-Label studio's Payouts rate is its tier's 2% — founding
+	// or not. The tier resolver reads the plan alone.
+	it('tier rate reads the plan alone (the Payouts surfaces’ source)', () => {
+		assert.equal(tierTakeRateBps('whitelabel'), 200);
+		assert.equal(tierTakeRateBps('studio'), 300);
+		assert.equal(tierTakeRateBps('solo'), 300);
+		assert.equal(tierTakeRateBps(null), 300);
+		assert.equal(tierTakeRateBps(undefined), 300);
 	});
 });
 

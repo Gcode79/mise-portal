@@ -14,7 +14,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { applyPendingGrants } from '$lib/grants.js';
 import { softDeleteUser, canSelfDelete } from '$lib/accountDeletion.js';
 import { getConnectState } from '$lib/connect.js';
-import { takeRateBpsForAgency } from '$lib/billing.js';
+import { takeRateBpsForAgency, tierTakeRateBps } from '$lib/billing.js';
 import { readAvatar } from '$lib/avatar.js';
 import { isFeatureEnabled, FLAG_DRIVE_IMPORT, FLAG_GMAIL_SEND, FLAG_QUICKBOOKS_SYNC, FLAG_ZAPIER_API } from '$lib/features.js';
 import { getConnection, GMAIL_TABLE } from '$lib/googleDrive.js';
@@ -426,6 +426,11 @@ export const load = async ({ locals }) => {
 		membership,
 		billingDocs,
 		payoutSummary,
+		// The Payouts panel's rate is the plan TIER's rate (walk
+		// Finding 4): membership.takeRateBps carries the founding
+		// lock for the Billing badge; the tier rate is a separate
+		// field so the two never bleed into each other again.
+		payoutTakeRateBps: tierTakeRateBps(currentPlan),
 		supportAccess,
 		usage,
 		connectState,

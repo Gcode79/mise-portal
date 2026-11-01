@@ -585,7 +585,7 @@
                 <div class="banner banner-success" style="margin: 0;">
                     Payouts connected — you can issue invoices from any project.
                 </div>
-                <PayoutsSummary summary={data.payoutSummary ?? null} takeRateLabel={`${(m.takeRateBps / 100).toFixed(2).replace(/\.?0+$/, '')}%`} payoutsHref="/payouts" dashboardHref="/dashboard" />
+                <PayoutsSummary summary={data.payoutSummary ?? null} takeRateLabel={`${(data.payoutTakeRateBps / 100).toFixed(2).replace(/\.?0+$/, '')}%`} payoutsHref="/payouts" dashboardHref="/dashboard" />
             {:else}
                 <p class="panel-lede">
                     {data.connectState?.accountId

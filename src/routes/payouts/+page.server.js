@@ -29,7 +29,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { platformStripe } from '$lib/connect.js';
 import { balanceByCurrency, summarizePayouts, payoutScheduleLabel } from '$lib/payouts.js';
-import { takeRateBpsForAgency } from '$lib/billing.js';
+import { tierTakeRateBps } from '$lib/billing.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export async function load({ locals }) {
@@ -70,7 +70,7 @@ export async function load({ locals }) {
 
 	return {
 		state: 'ready',
-		takeRateBps: takeRateBpsForAgency(me),
+		takeRateBps: tierTakeRateBps(me?.plan),
 		scheduleLabel: payoutScheduleLabel(account),
 		balance: balanceRes.status === 'fulfilled' ? balanceByCurrency(balanceRes.value) : null,
 		payouts: payoutsRes.status === 'fulfilled' ? summarizePayouts(payoutsRes.value.data ?? []) : null

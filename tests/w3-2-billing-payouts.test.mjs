@@ -119,6 +119,30 @@ describe('RENDER: PayoutsSummary (the real component, real payloads)', () => {
 		assert.match(body, /No client payments yet/);
 		assert.match(body, /Issue your first invoice/);
 	});
+	it('schedule line: a punctuated label renders ONE period (walk Finding 4 minor)', async () => {
+		const C = await loadComponent('../src/lib/components/PayoutsSummary.svelte', 'PayoutsSummary');
+		// The real producer (payoutScheduleLabel) ends its label with a
+		// period; the component must not add a second one.
+		const real = { ...summary, scheduleLabel: 'Payouts run daily, about 2 days after a payment clears.' };
+		const { body } = render(C, { props: { summary: real, takeRateLabel: '2%', payoutsHref: '/payouts', dashboardHref: '/dashboard' } });
+		assert.match(body, /after a payment clears\./);
+		assert.ok(!body.includes('clears..'), 'no double period after the schedule label');
+	});
+});
+
+describe('walk Finding 4 (2026-10-31) — the Payouts rate is the tier rate', () => {
+	it('both Payouts surfaces resolve the tier resolver, never the founding-first one', () => {
+		const payoutsServer = read('../src/routes/payouts/+page.server.js');
+		assert.match(payoutsServer, /takeRateBps: tierTakeRateBps\(me\?\.plan\)/);
+		const settingsServer = read('../src/routes/settings/+page.server.js');
+		assert.match(settingsServer, /payoutTakeRateBps: tierTakeRateBps\(currentPlan\)/);
+	});
+	it('the Billing badge keeps the founding rate: membership still resolves founding-first', () => {
+		const settingsServer = read('../src/routes/settings/+page.server.js');
+		assert.match(settingsServer, /takeRateBps: takeRateBpsForAgency\(/);
+		const page = read('../src/routes/settings/+page.svelte');
+		assert.match(page, /Founding Studio · \{takeRatePct\}% locked for life/, 'the badge still renders the membership (founding) rate');
+	});
 });
 
 describe('separation pins (source)', () => {
@@ -137,7 +161,11 @@ describe('separation pins (source)', () => {
 	});
 	it('figures bind dynamically: the rate comes from the stamped bps, never static copy', () => {
 		const page = read('../src/routes/settings/+page.svelte');
-		assert.match(page, /takeRateLabel=\{`?\$\{?\(?m\.takeRateBps/);
+		// Amended 2026-10-31 (walk Finding 4): the Payouts label binds
+		// the TIER rate (data.payoutTakeRateBps), not the membership
+		// rate — m.takeRateBps carries the founding lock, which is a
+		// Billing-badge fact and must not bleed into Payouts.
+		assert.match(page, /takeRateLabel=\{`?\$\{?\(?data\.payoutTakeRateBps/);
 		const server = read('../src/routes/settings/+page.server.js');
 		assert.match(server, /billingDocsTask/);
 		assert.match(server, /payoutSummaryTask/);

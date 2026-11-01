@@ -29,6 +29,24 @@ export function takeRateBpsForAgency(agency) {
 }
 
 /**
+ * The plan tier's own take rate — the rate the PAYOUTS surfaces
+ * state (W3-2 walk Finding 4, 2026-10-31). Payouts answers "what
+ * does my plan take on client payments": White-Label's tier rate is
+ * 2%, every other tier's is the standard 3%. The founding lock is a
+ * separate Billing fact (it renders on the Billing badge via
+ * takeRateBpsForAgency); it is never the Payouts rate, and reading
+ * it here was the cross-contamination the walk caught — a founding
+ * White-Label studio's Payouts panel showed the founding 3% where
+ * its tier's 2% belongs.
+ *
+ * @param {string | null | undefined} plan
+ * @returns {number} basis points
+ */
+export function tierTakeRateBps(plan) {
+	return plan === 'whitelabel' ? TAKE_RATE_BPS.whitelabel : TAKE_RATE_BPS.standard;
+}
+
+/**
  * Application fee in cents for a charge, rounded to the nearest cent.
  * @param {number} amountCents
  * @param {number} bps
