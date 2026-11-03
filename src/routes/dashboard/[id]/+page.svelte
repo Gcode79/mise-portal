@@ -1,6 +1,7 @@
 <script>
     import { enhance } from '$app/forms';
     import { onMount } from 'svelte';
+    import { reveal } from '$lib/actions/reveal.js';
     import { inkForBrand } from '$lib/contrast.js';
     import { DEFAULT_TTL_DAYS, DEFAULT_MAX_USES } from '$lib/invites.js';
     import NavBar from '$lib/components/NavBar.svelte';
@@ -35,7 +36,12 @@
         const hash = window.location.hash;
         if (hash.length > 1) {
             requestAnimationFrame(() => {
-                document.getElementById(hash.slice(1))?.scrollIntoView();
+                // Feeling Standard (PR-2): deep links land conducted —
+                // a smooth scroll, and the target card rises as it lands
+                // (the reveal profile below). Reduced motion keeps the
+                // instant jump.
+                const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
             });
         }
     });
@@ -255,7 +261,7 @@
         </header>
 
         {#if canManage}
-            <div class="metric-card invite-card" id="invites">
+            <div class="metric-card invite-card" id="invites" use:reveal>
                 <div class="card-header-flex">
                     <h3 class="metric-title">Client invites</h3>
                     <button class="invite-btn" onclick={createInviteLink} disabled={inviteBusy}>
@@ -310,7 +316,7 @@
         {/if}
 
         <div class="metrics-grid">
-            <div class="metric-card" id="roadmap">
+            <div class="metric-card" id="roadmap" use:reveal>
     <div class="card-header-flex">
         <h3 class="metric-title">Project Roadmap</h3>
     </div>
@@ -448,7 +454,7 @@
     </div>
 </div>
             
-            <div class="metric-card" id="invoices">
+            <div class="metric-card" id="invoices" use:reveal>
                 <div class="card-header-flex">
                     <h3 class="metric-title">Invoices</h3>
                 </div>
@@ -508,7 +514,7 @@
                 </div>
             </div>
 
-            <div class="metric-card" id="files">
+            <div class="metric-card" id="files" use:reveal>
                 <div class="card-header-flex">
                     <h3 class="metric-title">Recent Documents</h3>
                     <form method="POST" action="?/upload" enctype="multipart/form-data" use:enhance={() => {
@@ -764,4 +770,5 @@
         </div>
     </div>
 {/if}
+
 

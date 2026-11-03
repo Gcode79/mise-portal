@@ -253,6 +253,16 @@ input, button, select, textarea { font: inherit; }
     .rv, .rv-in { opacity: 1 !important; transform: none !important; transition: none !important; }
 }
 
+/* Feeling Standard (PR-2, 2026-11-03) — the project dropzone's tactile
+   profile (the dashboard/[id] upload zone; that route carries no <style>
+   block of its own, so the profile lives with the other globals). The
+   zone's border warms while a file is dragged over it, on the curve. */
+.dropzone { border: 1.5px dashed var(--border-2); border-radius: 12px; padding: 1.25rem; text-align: center; transition: border-color 0.3s var(--ease-cinema), background 0.3s var(--ease-cinema), transform 0.18s var(--ease-cinema); }
+.dropzone.dragging { border-color: var(--accent); background: var(--surface-2); }
+.dropzone:active { transform: scale(0.995); }
+.dropzone-label { cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
+.hidden-input { display: none; }
+
 /* Brand mark theme pairing (logo swap, 2026-10-26): the gold M serves
    dark surfaces, the mono-dark M serves light surfaces. Components
    render both assets with .logo-mark-dark / .logo-mark-light; the theme
