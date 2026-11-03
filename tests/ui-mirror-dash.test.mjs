@@ -44,7 +44,7 @@ describe('dashboard alignment — composition (demo surface 1)', () => {
 		assert.match(sidebar, /placeholder="Search projects…"/);
 		assert.match(dash, /visibleProjects = \$derived\(\s*searchTerm\.trim\(\)/); // the list still filters from the sidebar-driven term (?q= seed)
 		assert.match(dash, /<a class="da-row" href=\{`\/project\/\$\{p\.id\}`\}>/);
-		assert.match(dash, /<a class="da-new" href="\/dashboard\/new">\+ New project<\/a>/);
+		assert.match(dash, /<a class="da-new" href="\/dashboard\/new" onclick={npTrigger}>\+ New project<\/a>/);
 	});
 	it("D1's cards + feeds are retired (the composition lives on the project Overview)", () => {
 		assert.doesNotMatch(dash, /<h2>Recent Invoices<\/h2>|<h2>Vault Files<\/h2>|mirrorRecentInvoices|mirrorRecentFiles/);

@@ -39,6 +39,19 @@
 
 	let openGroup = $state(/** @type {string | null} */ (null));
 
+	/* Feeling Standard (2026-11-03): the mobile drawer. Under the 900px
+	   breakpoint the sidebar becomes an off-canvas drawer (the passed
+	   mock-up's one behavior addition); G1 close set — scrim, Esc, and
+	   any destination tap. Desktop never sees the trigger or scrim. */
+	let drawerOpen = $state(false);
+	function closeDrawer() {
+		drawerOpen = false;
+	}
+	/** @param {KeyboardEvent} e */
+	function onWinKey(e) {
+		if (e.key === 'Escape') closeDrawer();
+	}
+
 	// The sidebar is fixed; the page shifts right to meet it. Managed here so
 	// any surface that renders the shell gets the offset for free, and it is
 	// removed again when the shell unmounts (flag flip, navigation away).
@@ -90,7 +103,12 @@
 	]);
 </script>
 
-<aside class="app-sidebar" aria-label="Studio">
+<svelte:window onkeydown={onWinKey} />
+<button type="button" class="sb-burger" aria-label="Open menu" aria-expanded={drawerOpen} onclick={() => (drawerOpen = true)}>☰</button>
+{#if drawerOpen}
+	<button type="button" class="sb-scrim" aria-label="Close menu" onclick={closeDrawer}></button>
+{/if}
+<aside class="app-sidebar" class:drawer-open={drawerOpen} aria-label="Studio">
 	<div class="sb-logo">
 		{#if logoUrl}
 			<img class="sb-logo-img" src={logoUrl} alt="" />
@@ -125,7 +143,7 @@
 
 	<nav class="sb-nav">
 		{#each nav as item}
-			<a href={item.href} class="sb-item" class:active={active === item.key} aria-current={active === item.key ? 'page' : undefined}>
+			<a href={item.href} class="sb-item" class:active={active === item.key} aria-current={active === item.key ? 'page' : undefined} onclick={closeDrawer}>
 				<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={item.d} /></svg>
 				{item.label}
 			</a>
@@ -133,7 +151,7 @@
 
 		<p class="sb-label">Studio</p>
 
-		<a href="/payouts" class="sb-item">
+		<a href="/payouts" class="sb-item" onclick={closeDrawer}>
 			<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
 			Payouts
 		</a>
@@ -144,7 +162,7 @@
 			<span class="sb-chev" class:open={openGroup === 'notifications'}>›</span>
 		</button>
 		{#if openGroup === 'notifications'}
-			<a href="/settings" class="sb-item sb-sub">Email notifications</a>
+			<a href="/settings" class="sb-item sb-sub" onclick={closeDrawer}>Email notifications</a>
 		{/if}
 
 		<button type="button" class="sb-item sb-group" onclick={() => toggleGroup('settings')} aria-expanded={openGroup === 'settings'}>
@@ -153,8 +171,8 @@
 			<span class="sb-chev" class:open={openGroup === 'settings'}>›</span>
 		</button>
 		{#if openGroup === 'settings'}
-			<a href="/settings" class="sb-item sb-sub">General</a>
-			<a href="/settings/client" class="sb-item sb-sub">Client view</a>
+			<a href="/settings" class="sb-item sb-sub" onclick={closeDrawer}>General</a>
+			<a href="/settings/client" class="sb-item sb-sub" onclick={closeDrawer}>Client view</a>
 		{/if}
 	</nav>
 
@@ -290,9 +308,49 @@
 	}
 	.sb-item:hover { color: var(--ink); background: var(--surface); }
 	.sb-item.active { background: var(--accent-quiet); color: var(--accent); }
+	/* Feeling Standard (2026-11-03): tactile press + the active marker
+	   conducts in on the signature curve; items ride it on hover too. */
+	.sb-item { position: relative; transition: background 0.3s var(--ease-cinema), color 0.3s var(--ease-cinema), transform 0.3s var(--ease-cinema); }
+	.sb-item:active { transform: scale(0.985); }
+	.sb-item.active::before {
+		content: '';
+		position: absolute;
+		left: -0.75rem;
+		top: 20%;
+		height: 60%;
+		width: 3px;
+		border-radius: 3px;
+		background: var(--accent);
+		animation: sb-marker 0.45s var(--ease-cinema) both;
+	}
+	@keyframes sb-marker { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
+	/* The shell conducts in: logo, pill, search, nav, user card rise in
+	   stagger on the signature curve (transform/opacity only). The global
+	   reduced-motion rule in theme.css stills all of it. */
+	@keyframes sb-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+	.sb-logo { animation: sb-rise 0.6s var(--ease-cinema) 0.02s both; }
+	.sb-founding-row { animation: sb-rise 0.6s var(--ease-cinema) 0.08s both; }
+	.sb-search { animation: sb-rise 0.6s var(--ease-cinema) 0.12s both; }
+	.sb-nav > * { animation: sb-rise 0.6s var(--ease-cinema) both; }
+	.sb-nav > *:nth-child(1) { animation-delay: 0.16s; }
+	.sb-nav > *:nth-child(2) { animation-delay: 0.2s; }
+	.sb-nav > *:nth-child(3) { animation-delay: 0.24s; }
+	.sb-nav > *:nth-child(4) { animation-delay: 0.28s; }
+	.sb-nav > *:nth-child(5) { animation-delay: 0.32s; }
+	.sb-nav > *:nth-child(6) { animation-delay: 0.36s; }
+	.sb-nav > *:nth-child(7) { animation-delay: 0.4s; }
+	.sb-nav > *:nth-child(8) { animation-delay: 0.44s; }
+	.sb-nav > *:nth-child(9) { animation-delay: 0.48s; }
+	.sb-nav > *:nth-child(10) { animation-delay: 0.52s; }
+	.sb-nav > *:nth-child(11) { animation-delay: 0.56s; }
+	.sb-nav > *:nth-child(12) { animation-delay: 0.6s; }
+	.sb-nav > *:nth-child(13) { animation-delay: 0.64s; }
+	.sb-usercard { animation: sb-rise 0.6s var(--ease-cinema) 0.68s both; }
+	.sb-burger { display: none; }
+	.sb-scrim { display: none; }
 	.sb-item svg { width: 18px; height: 18px; flex-shrink: 0; }
 	.sb-sub { padding-left: 2.5rem; font-size: var(--text-sm); }
-	.sb-chev { margin-left: auto; font-size: var(--text-2xs); color: var(--ink-4); transition: transform 0.15s var(--ease-out); }
+	.sb-chev { margin-left: auto; font-size: var(--text-2xs); color: var(--ink-4); transition: transform 0.38s var(--ease-cinema); }
 	.sb-chev.open { transform: rotate(90deg); }
 	.sb-label {
 		font-size: var(--text-2xs);
@@ -327,7 +385,41 @@
 	.sb-usertext { display: flex; flex-direction: column; min-width: 0; }
 	.sb-username { font-size: var(--text-sm); font-weight: 600; color: var(--ink); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.sb-usersub { font-size: var(--text-2xs); color: var(--ink-4); }
+	/* Feeling Standard (2026-11-03): under 900px the sidebar is a drawer,
+	   not a disappearance — off-canvas on the signature curve, scrim +
+	   Esc + destination tap close it (G1). */
 	@media (max-width: 900px) {
-		.app-sidebar { display: none; }
+		.app-sidebar {
+			transform: translateX(-105%);
+			transition: transform 0.42s var(--ease-cinema);
+			box-shadow: var(--shadow-overlay);
+		}
+		.app-sidebar.drawer-open { transform: translateX(0); }
+		.sb-burger {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			position: fixed;
+			top: 0.7rem;
+			left: 0.7rem;
+			z-index: 70;
+			width: 2.5rem;
+			height: 2.5rem;
+			border-radius: var(--radius-control);
+			background: var(--bg-soft);
+			border: 1px solid var(--border);
+			color: var(--ink);
+			font-size: var(--text-lg);
+			cursor: pointer;
+		}
+		.sb-scrim {
+			display: block;
+			position: fixed;
+			inset: 0;
+			z-index: 59;
+			background: rgba(0, 0, 0, 0.55);
+			border: 0;
+			cursor: pointer;
+		}
 	}
 </style>

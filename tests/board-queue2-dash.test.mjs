@@ -27,7 +27,7 @@ describe('board queue 2 · dashboard', () => {
 		assert.match(dash, /<p class="da-insight-t">Overdue invoices<\/p>/);
 		assert.match(dash, /\{money\.overdueCount\} unpaid — \{formatMoney\(money\.overdueCents\)\} outstanding/);
 		assert.match(dash, /<a class="da-outline" href="#action-required">Review<\/a>/);
-		assert.match(dash, /<section class="action-inbox" id="action-required" aria-label="Action required">/);
+		assert.match(dash, /<section class="action-inbox" id="action-required" aria-label="Action required" use:reveal>/);
 		// The queue itself is untouched: Action required still lists every item with its Review.
 		assert.match(dash, /\{#each actionItems as item\}[\s\S]*?class="btn-ghost btn-sm">Review<\/a>/);
 	});

@@ -11,6 +11,7 @@
     import StatusPill from '$lib/components/StatusPill.svelte';
     import { CLIENT_SAFE_TYPES, clientActivityDetail } from '$lib/activityFeed.js';
     import { slideover } from '$lib/slideover.svelte.js';
+    import { reveal } from '$lib/actions/reveal.js';
 
     let { data, form } = $props();
     let { user, role, userProfile, projects, activities, ownedProjectCount, onboarding, money, archivedProjects, outstandingInvoices, actionItems } = $derived(data);
@@ -22,6 +23,34 @@
     // UI generation split (the feature flag retired 2026-10-27).
     let studioShell = $derived(role !== 'client');
     let searchTerm = $state('');
+
+    /* Feeling Standard (2026-11-03): the New Project pop-out card.
+       Plain clicks open it in place; modified clicks keep the
+       /dashboard/new page (the fallback). */
+    let npOpen = $state(false);
+    let npError = $state('');
+    let npSubmitting = $state(false);
+    /** @type {HTMLElement | null} */
+    let npTriggerEl = null;
+    /** @param {MouseEvent} e */
+    function npTrigger(e) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        npTriggerEl = /** @type {HTMLElement} */ (e.currentTarget);
+        npError = '';
+        npOpen = true;
+        document.body.style.overflow = 'hidden';
+        setTimeout(() => document.getElementById('np-name')?.focus(), 60);
+    }
+    function npClose() {
+        npOpen = false;
+        document.body.style.overflow = '';
+        npTriggerEl?.focus();
+    }
+    /** @param {KeyboardEvent} e */
+    function npKey(e) {
+        if (e.key === 'Escape' && npOpen) npClose();
+    }
     onMount(() => {
         const q = new URLSearchParams(window.location.search).get('q');
         if (q) searchTerm = q;
@@ -291,7 +320,7 @@
     <title>Overview — Mise Portal</title>
 </svelte:head>
 
-<svelte:window onresize={positionSeg} />
+<svelte:window onresize={positionSeg} onkeydown={npKey} />
 <div class="app-layout">
     <div class="background-mesh"></div>
     {#if studioShell}
@@ -327,7 +356,7 @@
                  Invoices / Vault Files cards retire from this zone —
                  their composition lives on the project Overview (D1/V1);
                  the legacy dashboard below is untouched. -->
-            <section class="mirror-overview" aria-label="Studio overview">
+            <section class="mirror-overview" aria-label="Studio overview" use:reveal>
                 <div class="da-head">
                     <p class="da-title">{userProfile?.studio_name || 'Mise Portal'}</p>
                     <nav class="da-tabs" aria-label="Workspace">
@@ -368,7 +397,7 @@
                 <div class="mirror-card">
                     <div class="mirror-card-h da-card-h">
                         <h2>Project Workspace</h2>
-                        <a class="da-new" href="/dashboard/new">+ New project</a>
+                        <a class="da-new" href="/dashboard/new" onclick={npTrigger}>+ New project</a>
                     </div>
                     {#if visibleProjects.length === 0}
                         <p class="mirror-empty">{projects.length === 0 ? 'No projects yet.' : 'No projects match your search.'}</p>
@@ -388,7 +417,7 @@
                 </div>
             </section>
         {/if}
-        <section class="welcome-header">
+        <section class="welcome-header" use:reveal>
             <div class="welcome-text">
                 <h1>Overview</h1>
                 <p class="welcome-subtitle">{subtitle}</p>
@@ -417,7 +446,7 @@
         </section>
 
         {#if !isAgency && (outstandingInvoices ?? []).length > 0}
-            <section class="outstanding-balance" aria-label="Outstanding balance">
+            <section class="outstanding-balance" aria-label="Outstanding balance" use:reveal>
                 <div class="outstanding-header">
                     <div>
                         <h2>Outstanding Balance</h2>
@@ -485,7 +514,7 @@
              (Manage billing / Export taxes / plan badge) lives in
              the welcome header and is untouched. -->
         {#if isAgency && actionItems && actionItems.length > 0}
-            <section class="action-inbox" id="action-required" aria-label="Action required">
+            <section class="action-inbox" id="action-required" aria-label="Action required" use:reveal>
                 <h2 class="section-title">Action required</h2>
                 <ul class="action-list">
                     {#each actionItems as item}
@@ -512,14 +541,14 @@
             ]}
             {@const doneCount = steps.filter((s) => s.done).length}
             {@const nextStep = steps.find((s) => !s.done)}
-            <section class="card onboarding-drive" aria-label="Getting started checklist">
+            <section class="card onboarding-drive" aria-label="Getting started checklist" use:reveal>
                 <div class="onboarding-head">
                     <div>
                         <h2>Your first paid delivery</h2>
                         <p>{doneCount} of {steps.length} steps complete{projects.length > 1 ? ` — ${activeProject.project_name}` : ''}</p>
                     </div>
                     <div class="onboarding-bar" role="progressbar" aria-valuenow={doneCount} aria-valuemax={steps.length} aria-label="Onboarding progress">
-                        <div class="onboarding-fill" style="width: {(doneCount / steps.length) * 100}%"></div>
+                        <div class="onboarding-fill" style="--fill: {steps.length ? doneCount / steps.length : 0}"></div>
                     </div>
                     <button type="button" class="onboard-dismiss" onclick={dismissOnboarding}>Dismiss</button>
                 </div>
@@ -549,7 +578,7 @@
         {/if}
 
         <div class="dashboard-grid">
-            <section class="card workspace-status">
+            <section class="card workspace-status" use:reveal>
                 <div class="card-head project-head">
                     <h2>{projects.length > 1 ? 'Projects' : 'Active Project'}</h2>
                     {#if projects.length > 1}
@@ -625,7 +654,7 @@
                                 <li>Share the workspace link so they can sign in.</li>
                                 <li>Upload files and collect approvals in one place.</li>
                             </ol>
-                            <a href="/dashboard/new" class="btn-primary first-run-cta">
+                            <a href="/dashboard/new" class="btn-primary first-run-cta" onclick={npTrigger}>
                                 Create your first project
                             </a>
                         </div>
@@ -646,7 +675,7 @@
             </section>
 
 
-            <section class="card activity-log">
+            <section class="card activity-log" use:reveal>
                 <div class="card-head">
                     <h2>Recent Activity</h2>
                 </div>
@@ -767,7 +796,70 @@
     </main>
 </div>
 
+<!-- Feeling Standard (2026-11-03): New Project as an in-place pop-out
+     card over the REAL /dashboard/new create action — the destination
+     comes to the user; the page stays as the fallback (modified clicks
+     and no-JS follow the links). G1: scrim, Esc, and the close control
+     all close it, and focus returns to the trigger. -->
+{#if npOpen}
+    <div class="np-overlay">
+        <button type="button" class="np-scrim" aria-label="Close" onclick={npClose}></button>
+        <div class="np-pop" role="dialog" aria-modal="true" aria-label="New Project">
+            <button type="button" class="np-x" aria-label="Close" onclick={npClose}>✕</button>
+            <h2 class="np-title">New project</h2>
+            <p class="np-sub">A project is a private workspace for one client. They'll see only their own files and approvals.</p>
+            <form method="POST" action="/dashboard/new?/create" use:enhance={() => {
+                npSubmitting = true;
+                return async ({ update, result }) => {
+                    if (result.type === 'failure') npError = /** @type {any} */ (result.data)?.error ?? 'Could not create the project.';
+                    npSubmitting = false;
+                    await update();
+                };
+            }}>
+                {#if npError}<div class="np-error" role="alert">{npError}</div>{/if}
+                <div class="np-field">
+                    <label for="np-name">Project name</label>
+                    <input id="np-name" type="text" name="project_name" placeholder="e.g., Northwind rebrand" required disabled={npSubmitting} />
+                </div>
+                <div class="np-field">
+                    <label for="np-email">Client email</label>
+                    <input id="np-email" type="email" name="client_email" placeholder="client@example.com" disabled={npSubmitting} />
+                </div>
+                <div class="np-field">
+                    <label for="np-brand">Brand color</label>
+                    <input id="np-brand" type="color" name="brand_color" value="#171717" disabled={npSubmitting} />
+                </div>
+                <div class="np-field">
+                    <label for="np-logo">Logo URL (optional)</label>
+                    <input id="np-logo" type="text" name="logo_url" placeholder="https://…" disabled={npSubmitting} />
+                </div>
+                <button type="submit" class="np-submit" disabled={npSubmitting}>{npSubmitting ? 'Creating...' : 'Create project'}</button>
+            </form>
+        </div>
+    </div>
+{/if}
+
 <style>
+    /* Feeling Standard (2026-11-03): the New Project pop-out card —
+       interior tokens, signature curve, G1 close set in the markup. */
+    .np-overlay { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .np-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55); border: 0; cursor: pointer; animation: np-scrim-in 0.38s var(--ease-cinema); }
+    @keyframes np-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+    .np-pop { position: relative; width: min(480px, 100%); max-height: calc(100dvh - 3rem); overflow-y: auto; background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-overlay); padding: 1.75rem; animation: np-card-in 0.38s var(--ease-cinema); }
+    @keyframes np-card-in { from { opacity: 0; transform: translateY(26px) scale(0.975); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .np-x { position: absolute; top: 0.8rem; right: 0.8rem; width: 2.1rem; height: 2.1rem; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--ink-3); cursor: pointer; transition: transform 0.3s var(--ease-cinema), color 0.3s var(--ease-cinema); }
+    .np-x:hover { color: var(--ink); transform: scale(1.06); }
+    .np-title { font-size: var(--text-2lg); font-weight: 700; margin: 0 0 0.35rem; color: var(--ink); }
+    .np-sub { color: var(--ink-3); font-size: var(--text-sm); margin: 0 0 1.15rem; line-height: 1.55; }
+    .np-error { background: var(--err-quiet, rgba(220, 80, 80, 0.12)); border: 1px solid var(--err-line, rgba(220, 80, 80, 0.4)); color: var(--ink); border-radius: var(--radius-control); padding: 0.65rem 0.8rem; font-size: var(--text-sm); margin-bottom: 0.9rem; }
+    .np-field { margin-bottom: 0.85rem; }
+    .np-field label { display: block; font-size: var(--text-2xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); font-weight: 700; margin-bottom: 0.4rem; }
+    .np-field input { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--ink); font: inherit; padding: 0.62rem 0.75rem; }
+    .np-field input[type='color'] { padding: 0.25rem; height: 2.6rem; cursor: pointer; }
+    .np-submit { width: 100%; background: var(--accent); color: var(--bg); border: 0; font-weight: 700; padding: 0.75rem; border-radius: var(--radius-control); cursor: pointer; transition: transform 0.32s var(--ease-cinema), filter 0.32s var(--ease-cinema); }
+    .np-submit:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .np-submit:active { transform: scale(0.98); }
+    .np-submit:disabled { filter: saturate(0.3) brightness(0.8); cursor: not-allowed; transform: none; }
     /* Action required list (deploy-#8 observation): the markup always
        carried .action-list/.action-item classes but no styles, so the
        list rendered UA bullet markers. Mirror row treatment: no
@@ -850,7 +942,7 @@
         .da-tabs { gap: 0.75rem; }
         .da-tab { font-size: var(--text-sm); }
     }
-    .fade-in-up { animation: fadeInUp 0.3s var(--ease-out) forwards; }
+    .fade-in-up { animation: fadeInUp 0.45s var(--ease-cinema) forwards; }
     @keyframes fadeInUp {
         from { opacity: 0; transform: translateY(16px); }
         to { opacity: 1; transform: translateY(0); }
@@ -909,7 +1001,12 @@
     .onboarding-head h2 { margin: 0 0 0.25rem; font-size: var(--text-lg); font-weight: 600; color: var(--ink); }
     .onboarding-head p { margin: 0; font-size: var(--text-sm); color: var(--ink-3); }
     .onboarding-bar { flex: 1; max-width: 280px; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
-    .onboarding-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #E2C98F, #C8A66A); transition: width 0.4s ease; }
+    /* Feeling Standard: the fill sweeps via scaleX when the card conducts
+       in (transform only), instead of animating width. The zero state is
+       gated on the reveal action's .rv, so no-JS still shows the fill. */
+    .onboarding-fill { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #E2C98F, #C8A66A); transform: scaleX(var(--fill, 0)); transform-origin: left; transition: transform 1s var(--ease-cinema); }
+    .onboarding-drive:global(.rv) .onboarding-fill { transform: scaleX(0); }
+    .onboarding-drive:global(.rv-in) .onboarding-fill { transform: scaleX(var(--fill, 0)); }
     .onboarding-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .onboarding-steps li { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0.25rem; border-bottom: 1px solid var(--border); }
     .onboarding-steps li:last-child { border-bottom: none; }
