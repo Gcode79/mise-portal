@@ -984,7 +984,7 @@
 			<div class="fee-math" class:open={feeMathOpen}>
 			<button type="button" class="fm-toggle" aria-expanded={feeMathOpen} onclick={() => (feeMathOpen = !feeMathOpen)}><h3>About the 3%.</h3><span class="fm-chev" aria-hidden="true">+</span></button>
 			<div class="fm-body"><div class="fm-inner">
-			<p>On a $5,000 invoice, Mise costs $150 — only when you get paid, plus Stripe's 2.9% + 30¢. Subscriptions are separate: the transaction fee applies only to client payments processed through Mise. $0 in fees when you don't. No setup fees, and no minimums on the 3% — the fee only exists when a client pays.</p>
+			<p>On a $5,000 invoice at the 3% rate, Mise's fee is $150 and your studio receives $4,850. Mise covers Stripe's processing fee on that client payment; it is not an additional deduction from your payout. Subscriptions are separate: the transaction fee applies only to client payments processed through Mise. $0 in fees when you don't. No setup fees, and no minimums on the 3% — the fee only exists when a client pays.</p>
 			<p>Keep control of final deliverables until payment clears—with approvals, payment, and handoff in one place. You're not buying software. You're buying the end of chasing payments.</p>
 			</div></div>
 		</div>
