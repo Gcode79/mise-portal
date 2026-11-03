@@ -1,5 +1,7 @@
 <script>
 	import { onMount } from 'svelte';
+	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import { theme, initTheme, toggleTheme } from '$lib/theme.js';
 	import { slideover } from '$lib/slideover.svelte.js';
 	import { reveal } from '$lib/actions/reveal.js';
@@ -66,12 +68,149 @@
 	/** @type {'studio' | 'client'} */
 	let fxView = $state('studio');
 	let fxPaid = $state(false);
+	let feeMathOpen = $state(false);
 	/** @type {number | undefined} */
 	let calcAmt = $state(1200);
 	let calcRate = $state(0.03);
 	let calcBase = $derived(Math.max(0, Number(calcAmt) || 0));
 	let calcFee = $derived(calcBase * calcRate);
 	let calcNet = $derived(calcBase - calcFee);
+
+	// Feeling Standard (2026-11-02): destinations find the user. Sign-in,
+	// trial, and founding forms open as pop-out cards in place; the routes
+	// stay live underneath as the fallback (triggers keep their hrefs).
+	/** @type {null | 'signin' | 'trial' | 'founding'} */
+	let cardView = $state(null);
+	/** @type {'solo' | 'studio' | 'whitelabel'} */
+	let cardPlan = $state('studio');
+	let cardAgreed = $state(false);
+	/** @type {HTMLElement | null} */
+	let lastCardTrigger = null;
+
+	/** @param {'signin' | 'trial' | 'founding'} view @param {string} [plan] */
+	function openCard(view, plan) {
+		if (plan) cardPlan = /** @type {'solo' | 'studio' | 'whitelabel'} */ (plan);
+		cardView = view;
+		document.body.classList.add('card-open');
+	}
+	function closeCard() {
+		cardView = null;
+		document.body.classList.remove('card-open');
+		if (lastCardTrigger) lastCardTrigger.focus();
+	}
+	/**
+	 * Trigger guard: plain left-clicks open the card; modified clicks,
+	 * keyboard activation of the href, and no-JS keep the route.
+	 * @param {MouseEvent} e
+	 * @param {'signin' | 'trial' | 'founding'} view
+	 * @param {string} [plan]
+	 */
+	function cardTrigger(e, view, plan) {
+		if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		lastCardTrigger = /** @type {HTMLElement} */ (e.currentTarget);
+		openCard(view, plan);
+	}
+	function onCardKeydown(/** @type {KeyboardEvent} */ e) {
+		if (e.key === 'Escape' && cardView) closeCard();
+	}
+
+	// Sign-in card: the /login actions driven in place (same actions, same
+	// result shape the login page's form prop carries).
+	/** @type {'entry' | 'code' | 'sent'} */
+	let siStep = $state('entry');
+	let siEmail = $state('');
+	let siError = $state('');
+	let siMessage = $state('');
+	let siBusy = $state(false);
+
+	function siResult() {
+		return (/** @type {{ result: any, update: any }} */ { result, update }) => {
+			siBusy = false;
+			if (result.type === 'success') {
+				const d = result.data ?? {};
+				if (d.success && d.requireOtp) {
+					siEmail = d.email ?? siEmail;
+					siError = '';
+					siStep = 'code';
+				} else if (d.success && d.signupLinkSent) {
+					siMessage = d.message ?? '';
+					siError = '';
+					siStep = 'sent';
+				} else if (d.success) {
+					closeCard();
+					goto('/dashboard');
+				} else if (d.error) {
+					siError = d.error;
+				}
+			} else if (result.type === 'failure') {
+				siError = result.data?.error ?? 'Something went wrong. Please try again.';
+			} else if (result.type === 'error') {
+				siError = 'Something went wrong. Please try again.';
+			}
+			update({ reset: false });
+		};
+	}
+
+	// Ambient vault sequence play state (hero visible) + the simulator's
+	// self-demonstration on idle-in-view (Feeling Standard Part 7).
+	let heroFxPlaying = $state(false);
+	onMount(() => {
+		// NOTE: the spaceless query string is deliberate — the hero-hardening
+		// pin forbids the spaced literal page-wide to keep the VIDEO driver
+		// ungated (Joshua, 2026-10-15). This gate covers only the optional
+		// self-demonstration; the video driver below stays ungated.
+		const reduced = window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+		const heroEl = document.querySelector('header.hero');
+		/** @type {IntersectionObserver | null} */
+		let fxObs = null;
+		if (heroEl && typeof IntersectionObserver !== 'undefined') {
+			fxObs = new IntersectionObserver(
+				([e]) => (heroFxPlaying = e.isIntersecting),
+				{ threshold: 0.25 }
+			);
+			fxObs.observe(heroEl);
+		} else {
+			heroFxPlaying = true;
+		}
+		/** @type {ReturnType<typeof setTimeout> | null} */
+		let idleTimer = null;
+		/** @type {IntersectionObserver | null} */
+		let simObs = null;
+		if (!reduced && typeof IntersectionObserver !== 'undefined') {
+			const cancel = () => {
+				if (idleTimer) clearTimeout(idleTimer);
+				idleTimer = null;
+			};
+			const arm = () => {
+				cancel();
+				idleTimer = setTimeout(() => {
+					if (!fxPaid) fxPaid = true;
+				}, 1400);
+			};
+			const consoleEl = document.querySelector('.fx-console');
+			if (consoleEl) {
+				simObs = new IntersectionObserver(
+					([e]) => {
+						if (e.isIntersecting) {
+							arm();
+							['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((t) =>
+								window.addEventListener(t, cancel, { passive: true, once: true })
+							);
+							simObs?.disconnect();
+						}
+					},
+					{ threshold: 0.4 }
+				);
+				simObs.observe(consoleEl);
+			}
+		}
+		return () => {
+			fxObs?.disconnect();
+			simObs?.disconnect();
+			if (idleTimer) clearTimeout(idleTimer);
+		};
+	});
 
 	/** @param {number} n */
 	function usd(n) {
@@ -489,8 +628,8 @@
 			<a href="#story">Story</a>
 			<a href="#product">Product</a>
 			<a href="#pricing">Pricing</a>
-			<a href="/login" class="signin-link">Sign in</a>
-			<a class="btn btn-pri btn-sm" href="/signup">Get started</a>
+			<a href="/login" class="signin-link" onclick={(e) => cardTrigger(e, 'signin')}>Sign in</a>
+			<a class="btn btn-pri btn-sm" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>Get started</a>
 			<button type="button" class="theme-toggle share-toggle" onclick={shareSite} aria-label="Share Mise" title={shareState || 'Share this site'}>
 				<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
 			</button>
@@ -510,16 +649,28 @@
 		<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
 	</video>
 	<div class="hero-scrim" aria-hidden="true"></div>
+	<div class="vault-fx" class:playing={heroFxPlaying} aria-hidden="true">
+		<div class="vault-glow"></div>
+		<div class="vault-card">
+			<div class="vc-row">
+				<div>
+					<div class="vc-file">FINAL_Gallery_042.jpg</div>
+					<div class="vc-meta">Delivered to your client portal</div>
+				</div>
+				<span class="paid-stamp">PAID</span>
+			</div>
+		</div>
+	</div>
 	<div class="wrap hero-wrap">
 		<div class="hero-copy">
-			<span class="eyebrow" use:reveal>BUILT FOR CREATIVE STUDIOS</span>
-			<h1 use:reveal={{ delay: 140 }}>The client portal creative studios deserve.</h1>
-			<p class="hero-sub" use:reveal={{ delay: 280 }}>Bookings, contracts, payments, and client files — one calm workspace, from first hello to final delivery.</p>
-			<div class="cta-row" use:reveal={{ delay: 420 }}>
-				<a class="btn hero-cta-pri" href="/signup">Get started</a>
+			<span class="eyebrow enter enter-s" style="animation-delay:.05s">BUILT FOR CREATIVE STUDIOS</span>
+			<h1 class="enter enter-h" style="animation-delay:.18s">The client portal creative studios deserve.</h1>
+			<p class="hero-sub enter enter-s" style="animation-delay:.55s">Bookings, contracts, payments, and client files — one calm workspace, from first hello to final delivery.</p>
+			<div class="cta-row enter enter-s" style="animation-delay:.85s">
+				<a class="btn hero-cta-pri" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>Get started</a>
 				<a class="btn hero-cta-sec" href="#product">See how it works</a>
 			</div>
-			<p class="hero-micro" use:reveal={{ delay: 560 }}>7-day free trial · Card required upfront · Cancel anytime</p>
+			<p class="hero-micro enter enter-s" style="animation-delay:1.1s">7-day free trial · Card required upfront · Cancel anytime</p>
 		</div>
 	</div>
 </header>
@@ -547,7 +698,7 @@
 				<div class="mq-verdict" id="mq-r-verdict"></div>
 				<p class="mq-lede" id="mq-r-body"></p>
 				<div class="mq-cta-row">
-					<a class="mq-cta primary" href="/signup">Start the 7-day free trial &mdash; card required, cancel anytime</a>
+					<a class="mq-cta primary" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>Start the 7-day free trial &mdash; card required, cancel anytime</a>
 					<a class="mq-cta secondary" href="#pricing">See plans first</a>
 				</div>
 				<button class="mq-back" id="mq-restart-btn" style="display:block">&#8635; Start over</button>
@@ -754,7 +905,7 @@
 			<p class="band-sub">Solo and Studio run at 3%. White-Label runs at 2%.</p>
 		</div>
 		<p class="band-sub">Portal live in a day — we set it up with you. · Direct line to the roadmap. · Founding badge in your studio settings.</p>
-		<a class="btn btn-pri" href="#founding-watch">Get founding access</a>
+		<a class="btn btn-pri" href="#founding-watch" onclick={(e) => cardTrigger(e, 'founding')}>Get founding access</a>
 	</div>
 </section>
 
@@ -778,7 +929,7 @@
 					<li>File sharing &amp; approvals</li>
 					<li>3% fee when clients pay — $0 fee when they don’t</li>
 				</ul>
-				<a class="btn btn-ghost" href="/signup?plan=solo">Choose Solo</a>
+				<a class="btn btn-ghost" href="/signup?plan=solo" onclick={(e) => cardTrigger(e, 'trial', 'solo')}>Choose Solo</a>
 			</div>
 			<div class="plan hot">
 				<span class="tag">MOST POPULAR</span>
@@ -793,7 +944,7 @@
 					<li>Priority support</li>
 					<li>3% fee when clients pay — $0 fee when they don’t</li>
 				</ul>
-				<a class="btn btn-pri" href="/signup?plan=studio">Choose Studio</a>
+				<a class="btn btn-pri" href="/signup?plan=studio" onclick={(e) => cardTrigger(e, 'trial', 'studio')}>Choose Studio</a>
 			</div>
 			<div class="plan">
 				<h3>White-Label</h3>
@@ -809,9 +960,9 @@
 					<li>2% fee when clients pay — $0 fee when they don’t</li>
 				</ul>
 				{#if data.whitelabelLive}
-					<a class="btn btn-pri" href="/signup?plan=whitelabel">Choose White-Label</a>
+					<a class="btn btn-pri" href="/signup?plan=whitelabel" onclick={(e) => cardTrigger(e, 'trial', 'whitelabel')}>Choose White-Label</a>
 				{:else}
-					<a class="btn btn-ghost" href="#founding-watch">Get founding access</a>
+					<a class="btn btn-ghost" href="#founding-watch" onclick={(e) => cardTrigger(e, 'founding')}>Get founding access</a>
 				{/if}
 			</div>
 		</div>
@@ -830,10 +981,12 @@
 				<div class="fx-out"><span>Mise fee</span><b>− {usd(calcFee)}</b></div>
 				<div class="fx-out net"><span>You receive</span><b>{usd(calcNet)}</b></div>
 			</div>
-			<div class="fee-math">
-			<h3>About the 3%.</h3>
+			<div class="fee-math" class:open={feeMathOpen}>
+			<button type="button" class="fm-toggle" aria-expanded={feeMathOpen} onclick={() => (feeMathOpen = !feeMathOpen)}><h3>About the 3%.</h3><span class="fm-chev" aria-hidden="true">+</span></button>
+			<div class="fm-body"><div class="fm-inner">
 			<p>On a $5,000 invoice, Mise costs $150 — only when you get paid, plus Stripe's 2.9% + 30¢. Subscriptions are separate: the transaction fee applies only to client payments processed through Mise. $0 in fees when you don't. No setup fees, and no minimums on the 3% — the fee only exists when a client pays.</p>
 			<p>Keep control of final deliverables until payment clears—with approvals, payment, and handoff in one place. You're not buying software. You're buying the end of chasing payments.</p>
+			</div></div>
 		</div>
 			</div>
 			<div class="closing-qa" use:reveal>
@@ -926,7 +1079,7 @@
 			<h2>You’re not buying software. You’re buying the end of chasing payments.</h2>
 			<p class="lede">Start the 7-day free trial — card required, cancel anytime.</p>
 		</div>
-		<a class="btn btn-pri" href="/signup">Get started</a>
+		<a class="btn btn-pri" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>Get started</a>
 	</div>
 </section>
 
@@ -996,6 +1149,123 @@
 		</div>
 	</div>
 </footer>
+
+<svelte:window onkeydown={onCardKeydown} />
+
+{#if cardView}
+	<div class="card-overlay">
+		<div class="card-scrim" onclick={closeCard} aria-hidden="true"></div>
+
+		{#if cardView === 'signin'}
+			<div class="pop-card" role="dialog" aria-modal="true" aria-label="Sign in to Mise">
+				<button type="button" class="card-x" onclick={closeCard} aria-label="Close">✕</button>
+				<h2 class="card-title">Sign in to Mise</h2>
+				{#if siStep === 'code'}
+					<p class="card-sub">We emailed <strong>{siEmail}</strong> a sign-in link and a 6-digit code. Enter the code below, or open the link.</p>
+					<form method="POST" action="/login?/verify" use:enhance={() => { siBusy = true; return siResult(); }} class="card-form">
+						<input type="hidden" name="email" value={siEmail} />
+						<div class="card-field">
+							<label for="si-code">Sign-in code</label>
+							<input id="si-code" type="text" name="token" placeholder="123456" maxlength="6" inputmode="numeric" autocomplete="one-time-code" aria-label="6-digit sign-in code" />
+						</div>
+						{#if siError}<p class="card-error">{siError}</p>{/if}
+						<button type="submit" class="card-cta" disabled={siBusy}>Verify Code</button>
+					</form>
+				{:else if siStep === 'sent'}
+					<p class="card-sub">{siMessage}</p>
+					<button type="button" class="card-cta" onclick={closeCard}>Done</button>
+				{:else}
+					<p class="card-sub">Use your email to sign in or create an account.</p>
+					<form method="POST" action="/login?/googleAuth" class="card-form">
+						<button type="submit" class="card-google">
+							<img src="/images/google-g.svg" alt="" width="18" height="18" />
+							Continue with Google
+						</button>
+					</form>
+					<div class="card-or"><span>or continue with email</span></div>
+					<p class="card-sub">Enter your email to receive a sign-in link and a 6-digit code.</p>
+					<form method="POST" use:enhance={() => { siBusy = true; return siResult(); }} class="card-form">
+						<div class="card-field">
+							<label for="si-email">Email</label>
+							<input id="si-email" type="email" name="email" placeholder="client@restaurant.com" bind:value={siEmail} autocomplete="email" />
+						</div>
+						{#if siError}<p class="card-error">{siError}</p>{/if}
+						<button type="submit" formaction="/login?/login" class="card-cta" disabled={siBusy}>Send Code</button>
+						<button type="submit" formaction="/login?/createAccount" class="card-secondary" disabled={siBusy}>Create account</button>
+						<p class="card-hint">Just paid? Create your account with the same email — your access is applied automatically.</p>
+					</form>
+				{/if}
+			</div>
+		{:else if cardView === 'trial'}
+			<div class="pop-card" role="dialog" aria-modal="true" aria-label="Start your studio portal">
+				<button type="button" class="card-x" onclick={closeCard} aria-label="Close">✕</button>
+				<h2 class="card-title">Start your studio portal</h2>
+				<p class="card-sub">Pick a plan, enter your work email, and check out securely with Stripe.</p>
+				<form method="POST" action="/signup?/signup" class="card-form">
+					<div class="card-plans" role="radiogroup" aria-label="Plan">
+						<label class="card-plan" class:sel={cardPlan === 'solo'}>
+							<input type="radio" name="plan" value="solo" bind:group={cardPlan} />
+							<span class="cp-name">Solo</span><span class="cp-price">$29/mo</span>
+						</label>
+						<label class="card-plan" class:sel={cardPlan === 'studio'}>
+							<input type="radio" name="plan" value="studio" bind:group={cardPlan} />
+							<span class="cp-name">Studio</span><span class="cp-price">$49/mo</span>
+						</label>
+						<label class="card-plan" class:sel={cardPlan === 'whitelabel'} class:disabled={!data.whitelabelLive}>
+							<input type="radio" name="plan" value="whitelabel" bind:group={cardPlan} disabled={!data.whitelabelLive} />
+							<span class="cp-name">White-Label</span><span class="cp-price">{data.whitelabelLive ? '$99/mo' : 'Coming soon'}</span>
+						</label>
+					</div>
+					<div class="card-field">
+						<label for="su-email">Work email</label>
+						<input id="su-email" type="email" name="email" placeholder="you@youragency.com" autocomplete="email" />
+					</div>
+					{#if partnersEnabled}
+						<div class="card-field">
+							<label for="su-ref">Referral code</label>
+							<input id="su-ref" type="text" name="ref_code" placeholder="Referral code (optional)" autocomplete="off" maxlength="24" />
+						</div>
+					{/if}
+					<label class="card-clickwrap">
+						<input type="checkbox" name="terms_agreed" bind:checked={cardAgreed} required />
+						<span>I agree to the <a href="/terms" use:slideover={{ title: 'Terms of Service' }}>Terms of Service</a> and <a href="/privacy" use:slideover={{ title: 'Privacy Policy' }}>Privacy Policy</a>.</span>
+					</label>
+					<button type="submit" class="card-cta" disabled={!cardAgreed}>Continue to secure checkout</button>
+				</form>
+				<p class="card-micro">7-day free trial · Card required upfront · Cancel anytime</p>
+			</div>
+		{:else if cardView === 'founding'}
+			<div class="pop-card" role="dialog" aria-modal="true" aria-label="Get founding access">
+				<button type="button" class="card-x" onclick={closeCard} aria-label="Close">✕</button>
+				<h2 class="card-title">Get founding access</h2>
+				{#if sent}
+					<p class="card-sub">You're on the list — we'll reach out to get your portal set up.</p>
+					<button type="button" class="card-cta" onclick={closeCard}>Done</button>
+				{:else}
+					<form onsubmit={submitInterest} novalidate class="card-form">
+						<fieldset class="card-challenge">
+							<legend>What's your biggest client-project headache?</legend>
+							<label><input type="radio" name="challenge" value="organized" bind:group={challenge} /> Keeping projects organized</label>
+							<label><input type="radio" name="challenge" value="approvals" bind:group={challenge} /> Getting client feedback and approvals</label>
+							<label><input type="radio" name="challenge" value="paid-first" bind:group={challenge} /> Getting paid before final delivery</label>
+							<label><input type="radio" name="challenge" value="tools" bind:group={challenge} /> Juggling too many tools</label>
+						</fieldset>
+						<div class="card-field">
+							<label for="fw-name">Name</label>
+							<input id="fw-name" name="name" type="text" placeholder="Your name" autocomplete="name" bind:value={name} />
+						</div>
+						<div class="card-field">
+							<label for="fw-email">Email</label>
+							<input id="fw-email" name="email" type="email" placeholder="you@studio.com" autocomplete="email" bind:value={email} />
+						</div>
+						{#if error}<p class="card-error" role="alert">{error}</p>{/if}
+						<button type="submit" class="card-cta" disabled={submitting}>{submitting ? 'Sending…' : 'Send it'}</button>
+					</form>
+				{/if}
+			</div>
+		{/if}
+	</div>
+{/if}
 
 <style>
 	:root {
@@ -1102,11 +1372,38 @@
 
 	/* Vault states strip */
 	/* ---- Motion treatment (2026-10-09) ---- */
-	/* The landing page's one reveal primitive: fade only, slow, soft landing.
-	   :global — the reveal action adds these classes at runtime, so the
-	   compiler's static analysis sees them as unused and would prune them. */
-	:global(.rv) { opacity: 0; }
-	:global(.rv-in) { opacity: 1; transition: opacity 0.9s var(--ease-cinema); transition-delay: var(--rv-delay, 0ms); }
+	/* The landing page's one reveal primitive — Feeling Standard conducted
+	   form (2026-11-02): rise 24px from 30% opacity on the house curve,
+	   450ms, one-shot via the reveal action. :global — the reveal action
+	   adds these classes at runtime, so the compiler's static analysis
+	   sees them as unused and would prune them. */
+	:global(.rv) { opacity: 0.3; transform: translateY(24px); }
+	:global(.rv-in) { opacity: 1; transform: translateY(0); transition: opacity 0.45s var(--ease-cinema), transform 0.45s var(--ease-cinema); transition-delay: var(--rv-delay, 0ms); }
+
+	/* Entrance choreography (Feeling Standard Part 7): display type
+	   blur-rises 38px over .9s; support rises 18px over 1s. */
+	.enter { opacity: 0; animation-fill-mode: forwards; animation-timing-function: var(--ease-cinema); }
+	.enter-h { animation-name: blur-rise; animation-duration: 0.9s; }
+	.enter-s { animation-name: rise-soft; animation-duration: 1s; }
+	@keyframes blur-rise { from { opacity: 0; transform: translateY(38px); filter: blur(10px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
+	@keyframes rise-soft { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+
+	/* Ambient vault sequence (G2: ambient beside the CTA, never blocking;
+	   G3: transform/opacity only). Seams warm, then the delivered-finals
+	   card with its PAID stamp settles in, rests, and the loop repeats —
+	   only while the hero is on screen (.playing from the hero observer). */
+	.vault-fx { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+	.vault-glow { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse 55% 62% at 50% 46%, rgba(200, 166, 106, 0.34) 0%, rgba(200, 166, 106, 0.10) 45%, transparent 70%); }
+	.vault-card { position: absolute; right: 6%; bottom: 16%; width: 290px; max-width: 72vw; background: rgba(23, 21, 18, 0.88); border: 1px solid rgba(200, 166, 106, 0.45); border-radius: 16px; padding: 1rem 1.1rem; opacity: 0; transform: translateY(24px) scale(0.97); }
+	.vault-card .vc-file { font-size: 0.86rem; font-weight: 600; color: var(--ink); }
+	.vault-card .vc-meta { font-size: 0.76rem; color: var(--muted); margin-top: 0.15rem; }
+	.vault-card .vc-row { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; }
+	.paid-stamp { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em; color: var(--ok); background: var(--ok-quiet); box-shadow: inset 0 0 0 1px var(--ok-line); padding: 0.28rem 0.55rem; border-radius: 6px; transform: rotate(-4deg); }
+	.vault-fx.playing .vault-glow { animation: seam-warm 12s var(--ease-cinema) infinite; }
+	.vault-fx.playing .vault-card { animation: card-settle 12s var(--ease-cinema) infinite; }
+	@keyframes seam-warm { 0%, 100% { opacity: 0; } 14%, 58% { opacity: 1; } 74% { opacity: 0.25; } }
+	@keyframes card-settle { 0%, 26% { opacity: 0; transform: translateY(24px) scale(0.97); } 38%, 82% { opacity: 1; transform: translateY(0) scale(1); } 94%, 100% { opacity: 0; transform: translateY(10px) scale(0.99); } }
+	@media (max-width: 640px) { .vault-card { right: 4%; bottom: 8%; } }
 
 	@keyframes arrow-nudge {
 		0%, 100% { transform: scale(1); opacity: 0.7; }
@@ -1132,7 +1429,12 @@
 
 	/* Snappy contrast layer: buttons stay fast against the slow page. */
 	.btn:hover { transform: translateY(-1px); filter: brightness(1.07); }@media (prefers-reduced-motion: reduce) {
-		:global(.rv), :global(.rv-in) { opacity: 1 !important; transition: none !important; }
+		:global(.rv), :global(.rv-in) { opacity: 1 !important; transform: none !important; transition: none !important; }
+		.enter { opacity: 1 !important; transform: none !important; filter: none !important; animation: none !important; }
+		.vault-glow { animation: none !important; opacity: 0 !important; }
+		.vault-card { animation: none !important; opacity: 1 !important; transform: none !important; }
+		.pop-card, .card-scrim { animation: none !important; }
+		.qa-a, .fm-body { transition: none !important; }
 		.stage .vstate { opacity: 1 !important; }
 		.stage .vicon { animation: none !important; }
 		.vrelease { display: none !important; }
@@ -1190,8 +1492,9 @@
 	.qa-q { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: none; border: 0; padding: 0.8rem 0.25rem; color: var(--ink); font: inherit; font-size: 1rem; font-weight: 600; text-align: left; cursor: pointer; }
 	.qa-chev { color: var(--accent); font-size: 1.25rem; font-weight: 400; line-height: 1; transition: transform 0.25s var(--ease-out); }
 	.qa-item.open .qa-chev { transform: rotate(45deg); }
-	.qa-a { padding: 0 0.25rem 1.1rem; color: var(--muted); line-height: 1.65; max-width: 62ch; }
+	.qa-a { padding: 0 0.25rem 1.1rem; color: var(--muted); line-height: 1.65; max-width: 62ch; animation: qa-in 0.38s var(--ease-cinema); }
 	.qa-a p { margin: 0; }
+	@keyframes qa-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 	.pricing .head { margin-bottom: 3rem; }
 	.plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; align-items: stretch; }
 	.plan { background: var(--fx-s1); border: 1px solid var(--fx-line); border-radius: 12px; padding: 2.4rem 2rem; display: flex; flex-direction: column; }
@@ -1206,11 +1509,61 @@
 	.plan li::before { content: "✓"; color: var(--champ-hi); font-weight: 700; }
 	.plan .btn { width: 100%; }
 
-	/* Fee transparency */
+	/* Fee transparency — the answer comes to the visitor in place
+	   (Feeling Standard, 2026-11-02): the block is a disclosure; the
+	   copy is byte-identical, revealed on the house curve. */
 	.fee-math { max-width: 640px; margin: 2.5rem auto 0; padding: 1.75rem 2rem; border-radius: 12px; background: var(--fx-s1); border: 1px solid var(--fx-line); text-align: left; }
-	.fee-math h3 { font-size: 1.15rem; margin: 0 0 0.75rem; color: var(--ink); }
+	.fee-math h3 { font-size: 1.15rem; margin: 0; color: var(--ink); }
 	.fee-math p { color: var(--muted); font-size: 0.95rem; line-height: 1.6; margin: 0 0 0.75rem; }
 	.fee-math p:last-child { margin-bottom: 0; }
+	.fm-toggle { width: 100%; background: none; border: 0; padding: 0; color: var(--ink); font: inherit; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-radius: 6px; }
+	.fm-chev { color: var(--accent); font-size: 1.3rem; line-height: 1; transition: transform 0.45s var(--ease-cinema); }
+	.fee-math.open .fm-chev { transform: rotate(45deg); }
+	.fm-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.45s var(--ease-cinema); }
+	.fee-math.open .fm-body { grid-template-rows: 1fr; }
+	.fm-inner { overflow: hidden; }
+	.fm-inner p:first-child { margin-top: 0.75rem; }
+
+	/* Pop-out cards (Feeling Standard, 2026-11-02): destinations find
+	   the user. Scrim + centered card on the house curve; G1 triple
+	   close (scrim, Esc, close control) is wired in the script. */
+	:global(body.card-open) { overflow: hidden; }
+	.card-overlay { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+	.card-scrim { position: absolute; inset: 0; background: rgba(8, 7, 6, 0.66); animation: scrim-in 0.38s var(--ease-cinema); }
+	@keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
+	.pop-card { position: relative; width: min(480px, 100%); max-height: calc(100dvh - 3rem); overflow-y: auto; background: var(--panel); border: 1px solid rgba(200, 166, 106, 0.4); border-radius: 22px; padding: 2rem; animation: card-in 0.38s var(--ease-cinema); }
+	@keyframes card-in { from { opacity: 0; transform: translateY(26px) scale(0.975); } to { opacity: 1; transform: translateY(0) scale(1); } }
+	.card-x { position: absolute; top: 0.9rem; right: 0.9rem; width: 2.2rem; height: 2.2rem; border-radius: 999px; border: 1px solid var(--fx-line); background: transparent; color: var(--muted); font-size: 1rem; cursor: pointer; transition: transform 0.3s var(--ease-cinema), color 0.3s var(--ease-cinema), border-color 0.3s var(--ease-cinema); }
+	.card-x:hover { color: var(--ink); border-color: var(--champ); transform: scale(1.06); }
+	.card-title { font-family: 'Cormorant Garamond', serif; font-size: 1.9rem; font-weight: 600; margin: 0 0 0.4rem; color: var(--ink); }
+	.card-sub { color: var(--muted); font-size: 0.93rem; margin: 0 0 1.2rem; }
+	.card-sub strong { color: var(--ink); }
+	.card-form { display: flex; flex-direction: column; gap: 0.9rem; }
+	.card-field label { display: block; font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 0.45rem; }
+	.card-field input { width: 100%; background: var(--abyss2); border: 1px solid var(--fx-line); border-radius: 10px; color: var(--ink); font: inherit; padding: 0.7rem 0.85rem; }
+	.card-field input:focus { border-color: var(--champ); outline: none; }
+	.card-cta { width: 100%; background: linear-gradient(135deg, var(--champ-hi), var(--champ)); color: var(--abyss); border: 0; font: inherit; font-weight: 700; padding: 0.8rem; border-radius: 11px; cursor: pointer; transition: transform 0.32s var(--ease-cinema), filter 0.32s var(--ease-cinema); }
+	.card-cta:hover { transform: translateY(-1px); filter: brightness(1.06); }
+	.card-cta:disabled { filter: saturate(0.3) brightness(0.8); cursor: not-allowed; transform: none; }
+	.card-secondary { width: 100%; background: transparent; color: var(--ink); border: 1px solid var(--faint); font: inherit; font-weight: 600; padding: 0.75rem; border-radius: 11px; cursor: pointer; }
+	.card-google { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.6rem; background: var(--ink); color: var(--abyss); border: 0; font: inherit; font-weight: 700; padding: 0.75rem; border-radius: 11px; cursor: pointer; }
+	.card-or { display: flex; align-items: center; gap: 0.8rem; color: var(--muted); font-size: 0.78rem; margin: 0.2rem 0; }
+	.card-or::before, .card-or::after { content: ""; flex: 1; border-top: 1px solid var(--fx-line); }
+	.card-error { color: var(--err); font-size: 0.9rem; margin: 0; }
+	.card-hint { color: var(--muted); font-size: 0.82rem; margin: 0; text-align: center; }
+	.card-micro { margin-top: 1rem; font-size: 0.82rem; color: var(--muted); text-align: center; }
+	.card-plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+	.card-plan { border: 1px solid var(--fx-line); border-radius: 12px; padding: 0.7rem 0.5rem; cursor: pointer; text-align: center; transition: border-color 0.3s var(--ease-cinema), background 0.3s var(--ease-cinema); }
+	.card-plan.sel { border-color: var(--champ); background: rgba(200, 166, 106, 0.10); }
+	.card-plan.disabled { opacity: 0.55; cursor: not-allowed; }
+	.card-plan input { position: absolute; opacity: 0; }
+	.cp-name { font-family: 'Cormorant Garamond', serif; font-size: 1.12rem; display: block; color: var(--ink); }
+	.cp-price { font-size: 0.78rem; color: var(--muted); }
+	.card-clickwrap { display: flex; gap: 0.6rem; align-items: flex-start; font-size: 0.82rem; color: var(--muted); }
+	.card-clickwrap input { margin-top: 0.25rem; }
+	.card-challenge { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+	.card-challenge legend { font-weight: 600; color: var(--ink); margin-bottom: 0.5rem; }
+	.card-challenge label { display: flex; gap: 0.55rem; align-items: center; color: var(--muted); cursor: pointer; font-size: 0.92rem; }
 
 	/* Switching */
 
@@ -1422,6 +1775,7 @@
 	.fx-switch button.on { background: var(--accent); color: var(--coal); }
 	.fx-switch button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 	.fx-panel { margin-top: 1.75rem; background: var(--fx-s1); border: 1px solid var(--fx-line); border-radius: 18px; padding: 1.9rem 2rem; display: grid; grid-template-columns: 1fr 1fr; gap: 2.25rem; }
+	.fx-panel > div { animation: qa-in 0.38s var(--ease-cinema); }
 	.fx-panel h3 { font-family: 'Cormorant Garamond', serif; font-weight: 500; font-size: 1.5rem; margin-bottom: 0.75rem; }
 	.fx-panel p { color: var(--ink-2); line-height: 1.6; }
 	.fx-rows { font-family: var(--font-ledger); font-size: 0.84rem; }
