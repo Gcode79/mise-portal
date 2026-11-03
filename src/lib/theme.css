@@ -86,6 +86,7 @@ input, button, select, textarea { font: inherit; }
     --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.04);
     --shadow-overlay: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-cinema: cubic-bezier(0.22, 1, 0.36, 1);
     --dur-press: 120ms;
     --dur-pop: 180ms;
     --dur-modal: 220ms;
@@ -185,6 +186,7 @@ input, button, select, textarea { font: inherit; }
     --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.6);
     --shadow-overlay: 0 12px 32px rgba(17, 17, 17, 0.16), 0 2px 8px rgba(17, 17, 17, 0.1);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-cinema: cubic-bezier(0.22, 1, 0.36, 1);
     --dur-press: 120ms;
     --dur-pop: 180ms;
     --dur-modal: 220ms;
@@ -239,6 +241,16 @@ input, button, select, textarea { font: inherit; }
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
     }
+}
+
+/* Feeling Standard (2026-11-03) — the interior reveal profile, identical
+   to the landing's (PR #190): conducted rise 24px from 30% opacity over
+   450ms on the signature curve. The reveal action ($lib/actions/reveal)
+   adds .rv / .rv-in; content is visible when JS never runs. */
+.rv { opacity: 0.3; transform: translateY(24px); }
+.rv-in { opacity: 1; transform: translateY(0); transition: opacity 0.45s var(--ease-cinema), transform 0.45s var(--ease-cinema); transition-delay: var(--rv-delay, 0ms); }
+@media (prefers-reduced-motion: reduce) {
+    .rv, .rv-in { opacity: 1 !important; transform: none !important; transition: none !important; }
 }
 
 /* Brand mark theme pairing (logo swap, 2026-10-26): the gold M serves

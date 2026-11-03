@@ -40,7 +40,7 @@ describe('verified compliant — regression pins', () => {
 		assert.match(project, /\{#if data\.canManageProject\}\s*\n\s*<button type="button" class="btn-brand btn-sm" onclick=\{\(\) => openMirrorTab\('vault'\)\}>Upload to vault<\/button>/);
 	});
 	it('dashboard workspace card keeps its New project header action above the empty text', () => {
-		assert.match(dashboard, /<a class="da-new" href="\/dashboard\/new">\+ New project<\/a>/);
+		assert.match(dashboard, /<a class="da-new" href="\/dashboard\/new" onclick={npTrigger}>\+ New project<\/a>/);
 	});
 	it('contracts tab keeps its New contract header toggle', () => {
 		assert.match(project, /showCreateForm \? 'Close' : 'New contract'/);
