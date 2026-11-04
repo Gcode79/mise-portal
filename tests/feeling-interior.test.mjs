@@ -44,7 +44,7 @@ test('shell: the active marker conducts in and items press tactiley on the curve
 test('shell: the mobile drawer exists with the full G1 close set', () => {
 	assert.match(sidebar, /class="sb-burger"[^>]*onclick=\{\(\) => \(drawerOpen = true\)\}/);
 	assert.match(sidebar, /class="sb-scrim"[^>]*onclick=\{closeDrawer\}/);
-	assert.match(sidebar, /class="app-sidebar" class:drawer-open=\{drawerOpen\}/);
+	assert.match(sidebar, /class="app-sidebar" bind:this=\{asideEl\} inert=\{!drawerOpen && mobileMq\} class:drawer-open=\{drawerOpen\}/); // amended 2026-11-03: the aside gained the modal set's ref + inert binding (drawer correction)
 	assert.match(sidebar, /if \(e\.key === 'Escape'\) closeDrawer\(\);/);
 	assert.ok((sidebar.match(/onclick=\{closeDrawer\}/g) || []).length >= 5, 'destination links close the drawer');
 	assert.match(sidebar, /@media \(max-width: 900px\) \{\s*\.app-sidebar \{\s*transform: translateX\(-105%\);/);
