@@ -320,7 +320,7 @@
     <title>Overview — Mise Portal</title>
 </svelte:head>
 
-<svelte:window onresize={positionSeg} onkeydown={npKey} />
+<svelte:window onkeydown={npKey} />
 <div class="app-layout">
     <div class="background-mesh"></div>
     {#if studioShell}
