@@ -27,9 +27,10 @@ test('foundation: the shared interior reveal profile matches the landing profile
 	assert.match(theme, /@media \(prefers-reduced-motion: reduce\) \{\s*\.rv, \.rv-in \{ opacity: 1 !important; transform: none !important; transition: none !important; \}/);
 });
 
-test('shell: the sidebar conducts in — sb-rise on the curve with staggered nav delays', () => {
+test('shell: the sidebar conducts in — sb-rise on the curve; nav items carry no entrance stagger (pin amended 2026-11-03, audit design-integrity correction)', () => {
 	assert.match(sidebar, /@keyframes sb-rise \{ from \{ opacity: 0; transform: translateY\(14px\); \} to \{ opacity: 1; transform: translateY\(0\); \} \}/);
-	assert.match(sidebar, /\.sb-nav > \* \{ animation: sb-rise 0\.6s var\(--ease-cinema\) both; \}/);
+	assert.doesNotMatch(sidebar, /\.sb-nav > \* \{ animation:/);
+	assert.doesNotMatch(sidebar, /\.sb-nav > \*:nth-child\(\d+\) \{ animation-delay:/);
 	assert.match(sidebar, /\.sb-usercard \{ animation: sb-rise 0\.6s var\(--ease-cinema\) 0\.68s both; \}/);
 });
 

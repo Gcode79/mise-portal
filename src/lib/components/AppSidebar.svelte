@@ -331,20 +331,12 @@
 	.sb-logo { animation: sb-rise 0.6s var(--ease-cinema) 0.02s both; }
 	.sb-founding-row { animation: sb-rise 0.6s var(--ease-cinema) 0.08s both; }
 	.sb-search { animation: sb-rise 0.6s var(--ease-cinema) 0.12s both; }
-	.sb-nav > * { animation: sb-rise 0.6s var(--ease-cinema) both; }
-	.sb-nav > *:nth-child(1) { animation-delay: 0.16s; }
-	.sb-nav > *:nth-child(2) { animation-delay: 0.2s; }
-	.sb-nav > *:nth-child(3) { animation-delay: 0.24s; }
-	.sb-nav > *:nth-child(4) { animation-delay: 0.28s; }
-	.sb-nav > *:nth-child(5) { animation-delay: 0.32s; }
-	.sb-nav > *:nth-child(6) { animation-delay: 0.36s; }
-	.sb-nav > *:nth-child(7) { animation-delay: 0.4s; }
-	.sb-nav > *:nth-child(8) { animation-delay: 0.44s; }
-	.sb-nav > *:nth-child(9) { animation-delay: 0.48s; }
-	.sb-nav > *:nth-child(10) { animation-delay: 0.52s; }
-	.sb-nav > *:nth-child(11) { animation-delay: 0.56s; }
-	.sb-nav > *:nth-child(12) { animation-delay: 0.6s; }
-	.sb-nav > *:nth-child(13) { animation-delay: 0.64s; }
+	/* Correction (2026-11-03, audit design-integrity item): nav items
+	   carry NO entrance animation. The per-item sb-rise ladder (delays
+	   0.16s -> 0.64s on every mount) made routine navigation arrive
+	   late on repeat use; navigation is furniture — present and
+	   interactive at mount. sb-rise remains on the logo, founding
+	   pill, search, and user card only. */
 	.sb-usercard { animation: sb-rise 0.6s var(--ease-cinema) 0.68s both; }
 	.sb-burger { display: none; }
 	.sb-scrim { display: none; }
