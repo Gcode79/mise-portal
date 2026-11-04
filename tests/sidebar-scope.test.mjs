@@ -28,7 +28,18 @@ describe('F2 — sidebar scope', () => {
 		assert.match(dash, /projectName=\{activeProject\?\.project_name \?\? null\}/);
 		assert.match(project, /projectName=\{data\.project\.project_name \?\? null\}/);
 	});
-	it('the drawer behavior is untouched by this item (G1 set intact)', () => {
+	it('containment: the project-tool loop and the naming header sit INSIDE the {#if projectId} guard', () => {
+		const g0 = sidebar.indexOf('{#if projectId}');
+		const g1 = sidebar.indexOf('{/if}', g0);
+		assert.ok(g0 > -1 && g1 > g0, 'guard block located');
+		const inside = sidebar.slice(g0, g1);
+		assert.match(inside, /\{#each projectNav as item\}/);
+		assert.match(inside, /class="sb-label sb-proj"/);
+		const studioLoop = sidebar.indexOf('{#each studioNav as item}');
+		assert.ok(studioLoop > -1 && studioLoop < g0, 'studio loop renders before/outside the guard');
+		assert.ok(!sidebar.slice(0, g0).includes('{#each projectNav'), 'no project loop outside the guard');
+	});
+	it('the G1 close set source markers remain present (aria-expanded binding, Escape handler, scrim element) — markers in source only; rendered drawer behavior is not proven by this test', () => {
 		assert.match(sidebar, /aria-expanded=\{drawerOpen\}/);
 		assert.match(sidebar, /if \(e\.key === 'Escape'\) closeDrawer\(\)/);
 		assert.match(sidebar, /class="sb-scrim"/);

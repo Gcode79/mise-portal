@@ -347,9 +347,11 @@
 		animation: sb-marker 0.45s var(--ease-cinema) both;
 	}
 	@keyframes sb-marker { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
-	/* The shell conducts in: logo, pill, search, nav, user card rise in
-	   stagger on the signature curve (transform/opacity only). The global
-	   reduced-motion rule in theme.css stills all of it. */
+	/* The shell conducts in: logo, pill, search, and user card rise on
+	   the signature curve (transform/opacity only). Nav items do NOT
+	   rise — they are present at mount (2026-11-03 correction; see the
+	   note at the nav rules below). The global reduced-motion rule in
+	   theme.css stills all of it. */
 	@keyframes sb-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
 	.sb-logo { animation: sb-rise 0.6s var(--ease-cinema) 0.02s both; }
 	.sb-founding-row { animation: sb-rise 0.6s var(--ease-cinema) 0.08s both; }
