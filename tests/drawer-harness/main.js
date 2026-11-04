@@ -3,7 +3,7 @@ import '../../src/lib/theme.css';
 import AppSidebar from '../../src/lib/components/AppSidebar.svelte';
 
 mount(AppSidebar, {
-	target: document.getElementById('app'),
+	target: /** @type {HTMLElement} */ (document.getElementById('app')),
 	props: {
 		active: 'projects',
 		studioName: 'Harbor Lane Studio',

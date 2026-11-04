@@ -15,6 +15,10 @@ npx vite build --config tests/drawer-harness/vite.config.js
 python3 tests/drawer-harness/run_scenario.py
 ```
 
+`dist/` is a local build artifact: it is not committed, and
+`svelte-check` will scan it if it is left in place — delete it after
+a run (`rm -rf tests/drawer-harness/dist`).
+
 ## The scenario (one run, the five modal behaviors together)
 
 Closed: drawer off-canvas; aside `inert`; Tab cannot land inside it.
@@ -26,7 +30,7 @@ Reopen; a destination tap closes it.
 
 ## Results — 2026-11-03, against the drawer-correction branch build
 
-**Modal set (new requirements): 17/17 checks PASS**, including focus
+**Modal set (new requirements): 27/27 checks PASS** (the run includes the breakpoint transition and the tightened assertions from the 2026-11-04 correction: Shift+Tab must land on the LAST eligible element; the scroll lock must restore the EXACT prior overflow value — verified against a seeded 'auto'; open-at-390 -> widen to desktop releases containment + lock, resets the open state, hides the trigger, and leaves desktop Tab free; narrowing back yields a closed, inert drawer that reopens normally), including focus
 entry (lands on the search field, the drawer's first focusable),
 containment in both directions, restoration after both Esc and scrim
 closes, closed-state inertness, and scroll lock + release.

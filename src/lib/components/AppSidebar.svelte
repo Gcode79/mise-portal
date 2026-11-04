@@ -69,7 +69,7 @@
 	/** @param {KeyboardEvent} e */
 	function onWinKey(e) {
 		if (e.key === 'Escape') closeDrawer();
-		if (e.key !== 'Tab' || !drawerOpen) return;
+		if (e.key !== 'Tab' || !drawerOpen || !mobileMq) return;
 		const items = drawerFocusables();
 		if (items.length === 0) {
 			e.preventDefault();
@@ -87,8 +87,10 @@
 		}
 	}
 	$effect(() => {
-		if (!drawerOpen) return;
-		// Focus entry + scroll lock while the drawer is open.
+		if (!drawerOpen || !mobileMq) return;
+		// Focus entry + scroll lock while the drawer is open (phone
+		// width only — the modal lifecycle is breakpoint-aware: leaving
+		// phone width runs this effect's cleanup, restoring scroll).
 		drawerFocusables()[0]?.focus();
 		const prevOverflow = document.body.style.overflow;
 		document.body.style.overflow = 'hidden';
@@ -105,6 +107,11 @@
 		const mq = window.matchMedia('(max-width: 900px)');
 		const apply = () => {
 			mobileMq = mq.matches;
+			// Breakpoint exit: an open drawer at phone width becomes the
+			// desktop sidebar — reset the mobile-open state directly
+			// (never via closeDrawer: the trigger is hidden here, and
+			// focus must not be restored to it).
+			if (!mq.matches && drawerOpen) drawerOpen = false;
 			document.body.style.paddingLeft = mq.matches ? '' : '240px';
 		};
 		apply();

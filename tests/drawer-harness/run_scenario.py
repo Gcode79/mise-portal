@@ -56,15 +56,22 @@ with sync_playwright() as p:
     check("MODAL containment: 16 Tabs stay inside the drawer", all(stops))
     # shift+tab from the first focusable wraps to the last
     pg.evaluate("() => { const f = document.querySelector('.app-sidebar').querySelectorAll('a[href], button:not([disabled]), input:not([disabled])'); f[0].focus(); }")
-    first_desc = active_desc()
     pg.keyboard.press("Shift+Tab"); pg.wait_for_timeout(80)
-    check("MODAL containment: Shift+Tab wraps first -> last (stays inside)", active_in_aside() and active_desc() != first_desc, f"{first_desc} -> {active_desc()}")
+    on_last = pg.evaluate("""() => { const els = [...document.querySelector('.app-sidebar').querySelectorAll('a[href], button:not([disabled]), input:not([disabled])')].filter((el) => el.offsetParent !== null); return document.activeElement === els[els.length - 1]; }""")
+    check("MODAL containment: Shift+Tab wraps first -> LAST eligible element", on_last is True, active_desc())
 
     # -- G1: Esc closes; MODAL: restoration + lock release
     pg.keyboard.press("Escape"); pg.wait_for_timeout(650)
     check("G1: Esc closes the drawer", aside_x() < -200 and expanded() == "false")
     check("MODAL restoration: focus returned to the menu trigger", active_is_burger())
-    check("MODAL scroll lock released on close", pg.evaluate("() => document.body.style.overflow") != "hidden")
+    # exact-value restoration: seed a sentinel prior overflow, reopen, close
+    pg.evaluate("() => { document.body.style.overflow = 'auto'; }")
+    pg.click(".sb-burger"); pg.wait_for_timeout(650)
+    locked = pg.evaluate("() => document.body.style.overflow")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(650)
+    restored = pg.evaluate("() => document.body.style.overflow")
+    check("MODAL scroll lock: exact prior overflow value restored", locked == "hidden" and restored == "auto", f"locked={locked!r} restored={restored!r}")
+    pg.evaluate("() => { document.body.style.overflow = ''; }")
     check("closed again: aside inert", inert() is True)
 
     # -- G1: scrim closes
@@ -81,6 +88,30 @@ with sync_playwright() as p:
     pg.click(".sb-burger"); pg.wait_for_timeout(650)
     pg.click(".app-sidebar a[href$='#invoices']"); pg.wait_for_timeout(650)
     check("G1: destination tap closes the drawer", aside_x() < -200 and expanded() == "false", f"x={aside_x():.0f}")
+
+    # -- BREAKPOINT TRANSITION (one continuous run): open at phone,
+    #    widen past 900px, verify desktop is free; narrow back, verify
+    #    a coherent closed inert drawer that reopens normally.
+    pg.click(".sb-burger"); pg.wait_for_timeout(650)
+    check("TRANSITION: drawer open at 390 before widening", aside_x() > -10 and pg.evaluate("() => document.body.style.overflow") == "hidden")
+    pg.set_viewport_size({"width": 1280, "height": 900}); pg.wait_for_timeout(700)
+    check("TRANSITION: sidebar is the desktop sidebar (x=0)", aside_x() == 0, f"x={aside_x():.0f}")
+    check("TRANSITION: scroll lock released on widening", pg.evaluate("() => document.body.style.overflow") != "hidden")
+    check("TRANSITION: trigger hidden on desktop", pg.evaluate("() => getComputedStyle(document.querySelector('.sb-burger')).display") == "none")
+    check("TRANSITION: drawer-open class reset", pg.evaluate("() => document.querySelector('.app-sidebar').classList.contains('drawer-open')") is False)
+    check("TRANSITION: not inert on desktop", inert() is False)
+    pg.evaluate("() => document.querySelector('.app-sidebar a[href=\"/dashboard\"]').focus()")
+    for _ in range(30):
+        pg.keyboard.press("Tab"); pg.wait_for_timeout(40)
+        if pg.evaluate("() => document.activeElement?.id") == "page-button":
+            break
+    check("TRANSITION: desktop Tab is NOT trapped (focus reached the page button)", pg.evaluate("() => document.activeElement?.id") == "page-button")
+    pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(700)
+    check("TRANSITION back: drawer closed + off-canvas at 390", aside_x() < -200, f"x={aside_x():.0f}")
+    check("TRANSITION back: closed drawer is inert again", inert() is True)
+    pg.click(".sb-burger"); pg.wait_for_timeout(650)
+    check("TRANSITION back: drawer reopens normally (focus entry)", aside_x() > -10 and active_in_aside(), active_desc())
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(650)
     b.close()
 
 fails = [k for k, v in R.items() if not v["pass"]]

@@ -13,11 +13,15 @@ describe('drawer — modal behavior mechanisms', () => {
 		assert.match(sidebar, /inert=\{!drawerOpen && mobileMq\}/);
 		assert.match(sidebar, /mobileMq = mq\.matches;/);
 	});
-	it('focus entry: opening the drawer focuses its first focusable element', () => {
-		assert.match(sidebar, /if \(!drawerOpen\) return;[\s\S]*?drawerFocusables\(\)\[0\]\?\.focus\(\)/);
+	it('focus entry: opening the drawer focuses its first focusable element (phone width only)', () => {
+		assert.match(sidebar, /if \(!drawerOpen \|\| !mobileMq\) return;[\s\S]*?drawerFocusables\(\)\[0\]\?\.focus\(\)/);
+	});
+	it('breakpoint exit: leaving phone width resets an open drawer without focus restoration', () => {
+		assert.match(sidebar, /if \(!mq\.matches && drawerOpen\) drawerOpen = false;/);
+		assert.equal((sidebar.match(/burgerEl\?\.focus\(\)/g) || []).length, 1, 'focus restoration lives only in closeDrawer');
 	});
 	it('containment: Tab handling wraps at both ends while open', () => {
-		assert.match(sidebar, /if \(e\.key !== 'Tab' \|\| !drawerOpen\) return;/);
+		assert.match(sidebar, /if \(e\.key !== 'Tab' \|\| !drawerOpen \|\| !mobileMq\) return;/);
 		assert.match(sidebar, /e\.shiftKey && \(active === first/);
 		assert.match(sidebar, /last\.focus\(\)/);
 		assert.match(sidebar, /first\.focus\(\)/);
