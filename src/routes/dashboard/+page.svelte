@@ -360,9 +360,15 @@
             <section class="mirror-overview" aria-label="Studio overview" use:reveal>
                 <div class="da-head">
                     <p class="da-title">{userProfile?.studio_name || 'Mise Portal'}</p>
-                    <nav class="da-tabs" aria-label="Workspace">
+                    <nav class="da-tabs" aria-label={activeProject ? `Workspace · ${activeProject.project_name}` : 'Workspace'}>
                         <span class="da-tab active" aria-current="page">Projects</span>
                         {#if activeProject}
+                            <!-- Workspace tabs scope (2026-11-03): the four tabs
+                                 are the SELECTED project's tools, not global
+                                 views — the row names that project before
+                                 them. Destinations and selection behavior
+                                 are unchanged. -->
+                            <span class="da-tab-scope">{activeProject.project_name}</span>
                             <a class="da-tab" href={`/project/${activeProject.id}#messages`}>Messages</a>
                             <a class="da-tab" href={`/project/${activeProject.id}#agreements`}>Contracts</a>
                             <a class="da-tab" href={`/project/${activeProject.id}#invoices`}>Invoices</a>
@@ -912,6 +918,7 @@
     .da-tab { padding: 0.4375rem 0; font-size: var(--text-md); font-weight: 500; color: var(--ink-3); text-decoration: none; }
     a.da-tab:hover { color: var(--ink); }
     .da-tab.active { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--accent); margin-bottom: -1px; }
+    .da-tab-scope { padding: 0.4375rem 0 0.4375rem 1.375rem; font-size: var(--text-md); font-weight: 600; color: var(--ink-3); border-left: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
     .da-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.875rem; }
     .da-stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1.125rem; }
     .da-stat strong { display: block; font-size: var(--text-2xl); letter-spacing: -0.02em; color: var(--ink); }
