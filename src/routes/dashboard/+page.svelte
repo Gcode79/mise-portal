@@ -327,6 +327,7 @@
         <AppSidebar
             active="dashboard"
             projectId={activeProject?.id}
+            projectName={activeProject?.project_name ?? null}
             studioName={userProfile?.studio_name || 'Mise Portal'}
             logoUrl={data.studioLogoUrl}
             cardSubline={user?.email ?? ''}

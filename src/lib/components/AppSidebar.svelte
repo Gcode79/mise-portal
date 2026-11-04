@@ -17,6 +17,7 @@
 	 *   cardSubline?: string,
 	 *   foundingLabel?: string | null,
 	 *   projectId?: string | null,
+	 *   projectName?: string | null,
 	 *   searchValue?: string,
 	 *   onSearch?: ((term: string) => void) | null
 	 * }}
@@ -28,6 +29,7 @@
 		cardSubline = 'Studio',
 		foundingLabel = null,
 		projectId = null,
+		projectName = null,
 		searchValue = '',
 		onSearch = null
 	} = $props();
@@ -92,14 +94,25 @@
 	);
 
 	const projectHref = $derived(projectId ? `/project/${projectId}` : '/dashboard');
-	const nav = $derived([
-		{ key: 'dashboard', label: 'Dashboard', href: '/dashboard', d: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
-		{ key: 'projects', label: 'Projects', href: '/dashboard', d: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z' },
-		{ key: 'messages', label: 'Messages', href: projectId ? `${projectHref}#messages` : '/dashboard', d: 'M8 12h8m-8 4h5M21 12a9 9 0 11-4.5-7.8L21 3l-1.2 4.3c.8 1.4 1.2 3 1.2 4.7z' },
-		{ key: 'contracts', label: 'Contracts', href: projectId ? `${projectHref}#agreements` : '/dashboard', d: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
-		{ key: 'invoices', label: 'Invoices', href: projectId ? `${projectHref}#invoices` : '/dashboard', d: 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2z' },
-		{ key: 'vault', label: 'Vault', href: projectId ? `${projectHref}#vault` : '/dashboard', d: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z' },
-		{ key: 'portal', label: 'Client Portal', href: projectHref, d: 'M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 015-3.87m3-1.13a4 4 0 10-4-4m4 4a4 4 0 01-4-4m4 4v.01' }
+	/* F2 scope correction (2026-11-03): studio-wide destinations and
+	   selected-project tools are SEPARATE groups. Dashboard is the one
+	   studio-wide entry (the old duplicate 'Projects' item pointed at
+	   the same /dashboard). The project tools render ONLY when a
+	   project is selected, under a header link that NAMES it, and
+	   their hrefs never fall back to /dashboard — where they read as
+	   global views. No aggregate Messages / Contracts / Invoices /
+	   Vault pages exist; the sidebar does not fake them. The old
+	   'Client Portal' item was the project page itself under a
+	   client's name; the group header (the project's name, linking
+	   to the project) carries that destination now. */
+	const studioNav = $derived([
+		{ key: 'dashboard', label: 'Dashboard', href: '/dashboard', d: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' }
+	]);
+	const projectNav = $derived([
+		{ key: 'messages', label: 'Messages', href: `${projectHref}#messages`, d: 'M8 12h8m-8 4h5M21 12a9 9 0 11-4.5-7.8L21 3l-1.2 4.3c.8 1.4 1.2 3 1.2 4.7z' },
+		{ key: 'contracts', label: 'Contracts', href: `${projectHref}#agreements`, d: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
+		{ key: 'invoices', label: 'Invoices', href: `${projectHref}#invoices`, d: 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2z' },
+		{ key: 'vault', label: 'Vault', href: `${projectHref}#vault`, d: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z' }
 	]);
 </script>
 
@@ -142,12 +155,22 @@
 	</form>
 
 	<nav class="sb-nav">
-		{#each nav as item}
+		{#each studioNav as item}
 			<a href={item.href} class="sb-item" class:active={active === item.key} aria-current={active === item.key ? 'page' : undefined} onclick={closeDrawer}>
 				<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={item.d} /></svg>
 				{item.label}
 			</a>
 		{/each}
+
+		{#if projectId}
+			<a href={projectHref} class="sb-label sb-proj" class:active={active === 'projects'} aria-current={active === 'projects' ? 'page' : undefined} onclick={closeDrawer}>{projectName ?? 'Current project'}</a>
+			{#each projectNav as item}
+				<a href={item.href} class="sb-item" class:active={active === item.key} aria-current={active === item.key ? 'page' : undefined} onclick={closeDrawer}>
+					<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={item.d} /></svg>
+					{item.label}
+				</a>
+			{/each}
+		{/if}
 
 		<p class="sb-label">Studio</p>
 
@@ -352,6 +375,20 @@
 	.sb-sub { padding-left: 2.5rem; font-size: var(--text-sm); }
 	.sb-chev { margin-left: auto; font-size: var(--text-2xs); color: var(--ink-4); transition: transform 0.38s var(--ease-cinema); }
 	.sb-chev.open { transform: rotate(90deg); }
+	a.sb-proj {
+		display: block;
+		text-decoration: none;
+		color: var(--ink-3);
+		font-size: var(--text-xs);
+		font-weight: 600;
+		letter-spacing: 0.02em;
+		text-transform: none;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	a.sb-proj:hover { color: var(--ink); }
+	a.sb-proj.active { color: var(--accent); }
 	.sb-label {
 		font-size: var(--text-2xs);
 		font-weight: 700;
