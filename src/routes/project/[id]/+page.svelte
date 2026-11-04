@@ -1027,6 +1027,7 @@
 			cardSubline={data.project.project_name ?? 'Studio'}
 			foundingLabel={brand.foundingLabel}
 			projectId={data.project.id}
+			projectName={data.project.project_name ?? null}
 		/>
 	{/if}
 

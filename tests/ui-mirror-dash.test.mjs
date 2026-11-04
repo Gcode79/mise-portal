@@ -56,10 +56,10 @@ describe('NEW-1 — the sidebar has real destinations', () => {
 	it('the dashboard hands the sidebar its featured project', () => {
 		assert.match(dash, /<AppSidebar\s+active="dashboard"\s+projectId=\{activeProject\?\.id\}/);
 	});
-	it('with a project context, items deep-link its panels; Client Portal is the project', () => {
-		assert.match(sidebar, /label: 'Messages', href: projectId \? `\$\{projectHref\}#messages` : '\/dashboard'/);
-		assert.match(sidebar, /label: 'Contracts', href: projectId \? `\$\{projectHref\}#agreements` : '\/dashboard'/);
-		assert.match(sidebar, /label: 'Client Portal', href: projectHref/);
+	it('with a project context, items deep-link its panels (pin amended 2026-11-03, F2 scope correction: no /dashboard fallback; the project group header carries the project destination)', () => {
+		assert.match(sidebar, /label: 'Messages', href: `\$\{projectHref\}#messages`/);
+		assert.match(sidebar, /label: 'Contracts', href: `\$\{projectHref\}#agreements`/);
+		assert.doesNotMatch(sidebar, /label: 'Client Portal'/);
 	});
 });
 
