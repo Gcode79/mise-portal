@@ -105,9 +105,20 @@ describe('the guard wiring', () => {
 	it('hooks refuses mutations under a live session with the exact B1 string, Enter/Exit exempt', () => {
 		const hooks = read('../src/hooks.server.js');
 		assert.match(hooks, /SUPPORT_VIEW_BLOCK_REASON/);
-		assert.match(hooks, /event\.request\.method !== 'GET'/);
-		assert.match(hooks, /k === '\/enterSupportView' \|\| k === '\/exitSupportView'/);
-		assert.match(hooks, /from\('support_sessions'\)/);
+		// Updated 2026-11-04 (audit remediation): the decision moved
+		// into supportAccess.js as a dependency-injected function and
+		// the hook delegates to it and returns its refusal before
+		// downstream handling — this pin previously required the
+		// predicate and the session query to sit inline in the hook,
+		// which is the arrangement the review replaced with executable
+		// hook-level tests (tests/support-view-action.test.mjs invokes
+		// the actual hook through its createHandle factory).
+		assert.match(hooks, /evaluateSupportViewMutationBlock\(/);
+		assert.match(hooks, /if \(supportBlock\) return supportBlock;/);
+		const access = read('../src/lib/supportAccess.js');
+		assert.match(access, /name === 'enterSupportView' \|\| name === 'exitSupportView'/);
+		assert.match(access, /from\('support_sessions'\)/);
+		assert.match(access, /status: 403/);
 	});
 	it('project page: gate renders no data, banner carries the ruled text, actions exist', () => {
 		const server = read('../src/routes/project/[id]/+page.server.js');

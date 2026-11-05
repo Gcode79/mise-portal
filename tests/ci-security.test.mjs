@@ -58,11 +58,22 @@ describe('CI security job — secret scanning (2026-10-31)', () => {
 		assert.match(readme, /git config core\.hooksPath \.githooks/, 'the setup note carries the one-time hooksPath step');
 	});
 
-	it('npm audit is report-only: captured under || true, counts surfaced, never a failure', () => {
-		assert.match(security, /npm audit --json > \/tmp\/audit\.json \|\| true/);
+	it('npm audit is report-only: exit status preserved for the strict classifier, never a failure', () => {
+		// Updated 2026-11-04 (audit remediation): this pin previously
+		// required the `|| true` capture — the exact mechanism the audit
+		// found defective, because it discarded the exit status while
+		// the inline summariser defaulted missing counts to zero. The
+		// workflow now preserves the status and hands the raw JSON to
+		// scripts/npm-audit-status.mjs, which classifies anything
+		// incomplete or inconsistent as UNAVAILABLE — never CLEAN — and
+		// still cannot fail the build (report-only policy unchanged).
+		assert.match(security, /npm audit --json > \/tmp\/audit\.json \|\| audit_status=\$\?/);
+		assert.match(security, /node scripts\/npm-audit-status\.mjs \/tmp\/audit\.json "\$audit_status"/);
 		assert.match(security, /report-only/);
-		assert.match(security, /v\.critical/);
-		assert.match(security, /v\.high/);
+		const classifier = readFileSync(new URL('../scripts/npm-audit-status.mjs', import.meta.url), 'utf8');
+		assert.match(classifier, /UNAVAILABLE/);
+		assert.match(classifier, /critical/);
+		assert.match(classifier, /high/);
 	});
 
 	it('the allowlist file extends the default ruleset and dates every exception', () => {
