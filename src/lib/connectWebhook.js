@@ -2,11 +2,15 @@
 //
 // Pure decision logic for the Connect webhook's checkout.session.completed
 // handler. No I/O, no Stripe, no Supabase — fully unit-testable.
+// (isFeeRacePayment is imported from billing.js: also pure, and the
+// single source for the fee-race shape the RPC's waiver checks.)
 //
 // The route (+server.js) verifies the signature, loads the invoice, and does
 // the database work; this module decides what a VERIFIED payload means:
 // apply the payment, treat it as an already-handled no-op, or deliberately
 // ignore it (logged, answered 200, nothing claimed).
+
+import { isFeeRacePayment } from './billing.js';
 
 /**
  * @typedef {object} CheckoutSessionLike
@@ -28,6 +32,7 @@
  * @property {string} project_id
  * @property {string} status
  * @property {number} amount_cents
+ * @property {number | null | undefined} [late_fee_cents]
  * @property {string | null | undefined} [stripe_connected_account_id]
  * @property {string | null | undefined} [milestone_id]
  */
@@ -70,7 +75,19 @@ export function classifyCheckoutEvent({ session, eventAccount, invoice }) {
 	}
 
 	// The paid amount must equal the invoice. No underpay-into-release.
-	if (session.amount_total !== invoice.amount_cents) {
+	// ONE exception, the exact fee-race shape (W1): the dunning sweep
+	// added a late fee after the session was quoted, so the client
+	// paid the pre-fee total. That event must APPLY — the payment RPC
+	// waives the fee inside its own transaction (migration 066).
+	// Anything else that is not the exact shape still ignores.
+	if (
+		session.amount_total !== invoice.amount_cents &&
+		!isFeeRacePayment({
+			paidCents: session.amount_total,
+			amountCents: invoice.amount_cents,
+			lateFeeCents: invoice.late_fee_cents ?? 0
+		})
+	) {
 		return { action: 'ignore', reason: 'amount mismatch' };
 	}
 
@@ -125,7 +142,15 @@ export function classifyPaymentIntentEvent({ paymentIntent, eventAccount, invoic
 	}
 
 	// The received amount must equal the invoice. No underpay-into-release.
-	if (paymentIntent.amount_received !== invoice.amount_cents) {
+	// The exact fee-race shape applies instead (see classifyCheckoutEvent).
+	if (
+		paymentIntent.amount_received !== invoice.amount_cents &&
+		!isFeeRacePayment({
+			paidCents: paymentIntent.amount_received,
+			amountCents: invoice.amount_cents,
+			lateFeeCents: invoice.late_fee_cents ?? 0
+		})
+	) {
 		return { action: 'ignore', reason: 'amount mismatch' };
 	}
 

@@ -637,3 +637,105 @@ export async function notifyOwnerRefundUnprocessed({ project, invoice, refundedC
 		console.error('owner refund-unprocessed email failed:', err);
 	}
 }
+
+/** @type {Record<string, string>} */
+const REFUND_NOTICE_COPY = {
+	nonpaying_charge:
+		'The refund was applied in Stripe to a charge that did NOT pay this invoice — for example, a duplicate charge. The invoice stays paid and its files stay released. No action is needed unless the charge that actually paid the invoice is also refunded.',
+	unmatched_legacy:
+		'This invoice predates payment-intent recording, so the refund could not be matched to the charge that paid it. The invoice is unchanged. Please reconcile manually in Stripe.',
+	soft_state:
+		'The refund moved money in Stripe, but the invoice is in a state that cannot transition to refunded, so nothing was changed automatically. Please reconcile manually in Stripe.'
+};
+
+/**
+ * Owner alert for the migration-065 refund notices: the RPC recorded
+ * the paper trail and changed no state; the owner hears about every
+ * case where refund money moved but did not apply to the invoice.
+ * @param {{ project: any, invoice: any, refundedCents: number, notice: string }} args
+ */
+export async function notifyOwnerRefundAttention({ project, invoice, refundedCents, notice }) {
+	const admin = getAdminClient();
+	const { studioName, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	if (!ownerEmail) return;
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const refunded = (refundedCents / 100).toFixed(2);
+	const detail = REFUND_NOTICE_COPY[notice] ?? REFUND_NOTICE_COPY.soft_state;
+	const subject = `Refund needs review — $${refunded} — ${project.project_name}`;
+	const body =
+		`A refund of $${refunded} was detected on the $${amount} invoice for ${project.project_name} (${project.client_email || 'your client'}), and it was NOT applied to the invoice.\n\n` +
+		`${detail}\n\n` +
+		`The full record is in the project's activity feed.\n\n` +
+		`Review it in your dashboard:\n` +
+		`${portalBaseUrl()}/dashboard/${project.id}\n\n` +
+		`— ${studioName} via Mise`;
+	try {
+		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
+	} catch (err) {
+		console.error('owner refund-attention email failed:', err);
+	}
+}
+
+/** @type {Record<string, string>} */
+const DISPUTE_NOTICE_COPY = {
+	nonpaying_charge:
+		'The dispute was filed on a charge that did NOT pay this invoice — for example, a duplicate charge. The invoice is unchanged and its files stay released. No action is needed on this invoice; respond to the dispute itself in Stripe.',
+	unmatched_legacy:
+		'This invoice predates payment-intent recording, so the dispute could not be matched to the charge that paid it. The invoice is unchanged. Please reconcile manually in Stripe.',
+	soft_state:
+		'The dispute concerns an invoice in a state that cannot transition, so nothing was changed automatically. Please reconcile manually in Stripe.'
+};
+
+/**
+ * Owner alert for the migration-065 dispute notices (same contract
+ * as notifyOwnerRefundAttention, for disputes).
+ * @param {{ project: any, invoice: any, outcome: string, notice: string }} args
+ */
+export async function notifyOwnerDisputeAttention({ project, invoice, outcome, notice }) {
+	const admin = getAdminClient();
+	const { studioName, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	if (!ownerEmail) return;
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const detail = DISPUTE_NOTICE_COPY[notice] ?? DISPUTE_NOTICE_COPY.soft_state;
+	const subject = `Dispute needs review — $${amount} — ${project.project_name}`;
+	const body =
+		`A payment dispute (${outcome}) was detected on the $${amount} invoice for ${project.project_name} (${project.client_email || 'your client'}), and it was NOT applied to the invoice.\n\n` +
+		`${detail}\n\n` +
+		`The full record is in the project's activity feed.\n\n` +
+		`Review it in your dashboard:\n` +
+		`${portalBaseUrl()}/dashboard/${project.id}\n\n` +
+		`— ${studioName} via Mise`;
+	try {
+		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
+	} catch (err) {
+		console.error('owner dispute-attention email failed:', err);
+	}
+}
+
+/**
+ * Owner alert for W4: a payment was captured in Stripe but the
+ * webhook ignored the event (amount / account / milestone
+ * mismatch, or an invoice that is not payable). Sent once per
+ * event — the handler's namespaced claim is the send-once gate.
+ * @param {{ project: any, invoice: any, reason: string, amountCents: number }} args
+ */
+export async function notifyOwnerIgnoredPayment({ project, invoice, reason, amountCents }) {
+	const admin = getAdminClient();
+	const { studioName, ownerEmail } = await agencyBrand(admin, project.agency_id);
+	if (!ownerEmail) return;
+	const amount = (invoice.amount_cents / 100).toFixed(2);
+	const captured = ((amountCents ?? invoice.amount_cents) / 100).toFixed(2);
+	const subject = `ACTION NEEDED: payment captured but not applied — $${captured} — ${project.project_name}`;
+	const body =
+		`A payment of $${captured} was captured in Stripe for the $${amount} invoice on ${project.project_name} (${project.client_email || 'your client'}), but it was NOT applied to the invoice (${reason}).\n\n` +
+		`Right now the invoice is unchanged and no files were released, even though the client's money moved. Please review in Stripe — the usual causes are a late fee added after checkout was quoted, a payment against the wrong invoice, or a duplicate charge that should be refunded.\n\n` +
+		`The full record is in the project's activity feed.\n\n` +
+		`Review it in your dashboard:\n` +
+		`${portalBaseUrl()}/dashboard/${project.id}\n\n` +
+		`— ${studioName} via Mise`;
+	try {
+		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
+	} catch (err) {
+		console.error('owner ignored-payment email failed:', err);
+	}
+}

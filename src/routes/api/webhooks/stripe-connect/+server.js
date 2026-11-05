@@ -36,8 +36,7 @@ import { getProjectInvoice, countReleasableFiles } from '$lib/invoices.js';
 import { classifyCheckoutEvent, classifyAsyncPaymentEvent, classifyPaymentIntentEvent } from '$lib/connectWebhook.js';
 import { claimStripeEvent } from '$lib/stripeWebhook.js';
 import { eventPayerEmail, payerEmailFromStripeObject } from '$lib/moneyRecipients.js';
-import { isFeeRacePayment } from '$lib/billing.js';
-import { notifyClient, sendPaymentReceipt, notifyOwnerPayment, notifyOwnerPaymentFailed, notifyClientPaymentFailed, notifyOwnerDuplicatePayment, notifyOwnerVoidPayment, notifyClientVoidPayment, notifyClientDuplicatePayment, notifyOwnerInvoiceRefunded, notifyClientInvoiceRefunded, notifyOwnerPartialRefund, notifyOwnerDisputeCreated, notifyClientDisputeCreated, notifyOwnerDisputeWon, notifyOwnerDisputeLost, notifyOwnerRefundUnprocessed } from '$lib/vaultRelease.js';
+import { notifyClient, sendPaymentReceipt, notifyOwnerPayment, notifyOwnerPaymentFailed, notifyClientPaymentFailed, notifyOwnerDuplicatePayment, notifyOwnerVoidPayment, notifyClientVoidPayment, notifyClientDuplicatePayment, notifyOwnerInvoiceRefunded, notifyClientInvoiceRefunded, notifyOwnerPartialRefund, notifyOwnerDisputeCreated, notifyClientDisputeCreated, notifyOwnerDisputeWon, notifyOwnerDisputeLost, notifyOwnerRefundUnprocessed, notifyOwnerRefundAttention, notifyOwnerDisputeAttention, notifyOwnerIgnoredPayment } from '$lib/vaultRelease.js';
 
 /** Deliberately ignored event: log loudly, answer 200, claim nothing.
  * @param {string} reason
@@ -116,6 +115,49 @@ export const POST = async ({ request }) => {
 			}
 		};
 
+		// Money was captured in Stripe but the event is being ignored
+		// (W4): never just a log line. A namespaced send-once claim —
+		// `ignored-money:<event id>`, the `dunning-email:` pattern —
+		// makes the first delivery write the paper trail and alert the
+		// owner, and redeliveries repeat neither. The RAW event ID is
+		// never claimed, so the event stays processable if the
+		// underlying condition is fixed later.
+		/**
+		 * @param {string} projectId
+		 * @param {any} invoice
+		 * @param {string} reason
+		 * @param {number | null | undefined} amountCents
+		 */
+		const alertIgnoredMoney = async (projectId, invoice, reason, amountCents) => {
+			try {
+				const { error: claimError } = await admin
+					.from('processed_stripe_events')
+					.insert({ event_id: `ignored-money:${event.id}`, type: event.type });
+				if (claimError) {
+					if (claimError.code !== '23505') {
+						console.error('connect webhook: ignored-money claim failed:', claimError);
+					}
+					return; // Already alerted on an earlier delivery.
+				}
+				const { data: project } = await admin
+					.from('projects')
+					.select('*')
+					.eq('id', projectId)
+					.maybeSingle();
+				if (!project) return;
+				await admin.from('project_activities').insert({
+					project_id: projectId,
+					action_type: 'ignored_payment',
+					description:
+						`Payment of $${(((amountCents ?? invoice.amount_cents) ?? 0) / 100).toFixed(2)} was captured in Stripe but NOT applied to this invoice (${reason}). ` +
+						`The invoice is unchanged and no files were released. Review in Stripe.`
+				});
+				await notifyOwnerIgnoredPayment({ project, invoice, reason, amountCents: amountCents ?? invoice.amount_cents });
+			} catch (alertErr) {
+				console.error('connect webhook: ignored-money alert failed:', alertErr);
+			}
+		};
+
 		// Shared payment application: project fetch, atomic RPC
 		// (claim + mark-paid + release + activity in one transaction),
 		// then the post-commit email suite. Used by
@@ -135,46 +177,12 @@ export const POST = async ({ request }) => {
 				return;
 			}
 
-			// Fee-race reconciliation: the dunning sweep may have applied the late fee
-			// AFTER this Checkout Session was created but BEFORE the client
-			// completed it. The session is the quote the client agreed to — honor
-			// it by waiving the fee, then let the RPC apply the payment normally.
-			// Without this, the RPC's amount-mismatch guard would 5xx-loop on a
-			// payment that already moved money. `invoice` is a pre-webhook
-			// snapshot, so re-read the live row for the shape check.
-			// Idempotent: a retry finds late_fee_cents = 0 and skips the waive.
-			{
-				const { data: live } = await admin
-					.from('invoices')
-					.select('amount_cents, late_fee_cents')
-					.eq('id', invoiceId)
-					.maybeSingle();
-				if (
-					isFeeRacePayment({
-						paidCents: amountCents,
-						amountCents: live?.amount_cents,
-						lateFeeCents: live?.late_fee_cents
-					})
-				) {
-					const { data: waived } = await admin
-						.from('invoices')
-						.update({ late_fee_cents: 0, amount_cents: amountCents })
-						.eq('id', invoiceId)
-						.eq('late_fee_cents', live.late_fee_cents)
-						.in('status', ['sent', 'overdue'])
-						.select('id');
-					if (waived && waived.length > 0) {
-						await admin.from('project_activities').insert({
-							project_id: projectId,
-							action_type: 'late_fee_waived',
-							description:
-								`Late fee of $${(live.late_fee_cents / 100).toFixed(2)} waived — the client ` +
-								`completed checkout for the pre-fee amount before the fee landed. ` +
-								`Invoice paid in full at $${((amountCents ?? 0) / 100).toFixed(2)}.`
-						});
-					}
-				}
-			}
+			// Fee-race reconciliation lives INSIDE the RPC (migration
+			// 066): when the locked invoice row shows the exact fee-race
+			// shape, apply_invoice_payment waives the fee in the same
+			// transaction as the payment. (The pre-066 handler attempted
+			// the waiver here as a separate non-atomic update, and the
+			// classifiers dropped the payment before it could run — W1.)
 
 			// Atomic: claim + mark-paid + release + activity in one transaction.
 			// A throw here returns 5xx and Stripe retries; the claim rolls
@@ -319,6 +327,18 @@ export const POST = async ({ request }) => {
 				if (decision.action === 'ignore') {
 					if (invoice?.status === 'void') {
 						await alertVoidPayment(/** @type {string} */ (projectId), invoice, eventPayerEmail(event));
+					} else if (
+						invoice &&
+						(session.payment_status === 'paid' ||
+							event.type === 'checkout.session.async_payment_succeeded')
+					) {
+						// Captured money, not applied (W4): record + alert, once.
+						await alertIgnoredMoney(
+							/** @type {string} */ (projectId),
+							invoice,
+							decision.reason,
+							session.amount_total
+						);
 					} else {
 						ignore(decision.reason, event.id);
 					}
@@ -511,6 +531,9 @@ export const POST = async ({ request }) => {
 				if (decision.action === 'ignore') {
 					if (invoice?.status === 'void') {
 						await alertVoidPayment(projectId, invoice, eventPayerEmail(event));
+					} else if (invoice && pi.status === 'succeeded') {
+						// Captured money, not applied (W4): record + alert, once.
+						await alertIgnoredMoney(projectId, invoice, decision.reason, pi.amount_received);
 					} else {
 						ignore(decision.reason, event.id);
 					}
@@ -584,7 +607,10 @@ export const POST = async ({ request }) => {
 						p_invoice_id: invoiceId,
 						p_project_id: invoice.project_id,
 						p_amount_refunded_cents: amountRefunded,
-						p_amount_total_cents: amountTotal
+						p_amount_total_cents: amountTotal,
+						// W2: the RPC binds the refund to the charge that
+						// actually paid the invoice (migration 065).
+						p_payment_intent_id: chargePiId
 					});
 					if (error) throw error;
 					const row = data?.[0];
@@ -598,7 +624,23 @@ export const POST = async ({ request }) => {
 						.eq('id', invoice.project_id)
 						.maybeSingle();
 					if (!project) break;
-					if (row.transitioned) {
+					if (row.notice) {
+						// 065 recorded the paper trail and changed nothing:
+						// the refund hit a charge that did not pay this
+						// invoice, the invoice predates PI recording, or
+						// its state cannot transition. The owner hears
+						// about every one of these — money moved.
+						try {
+							await notifyOwnerRefundAttention({
+								project,
+								invoice,
+								refundedCents: amountRefunded,
+								notice: row.notice
+							});
+						} catch (err) {
+							console.error('connect webhook: refund-attention email failed:', err);
+						}
+					} else if (row.transitioned) {
 						try {
 							await notifyOwnerInvoiceRefunded({
 								project,
@@ -678,13 +720,14 @@ export const POST = async ({ request }) => {
 				let projectId = null;
 				let disputePayerEmail = null;
 				let disputeLookupFailed = false;
+				let disputePiId = null;
 				try {
 					const chargeId =
 						typeof dispute.charge === 'string' ? dispute.charge : (dispute.charge?.id ?? null);
 					if (chargeId) {
 						const charge = await stripe.charges.retrieve(chargeId);
 						disputePayerEmail = payerEmailFromStripeObject(charge);
-						const disputePiId =
+						disputePiId =
 							typeof charge.payment_intent === 'string'
 								? charge.payment_intent
 								: (charge.payment_intent?.id ?? null);
@@ -719,12 +762,39 @@ export const POST = async ({ request }) => {
 						p_event_type: event.type,
 						p_invoice_id: invoiceId,
 						p_project_id: invoice.project_id,
-						p_dispute_outcome: outcome
+						p_dispute_outcome: outcome,
+						// W2: the RPC binds the dispute to the charge that
+						// actually paid the invoice (migration 065).
+						p_payment_intent_id: disputePiId
 					});
 					if (error) throw error;
 					const row = data?.[0];
 					if (!row?.claimed) {
 						console.log(`connect webhook: duplicate event ${event.id} — already handled`);
+						break;
+					}
+					if (row.notice) {
+						// 065 recorded the paper trail and changed nothing
+						// (non-paying charge, legacy invoice, or a state
+						// that cannot transition). Alert the owner — a
+						// dispute means money is contested or pulled.
+						const { data: noticeProject } = await admin
+							.from('projects')
+							.select('*')
+							.eq('id', invoice.project_id)
+							.maybeSingle();
+						if (noticeProject) {
+							try {
+								await notifyOwnerDisputeAttention({
+									project: noticeProject,
+									invoice,
+									outcome,
+									notice: row.notice
+								});
+							} catch (err) {
+								console.error('connect webhook: dispute-attention email failed:', err);
+							}
+						}
 						break;
 					}
 					if (!row.transitioned) {
