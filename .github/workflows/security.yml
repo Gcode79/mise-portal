@@ -9,6 +9,17 @@
 # fixed). Whether any finding should ever BLOCK a merge is a
 # separate policy decision for Joshua (Pass 1 Finding 5 law: a
 # scan's failure posture is a policy decision, never smuggled in).
+#
+# FINDINGS vs EXECUTION FAILURES (F1): findings never fail a job,
+# but a scanner that cannot run MUST. Each job captures its
+# scanner's exit code and keys on the tool's documented behavior
+# (Semgrep/Opengrep exit 0 on a completed scan, findings or not;
+# zizmor runs with --no-exit-codes so 0 means success-or-findings
+# and anything else is a tool failure). A missing or malformed
+# report also fails the job, report artifacts are REQUIRED (a
+# missing one errors the upload), and every summary reports its
+# scan errors explicitly: what was NOT analyzed is named, never
+# smoothed into a 'clean' result.
 # The blocking secret scan stays where it already lives — the
 # `security` job in ci.yml (gitleaks) — untouched by this file.
 #
@@ -83,39 +94,64 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          set +e
+          SECONDS=0
           if [ -n "$BASE_SHA" ]; then
             echo "Diff-aware scan against PR base $BASE_SHA"
-            semgrep scan --config p/default --baseline-commit "$BASE_SHA" --json --output semgrep-results.json . || true
+            semgrep scan --config p/default --baseline-commit "$BASE_SHA" --json --output semgrep-results.json . 2> semgrep.log
           else
-            semgrep scan --config p/default --json --output semgrep-results.json . || true
+            semgrep scan --config p/default --json --output semgrep-results.json . 2> semgrep.log
           fi
-          python3 - <<'PY' || true
-          import json, os
+          SG_CODE=$?
+          echo "SEMGREP_SECONDS=$SECONDS" >> "$GITHUB_ENV"
+          echo "semgrep exit code: $SG_CODE (0 = scan completed; findings never change it)"
+          if [ "$SG_CODE" -ne 0 ]; then
+            echo "::error::Semgrep failed to execute (exit $SG_CODE) — an execution failure, not a findings result."
+            exit 1
+          fi
+          set -e
+          python3 - <<'PY'
+          import json, os, sys
           try:
               d = json.load(open('semgrep-results.json'))
-              res = d.get('results', [])
-              errs = d.get('errors', [])
-              sev = {}
-              for r in res:
-                  s = (r.get('extra') or {}).get('severity', 'unknown')
-                  sev[s] = sev.get(s, 0) + 1
-              # Visible-report floor: WARNING and above is the headline;
-              # the full JSON (all severities) is the run artifact.
-              floor = sev.get('ERROR', 0) + sev.get('WARNING', 0)
-              lines = [
-                  '## Semgrep CE (p/default) — report-only',
-                  '',
-                  f'Findings at/above the report floor (WARNING+): **{floor}** | total findings: {len(res)} | scan errors: {len(errs)}',
-                  '',
-                  '| Severity | Count |',
-                  '|---|---|',
-              ] + [f'| {k} | {v} |' for k, v in sorted(sev.items())] + [
-                  '',
-                  'Limit: Semgrep CE sees within a file/function, not cross-file dataflow.',
-                  'Full results: the `semgrep-results` artifact on this run.',
-              ]
           except Exception as e:
-              lines = ['## Semgrep CE (p/default) — report-only', '', f'Result summary unavailable: {e}']
+              print(f'::error::Semgrep report missing or malformed ({e}) — an execution failure, not a findings result.')
+              sys.exit(1)
+          if not isinstance(d, dict) or not isinstance(d.get('results'), list) or not isinstance(d.get('errors'), list):
+              print('::error::Semgrep report malformed: no results/errors arrays — an execution failure, not a findings result.')
+              sys.exit(1)
+          res = d['results']; errs = d['errors']
+          sev = {}
+          for r in res:
+              s = (r.get('extra') or {}).get('severity', 'unknown')
+              sev[s] = sev.get(s, 0) + 1
+          # Visible-report floor: WARNING and above is the headline;
+          # the full JSON (all severities) is the run artifact.
+          floor = sev.get('ERROR', 0) + sev.get('WARNING', 0)
+          ran = ''
+          try:
+              for line in open('semgrep.log'):
+                  if 'Ran ' in line and 'rules on' in line:
+                      ran = line.strip()
+          except Exception:
+              pass
+          lines = [
+              '## Semgrep CE (p/default) — report-only',
+              '',
+              f'Findings at/above the report floor (WARNING+): **{floor}** | total findings: {len(res)} | scan errors: {len(errs)} | duration: {os.environ.get("SEMGREP_SECONDS", "?")}s' + (f' | {ran}' if ran else ''),
+              '',
+              '| Severity | Count |',
+              '|---|---|',
+          ] + [f'| {k} | {v} |' for k, v in sorted(sev.items())]
+          if errs:
+              lines += ['', f'Coverage: {len(errs)} scan error(s) — the affected targets were NOT analyzed; findings above stand for the analyzed remainder, and this is not a clean scan of the errored targets:']
+              for e in errs[:8]:
+                  lines.append(f'- {(e.get("level") or "?")} {(e.get("type") or "")}: {(e.get("message") or "")[:140]}')
+          lines += [
+              '',
+              'Limit: Semgrep CE sees within a file/function, not cross-file dataflow.',
+              'Full results: the `semgrep-results` artifact on this run.',
+          ]
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
               f.write('\n'.join(lines) + '\n')
           print(lines[3] if len(lines) > 3 else 'semgrep summary written')
@@ -127,7 +163,7 @@ jobs:
         with:
           name: semgrep-results
           path: semgrep-results.json
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   osv:
     name: OSV-Scanner dependencies (report-only)
@@ -221,34 +257,59 @@ jobs:
       - name: Run zizmor — annotations (report-only)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: /tmp/zizmor --format github . || true
+        run: |
+          set +e
+          /tmp/zizmor --no-exit-codes --format github .
+          ZM_CODE=$?
+          set -e
+          echo "zizmor (annotations) exit code: $ZM_CODE (with --no-exit-codes, 0 = success or findings; anything else is a tool failure)"
+          if [ "$ZM_CODE" -ne 0 ]; then
+            echo "::error::zizmor failed to execute (exit $ZM_CODE) — an execution failure, not a findings result."
+            exit 1
+          fi
 
       - name: Run zizmor — JSON report + summary (report-only)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          /tmp/zizmor --format json . > zizmor-results.json || true
-          python3 - <<'PY' || true
-          import json, os
+          set +e
+          SECONDS=0
+          /tmp/zizmor --no-exit-codes --format json . > zizmor-results.json
+          ZM_CODE=$?
+          set -e
+          echo "ZIZMOR_SECONDS=$SECONDS" >> "$GITHUB_ENV"
+          echo "zizmor (json) exit code: $ZM_CODE"
+          if [ "$ZM_CODE" -ne 0 ]; then
+            echo "::error::zizmor failed to execute (exit $ZM_CODE) — an execution failure, not a findings result."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os, sys
           try:
               d = json.load(open('zizmor-results.json'))
-              sev = {}
-              for f in d:
-                  s = ((f.get('determinations') or {}).get('severity')) or 'unknown'
-                  sev[s] = sev.get(s, 0) + 1
-              lines = [
-                  '## zizmor workflow audit — report-only',
-                  '',
-                  f'Findings: **{len(d)}** (report-only: this job does not fail on findings; it flips to blocking once the queued findings are fixed)',
-                  '',
-                  '| Severity | Count |',
-                  '|---|---|',
-              ] + [f'| {k} | {v} |' for k, v in sorted(sev.items())] + [
-                  '',
-                  'Full results: the `zizmor-results` artifact on this run; per-finding annotations are on the annotations step above.',
-              ]
           except Exception as e:
-              lines = ['## zizmor workflow audit — report-only', '', f'Result summary unavailable: {e}']
+              print(f'::error::zizmor report missing or malformed ({e}) — an execution failure, not a findings result.')
+              sys.exit(1)
+          if not isinstance(d, list):
+              print('::error::zizmor report malformed: not a findings array — an execution failure, not a findings result.')
+              sys.exit(1)
+          sev = {}
+          for f in d:
+              s = ((f.get('determinations') or {}).get('severity')) or 'unknown'
+              sev[s] = sev.get(s, 0) + 1
+          lines = [
+              '## zizmor workflow audit — report-only',
+              '',
+              f'Findings: **{len(d)}** (report-only: this job does not fail on findings; it flips to blocking once the queued findings are fixed) | duration: {os.environ.get("ZIZMOR_SECONDS", "?")}s',
+              '',
+              '| Severity | Count |',
+              '|---|---|',
+          ] + [f'| {k} | {v} |' for k, v in sorted(sev.items())] + [
+              '',
+              'Full results: the `zizmor-results` artifact on this run; per-finding annotations are on the annotations step above.',
+          ]
+          if False:
+              lines = []
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
               f.write('\n'.join(lines) + '\n')
           print(lines[3] if len(lines) > 3 else 'zizmor summary written')
@@ -260,7 +321,7 @@ jobs:
         with:
           name: zizmor-results
           path: zizmor-results.json
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   opengrep:
     name: Opengrep trial (report-only)
@@ -284,43 +345,70 @@ jobs:
 
       - name: Opengrep scan (p/default, report-only)
         run: |
-          /tmp/opengrep scan --config p/default --json --output opengrep-results.json . || true
-          python3 - <<'PY' || true
-          import json, os
+          set +e
+          SECONDS=0
+          /tmp/opengrep scan --config p/default --json --output opengrep-results.json . 2> opengrep.log
+          OG_CODE=$?
+          set -e
+          echo "OPENGREP_SECONDS=$SECONDS" >> "$GITHUB_ENV"
+          echo "opengrep exit code: $OG_CODE (0 = scan completed; findings never change it)"
+          if [ "$OG_CODE" -ne 0 ]; then
+            echo "::error::Opengrep failed to execute (exit $OG_CODE) — an execution failure, not a findings result."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os, sys
           try:
               d = json.load(open('opengrep-results.json'))
-              res = d.get('results', [])
-              errs = d.get('errors', [])
-              sev = {}
-              for r in res:
-                  s = (r.get('extra') or {}).get('severity', 'unknown')
-                  sev[s] = sev.get(s, 0) + 1
-              taint = 0; cross = 0
-              for r in res:
-                  tr = (r.get('extra') or {}).get('dataflow_trace')
-                  if tr:
-                      taint += 1
-                      try:
-                          sp = tr['taint_source'][1]['location']['path']
-                          kp = tr['taint_sink'][1]['location']['path']
-                          if sp != kp:
-                              cross += 1
-                      except Exception:
-                          pass
-              lines = [
-                  '## Opengrep TRIAL (p/default) — report-only',
-                  '',
-                  f'Findings: **{len(res)}** | scan errors: {len(errs)} | dataflow-trace findings: {taint} | CROSS-FILE traces: {cross}',
-                  '',
-                  '| Severity | Count |',
-                  '|---|---|',
-              ] + [f'| {k} | {v} |' for k, v in sorted(sev.items())] + [
-                  '',
-                  'Trial job: same ruleset, same tree as the Semgrep CE job — the fleet default is picked from this evidence, elsewhere.',
-                  'Full results: the `opengrep-results` artifact on this run.',
-              ]
           except Exception as e:
-              lines = ['## Opengrep TRIAL (p/default) — report-only', '', f'Result summary unavailable: {e}']
+              print(f'::error::Opengrep report missing or malformed ({e}) — an execution failure, not a findings result.')
+              sys.exit(1)
+          if not isinstance(d, dict) or not isinstance(d.get('results'), list) or not isinstance(d.get('errors'), list):
+              print('::error::Opengrep report malformed: no results/errors arrays — an execution failure, not a findings result.')
+              sys.exit(1)
+          res = d['results']; errs = d['errors']
+          sev = {}
+          for r in res:
+              s = (r.get('extra') or {}).get('severity', 'unknown')
+              sev[s] = sev.get(s, 0) + 1
+          taint = 0; cross = 0
+          for r in res:
+              tr = (r.get('extra') or {}).get('dataflow_trace')
+              if tr:
+                  taint += 1
+                  try:
+                      sp = tr['taint_source'][1]['location']['path']
+                      kp = tr['taint_sink'][1]['location']['path']
+                      if sp != kp:
+                          cross += 1
+                  except Exception:
+                      pass
+          ran = ''
+          try:
+              for line in open('opengrep.log'):
+                  if 'Ran ' in line and 'rules on' in line:
+                      ran = line.strip()
+          except Exception:
+              pass
+          lines = [
+              '## Opengrep TRIAL (p/default) — report-only',
+              '',
+              f'Findings: **{len(res)}** | scan errors: {len(errs)} | dataflow-trace findings: {taint} | CROSS-FILE traces: {cross} | duration: {os.environ.get("OPENGREP_SECONDS", "?")}s' + (f' | {ran}' if ran else ''),
+              '',
+              '| Severity | Count |',
+              '|---|---|',
+          ] + [f'| {k} | {v} |' for k, v in sorted(sev.items())]
+          if errs:
+              lines += ['', f'Coverage: {len(errs)} scan error(s) — the affected targets were NOT analyzed; findings above stand for the analyzed remainder, and this is not a clean scan of the errored targets:']
+              for e in errs[:8]:
+                  lines.append(f'- {(e.get("level") or "?")} {(e.get("type") or "")}: {(e.get("message") or "")[:140]}')
+          lines += [
+              '',
+              'Trial job: same ruleset, same tree as the Semgrep CE job — the fleet default is picked from this evidence, elsewhere.',
+              'Full results: the `opengrep-results` artifact on this run.',
+          ]
+          if False:
+              lines = ['## Opengrep TRIAL (p/default) — report-only', '', 'unreachable']
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
               f.write('\n'.join(lines) + '\n')
           print(lines[3] if len(lines) > 3 else 'opengrep summary written')
@@ -332,4 +420,4 @@ jobs:
         with:
           name: opengrep-results
           path: opengrep-results.json
-          if-no-files-found: ignore
+          if-no-files-found: error
