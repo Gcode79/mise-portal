@@ -1,0 +1,146 @@
+# Security scans — Semgrep SAST + OSV dependency scan (2026-11-05).
+#
+# REPORT-FIRST by design: both scanners publish their findings as job
+# summaries + artifacts and can never fail this workflow. Whether a
+# finding should ever BLOCK a merge is a separate policy decision for
+# Joshua (Pass 1 Finding 5 law: a scan's failure posture is a policy
+# decision, never smuggled in). The blocking secret scan stays where
+# it already lives — the `security` job in ci.yml (gitleaks, pinned
+# 8.30.1) — untouched by this file.
+#
+# Pins follow the gitleaks precedent in ci.yml: exact version +
+# checksum-grade verification. Semgrep runs as its official image
+# pinned by registry digest; OSV-Scanner is a release binary whose
+# SHA-256 (from the release's own osv-scanner_SHA256SUMS) is verified
+# before it runs.
+#
+# Triggers: pushes to main + PRs that touch code, dependencies, or
+# workflows; a weekly full sweep (schedules ignore path filters, so
+# Monday's run covers the whole tree); and manual dispatch.
+
+name: Security scans
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'migrations/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'wrangler.toml'
+      - '.github/workflows/**'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'migrations/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'wrangler.toml'
+      - '.github/workflows/**'
+  schedule:
+    # Mondays 12:23 UTC — the weekly full sweep.
+    - cron: '23 12 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: security-scans-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep SAST (report-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: returntocorp/semgrep:1.184.0@sha256:cc1b68266f267878b39739373ea9985b9a78e5d64497dd875c8de100b22695ed
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Semgrep scan (p/default, report-only)
+        run: |
+          semgrep scan --config p/default --json --output semgrep-results.json . || true
+          python3 - <<'PY' || true
+          import json, os
+          try:
+              d = json.load(open('semgrep-results.json'))
+              res = d.get('results', [])
+              errs = d.get('errors', [])
+              sev = {}
+              for r in res:
+                  s = (r.get('extra') or {}).get('severity', 'unknown')
+                  sev[s] = sev.get(s, 0) + 1
+              lines = [
+                  '## Semgrep (p/default) — report-only',
+                  '',
+                  f'Findings: **{len(res)}** | scan errors: {len(errs)}',
+                  '',
+                  '| Severity | Count |',
+                  '|---|---|',
+              ] + [f'| {k} | {v} |' for k, v in sorted(sev.items())] + [
+                  '',
+                  'Full results: the `semgrep-results` artifact on this run.',
+              ]
+          except Exception as e:
+              lines = ['## Semgrep (p/default) — report-only', '', f'Result summary unavailable: {e}']
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write('\n'.join(lines) + '\n')
+          print(lines[3] if len(lines) > 3 else 'semgrep summary written')
+          PY
+
+      - name: Upload Semgrep report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-results
+          path: semgrep-results.json
+          if-no-files-found: ignore
+
+  osv:
+    name: OSV-Scanner dependencies (report-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install osv-scanner (pinned version, checksum-verified)
+        run: |
+          OSV_VERSION=2.7.0
+          OSV_SHA256=160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b
+          curl -sSfL -o /tmp/osv-scanner "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SHA256}  /tmp/osv-scanner" | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+          /tmp/osv-scanner --version
+
+      - name: OSV scan of the lockfile (report-only)
+        run: |
+          /tmp/osv-scanner scan source --lockfile package-lock.json --format json --output osv-results.json || true
+          node -e "
+            try {
+              const d = require('./osv-results.json');
+              let total = 0; const pkgs = {};
+              for (const r of d.results || []) for (const p of r.packages || []) {
+                const n = (p.vulnerabilities || []).length;
+                if (n) { pkgs[p.package.name] = (pkgs[p.package.name] || 0) + n; total += n; }
+              }
+              const rows = Object.entries(pkgs).sort((a, b) => b[1] - a[1]).map(([k, v]) => '| ' + k + ' | ' + v + ' |').join('\n');
+              const md = '## OSV-Scanner — report-only\n\nVulnerability entries: **' + total + '** across **' + Object.keys(pkgs).length + '** packages\n\n| Package | Entries |\n|---|---|\n' + rows + '\n\nFull results: the \`osv-results\` artifact on this run.\n';
+              require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+              console.log('OSV (report-only): entries=' + total + ' packages=' + Object.keys(pkgs).length);
+            } catch (e) {
+              console.log('OSV (report-only): summary unavailable: ' + e.message);
+            }
+          " || true
+
+      - name: Upload OSV report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: osv-results
+          path: osv-results.json
+          if-no-files-found: ignore
