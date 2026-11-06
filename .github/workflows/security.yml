@@ -32,18 +32,22 @@
 # never fetched alongside the binary it verifies. Scanner jobs hold
 # no deployment secrets and run with minimal per-job permissions.
 #
-# RULES (F4): both SAST jobs run a FROZEN SNAPSHOT of the
-# p/default pack: each job fetches the registry's resolved pack
-# document and verifies it against the expected SHA-256 committed
-# in the fetch step BEFORE scanning (provenance, license, and the
-# refresh procedure live in ci/rules/README.md). The floating
-# `--config p/default` is gone: if the upstream pack changes, the
-# hash check fails the job visibly until a reviewed refresh
-# updates the expected hash — rule content never changes silently
-# between runs, and the two engines run IDENTICAL rule content.
-# (The snapshot is deliberately NOT vendored as a repo file: the
-# rules corpus embeds example secrets that the repo's blocking
-# gitleaks gate flags, and no allowlist exception was taken.)
+# RULES (F4): both SAST jobs run a VENDORED SNAPSHOT of the
+# p/default pack — ci/rules/p-default.snapshot.yaml, resolved from
+# the Semgrep registry on 2026-11-06 and frozen (SHA-256,
+# provenance, and license in ci/rules/README.md). The floating
+# `--config p/default` is gone: a scan's rule content no longer
+# changes between runs, and the two engines run IDENTICAL rule
+# content. Refreshing the snapshot is a reviewed change.
+# (A fetch-and-verify variant was tried first: the registry
+# serves a DIFFERENT resolved document to different clients —
+# the CI runners received a document hashing 06297941… while the
+# same-day local fetch hashed 6753d7d4… — so a hash pinned from
+# one client does not pin what another client scans. The vendored
+# bytes are the pin. The corpus also embeds two public
+# documentation-example strings the repo's secret scan flags; the
+# single dated, regex-only exception for them lives in
+# .gitleaks.toml, per that file's own discipline.)
 #
 # COMPARISON SCOPE (F3): on pull requests BOTH SAST jobs are
 # diff-aware (--baseline-commit); on push/schedule both run the
@@ -111,24 +115,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Fetch rules snapshot (hash-verified)
-        run: |
-          python3 - <<'PY'
-          import hashlib, urllib.request, sys
-          want = '6753d7d49c4feb80cc000c25992d6fd3e66a77d7939cff58434831374a7ebb1c'
-          try:
-              data = urllib.request.urlopen('https://semgrep.dev/c/p/default').read()
-          except Exception as e:
-              print(f'::error::Rules snapshot fetch failed ({e}) — an execution failure, not a findings result.')
-              sys.exit(1)
-          got = hashlib.sha256(data).hexdigest()
-          if got != want:
-              print(f'::error::Rules snapshot hash mismatch (got {got}, expected {want}) — the upstream pack changed; refreshing it is a reviewed change (ci/rules/README.md), never automatic.')
-              sys.exit(1)
-          open('/tmp/p-default.snapshot.yaml', 'wb').write(data)
-          print(f'rules snapshot verified: sha256 {got} ({len(data)} bytes)')
-          PY
-
       - name: Semgrep scan (rules snapshot, report-only)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -137,9 +123,9 @@ jobs:
           SECONDS=0
           if [ -n "$BASE_SHA" ]; then
             echo "Diff-aware scan against PR base $BASE_SHA"
-            semgrep scan --config /tmp/p-default.snapshot.yaml --baseline-commit "$BASE_SHA" --json --output semgrep-results.json . 2> semgrep.log
+            semgrep scan --config ci/rules/p-default.snapshot.yaml --baseline-commit "$BASE_SHA" --json --output semgrep-results.json . 2> semgrep.log
           else
-            semgrep scan --config /tmp/p-default.snapshot.yaml --json --output semgrep-results.json . 2> semgrep.log
+            semgrep scan --config ci/rules/p-default.snapshot.yaml --json --output semgrep-results.json . 2> semgrep.log
           fi
           SG_CODE=$?
           echo "SEMGREP_SECONDS=$SECONDS" >> "$GITHUB_ENV"
@@ -178,7 +164,7 @@ jobs:
               '## Semgrep CE (rules snapshot) — report-only',
               '',
               f'Findings at/above the report floor (WARNING+): **{floor}** | total findings: {len(res)} | scan errors: {len(errs)} | duration: {os.environ.get("SEMGREP_SECONDS", "?")}s' + (f' | {ran}' if ran else ''),
-              'Rules: the p/default snapshot document, SHA-256 6753d7d4… verified in-run before the scan (provenance, license, refresh procedure: `ci/rules/README.md`)',
+              'Rules: vendored snapshot `ci/rules/p-default.snapshot.yaml`, SHA-256 6753d7d4… (provenance, license, refresh procedure: `ci/rules/README.md`)',
               '',
               '| Severity | Count |',
               '|---|---|',
@@ -380,24 +366,6 @@ jobs:
           chmod +x /tmp/opengrep
           /tmp/opengrep --version
 
-      - name: Fetch rules snapshot (hash-verified)
-        run: |
-          python3 - <<'PY'
-          import hashlib, urllib.request, sys
-          want = '6753d7d49c4feb80cc000c25992d6fd3e66a77d7939cff58434831374a7ebb1c'
-          try:
-              data = urllib.request.urlopen('https://semgrep.dev/c/p/default').read()
-          except Exception as e:
-              print(f'::error::Rules snapshot fetch failed ({e}) — an execution failure, not a findings result.')
-              sys.exit(1)
-          got = hashlib.sha256(data).hexdigest()
-          if got != want:
-              print(f'::error::Rules snapshot hash mismatch (got {got}, expected {want}) — the upstream pack changed; refreshing it is a reviewed change (ci/rules/README.md), never automatic.')
-              sys.exit(1)
-          open('/tmp/p-default.snapshot.yaml', 'wb').write(data)
-          print(f'rules snapshot verified: sha256 {got} ({len(data)} bytes)')
-          PY
-
       - name: Opengrep scan (rules snapshot, report-only)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -406,9 +374,9 @@ jobs:
           SECONDS=0
           if [ -n "$BASE_SHA" ]; then
             echo "Diff-aware scan against PR base $BASE_SHA"
-            /tmp/opengrep scan --config /tmp/p-default.snapshot.yaml --baseline-commit "$BASE_SHA" --json --output opengrep-results.json . 2> opengrep.log
+            /tmp/opengrep scan --config ci/rules/p-default.snapshot.yaml --baseline-commit "$BASE_SHA" --json --output opengrep-results.json . 2> opengrep.log
           else
-            /tmp/opengrep scan --config /tmp/p-default.snapshot.yaml --json --output opengrep-results.json . 2> opengrep.log
+            /tmp/opengrep scan --config ci/rules/p-default.snapshot.yaml --json --output opengrep-results.json . 2> opengrep.log
           fi
           OG_CODE=$?
           set -e
@@ -466,7 +434,7 @@ jobs:
                   lines.append(f'- {(e.get("level") or "?")} {(e.get("type") or "")}: {(e.get("message") or "")[:140]}')
           lines += [
               '',
-              'Rules: the p/default snapshot document, SHA-256 6753d7d4… verified in-run before the scan — the identical rule content the Semgrep CE job runs; engines can still interpret rules and targets differently, so equal counts are a per-tree observation, not a guarantee.',
+              'Rules: vendored snapshot `ci/rules/p-default.snapshot.yaml`, SHA-256 6753d7d4… — the identical rule content the Semgrep CE job runs; engines can still interpret rules and targets differently, so equal counts are a per-tree observation, not a guarantee.',
               'Full results: the `opengrep-results` artifact on this run.',
           ]
           if False:
