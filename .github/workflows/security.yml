@@ -195,33 +195,29 @@ jobs:
       actions: read
       contents: read
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
       # The reusable workflow already uploads its SARIF as a run
-      # artifact; this job counts it into the visible summary. (The
-      # job-outputs channel was tried first and died on the OS
-      # argument limit — the full results JSON is ~200KB — so the
-      # artifact is the channel; its result count matches the JSON
-      # count exactly, one SARIF result per vulnerability.)
+      # artifact; this job counts it into the visible summary via
+      # the repo script ci/osv-summary.mjs. (The job-outputs
+      # channel was tried first and died on the OS argument limit —
+      # the full results JSON is ~200KB — so the artifact is the
+      # channel; one SARIF result per vulnerability.)
       - name: Download OSV SARIF artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: OSV Scanner SARIF file
 
-      - name: Count + summarize
-        run: |
-          node -e "
-            try {
-              const d = require('./results.sarif');
-              const run = (d.runs || [])[0] || {};
-              const results = run.results || [];
-              const byRule = {};
-              for (const r of results) byRule[r.ruleId] = (byRule[r.ruleId] || 0) + 1;
-              const md = '## OSV-Scanner — report-only\n\nVulnerability results (SARIF): **' + results.length + '** across **' + Object.keys(byRule).length + '** distinct advisories\n\nFull results: the `OSV Scanner SARIF file` artifact on this run.\n';
-              require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
-              console.log('OSV (report-only): sarif results=' + results.length);
-            } catch (e) {
-              console.log('OSV (report-only): summary unavailable: ' + e.message);
-            }
-          " || true
+      # F2: the script reads the file explicitly (fs + JSON.parse),
+      # validates the SARIF structure, aggregates results across
+      # ALL runs, and EXITS NON-ZERO on a missing or malformed
+      # report — an operational failure shown red, never a green
+      # 'summary unavailable'. A valid zero-results report is a
+      # success and reports 0.
+      - name: Count + summarize (fails on missing/malformed report)
+        run: node ci/osv-summary.mjs results.sarif
 
   zizmor:
     name: zizmor workflow audit (report-only)
