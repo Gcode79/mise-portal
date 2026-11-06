@@ -1,0 +1,289 @@
+# Security scans — Semgrep CE + OSV-Scanner + zizmor + Opengrep trial
+# (2026-11-05, Joshua's fleet CI standard, research-corrected install).
+#
+# REPORT-FIRST: findings are published as job summaries + artifacts.
+# Whether any finding should ever BLOCK a merge is a separate policy
+# decision for Joshua (Pass 1 Finding 5 law: a scan's failure posture
+# is a policy decision, never smuggled in). The one signal that is
+# allowed to turn this workflow red is zizmor's exit code (below).
+# The blocking secret scan stays where it already lives — the
+# `security` job in ci.yml (gitleaks) — untouched by this file.
+#
+# PINNING LAW (research-corrected after the trivy-action incident,
+# GHSA-69fq-xp46-6x23 / CVE-2026-33634): every third-party action is
+# pinned by FULL COMMIT SHA with a version comment (so Dependabot
+# github-actions updates could maintain the pins later; Dependabot
+# itself is NOT enabled by this install). Binary installs carry
+# their expected SHA-256 committed here IN ADVANCE — a checksum is
+# never fetched alongside the binary it verifies. Scanner jobs hold
+# no deployment secrets and run with minimal per-job permissions.
+#
+# KNOWN LIMIT, stated plainly: Semgrep CE analyzes within a single
+# file/function — it catches dangerous patterns in-file, NOT
+# cross-file dataflow. Accepted for this pass. The Opengrep job is
+# a TRIAL running the same ruleset on the same tree so the fleet
+# default can be picked from evidence; it does not replace the
+# Semgrep job here.
+
+name: Security scans
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'migrations/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'wrangler.toml'
+      - '.github/workflows/**'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'migrations/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'wrangler.toml'
+      - '.github/workflows/**'
+  schedule:
+    # Mondays 12:23 UTC — the weekly full sweep (schedules ignore
+    # path filters, so this run covers the whole tree).
+    - cron: '23 12 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: security-scans-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep CE SAST (report-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    container:
+      # Official image pinned by version + registry digest.
+      image: returntocorp/semgrep:1.184.0@sha256:cc1b68266f267878b39739373ea9985b9a78e5d64497dd875c8de100b22695ed
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Semgrep scan (p/default, report-only)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            echo "Diff-aware scan against PR base $BASE_SHA"
+            semgrep scan --config p/default --baseline-commit "$BASE_SHA" --json --output semgrep-results.json . || true
+          else
+            semgrep scan --config p/default --json --output semgrep-results.json . || true
+          fi
+          python3 - <<'PY' || true
+          import json, os
+          try:
+              d = json.load(open('semgrep-results.json'))
+              res = d.get('results', [])
+              errs = d.get('errors', [])
+              sev = {}
+              for r in res:
+                  s = (r.get('extra') or {}).get('severity', 'unknown')
+                  sev[s] = sev.get(s, 0) + 1
+              # Visible-report floor: WARNING and above is the headline;
+              # the full JSON (all severities) is the run artifact.
+              floor = sev.get('ERROR', 0) + sev.get('WARNING', 0)
+              lines = [
+                  '## Semgrep CE (p/default) — report-only',
+                  '',
+                  f'Findings at/above the report floor (WARNING+): **{floor}** | total findings: {len(res)} | scan errors: {len(errs)}',
+                  '',
+                  '| Severity | Count |',
+                  '|---|---|',
+              ] + [f'| {k} | {v} |' for k, v in sorted(sev.items())] + [
+                  '',
+                  'Limit: Semgrep CE sees within a file/function, not cross-file dataflow.',
+                  'Full results: the `semgrep-results` artifact on this run.',
+              ]
+          except Exception as e:
+              lines = ['## Semgrep CE (p/default) — report-only', '', f'Result summary unavailable: {e}']
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write('\n'.join(lines) + '\n')
+          print(lines[3] if len(lines) > 3 else 'semgrep summary written')
+          PY
+
+      - name: Upload Semgrep report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: semgrep-results
+          path: semgrep-results.json
+          if-no-files-found: ignore
+
+  osv:
+    name: OSV-Scanner dependencies (report-only)
+    permissions:
+      # The official reusable workflow declares these; upload-sarif
+      # is FALSE below, so the security-events grant goes unused —
+      # nothing is uploaded to the Security tab (paywalled on
+      # private repos). No deployment secrets in this job.
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@b1d267aea5211fa648d9d442fa64b90dbdcbdd36 # v2.7.0
+    with:
+      scan-args: |-
+        -r
+        ./
+      upload-sarif: false
+      # Report-first: OSV exits 1 on ANY finding with no severity
+      # flag; fail-on-vuln stays off and the counts are surfaced by
+      # the osv-summary job — counted and filed, never a silent pass.
+      fail-on-vuln: false
+      export-results: true
+
+  osv-summary:
+    name: OSV summary + artifact
+    needs: osv
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Write OSV results + summary
+        env:
+          OSV_RESULTS: ${{ needs.osv.outputs.results }}
+        run: |
+          printf '%s' "$OSV_RESULTS" > osv-results.json
+          node -e "
+            try {
+              const d = require('./osv-results.json');
+              let total = 0; const pkgs = {};
+              for (const r of d.results || []) for (const p of r.packages || []) {
+                const n = (p.vulnerabilities || []).length;
+                if (n) { pkgs[p.package.name] = (pkgs[p.package.name] || 0) + n; total += n; }
+              }
+              const rows = Object.entries(pkgs).sort((a, b) => b[1] - a[1]).map(([k, v]) => '| ' + k + ' | ' + v + ' |').join('\n');
+              const md = '## OSV-Scanner — report-only\n\nVulnerability entries: **' + total + '** across **' + Object.keys(pkgs).length + '** packages\n\n| Package | Entries |\n|---|---|\n' + rows + '\n\nFull results: the \`osv-results\` artifact on this run.\n';
+              require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+              console.log('OSV (report-only): entries=' + total + ' packages=' + Object.keys(pkgs).length);
+            } catch (e) {
+              console.log('OSV (report-only): summary unavailable: ' + e.message);
+            }
+          " || true
+
+      - name: Upload OSV report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: osv-results
+          path: osv-results.json
+          if-no-files-found: ignore
+
+  zizmor:
+    name: zizmor workflow audit (annotations)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # Annotations + artifact mode ON PURPOSE: advanced-security
+      # (SARIF upload to the Security tab) is FALSE — that tab is
+      # paywalled on private repos and uploads 403. zizmor's exit
+      # code is left standing as the signal (no continue-on-error):
+      # findings turn this job red in the run view while merge
+      # gating stays with the standing release rules.
+      - name: Run zizmor
+        id: zizmor
+        uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+        with:
+          version: 1.32.0
+          advanced-security: false
+          annotations: true
+
+      - name: Upload zizmor results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: zizmor-results
+          path: ${{ steps.zizmor.outputs.output-file }}
+          if-no-files-found: ignore
+
+  opengrep:
+    name: Opengrep trial (report-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install opengrep (pinned version, checksum-verified)
+        run: |
+          OG_VERSION=1.33.1
+          OG_SHA256=46e8133cc490f9f50518061590ce2f6be5a08afaeda034471c0ceda4b3899808
+          curl -sSfL -o /tmp/opengrep "https://github.com/opengrep/opengrep/releases/download/v${OG_VERSION}/opengrep_manylinux_x86"
+          echo "${OG_SHA256}  /tmp/opengrep" | sha256sum -c -
+          chmod +x /tmp/opengrep
+          /tmp/opengrep --version
+
+      - name: Opengrep scan (p/default, report-only)
+        run: |
+          /tmp/opengrep scan --config p/default --json --output opengrep-results.json . || true
+          python3 - <<'PY' || true
+          import json, os
+          try:
+              d = json.load(open('opengrep-results.json'))
+              res = d.get('results', [])
+              errs = d.get('errors', [])
+              sev = {}
+              for r in res:
+                  s = (r.get('extra') or {}).get('severity', 'unknown')
+                  sev[s] = sev.get(s, 0) + 1
+              taint = 0; cross = 0
+              for r in res:
+                  tr = (r.get('extra') or {}).get('dataflow_trace')
+                  if tr:
+                      taint += 1
+                      try:
+                          sp = tr['taint_source'][1]['location']['path']
+                          kp = tr['taint_sink'][1]['location']['path']
+                          if sp != kp:
+                              cross += 1
+                      except Exception:
+                          pass
+              lines = [
+                  '## Opengrep TRIAL (p/default) — report-only',
+                  '',
+                  f'Findings: **{len(res)}** | scan errors: {len(errs)} | dataflow-trace findings: {taint} | CROSS-FILE traces: {cross}',
+                  '',
+                  '| Severity | Count |',
+                  '|---|---|',
+              ] + [f'| {k} | {v} |' for k, v in sorted(sev.items())] + [
+                  '',
+                  'Trial job: same ruleset, same tree as the Semgrep CE job — the fleet default is picked from this evidence, elsewhere.',
+                  'Full results: the `opengrep-results` artifact on this run.',
+              ]
+          except Exception as e:
+              lines = ['## Opengrep TRIAL (p/default) — report-only', '', f'Result summary unavailable: {e}']
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write('\n'.join(lines) + '\n')
+          print(lines[3] if len(lines) > 3 else 'opengrep summary written')
+          PY
+
+      - name: Upload Opengrep report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: opengrep-results
+          path: opengrep-results.json
+          if-no-files-found: ignore
