@@ -32,6 +32,22 @@
 # never fetched alongside the binary it verifies. Scanner jobs hold
 # no deployment secrets and run with minimal per-job permissions.
 #
+# RULES (F4): both SAST jobs run a VENDORED SNAPSHOT of the
+# p/default pack — ci/rules/p-default.snapshot.yaml, resolved from
+# the Semgrep registry on 2026-11-06 and frozen (SHA-256 in
+# ci/rules/README.md, with provenance and license). The floating
+# `--config p/default` is gone: a scan's rule content no longer
+# changes between runs, and the two engines run IDENTICAL rule
+# content. Refreshing the snapshot is a reviewed change.
+#
+# COMPARISON SCOPE (F3): on pull requests BOTH SAST jobs are
+# diff-aware (--baseline-commit); on push/schedule both run the
+# full tree. A Semgrep number and an Opengrep number are only
+# comparable inside the same scope — the earlier trial's 'tie'
+# verdict mixed scopes (and floating rules) and stands marked
+# INCONCLUSIVE in the record; the first like-for-like comparison
+# is the controlled local run recorded with the snapshot.
+#
 # KNOWN LIMIT, stated plainly: Semgrep CE analyzes within a single
 # file/function — it catches dangerous patterns in-file, NOT
 # cross-file dataflow. Accepted for this pass. The Opengrep job is
@@ -90,7 +106,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Semgrep scan (p/default, report-only)
+      - name: Semgrep scan (rules snapshot, report-only)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -98,9 +114,9 @@ jobs:
           SECONDS=0
           if [ -n "$BASE_SHA" ]; then
             echo "Diff-aware scan against PR base $BASE_SHA"
-            semgrep scan --config p/default --baseline-commit "$BASE_SHA" --json --output semgrep-results.json . 2> semgrep.log
+            semgrep scan --config ci/rules/p-default.snapshot.yaml --baseline-commit "$BASE_SHA" --json --output semgrep-results.json . 2> semgrep.log
           else
-            semgrep scan --config p/default --json --output semgrep-results.json . 2> semgrep.log
+            semgrep scan --config ci/rules/p-default.snapshot.yaml --json --output semgrep-results.json . 2> semgrep.log
           fi
           SG_CODE=$?
           echo "SEMGREP_SECONDS=$SECONDS" >> "$GITHUB_ENV"
@@ -136,9 +152,10 @@ jobs:
           except Exception:
               pass
           lines = [
-              '## Semgrep CE (p/default) — report-only',
+              '## Semgrep CE (rules snapshot) — report-only',
               '',
               f'Findings at/above the report floor (WARNING+): **{floor}** | total findings: {len(res)} | scan errors: {len(errs)} | duration: {os.environ.get("SEMGREP_SECONDS", "?")}s' + (f' | {ran}' if ran else ''),
+              'Rules: `ci/rules/p-default.snapshot.yaml` (SHA-256 6753d7d4…; provenance + license in `ci/rules/README.md`)',
               '',
               '| Severity | Count |',
               '|---|---|',
@@ -339,11 +356,18 @@ jobs:
           chmod +x /tmp/opengrep
           /tmp/opengrep --version
 
-      - name: Opengrep scan (p/default, report-only)
+      - name: Opengrep scan (rules snapshot, report-only)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set +e
           SECONDS=0
-          /tmp/opengrep scan --config p/default --json --output opengrep-results.json . 2> opengrep.log
+          if [ -n "$BASE_SHA" ]; then
+            echo "Diff-aware scan against PR base $BASE_SHA"
+            /tmp/opengrep scan --config ci/rules/p-default.snapshot.yaml --baseline-commit "$BASE_SHA" --json --output opengrep-results.json . 2> opengrep.log
+          else
+            /tmp/opengrep scan --config ci/rules/p-default.snapshot.yaml --json --output opengrep-results.json . 2> opengrep.log
+          fi
           OG_CODE=$?
           set -e
           echo "OPENGREP_SECONDS=$SECONDS" >> "$GITHUB_ENV"
@@ -387,7 +411,7 @@ jobs:
           except Exception:
               pass
           lines = [
-              '## Opengrep TRIAL (p/default) — report-only',
+              '## Opengrep TRIAL (rules snapshot) — report-only',
               '',
               f'Findings: **{len(res)}** | scan errors: {len(errs)} | dataflow-trace findings: {taint} | CROSS-FILE traces: {cross} | duration: {os.environ.get("OPENGREP_SECONDS", "?")}s' + (f' | {ran}' if ran else ''),
               '',
@@ -400,11 +424,11 @@ jobs:
                   lines.append(f'- {(e.get("level") or "?")} {(e.get("type") or "")}: {(e.get("message") or "")[:140]}')
           lines += [
               '',
-              'Trial job: same ruleset, same tree as the Semgrep CE job — the fleet default is picked from this evidence, elsewhere.',
+              'Rules: `ci/rules/p-default.snapshot.yaml` (SHA-256 6753d7d4…; provenance + license in `ci/rules/README.md`) — the identical rule content the Semgrep CE job runs; engines can still interpret rules and targets differently, so equal counts are a per-tree observation, not a guarantee.',
               'Full results: the `opengrep-results` artifact on this run.',
           ]
           if False:
-              lines = ['## Opengrep TRIAL (p/default) — report-only', '', 'unreachable']
+              lines = ['## Opengrep TRIAL (rules snapshot) — report-only', '', 'unreachable']
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
               f.write('\n'.join(lines) + '\n')
           print(lines[3] if len(lines) > 3 else 'opengrep summary written')
