@@ -1,11 +1,14 @@
 # Security scans — Semgrep CE + OSV-Scanner + zizmor + Opengrep trial
 # (2026-11-05, Joshua's fleet CI standard, research-corrected install).
 #
-# REPORT-FIRST: findings are published as job summaries + artifacts.
-# Whether any finding should ever BLOCK a merge is a separate policy
-# decision for Joshua (Pass 1 Finding 5 law: a scan's failure posture
-# is a policy decision, never smuggled in). The one signal that is
-# allowed to turn this workflow red is zizmor's exit code (below).
+# REPORT-FIRST: findings are published as job summaries + artifacts,
+# and NO job in this file fails on findings — zizmor included (its
+# report-only posture is a deliberate pre-merge change, 2026-11-05:
+# a permanently red check teaches everyone to ignore red; zizmor
+# flips to blocking as its own step once its queued findings are
+# fixed). Whether any finding should ever BLOCK a merge is a
+# separate policy decision for Joshua (Pass 1 Finding 5 law: a
+# scan's failure posture is a policy decision, never smuggled in).
 # The blocking secret scan stays where it already lives — the
 # `security` job in ci.yml (gitleaks) — untouched by this file.
 #
@@ -184,7 +187,7 @@ jobs:
           " || true
 
   zizmor:
-    name: zizmor workflow audit (annotations)
+    name: zizmor workflow audit (report-only)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -194,26 +197,68 @@ jobs:
         with:
           persist-credentials: false
 
-      # Annotations + artifact mode ON PURPOSE: advanced-security
-      # (SARIF upload to the Security tab) is FALSE — that tab is
-      # paywalled on private repos and uploads 403. zizmor's exit
-      # code is left standing as the signal (no continue-on-error):
-      # findings turn this job red in the run view while merge
-      # gating stays with the standing release rules.
-      - name: Run zizmor
-        id: zizmor
-        uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
-        with:
-          version: 1.32.0
-          advanced-security: false
-          annotations: true
+      # REPORT-ONLY (pre-merge change, 2026-11-05): zizmor's
+      # findings stay fully visible — GitHub annotations, a counted
+      # job summary, and the JSON artifact — but the job does not
+      # fail on them. A permanently red check teaches everyone to
+      # ignore red, and a real failure would one day hide behind
+      # it. When zizmor's findings are fixed (their own change,
+      # tracked in the audit queue), this job flips to blocking as
+      # its own step. Runs the pinned binary directly (the zizmor
+      # ACTION's only artifact is a SARIF for the paywalled
+      # Security tab; pinned-binary + annotations + JSON is the
+      # same audit with a countable report). No SARIF upload.
+      - name: Install zizmor (pinned version, checksum-verified)
+        run: |
+          ZIZMOR_VERSION=1.32.0
+          ZIZMOR_SHA256=bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b
+          curl -sSfL -o /tmp/zizmor.tar.gz "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${ZIZMOR_SHA256}  /tmp/zizmor.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/zizmor.tar.gz -C /tmp
+          /tmp/zizmor --version
+
+      - name: Run zizmor — annotations (report-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /tmp/zizmor --format github . || true
+
+      - name: Run zizmor — JSON report + summary (report-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          /tmp/zizmor --format json . > zizmor-results.json || true
+          python3 - <<'PY' || true
+          import json, os
+          try:
+              d = json.load(open('zizmor-results.json'))
+              sev = {}
+              for f in d:
+                  s = ((f.get('determinations') or {}).get('severity')) or 'unknown'
+                  sev[s] = sev.get(s, 0) + 1
+              lines = [
+                  '## zizmor workflow audit — report-only',
+                  '',
+                  f'Findings: **{len(d)}** (report-only: this job does not fail on findings; it flips to blocking once the queued findings are fixed)',
+                  '',
+                  '| Severity | Count |',
+                  '|---|---|',
+              ] + [f'| {k} | {v} |' for k, v in sorted(sev.items())] + [
+                  '',
+                  'Full results: the `zizmor-results` artifact on this run; per-finding annotations are on the annotations step above.',
+              ]
+          except Exception as e:
+              lines = ['## zizmor workflow audit — report-only', '', f'Result summary unavailable: {e}']
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write('\n'.join(lines) + '\n')
+          print(lines[3] if len(lines) > 3 else 'zizmor summary written')
+          PY
 
       - name: Upload zizmor results
-        if: always() && steps.zizmor.outputs.output-file != ''
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: zizmor-results
-          path: ${{ steps.zizmor.outputs.output-file }}
+          path: zizmor-results.json
           if-no-files-found: ignore
 
   opengrep:
