@@ -927,9 +927,9 @@
 					<li>{formatVaultCap(PLAN_VAULT_BYTES.solo)} file vault</li>
 					<li>3 payment milestones per project</li>
 					<li>File sharing &amp; approvals</li>
-					<li>3% fee when clients pay — $0 fee when they don’t</li>
 				</ul>
 				<a class="btn btn-ghost" href="/signup?plan=solo" onclick={(e) => cardTrigger(e, 'trial', 'solo')}>Choose Solo</a>
+				<p class="fee-under">3% fee when clients pay — $0 fee when they don’t</p>
 			</div>
 			<div class="plan hot">
 				<span class="tag">MOST POPULAR</span>
@@ -942,9 +942,9 @@
 					<li>{formatVaultCap(PLAN_VAULT_BYTES.studio)} file vault</li>
 					<li>10 payment milestones per project</li>
 					<li>Priority support</li>
-					<li>3% fee when clients pay — $0 fee when they don’t</li>
 				</ul>
 				<a class="btn btn-pri" href="/signup?plan=studio" onclick={(e) => cardTrigger(e, 'trial', 'studio')}>Choose Studio</a>
+				<p class="fee-under">3% fee when clients pay — $0 fee when they don’t</p>
 			</div>
 			<div class="plan">
 				<h3>White-Label</h3>
@@ -957,13 +957,13 @@
 					<li>Unlimited payment milestones</li>
 					<li>Remove Mise branding from your client portal</li>
 					<li>Custom domain — on the roadmap</li>
-					<li>2% fee when clients pay — $0 fee when they don’t</li>
 				</ul>
 				{#if data.whitelabelLive}
 					<a class="btn btn-pri" href="/signup?plan=whitelabel" onclick={(e) => cardTrigger(e, 'trial', 'whitelabel')}>Choose White-Label</a>
 				{:else}
 					<a class="btn btn-ghost" href="#founding-watch" onclick={(e) => cardTrigger(e, 'founding')}>Get founding access</a>
 				{/if}
+				<p class="fee-under">2% fee when clients pay — $0 fee when they don’t</p>
 			</div>
 		</div>
 						<div class="fx-calc" use:reveal>
@@ -1552,6 +1552,7 @@
 	.card-error { color: var(--err); font-size: 0.9rem; margin: 0; }
 	.card-hint { color: var(--muted); font-size: 0.82rem; margin: 0; text-align: center; }
 	.card-micro { margin-top: 1rem; font-size: 0.82rem; color: var(--muted); text-align: center; }
+	.fee-under { margin: 0.75rem 0 0; font-size: 0.92rem; line-height: 1.45; color: var(--ink); text-align: center; }
 	.card-plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
 	.card-plan { border: 1px solid var(--fx-line); border-radius: 12px; padding: 0.7rem 0.5rem; cursor: pointer; text-align: center; transition: border-color 0.3s var(--ease-cinema), background 0.3s var(--ease-cinema); }
 	.card-plan.sel { border-color: var(--champ); background: rgba(200, 166, 106, 0.10); }
