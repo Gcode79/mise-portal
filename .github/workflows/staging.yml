@@ -10,6 +10,20 @@
 # Last PR updated wins the staging slot (the concurrency group cancels
 # the older run) — acceptable at our scale, stated plainly in the spec.
 #
+# Identity (audit fix 2026-11-04): staging tests, migrates, and deploys
+# the PR HEAD commit (github.event.pull_request.head.sha), pinned
+# explicitly at every checkout. The staging migration and deployment
+# jobs additionally assert their checked-out HEAD equals that SHA; the
+# reusable CI jobs receive the SHA through the workflow_call ref input
+# and pin their checkouts to it, but do not run a separate rev-parse
+# assertion. The default pull_request checkout is GitHub's synthetic
+# merge ref — the old workflow deployed THAT while its PR comment
+# named the head SHA, so the receipt did not mechanically prove the
+# identity it claimed. We pin the head (not the merge candidate) so
+# the receipt and the deployed build name the same artifact the PR
+# presents. Checkout evidence still does not by itself prove which
+# build reached the edge; that remains a separate verification.
+#
 # Secrets by name only: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID,
 # DATABASE_URL_STAGING.
 
@@ -30,6 +44,8 @@ permissions:
 jobs:
   test:
     uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ github.event.pull_request.head.sha }}
 
   migrate-staging:
     needs: test
@@ -37,6 +53,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Assert checked-out identity is the PR head
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual=$(git rev-parse HEAD)
+          echo "checked-out: $actual (expected PR head: $EXPECTED_SHA)"
+          [ "$actual" = "$EXPECTED_SHA" ]
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -54,6 +79,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Assert checked-out identity is the PR head
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual=$(git rev-parse HEAD)
+          echo "checked-out: $actual (expected PR head: $EXPECTED_SHA)"
+          [ "$actual" = "$EXPECTED_SHA" ]
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -79,7 +113,7 @@ jobs:
             | sed -n 's/.*"subdomain"[^"]*"\([^"]*\)".*/\1/p')
           url="https://mise-portal-staging.${subdomain}.workers.dev"
           echo "Staging URL: $url"
-          gh pr comment "$PR_NUMBER" --body "Staging deploy for ${SHA}: ${url} (staging data is synthetic; Stripe is in test mode)."
+          gh pr comment "$PR_NUMBER" --body "Staging deploy for PR head ${SHA} — the reusable CI jobs were pinned to this commit through the ref input, and the staging migration and deployment jobs checked it out and asserted their HEAD before running: ${url} (staging data is synthetic; Stripe is in test mode)."
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

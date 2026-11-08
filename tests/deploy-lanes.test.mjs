@@ -93,19 +93,28 @@ describe('the mechanical chain (spec sections 3 + 7)', () => {
 		assert.match(deployYml, /group: production-deploy/);
 		assert.match(deployYml, /cancel-in-progress: false/);
 		const migrateJob = deployYml.slice(deployYml.indexOf('  migrate:'), deployYml.indexOf('  deploy:'));
-		assert.match(migrateJob, /needs: test/);
+		// 2026-11-04 audit remediation: migrate additionally needs the
+		// resolve-ref job — the chain order (test before migrate) is
+		// unchanged, and both jobs now also consume the one resolved SHA.
+		assert.match(migrateJob, /needs: \[test, resolve-ref\]/);
 		assert.match(migrateJob, /DATABASE_URL: \$\{\{ secrets\.DATABASE_URL \}\}/);
 		const deployJob = deployYml.slice(deployYml.indexOf('  deploy:'));
-		assert.match(deployJob, /needs: migrate/);
+		assert.match(deployJob, /needs: \[migrate, resolve-ref\]/);
 		assert.match(deployJob, /cloudflare\/wrangler-action@v4/);
-		assert.match(deployJob, /intake-zone/, 'the in-pipeline smoke check inspects the guest door');
-		// The deployments readout at the end of the smoke step is
+		// 2026-11-04 audit remediation: the smoke logic moved out of the
+		// workflow into scripts/smoke.sh (so it is fixture-testable);
+		// the deploy job invokes it, and the guest-door assertions live
+		// in the script.
+		assert.match(deployJob, /bash scripts\/smoke\.sh https:\/\/miseportal\.com/, 'the deploy job runs the smoke script');
+		const smoke = read('../scripts/smoke.sh');
+		assert.match(smoke, /intake-zone/, 'the smoke check inspects the guest door');
+		// The deployments readout at the end of the smoke script is
 		// diagnostic only (fix 2026-10-31): `curl | head -c 600` died
 		// with exit 23 when head closed the pipe, false-reddening a
 		// fully-passing Lane B run. The capture must stay non-fatal.
-		const deployCode = deployJob.split('\n').filter((l) => !l.trimStart().startsWith('#')).join('\n');
-		assert.ok(!/\|\s*head\s+-c/.test(deployCode), 'no curl|head pipe in the deploy job — it false-reds on SIGPIPE (exit 23)');
-		assert.match(deployJob, /deployments=\$\(curl[\s\S]*?\|\| true\)/, 'the deployments diagnostic is captured under || true');
+		const smokeCode = smoke.split('\n').filter((l) => !l.trimStart().startsWith('#')).join('\n');
+		assert.ok(!/\|\s*head\s+-c/.test(smokeCode), 'no curl|head pipe in the smoke script — it false-reds on SIGPIPE (exit 23)');
+		assert.match(smoke, /deployments=\$\(curl[\s\S]*?\|\| true\)/, 'the deployments diagnostic is captured under || true');
 	});
 	it('Lane C: dispatch offers migrate-status (read-only) and redeploy', () => {
 		assert.match(deployYml, /workflow_dispatch:/);

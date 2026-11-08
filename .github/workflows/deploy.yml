@@ -11,6 +11,24 @@
 # Lane C: workflow_dispatch — run `migrate:status` alone (read-only),
 # or redeploy a chosen commit (test -> migrate -> deploy -> smoke).
 #
+# Identity binding (audit fix 2026-11-04): a redeploy's requested ref
+# used to reach the migrate/deploy checkouts while the reusable CI test
+# job checked out its own default — the chain could test one revision
+# and deploy another, and a branch name could move between checkouts.
+# Now a resolve-ref job pins the request to ONE immutable commit SHA
+# before anything runs, and test, migrate, and deploy all consume that
+# SHA. The resolved SHA is written to the job summary as the release
+# receipt.
+#
+# Compatibility preflight (review round 2, 2026-11-04): the workflow's
+# verification machinery runs FROM the selected target's checkout
+# (scripts/smoke.sh after the deploy; scripts/npm-audit-status.mjs in
+# the reusable CI security job). A target predating those helpers
+# cannot be verified, so resolve-ref inspects the target's tree via
+# the API and scripts/release-preflight.sh rejects it there — inside
+# the job every later job needs, BEFORE any migration or deployment.
+# Incompatibility is never discovered after a production mutation.
+#
 # Secrets are referenced by NAME only and never printed:
 # CLOUDFLARE_API_TOKEN (scoped CI token), CLOUDFLARE_ACCOUNT_ID,
 # DATABASE_URL. Values live in GitHub repo secrets, entered once by
@@ -43,9 +61,65 @@ permissions:
   contents: read
 
 jobs:
+  # Pin the chain to ONE immutable commit SHA. A push event is already
+  # immutable (github.sha); a redeploy resolves inputs.ref (branch, tag,
+  # or SHA) through the API exactly once, here, and every later job
+  # consumes the output — nothing downstream re-resolves the name.
+  resolve-ref:
+    if: github.event_name == 'push' || inputs.action == 'redeploy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      # The workflow's OWN tree — provides scripts/release-preflight.sh.
+      # github.sha names the workflow's own commit in BOTH event types
+      # (the pushed commit for push; the dispatch branch's HEAD for
+      # workflow_dispatch), so this pin is exact. It is deliberately
+      # NOT the resolved target: the target is inspected through the
+      # API and is never checked out before the gate has passed.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then
+            sha="${{ github.sha }}"
+          elif [ -z "$REQUESTED" ]; then
+            sha="${{ github.sha }}"
+          else
+            sha=$(gh api "repos/${{ github.repository }}/commits/${REQUESTED}" --jq '.sha')
+          fi
+          # Full hexadecimal identity, not merely 40 characters: a
+          # length-only check would wave through any 40-char string.
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "could not resolve '${REQUESTED}' to a full commit SHA (got: ${sha})" >&2
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Release identity: requested '${REQUESTED:-<push>}' resolved to commit ${sha}" >> "$GITHUB_STEP_SUMMARY"
+      # Pre-mutation compatibility gate: the resolved target must carry
+      # the verification helpers this workflow executes from the
+      # target's checkout. A failure here fails resolve-ref, and test,
+      # migrate, and deploy — all of which need this job — never run.
+      - name: Compatibility preflight (target carries the verification helpers)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESOLVED: ${{ steps.resolve.outputs.sha }}
+        run: |
+          gh api "repos/${{ github.repository }}/git/trees/${RESOLVED}?recursive=1" --jq '.tree[].path' > /tmp/target-tree.txt
+          bash scripts/release-preflight.sh /tmp/target-tree.txt
+
   test:
     if: github.event_name == 'push' || inputs.action == 'redeploy'
+    needs: resolve-ref
     uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.resolve-ref.outputs.sha }}
 
   migrate-status:
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'migrate-status'
@@ -68,13 +142,13 @@ jobs:
 
   migrate:
     if: github.event_name == 'push' || inputs.action == 'redeploy'
-    needs: test
+    needs: [test, resolve-ref]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve-ref.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -87,13 +161,13 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
   deploy:
-    needs: migrate
+    needs: [migrate, resolve-ref]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve-ref.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -106,30 +180,15 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
+      # The smoke logic lives in scripts/smoke.sh so it is testable
+      # (tests/smoke.test.mjs runs it against local fixtures). The old
+      # inline form's drop-zone line —
+      #   grep -q 'intake-zone' && echo 'drop zone renders cookieless'
+      # — could NOT fail the step: a command on the left of && is exempt
+      # from set -e, so a missing marker left the step green (audit fix
+      # 2026-11-04; reproduced against a fixture before the change).
       - name: Smoke check (the deployed edge answers, the guest door is intact)
-        run: |
-          set -euo pipefail
-          code=$(curl -s -o /dev/null -w '%{http_code}' https://miseportal.com/)
-          echo "miseportal.com -> $code"
-          [ "$code" = "200" ]
-          body=$(curl -s https://miseportal.com/project/4df2f7eb-e958-4114-bf5e-6ad6544a24ae)
-          echo "$body" | grep -q 'intake-zone' && echo 'drop zone renders cookieless'
-          if echo "$body" | grep -qi 'amount_paid\|invoice_number\|file_name'; then
-            echo 'SMOKE FAIL: project data leaked into the guest view'
-            exit 1
-          fi
-          code=$(curl -s -o /dev/null -w '%{http_code}' https://miseportal.com/login)
-          echo "login -> $code"
-          [ "$code" = "200" ]
-          # Diagnostic only — must never fail the step (fix 2026-10-31:
-          # the previous `curl | head -c 600` died with exit 23 when
-          # head closed the pipe early, false-reddening Deploy #3's
-          # Lane B run after every substantive check had passed).
-          # Capture the full read into a variable, print its head.
-          deployments=$(curl -s -H "Authorization: Bearer $CF_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/mise-portal/deployments" || true)
-          echo "${deployments:0:600}"
-          echo
+        run: bash scripts/smoke.sh https://miseportal.com
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

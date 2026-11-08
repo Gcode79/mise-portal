@@ -1,6 +1,9 @@
 # Mise CI — runs the full test suite on every push to main.
 #
-# Green checkmark = safe to deploy. Red X = something broke, do not deploy.
+# Green checkmark = the test suite passed and the secret scan found
+# nothing. The dependency audit is REPORT-ONLY (see the security job):
+# green does NOT clear it — read its AUDIT STATUS line. Red X = something
+# broke, do not deploy.
 # This is the "fix without proof is a claim" standard, automated.
 name: Mise CI
 
@@ -11,7 +14,16 @@ on:
   workflow_dispatch:
   # Reusable: the deploy lanes (deploy.yml Lane B, staging.yml Lane A)
   # gate on THIS job — one definition of "green", three callers.
+  # Callers pass the ONE immutable commit SHA the whole chain is bound
+  # to (audit fix 2026-11-04): without it, a caller's checkout default
+  # could test a different revision than the one it migrates/deploys.
   workflow_call:
+    inputs:
+      ref:
+        description: 'Immutable commit SHA to check out and test (blank = the triggering event default)'
+        required: false
+        type: string
+        default: ''
 
 jobs:
   test:
@@ -19,6 +31,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -47,9 +61,15 @@ jobs:
         run: npm run build
 
   # Secret scanning + dependency audit (2026-10-31). Because the deploy
-  # lanes gate on this workflow through workflow_call, a finding here
-  # stops Lane A (PR staging) and Lane B (production) alike — a leaked
-  # key cannot ride a merge toward production.
+  # lanes gate on this workflow through workflow_call, a SECRET-SCAN
+  # finding stops Lane A (PR staging) and Lane B (production) alike — a
+  # leaked key cannot ride a merge toward production. The dependency
+  # audit half is REPORT-ONLY by design: it never fails this job, so a
+  # green security job is NOT dependency clearance — read the audit's
+  # AUDIT STATUS line (clean / findings / unavailable) in the job log
+  # and the uploaded audit artifact. (Wording corrected 2026-11-04: the
+  # previous comment claimed any "finding here" gates the lanes, which
+  # overstated the audit half.)
   security:
     name: Secret scan + dependency audit
     runs-on: ubuntu-latest
@@ -60,6 +80,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ inputs.ref }}
 
       - name: Install gitleaks (pinned version, checksum-verified)
         run: |
@@ -91,16 +112,28 @@ jobs:
         run: npm ci
 
       # REPORT-ONLY by design (2026-10-31): the counts are surfaced in
-      # the job output; this step can never fail the build.
+      # the job output; this step can never fail the build. The status
+      # line distinguishes the three states a reader must not conflate
+      # (2026-11-04): CLEAN (audit ran, zero findings), FINDINGS (audit
+      # ran, findings listed — the raw JSON is uploaded as an artifact
+      # with package/advisory detail), and UNAVAILABLE (the audit did
+      # not produce a complete, internally consistent result — NEVER
+      # read this as zero vulnerabilities). The command's exit status
+      # is preserved and passed to scripts/npm-audit-status.mjs; the
+      # classifier validates every expected count instead of defaulting
+      # missing fields to zero.
       - name: Dependency audit (report-only)
         run: |
-          npm audit --json > /tmp/audit.json || true
-          node -e "
-            try {
-              const a = require('/tmp/audit.json');
-              const v = (a.metadata && a.metadata.vulnerabilities) || {};
-              console.log('npm audit (report-only): critical=' + (v.critical ?? 0) + ' high=' + (v.high ?? 0) + ' moderate=' + (v.moderate ?? 0) + ' low=' + (v.low ?? 0) + ' total=' + (v.total ?? 0));
-            } catch (e) {
-              console.log('npm audit (report-only): audit output could not be summarized.');
-            }
-          "
+          audit_status=0
+          npm audit --json > /tmp/audit.json || audit_status=$?
+          node scripts/npm-audit-status.mjs /tmp/audit.json "$audit_status"
+
+      # The raw audit JSON rides as a reviewable artifact so FINDINGS
+      # carry actionable package/advisory detail beyond the counts.
+      - name: Upload dependency audit artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-${{ github.sha }}
+          path: /tmp/audit.json
+          if-no-files-found: warn
