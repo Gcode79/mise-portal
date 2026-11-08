@@ -5,27 +5,38 @@
 import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+import { canAccessProject, canWriteProject } from '$lib/vault.js';
+import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 import { createInvite, listInvites } from '$lib/invites.js';
 import { studioWriteAccess, loadSubscriptionProfile } from '$lib/subscription.js';
 
-async function ownProject(/** @type {any} */ locals, /** @type {string} */ projectId) {
+// Pass 2 Item 2 remediation (2026-11-07): the gate is the canAccessProject
+// verdict, not a hand-rolled role test. Reads: an allowed studio-side
+// verdict (the owning agency, the admin's own workspace, or an admin in a
+// live support view — opt-in + session, read-only). Writes: canWriteProject
+// — support sessions never authorize writes, so a support-view admin is
+// refused here even with a live session.
+async function projectGate(/** @type {any} */ locals, /** @type {string} */ projectId, /** @type {boolean} */ write) {
 	const user = locals.user;
 	if (!user) throw error(401, 'Not signed in.');
-	const role = await getUserRole(locals.supabase, user);
-	if (role === ROLE_ADMIN) return true;
-	if (role !== ROLE_AGENCY) throw error(403, 'Agencies only.');
 	const admin = getAdminClient();
 	const { data: project } = await admin
 		.from('projects')
-		.select('id, agency_id')
+		.select('id, agency_id, client_email')
 		.eq('id', projectId)
 		.maybeSingle();
-	if (!project || project.agency_id !== user.id) throw error(404, 'Project not found.');
-	return true;
+	if (!project) throw error(404, 'Project not found.');
+	const access = await canAccessProject(locals.supabase, user, project);
+	if (!access.allowed) throw error(404, 'Project not found.');
+	if (access.role !== ROLE_ADMIN && access.role !== ROLE_AGENCY) throw error(403, 'Agencies only.');
+	if (write && !canWriteProject(access)) {
+		throw error(403, access.supportView ? SUPPORT_VIEW_BLOCK_REASON : 'Not allowed.');
+	}
+	return access;
 }
 
 export const GET = async ({ params, locals }) => {
-	await ownProject(locals, params.id);
+	await projectGate(locals, params.id, false);
 	const invites = await listInvites(getAdminClient(), params.id);
 	// Never expose token hashes to the studio UI — they are useless there
 	// (the raw token is unrecoverable) and should not travel unnecessarily.
@@ -42,7 +53,7 @@ export const GET = async ({ params, locals }) => {
 };
 
 export const POST = async ({ params, locals, request, url }) => {
-	await ownProject(locals, params.id);
+	await projectGate(locals, params.id, true);
 
 	// Subscription gate: a studio past grace can't invite new clients.
 	{

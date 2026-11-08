@@ -5,7 +5,7 @@
 import { error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getSignatureEvents, verifyContract } from '$lib/contracts.js';
-import { loadProjectForUser } from '$lib/vault.js';
+import { loadProjectForUser, canAccessProject } from '$lib/vault.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export async function load({ params, locals, request }) {
@@ -30,6 +30,13 @@ export async function load({ params, locals, request }) {
 	// project's certificate (security batch, PR #76).
 	const { project } = await loadProjectForUser(locals.supabase, locals.user, params.id);
 	if (!project) {
+		throw error(403, 'Access denied.');
+	}
+
+	// Pass 2 Item 2 remediation (2026-11-07): the verdict decides reads;
+	// a support-view admin (opt-in + live session) may view the certificate.
+	const access = await canAccessProject(locals.supabase, locals.user, project);
+	if (!access.allowed) {
 		throw error(403, 'Access denied.');
 	}
 

@@ -42,18 +42,19 @@ describe('P1 — dashboard entry under the mirror', () => {
 });
 
 describe('P1 — the legacy actions, homed on the project page (server)', () => {
-	it('the owner gate mirrors the legacy view exactly (admin, else agency owner)', () => {
-		assert.match(server, /async function p1IsOwner\(supabase, user, project\) \{\s*const role = await getUserRole\(supabase, user\);\s*if \(role === ROLE_ADMIN\) return true;\s*if \(role !== ROLE_AGENCY\) return false;\s*return project\?\.agency_id === user\?\.id;\s*\}/);
+	it('the management gate is the verdict gate (Pass 2 Item 2 remediation: no admin-always leg)', () => {
+		assert.match(server, /async function p1CanManage\(supabase, user, project\) \{\s*const access = await canAccessProject\(supabase, user, project\);\s*return canWriteProject\(access\);\s*\}/);
+		assert.doesNotMatch(server, /async function p1IsOwner/);
 	});
 	it('all five management actions exist and re-check the gate', () => {
 		for (const name of ['suspendClient', 'resumeClient', 'updateProject']) {
 			const at = server.indexOf(`${name}: async`);
 			assert.ok(at > 0, `${name} action present`);
-			assert.match(server.slice(at, at + 700), /p1IsOwner\(supabase, locals\.user, project\)/, `${name} is owner-gated`);
+			assert.match(server.slice(at, at + 700), /p1CanManage\(supabase, locals\.user, project\)/, `${name} is verdict-gated`);
 		}
 	});
 	it('B1 (2026-10-29): archive + delete re-check the DESTRUCTIVE gate (owner-only)', () => {
-		for (const name of ['archiveProject', 'deleteProject']) {
+		for (const name of ['archiveProject', 'deleteProject', 'permanentDeleteFile']) {
 			const at = server.indexOf(`${name}: async`);
 			assert.ok(at > 0, `${name} action present`);
 			assert.match(server.slice(at, at + 700), /p1DestructiveBlock\(supabase, locals\.user, project\)/, `${name} is destructive-gated`);
@@ -79,7 +80,7 @@ describe('P1 — the legacy actions, homed on the project page (server)', () => 
 		assert.match(server, /admin\.rpc\('delete_project', \{/);
 	});
 	it('the load serves the management surface owner-only (invites included)', () => {
-		assert.match(server, /canManageProject = await p1IsOwner\(supabase, locals\.user, project\);/);
+		assert.match(server, /canManageProject = await p1CanManage\(supabase, locals\.user, project\);/);
 		assert.match(server, /canManageProject,\s*projectInvites,/);
 		assert.match(server, /projectInvites = await listInvites\(getAdminClient\(\), project\.id\);/);
 	});
