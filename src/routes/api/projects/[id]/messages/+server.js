@@ -4,7 +4,8 @@
 
 import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { loadProjectForUser } from '$lib/vault.js';
+import { loadProjectForUser, canAccessProject } from '$lib/vault.js';
+import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 import { getMessages, sendMessage, parseMessageQuery, POLL_INTERVAL } from '$lib/messages.js';
 
 /** @type {import('./$types').RequestHandler} */
@@ -20,6 +21,15 @@ export async function GET({ params, url, locals }) {
 	// PR #76).
 	const { project } = await loadProjectForUser(locals.supabase, locals.user, params.id);
 	if (!project) {
+		throw error(403, 'Access denied.');
+	}
+
+	// Pass 2 Item 2 remediation (2026-11-07): the loader is not the
+	// entitlement — the canAccessProject verdict decides. A support-view
+	// admin (opt-in + live session) reads; everyone the verdict refuses
+	// is refused here too.
+	const access = await canAccessProject(locals.supabase, locals.user, project);
+	if (!access.allowed) {
 		throw error(403, 'Access denied.');
 	}
 
@@ -48,6 +58,19 @@ export async function POST({ params, request, locals }) {
 	const { project } = await loadProjectForUser(locals.supabase, locals.user, params.id);
 	if (!project) {
 		throw error(403, 'Access denied.');
+	}
+
+	// Pass 2 Item 2 remediation (2026-11-07): posting is a write — the
+	// verdict must allow it and support sessions never authorize writes.
+	// A cross-studio admin is refused here regardless of session state,
+	// which also closes the sender-attribution defect: the 'client'
+	// sender role below can now only be reached by an actual client leg.
+	const access = await canAccessProject(locals.supabase, locals.user, project);
+	if (!access.allowed) {
+		throw error(403, 'Access denied.');
+	}
+	if (access.supportView) {
+		throw error(403, SUPPORT_VIEW_BLOCK_REASON);
 	}
 
 	let body;

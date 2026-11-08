@@ -25,7 +25,7 @@ describe('PR-C — the four legacy groups, homed with their guards', () => {
 	it('(a) milestones: add/update/assign exist, owner + subscription gates, RPC + paid guards intact', () => {
 		for (const name of ['addMilestone', 'updateMilestone', 'assignFileMilestone']) {
 			const body = actionBody(projServer, name);
-			assert.match(body, /p1IsOwner\(supabase, locals\.user, project\)/, `${name} owner gate`);
+			assert.match(body, /p1CanManage\(supabase, locals\.user, project\)/, `${name} verdict gate`);
 			assert.match(body, /p2SubscriptionGate\(supabase, locals\)/, `${name} subscription gate`);
 		}
 		assert.match(projServer, /admin\.rpc\('create_project_milestone'/);

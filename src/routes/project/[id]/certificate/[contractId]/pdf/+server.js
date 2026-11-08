@@ -5,7 +5,7 @@
 import { error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getSignatureEvents } from '$lib/contracts.js';
-import { loadProjectForUser } from '$lib/vault.js';
+import { loadProjectForUser, canAccessProject, canWriteProject } from '$lib/vault.js';
 import { generateExecutedPdf } from '$lib/contractPdf.js';
 
 /** @type {import('./$types').RequestHandler} */
@@ -30,6 +30,13 @@ export async function GET({ params, locals, request }) {
 		throw error(403, 'Access denied.');
 	}
 
+	// Pass 2 Item 2 remediation (2026-11-07): the verdict decides reads;
+	// a support-view admin (opt-in + live session) may download.
+	const access = await canAccessProject(locals.supabase, locals.user, project);
+	if (!access.allowed) {
+		throw error(403, 'Access denied.');
+	}
+
 	if (contract.status !== 'signed') {
 		throw error(400, 'PDF is only available for signed contracts.');
 	}
@@ -42,15 +49,22 @@ export async function GET({ params, locals, request }) {
 	const filename = `${slug}_executed.pdf`;
 	const storagePath = `${params.id}/${filename}`;
 
-	const { error: uploadError } = await admin.storage
-		.from('workspace_files')
-		.upload(storagePath, pdfBytes, {
-			contentType: 'application/pdf',
-			upsert: true
-		});
+	// The executed-PDF copy is persisted only for the owning-studio side.
+	// Everyone else — the client, and a support-view admin above all —
+	// is served the bytes WITHOUT the storage write: under support view
+	// this route is read-only (Pass 2 Item 2 remediation, 2026-11-07).
+	const mayPersist = canWriteProject(access) && project.agency_id === locals.user?.id;
+	if (mayPersist) {
+		const { error: uploadError } = await admin.storage
+			.from('workspace_files')
+			.upload(storagePath, pdfBytes, {
+				contentType: 'application/pdf',
+				upsert: true
+			});
 
-	if (uploadError) {
-		throw error(500, `PDF upload failed: ${uploadError.message}`);
+		if (uploadError) {
+			throw error(500, `PDF upload failed: ${uploadError.message}`);
+		}
 	}
 
 	// Downloads are not signature events — no audit-log write here

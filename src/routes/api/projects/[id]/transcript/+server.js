@@ -5,7 +5,7 @@
 
 import { error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { loadProjectForUser } from '$lib/vault.js';
+import { loadProjectForUser, canAccessProject } from '$lib/vault.js';
 import { getTranscript, buildTranscriptCsv, transcriptFilename } from '$lib/messages.js';
 
 /** @type {import('./$types').RequestHandler} */
@@ -21,6 +21,13 @@ export async function GET({ params, locals }) {
 	// PR #76).
 	const { project } = await loadProjectForUser(locals.supabase, locals.user, params.id);
 	if (!project) {
+		throw error(403, 'Access denied.');
+	}
+
+	// Pass 2 Item 2 remediation (2026-11-07): the verdict decides reads;
+	// a support-view admin (opt-in + live session) may read the transcript.
+	const access = await canAccessProject(locals.supabase, locals.user, project);
+	if (!access.allowed) {
 		throw error(403, 'Access denied.');
 	}
 

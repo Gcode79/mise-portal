@@ -18,7 +18,8 @@ export const load = async ({ params, locals: { supabase, user } }) => {
     const { data: project } = await supabase.from('projects').select('*').eq('id', params.id).single();
     if (!project) throw error(404, 'Project not found');
 
-    const owner = role === ROLE_ADMIN || (role === ROLE_AGENCY && project.agency_id === user?.id);
+    // Pass 2 Item 2 remediation (2026-11-07): strictly the owning studio.
+    const owner = project.agency_id === user?.id;
     if (!owner) throw redirect(303, `/dashboard/${params.id}`);
 
     return { project, userEmail: user?.email ?? '' };
@@ -28,7 +29,10 @@ export const actions = {
     updateProject: async ({ request, params, locals: { supabase, user } }) => {
         const role = await getUserRole(supabase, user);
         const { data: project } = await supabase.from('projects').select('agency_id').eq('id', params.id).single();
-        const owner = role === ROLE_ADMIN || (role === ROLE_AGENCY && project?.agency_id === user?.id);
+        // Pass 2 Item 2 remediation (2026-11-07): strictly the owning
+        // studio — a cross-studio admin is denied regardless of any
+        // support session (client_email is the client's access key).
+        const owner = project?.agency_id === user?.id;
         if (!owner) return fail(403, { error: 'Unauthorized' });
 
         const formData = await request.formData();

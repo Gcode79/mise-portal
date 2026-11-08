@@ -147,7 +147,7 @@ export function formatBytes(bytes) {
  * @param {any} supabase @param {any} user @param {any} project
  * @returns {Promise<{allowed: boolean, role: string|null, reason: string, supportView?: boolean, supportGate?: { agencyId: string, studioName: string, toggleOn: boolean }, supportSession?: { id: string, expiresAt: string }, studioName?: string}>}
  */
-export async function canAccessProject(supabase, user, project) {
+export async function canAccessProject(supabase, user, project, adminOverride = null) {
 	if (!user) return { allowed: false, role: null, reason: 'Not signed in.' };
 	if (!project) return { allowed: false, role: null, reason: 'Project not found.' };
 
@@ -167,8 +167,7 @@ export async function canAccessProject(supabase, user, project) {
 		// mutation gates (canManageVault, the hooks-level block, the
 		// owner-only destructive predicates) refuse every write.
 		try {
-			const { getAdminClient } = await import('./supabaseAdmin.js');
-			const admin = getAdminClient();
+			const admin = adminOverride ?? (await import('./supabaseAdmin.js')).getAdminClient();
 			const { data: studio } = await admin
 				.from('users')
 				.select('allow_support_access, studio_name, email')
@@ -228,8 +227,8 @@ export async function canAccessProject(supabase, user, project) {
 	// and issue invoices through, a studio they don't own, while
 	// requireClientLeg() would 403 them on legitimate client actions.
 	try {
-		const { getAdminClient } = await import('./supabaseAdmin.js');
-		const { data: membership } = await getAdminClient()
+		const admin = adminOverride ?? (await import('./supabaseAdmin.js')).getAdminClient();
+		const { data: membership } = await admin
 			.from('project_members')
 			.select('project_id')
 			.eq('project_id', project.id)
@@ -246,6 +245,21 @@ export async function canAccessProject(supabase, user, project) {
 /** @param {{allowed: boolean, role: string|null, reason: string, supportView?: boolean}} access */
 export function canManageVault(access) {
 	// Support view is read-only: a supportView verdict never manages.
+	return access.allowed && !access.supportView && (access.role === ROLE_ADMIN || access.role === ROLE_AGENCY);
+}
+
+/**
+ * True when the caller may perform management WRITES on the project
+ * (Pass 2 Item 2 remediation, 2026-11-07): the generalized form of the
+ * canManageVault shape. Support sessions NEVER authorize writes — a
+ * supportView verdict is refused regardless of session state; the
+ * admin's own workspace (verdict role admin, no supportView) and the
+ * owning agency pass. Every project-keyed handler decides through
+ * canAccessProject plus this predicate (writes), the verdict's allowed
+ * flag (reads), or canRunDestructiveControls (destructive controls).
+ * @param {{allowed: boolean, role: string|null, reason: string, supportView?: boolean}} access
+ */
+export function canWriteProject(access) {
 	return access.allowed && !access.supportView && (access.role === ROLE_ADMIN || access.role === ROLE_AGENCY);
 }
 

@@ -10,13 +10,15 @@ import { sendEmail, portalBaseUrl } from '$lib/email.js';
 import { agencyBrand } from '$lib/vaultRelease.js';
 import { isArchivedProject, archivedProjectRedirectTarget } from '$lib/projectGuards.js';
 
-/** Agency-side access: admin always; agency only for their own projects.
+/** Agency-side access — DENIAL form (Pass 2 Item 2 remediation,
+ * 2026-11-07): strictly the owning studio (agency_id match). This page
+ * is retired (its load redirects); its still-live actions are denied to
+ * everyone else — including a cross-studio admin, with or without a
+ * support session. Removal of the duplicate actions is a separate
+ * product decision; this is containment, not removal.
  * @param {any} locals @param {any} project
  */
 const isOwner = async (locals, project) => {
-    const role = await getUserRole(locals.supabase, locals.user);
-    if (role === ROLE_ADMIN) return true;
-    if (role !== ROLE_AGENCY) return false;
     return project?.agency_id === locals.user?.id;
 };
 

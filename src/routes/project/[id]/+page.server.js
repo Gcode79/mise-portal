@@ -2,7 +2,7 @@
 import { fail, error, redirect } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
-import { canAccessProject, canManageVault, isClientSuspended, loadProjectForUser, sniffContent, vaultCapForPlan, studioUsage, formatBytes } from '$lib/vault.js';
+import { canAccessProject, canManageVault, canWriteProject, isClientSuspended, loadProjectForUser, sniffContent, vaultCapForPlan, studioUsage, formatBytes } from '$lib/vault.js';
 import { intakeLimitMessage, planIntakeBatch } from '$lib/fileIntake.js';
 import { getInvoiceAgency, issueInvoice, matchFailedLiveInvoices, annotateInvoicePaymentStates, resendInvoice as resendInvoiceLib, voidInvoice as voidInvoiceLib } from '$lib/invoices.js';
 import { createRetainer, pauseRetainer, resumeRetainer, cancelRetainer } from '$lib/retainers.js';
@@ -558,7 +558,7 @@ export const load = async ({ params, cookies, locals }) => {
 		// view (dashboard/[id]) — owner-gated exactly like that view: its
 		// invites list loads only for the owner, and the management actions
 		// below re-check the same gate server-side.
-		canManageProject = await p1IsOwner(supabase, locals.user, project);
+		canManageProject = await p1CanManage(supabase, locals.user, project);
 		canDestructive = canRunDestructiveControls(locals.user?.id, project);
 		/** @type {import('$lib/invites.js').InviteRow[]} */
 		projectInvites = [];
@@ -721,16 +721,19 @@ async function requireStudioManage({ params, cookies, locals }, noun) {
 }
 
 /**
- * P1: the legacy project view's owner gate, verbatim semantics
- * (dashboard/[id]'s isOwner): admin always; agency only for their own
- * projects. Gates the management load above and every P1 action below.
+ * Pass 2 Item 2 remediation (2026-11-07): the management gate is the
+ * canAccessProject verdict plus canWriteProject — the owning agency and
+ * the admin's own workspace pass; a cross-studio admin is refused
+ * regardless of support-session state (support sessions never authorize
+ * writes), and a support-view verdict fails every action below. This
+ * replaces the legacy owner gate whose 'admin always' leg bypassed the
+ * support-view architecture. Gates the management load above and every
+ * P1 action below.
  * @param {any} supabase @param {any} user @param {any} project
  */
-async function p1IsOwner(supabase, user, project) {
-	const role = await getUserRole(supabase, user);
-	if (role === ROLE_ADMIN) return true;
-	if (role !== ROLE_AGENCY) return false;
-	return project?.agency_id === user?.id;
+async function p1CanManage(supabase, user, project) {
+	const access = await canAccessProject(supabase, user, project);
+	return canWriteProject(access);
 }
 
 /**
@@ -817,7 +820,7 @@ export const actions = {
 	suspendClient: async ({ params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 		const { error: upErr } = await supabase.from('projects').update({ client_suspended: true }).eq('id', params.id);
 		if (upErr) return fail(500, { error: upErr.message });
 		// Every important state change leaves a record — no silent failures.
@@ -833,7 +836,7 @@ export const actions = {
 	resumeClient: async ({ params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 		const { error: upErr } = await supabase.from('projects').update({ client_suspended: false }).eq('id', params.id);
 		if (upErr) return fail(500, { error: upErr.message });
 		const { error: actError } = await getAdminClient().from('project_activities').insert({
@@ -848,7 +851,7 @@ export const actions = {
 	updateProject: async ({ request, params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 
 		const formData = await request.formData();
 		const project_name = formData.get('project_name');
@@ -1674,12 +1677,12 @@ export const actions = {
 	// Ports, not rewrites: the guard semantics, messages, activity
 	// records, and lib delegates are the legacy ones; only the gate
 	// idiom follows this file's P1 pattern (loadProjectForUser +
-	// p1IsOwner, or canManageVault for the vault-page functions).
+	// p1CanManage, or canManageVault for the vault-page functions).
 
 	addMilestone: async ({ request, params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 		const blocked = await p2SubscriptionGate(supabase, locals);
 		if (blocked) return blocked;
 
@@ -1736,7 +1739,7 @@ export const actions = {
 	assignFileMilestone: async ({ request, params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 		const blocked = await p2SubscriptionGate(supabase, locals);
 		if (blocked) return blocked;
 
@@ -1808,7 +1811,7 @@ export const actions = {
 	updateMilestone: async ({ request, params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 		const blocked = await p2SubscriptionGate(supabase, locals);
 		if (blocked) return blocked;
 
@@ -1904,7 +1907,7 @@ export const actions = {
 	deleteFile: async ({ request, params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 
 		const formData = await request.formData();
 		const fileId = formData.get('file_id');
@@ -1951,7 +1954,7 @@ export const actions = {
 	restoreFile: async ({ request, params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 
 		const formData = await request.formData();
 		const fileId = formData.get('file_id');
@@ -2000,7 +2003,11 @@ export const actions = {
 	permanentDeleteFile: async ({ request, params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		if (!project) return fail(403, { error: 'Unauthorized' });
+		// Permanent delete is a destructive control: owner-only (B1),
+		// like archive/delete — not the general management gate.
+		const deleteBlock = await p1DestructiveBlock(supabase, locals.user, project);
+		if (deleteBlock) return fail(403, { error: deleteBlock });
 
 		const formData = await request.formData();
 		const fileId = formData.get('file_id');
@@ -2056,7 +2063,7 @@ export const actions = {
 	resendInvoice: async ({ request, params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 
 		const formData = await request.formData();
 		const invoiceId = (formData.get('invoice_id') || '').toString();
@@ -2074,7 +2081,7 @@ export const actions = {
 	voidInvoice: async ({ request, params, cookies, locals }) => {
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project || !(await p1IsOwner(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
+		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 
 		const formData = await request.formData();
 		const invoiceId = (formData.get('invoice_id') || '').toString();
