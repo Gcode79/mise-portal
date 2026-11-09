@@ -75,9 +75,9 @@ binding = "PORTAL_EVENTS_QUEUE"
 queue = "portal-events-staging"
 
 [env.staging.vars]
-PUBLIC_SUPABASE_URL = "https://PLACEHOLDER-STAGING-REF.supabase.co"
-PUBLIC_SITE_URL = "https://mise-portal-staging.workers.dev"
-PUBLIC_SUPABASE_ANON_KEY = "PLACEHOLDER-STAGING-ANON-KEY"
+PUBLIC_SUPABASE_URL = "https://zglgvfnhsrhobhimudrm.supabase.co"
+PUBLIC_SITE_URL = "https://mise-portal-staging.j-ortiz1148.workers.dev"
+PUBLIC_SUPABASE_ANON_KEY = "sb_publishable_TnVXmirxpWtSbt3jXNFbFQ_zKEzwHSP"
 STRIPE_PRICE_SOLO = "price_PLACEHOLDER_TEST_SOLO"
 STRIPE_PRICE_STUDIO = "price_PLACEHOLDER_TEST_STUDIO"
 STRIPE_PRICE_WHITELABEL = "price_PLACEHOLDER_TEST_WHITELABEL"
