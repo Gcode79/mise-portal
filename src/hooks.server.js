@@ -4,9 +4,25 @@ import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { resolveTenantByHost } from '$lib/studioDomains.js';
 import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
+import { evaluateSupportViewMutationBlock } from '$lib/supportAccess.js';
 
-/** @type {import('@sveltejs/kit').Handle} */
-export async function handle({ event, resolve }) {
+/**
+ * The request hook, built by a dependency-injection factory so tests
+ * can invoke the ACTUAL hook — not a re-implementation of it — with
+ * mocked authentication/database dependencies and a spy for
+ * `resolve`. The default export below is this same factory called
+ * with the real dependencies; SvelteKit consumes that export exactly
+ * as before. (Audit remediation 2026-11-04: the review required
+ * executable evidence at the hook boundary itself.)
+ * @param {{ getSupabaseClient?: typeof getSupabase, getAdmin?: typeof getAdminClient, resolveTenant?: typeof resolveTenantByHost }} [deps]
+ * @returns {import('@sveltejs/kit').Handle}
+ */
+export function createHandle({
+	getSupabaseClient = getSupabase,
+	getAdmin = getAdminClient,
+	resolveTenant = resolveTenantByHost
+} = {}) {
+	return async function handle({ event, resolve }) {
 	let supabase;
 	let sessionUser = null;
 
@@ -17,14 +33,14 @@ export async function handle({ event, resolve }) {
 	event.locals.tenant = null;
 	try {
 		const host = event.request.headers.get('host') || event.url.host;
-		const admin = getAdminClient();
-		event.locals.tenant = await resolveTenantByHost(admin, host);
+		const admin = getAdmin();
+		event.locals.tenant = await resolveTenant(admin, host);
 	} catch (e) {
 		console.error('tenant resolution failed:', /** @type {any} */ (e)?.message);
 	}
 
 	try {
-		supabase = getSupabase(event.cookies);
+		supabase = getSupabaseClient(event.cookies);
 		event.locals.supabase = supabase;
 		const {
 			data: { user: user }
@@ -110,45 +126,20 @@ export async function handle({ event, resolve }) {
 	// and end sessions). The admin's own projects never match (agency
 	// match), and without a live session an admin cannot be on the
 	// route at all (canAccessProject gates the render).
-	if (sessionUser && sessionUser.role === 'admin' && event.request.method !== 'GET') {
-		const path = event.url.pathname;
-		const projectKeyed =
-			path.startsWith('/project/') ||
-			path.startsWith('/dashboard/') ||
-			path.startsWith('/vault/') ||
-			path.startsWith('/api/projects/');
-		const isSessionAction = [...event.url.searchParams.keys()].some(
-			(k) => k === '/enterSupportView' || k === '/exitSupportView'
-		);
-		if (projectKeyed && !isSessionAction) {
-			try {
-				const pid = event.params?.id ?? event.params?.projectId;
-				if (pid) {
-					const admin = getAdminClient();
-					const { data: proj } = await admin
-						.from('projects')
-						.select('agency_id')
-						.eq('id', pid)
-						.maybeSingle();
-					if (proj?.agency_id && proj.agency_id !== sessionUser.id) {
-						const { data: sess } = await admin
-							.from('support_sessions')
-							.select('id')
-							.eq('admin_user_id', sessionUser.id)
-							.eq('agency_id', proj.agency_id)
-							.is('ended_at', null)
-							.gt('expires_at', new Date().toISOString())
-							.limit(1);
-						if (sess && sess.length > 0) {
-							return new Response(SUPPORT_VIEW_BLOCK_REASON, { status: 403 });
-						}
-					}
-				}
-			} catch (e) {
-				console.error('support-view mutation block failed:', e);
-			}
-		}
-	}
+	// The decision itself lives in supportAccess.js with its
+	// dependencies injected, so the exact hook boundary — including
+	// lookup errors, thrown exceptions, the crafted-action case, and
+	// the rule that a refusal returns before downstream handling — is
+	// executable under tests without a live staging session.
+	const supportBlock = await evaluateSupportViewMutationBlock({
+		sessionUser,
+		method: event.request.method,
+		url: event.url,
+		projectId: event.params?.id ?? event.params?.projectId,
+		createAdminClient: getAdmin,
+		blockReason: SUPPORT_VIEW_BLOCK_REASON
+	});
+	if (supportBlock) return supportBlock;
 
     // Auth guard is active for protected routes
     const protectedRoutes = ['/project', '/dashboard', '/settings'];
@@ -164,7 +155,7 @@ export async function handle({ event, resolve }) {
 		const intakeMatch = event.url.pathname.match(/^\/project\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\/?$/);
 		if (intakeMatch) {
 			try {
-				const { data } = await getAdminClient()
+				const { data } = await getAdmin()
 					.from('projects')
 					.select('intake_enabled')
 					.eq('id', intakeMatch[1])
@@ -183,4 +174,8 @@ export async function handle({ event, resolve }) {
 	}
 
 	return await resolve(event);
+	};
 }
+
+/** @type {import('@sveltejs/kit').Handle} */
+export const handle = createHandle();

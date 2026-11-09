@@ -17,6 +17,114 @@ export const SUPPORT_SESSION_MINUTES = 30;
 export const SUPPORT_REASON_MIN = 10;
 
 /**
+ * The action SvelteKit will actually dispatch for a request URL: form
+ * actions are selected by the FIRST search-param key starting with '/'
+ * (kit's call_action iterates the params in order and stops at the
+ * first match). Returns the bare action name, or null when the URL
+ * names no action.
+ * @param {URL} url
+ * @returns {string | null}
+ */
+export function dispatchedActionName(url) {
+	for (const key of url.searchParams.keys()) {
+		if (key.startsWith('/')) return key.slice(1);
+	}
+	return null;
+}
+
+/**
+ * True only when the action that will actually run is a support-session
+ * action (enter/exit). The mutation block in hooks.server.js exempts
+ * session actions through this predicate — and ONLY through it.
+ *
+ * The predicate it replaces checked whether an enter/exit key appeared
+ * ANYWHERE in the query string, so a crafted URL like
+ * `?/deleteFile&/exitSupportView` dispatched deleteFile (the first key)
+ * while the block exempted the request (the second key) — the
+ * read-only boundary was bypassable by the session holder. Audit fix
+ * 2026-11-04; reproduced at the logic level before the change.
+ * @param {URL} url
+ * @returns {boolean}
+ */
+export function isSupportSessionAction(url) {
+	const name = dispatchedActionName(url);
+	return name === 'enterSupportView' || name === 'exitSupportView';
+}
+
+/**
+ * Execute the support-view mutation decision used by hooks.server.js.
+ *
+ * This is the hook boundary, isolated with its dependencies injected so
+ * it can be tested without a live Supabase project or an authenticated
+ * staging session. It returns a 403 Response when the request must be
+ * refused, or null when the hook should continue to downstream
+ * handling. The decision is fail-closed: a project/session lookup that
+ * returns an error, or code that throws while checking, refuses the
+ * mutation instead of letting it proceed unverified.
+ *
+ * @param {{
+ *   sessionUser: { id: string, role?: string } | null | undefined,
+ *   method: string,
+ *   url: URL,
+ *   projectId: string | null | undefined,
+ *   createAdminClient: () => any,
+ *   blockReason: string,
+ *   now?: Date
+ * }} input
+ * @returns {Promise<Response | null>}
+ */
+export async function evaluateSupportViewMutationBlock({
+	sessionUser,
+	method,
+	url,
+	projectId,
+	createAdminClient,
+	blockReason,
+	now = new Date()
+}) {
+	if (!sessionUser || sessionUser.role !== 'admin' || method === 'GET') return null;
+
+	const path = url.pathname;
+	const projectKeyed =
+		path.startsWith('/project/') ||
+		path.startsWith('/dashboard/') ||
+		path.startsWith('/vault/') ||
+		path.startsWith('/api/projects/');
+	if (!projectKeyed || isSupportSessionAction(url) || !projectId) return null;
+
+	try {
+		const admin = createAdminClient();
+		const { data: proj, error: projError } = await admin
+			.from('projects')
+			.select('agency_id')
+			.eq('id', projectId)
+			.maybeSingle();
+		if (projError) {
+			console.error('support-view mutation block: project lookup failed:', projError);
+			return new Response(blockReason, { status: 403 });
+		}
+		if (!proj?.agency_id || proj.agency_id === sessionUser.id) return null;
+
+		const { data: sess, error: sessError } = await admin
+			.from('support_sessions')
+			.select('id')
+			.eq('admin_user_id', sessionUser.id)
+			.eq('agency_id', proj.agency_id)
+			.is('ended_at', null)
+			.gt('expires_at', now.toISOString())
+			.limit(1);
+		if (sessError) {
+			console.error('support-view mutation block: session lookup failed:', sessError);
+			return new Response(blockReason, { status: 403 });
+		}
+		return sess && sess.length > 0 ? new Response(blockReason, { status: 403 }) : null;
+	} catch (e) {
+		console.error('support-view mutation block failed:', e);
+		return new Response(blockReason, { status: 403 });
+	}
+}
+
+/**
  * The entry reason is required free text (ticket ID), minimum length
  * enforced server-side (B3) — the studio reads it in their log, so a
  * blank or token reason is not a reason.
