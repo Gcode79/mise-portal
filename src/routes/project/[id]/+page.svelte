@@ -480,7 +480,7 @@
 	let p1InviteError = $state('');
 	let p1Copied = $state(false);
 	let p1EditOpen = $state(false);
-	let p1BrandColor = $state(untrack(() => data.project.brand_color || '#171717'));
+	let p1BrandColor = $state(untrack(() => data.project?.brand_color || '#171717'));
 
 	/** @param {any} inv */
 	function p1InviteStatus(inv) {
