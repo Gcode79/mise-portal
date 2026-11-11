@@ -1,6 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // CI secret scanning (2026-10-31): gitleaks gates the chain (a finding
 // fails ci.yml, and both deploy lanes inherit the failure through
@@ -61,8 +65,52 @@ describe('CI security job — secret scanning (2026-10-31)', () => {
 	it('npm audit is report-only: captured under || true, counts surfaced, never a failure', () => {
 		assert.match(security, /npm audit --json > \/tmp\/audit\.json \|\| true/);
 		assert.match(security, /report-only/);
-		assert.match(security, /v\.critical/);
-		assert.match(security, /v\.high/);
+		// Since 2026-11-10 the counts are surfaced by ci/audit-summary.mjs,
+		// not by inline shell variables: the workflow must invoke the
+		// helper on the captured file, and the helper must exist and be
+		// the thing that prints status and severity counts.
+		assert.match(security, /node ci\/audit-summary\.mjs \/tmp\/audit\.json/);
+		const helperUrl = new URL('../ci/audit-summary.mjs', import.meta.url);
+		assert.ok(existsSync(helperUrl), 'ci/audit-summary.mjs must exist');
+		const helper = readFileSync(helperUrl, 'utf8');
+		assert.match(helper, /status=/);
+		assert.match(helper, /critical=/);
+		assert.match(helper, /high=/);
+		// Behavioral check on the real helper (temporary fixtures only):
+		// a valid result surfaces its exact counts with status=OK, and an
+		// unusable result reports UNAVAILABLE with counts UNKNOWN rather
+		// than fabricated zeros. Both exit zero - report-only throughout.
+		const helperPath = fileURLToPath(helperUrl);
+		const dir = mkdtempSync(join(tmpdir(), 'audit-summary-'));
+		try {
+			const validPath = join(dir, 'valid.json');
+			writeFileSync(validPath, JSON.stringify({
+				metadata: { vulnerabilities: { info: 0, low: 1, moderate: 2, high: 3, critical: 4, total: 10 } },
+			}));
+			const valid = spawnSync(process.execPath, [helperPath, validPath], { encoding: 'utf8' });
+			assert.equal(valid.status, 0, 'a valid result exits zero (report-only)');
+			assert.match(valid.stdout, /status=OK/);
+			assert.match(valid.stdout, /critical=4/);
+			assert.match(valid.stdout, /high=3/);
+			const unusablePath = join(dir, 'unusable.json');
+			writeFileSync(unusablePath, JSON.stringify({ error: { code: 'ENOAUDIT', summary: 'no audit' } }));
+			const unusable = spawnSync(process.execPath, [helperPath, unusablePath], { encoding: 'utf8' });
+			assert.equal(unusable.status, 0, 'an unusable result exits zero (report-only)');
+			assert.match(unusable.stdout, /status=UNAVAILABLE/);
+			assert.match(unusable.stdout, /counts UNKNOWN/);
+			assert.ok(!/critical=0/.test(unusable.stdout), 'no fabricated zero counts');
+			const invalidPath = join(dir, 'invalid.json');
+			writeFileSync(invalidPath, JSON.stringify({
+				metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: '3', total: 3 } },
+			}));
+			const invalid = spawnSync(process.execPath, [helperPath, invalidPath], { encoding: 'utf8' });
+			assert.equal(invalid.status, 0, 'an invalid-count result exits zero (report-only)');
+			assert.match(invalid.stdout, /status=UNAVAILABLE/);
+			assert.match(invalid.stdout, /counts UNKNOWN/);
+			assert.ok(!/critical=0/.test(invalid.stdout), 'no fabricated zero counts');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	it('the allowlist file extends the default ruleset and dates every exception', () => {
