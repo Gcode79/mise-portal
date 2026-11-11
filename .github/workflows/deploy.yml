@@ -112,12 +112,35 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' https://miseportal.com/)
           echo "miseportal.com -> $code"
           [ "$code" = "200" ]
-          body=$(curl -s https://miseportal.com/project/4df2f7eb-e958-4114-bf5e-6ad6544a24ae)
-          echo "$body" | grep -q 'intake-zone' && echo 'drop zone renders cookieless'
-          if echo "$body" | grep -qi 'amount_paid\|invoice_number\|file_name'; then
+          # Guest door: the response status AND the body marker are
+          # both mandatory, and every condition is an explicit
+          # assertion. Status and body come from one request; a
+          # transport failure is an explicit failure. Checks read a
+          # temp file - no early-exit pipelines.
+          guest=$(curl -sS -w $'\n%{http_code}' https://miseportal.com/project/4df2f7eb-e958-4114-bf5e-6ad6544a24ae) || { echo 'SMOKE FAIL: guest page request failed (transport error)'; exit 1; }
+          guest_code="${guest##*$'\n'}"
+          guest_body="${guest%$'\n'*}"
+          echo "guest project page -> $guest_code"
+          if [ "$guest_code" != "200" ]; then
+            echo "SMOKE FAIL: guest page returned $guest_code, expected 200"
+            exit 1
+          fi
+          if [ -z "$guest_body" ]; then
+            echo 'SMOKE FAIL: guest page body is empty'
+            exit 1
+          fi
+          guest_file=$(mktemp)
+          printf '%s' "$guest_body" > "$guest_file"
+          if ! grep -q 'intake-zone' "$guest_file"; then
+            echo 'SMOKE FAIL: drop zone marker (intake-zone) missing from the guest view'
+            exit 1
+          fi
+          echo 'drop zone renders cookieless'
+          if grep -qi 'amount_paid\|invoice_number\|file_name' "$guest_file"; then
             echo 'SMOKE FAIL: project data leaked into the guest view'
             exit 1
           fi
+          rm -f "$guest_file"
           code=$(curl -s -o /dev/null -w '%{http_code}' https://miseportal.com/login)
           echo "login -> $code"
           [ "$code" = "200" ]

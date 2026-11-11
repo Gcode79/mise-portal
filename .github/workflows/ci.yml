@@ -91,16 +91,11 @@ jobs:
         run: npm ci
 
       # REPORT-ONLY by design (2026-10-31): the counts are surfaced in
-      # the job output; this step can never fail the build.
+      # the job output; this step can never fail the build. The
+      # summarizer separates audit status from counts: a result that
+      # is not a usable completed audit is reported UNAVAILABLE,
+      # never as zero vulnerabilities.
       - name: Dependency audit (report-only)
         run: |
           npm audit --json > /tmp/audit.json || true
-          node -e "
-            try {
-              const a = require('/tmp/audit.json');
-              const v = (a.metadata && a.metadata.vulnerabilities) || {};
-              console.log('npm audit (report-only): critical=' + (v.critical ?? 0) + ' high=' + (v.high ?? 0) + ' moderate=' + (v.moderate ?? 0) + ' low=' + (v.low ?? 0) + ' total=' + (v.total ?? 0));
-            } catch (e) {
-              console.log('npm audit (report-only): audit output could not be summarized.');
-            }
-          "
+          node ci/audit-summary.mjs /tmp/audit.json
