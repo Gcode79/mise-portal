@@ -13,8 +13,9 @@ import { serverEnv } from '$lib/serverEnv.js';
 // Instead the status is reconciled from Stripe at apply time, taken ONLY
 // from the subscription created by the exact Checkout session this grant
 // was parked from. That session is identified by exact metadata equality
-// (email + plan, and — when the grant carries one — the consent_at string
-// the webhook persisted from that same session), and the session's
+// (email + plan + the consent_at string the webhook persisted from that
+// same session — consent_at equality is MANDATORY: a grant carrying no
+// consent_at can never associate and stays unresolved), and the session's
 // `subscription` field names the exact subscription it created. Absent
 // or ambiguous association leaves the grant parked, unresolved; a status
 // is never guessed from an unrelated subscription or session.
@@ -76,10 +77,25 @@ export async function applyPendingGrants(admin, user, stripe = null) {
 				}
 				stripeClient = new Stripe(env.STRIPE_SECRET_KEY);
 			}
-			const { data: sessions } = await stripeClient.checkout.sessions.list({
-				customer: grant.stripe_customer_id,
-				limit: 100
-			});
+			// Page through ALL of the customer's Checkout sessions: a
+			// single page (limit 100) could miss the grant's session and
+			// wrongly leave the grant unresolved, so follow has_more with
+			// starting_after until the set is complete.
+			/** @type {any[]} */
+			const sessions = [];
+			/** @type {string | undefined} */
+			let startingAfter;
+			for (;;) {
+				const page = await stripeClient.checkout.sessions.list({
+					customer: grant.stripe_customer_id,
+					limit: 100,
+					...(startingAfter ? { starting_after: startingAfter } : {})
+				});
+				const data = page?.data || [];
+				sessions.push(...data);
+				if (!page?.has_more || data.length === 0) break;
+				startingAfter = data[data.length - 1].id;
+			}
 			// The customer id comes from the grant itself, parked by that
 			// purchase's webhook. The grant's subscription is established
 			// by exact association only — see findGrantSession. No exact
@@ -87,11 +103,11 @@ export async function applyPendingGrants(admin, user, stripe = null) {
 			// borrowing a status from an unrelated session.
 			const session = findGrantSession(sessions, grant);
 			if (!session) {
-				const matchCount = (sessions || []).filter(
+				const matchCount = sessions.filter(
 					(/** @type {any} */ s) => s && isGrantSession(s, grant)
 				).length;
 				console.error(
-					`applyPendingGrants: grant unresolved (${matchCount} exact-match checkout sessions) for ${email}; keeping grant for owner resolution`
+					`applyPendingGrants: grant unresolved (${matchCount} exact-match checkout sessions among ${sessions.length} scanned) for ${email}; keeping grant for owner resolution`
 				);
 				return null;
 			}
@@ -112,17 +128,14 @@ export async function applyPendingGrants(admin, user, stripe = null) {
 					// Verbatim from Stripe: trialing stays trialing, active
 					// stays active, past_due stays past_due.
 					subscription_status: subscription.status,
-					// Null in every case. For non-past_due statuses this
-					// mirrors the webhook's subscription.updated handling
-					// ("leaving past_due clears the grace clock"). For
-					// past_due itself, subscription.js fails OPEN on an
-					// undatable past_due — never lock a studio out on data
-					// we can't date — and we cannot know when this
-					// subscription entered past_due; the webhook stamps
-					// the true date from the invoice event that caused it.
-					// Stamping first-login time here would fabricate the
-					// start of the 14-day grace clock.
-					subscription_past_due_since: null,
+					// subscription_past_due_since is deliberately NOT
+					// written by this path — not cleared, not stamped. An
+					// established timestamp (stamped by the webhook from
+					// the invoice event that caused the past_due) must
+					// survive grant application, and first-login time
+					// would fabricate the start of the 14-day grace
+					// clock; subscription.js fails OPEN on an undatable
+					// past_due, so leaving the field untouched is safe.
 					stripe_customer_id: grant.stripe_customer_id,
 					...refCode
 				};
@@ -130,15 +143,19 @@ export async function applyPendingGrants(admin, user, stripe = null) {
 				// The associated subscription itself is canceled (e.g. the
 				// buyer cancelled before first login): apply the grant's
 				// true state, mirroring the webhook's
-				// customer.subscription.deleted update exactly. The person
-				// did buy, so role and customer id are still written — the
+				// customer.subscription.deleted update. The person did
+				// buy, so role and customer id are still written — the
 				// access policy reads status, and 'canceled' is read-only
-				// with plan 'none'.
+				// with plan 'none'. ONE deliberate deviation from the
+				// webhook's deleted-case payload (which writes
+				// subscription_past_due_since: null, +server.js L501),
+				// per owner instruction: this path never writes that
+				// field at all, so an established past-due timestamp is
+				// never erased here.
 				updates = {
 					role: 'agency',
 					plan: 'none',
 					subscription_status: 'canceled',
-					subscription_past_due_since: null,
 					stripe_customer_id: grant.stripe_customer_id,
 					...refCode
 				};
@@ -193,20 +210,24 @@ export async function applyPendingGrants(admin, user, stripe = null) {
  * metadata carries the same consent_at the webhook persisted onto the
  * grant — so the association is exact string equality, never a time
  * comparison: session metadata email == grant email, plan == grant
- * plan, and, when the grant carries a consent_at, metadata consent_at
- * == grant consent_at. (When grant.consent_at is null, email + plan
- * equality alone defines the match.) The session must also name the
- * subscription it created (`subscription` non-null) — that field is the
- * exact subscription whose status the grant application applies.
+ * plan, and metadata consent_at == grant consent_at. Consent_at
+ * equality is MANDATORY: when the grant carries no consent_at there is
+ * no exact association at all (email + plan equality alone is not one),
+ * so no session can match and the grant stays unresolved. The session
+ * must also name the subscription it created (`subscription` non-null)
+ * — that field is the exact subscription whose status the grant
+ * application applies.
  *
  * @param {any} session
  * @param {any} grant
  */
 function isGrantSession(session, grant) {
 	if (!session?.subscription) return false;
+	// No persisted consent value on the grant → no exact association.
+	if (grant?.consent_at == null) return false;
 	if (session.metadata?.email !== grant?.email) return false;
 	if (session.metadata?.plan !== grant?.plan) return false;
-	if (grant?.consent_at != null && session.metadata?.consent_at !== grant.consent_at) return false;
+	if (session.metadata?.consent_at !== grant.consent_at) return false;
 	return true;
 }
 

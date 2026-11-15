@@ -10,11 +10,15 @@
 // (never stored on the grant, where a delayed first login would make it
 // stale), taken ONLY from the subscription created by the exact
 // Checkout session the grant was parked from: the session is identified
-// by exact metadata equality (email + plan, plus the consent_at string
-// the webhook persisted from that session when the grant carries one),
-// and its `subscription` field names the exact subscription. Absent or
+// by exact metadata equality (email + plan + the consent_at string the
+// webhook persisted from that session — consent_at equality is
+// mandatory; a grant carrying no consent_at never associates), searched
+// across ALL of the customer's Checkout sessions (full pagination), and
+// its `subscription` field names the exact subscription. Absent or
 // ambiguous association leaves the grant parked, unresolved — no users
 // writes, no consent insert, no grant deletion, never a guessed status.
+// The grant path also never writes subscription_past_due_since: an
+// established past-due timestamp must survive grant application.
 // A uniquely associated cancelled subscription mirrors the webhook's
 // customer.subscription.deleted outcome.
 //
@@ -133,10 +137,12 @@ class FakeDb {
 }
 
 /** Scripted Stripe fake for the exact-association chain:
- *  checkout.sessions.list returns scripted sessions;
+ *  checkout.sessions.list returns scripted sessions — either one page
+ *  (`sessions`, has_more false) or a scripted page sequence (`pages`,
+ *  each { data, has_more }, served in call order);
  *  subscriptions.retrieve resolves scripted subscriptions by id.
  *  Both record their calls; either can be made to throw. */
-function fakeStripe({ sessions = [], subscriptionsById = {}, listThrows = null, retrieveThrows = null } = {}) {
+function fakeStripe({ sessions = [], pages = null, subscriptionsById = {}, listThrows = null, retrieveThrows = null } = {}) {
 	const listCalls = [];
 	const retrieveCalls = [];
 	return {
@@ -147,7 +153,8 @@ function fakeStripe({ sessions = [], subscriptionsById = {}, listThrows = null, 
 				list: async (params) => {
 					listCalls.push(params);
 					if (listThrows) throw listThrows;
-					return { data: sessions };
+					if (pages) return pages[Math.min(listCalls.length - 1, pages.length - 1)];
+					return { data: sessions, has_more: false };
 				}
 			}
 		},
@@ -226,12 +233,40 @@ async function quietly(fn) {
 	}
 }
 
+/** Run fn capturing console.error lines (failure paths log). */
+async function captureErrors(fn) {
+	const lines = [];
+	const origError = console.error;
+	const origWarn = console.warn;
+	console.error = (...args) => {
+		lines.push(args.map(String).join(' '));
+	};
+	console.warn = () => {};
+	try {
+		const result = await fn();
+		return { result, lines };
+	} finally {
+		console.error = origError;
+		console.warn = origWarn;
+	}
+}
+
 /** NEVER-ACTIVE invariant for every case where 'active' was not the
  *  verified status of the exactly associated subscription. */
 function assertNeverActive(db) {
 	assert.ok(
 		db.updateCalls.every((c) => c.table !== 'users' || c.payload.subscription_status !== 'active'),
 		"no users update carried subscription_status 'active'"
+	);
+}
+
+/** PAST-DUE FIELD invariant: the grant path never writes
+ *  subscription_past_due_since — no update payload may contain the key,
+ *  so an established timestamp can neither be erased nor fabricated. */
+function assertNoPastDueWrites(db) {
+	assert.ok(
+		db.updateCalls.every((c) => !('subscription_past_due_since' in c.payload)),
+		'no update payload contains subscription_past_due_since'
 	);
 }
 
@@ -270,6 +305,7 @@ test('a. unique exact-match session, subscription trialing: trialing applied, pl
 	assert.equal(db.acceptances[0].user_id, USER.id);
 	assert.equal(db.acceptances[0].tos_version, '2026-01');
 	assertNeverActive(db);
+	assertNoPastDueWrites(db);
 });
 
 test("b. unique exact-match session, subscription active: 'active' legitimately written", async () => {
@@ -317,6 +353,7 @@ test('c. exact-match subscription CANCELED + another session (different consent_
 	assert.equal(db.acceptances.length, 1, 'consent is still logged');
 	assert.equal(db.grants.has(GRANT.email), false, 'grant deleted: this was a successful application');
 	assertNeverActive(db);
+	assertNoPastDueWrites(db);
 	// ACCESS PROOF through the REAL policy functions (src/lib/subscription.js):
 	// the row this code writes must receive no paid/write entitlement.
 	const access = studioWriteAccess(row);
@@ -383,20 +420,19 @@ test('f. no session matches (sessions carry no metadata — the Payment Link sha
 	assert.deepEqual(stripe.retrieveCalls, []);
 });
 
-test('g. grant.consent_at null + exactly one email+plan session: selected and applied', async () => {
+test('g. grant.consent_at null + exactly one email+plan session: UNRESOLVED (consent equality is mandatory — no email+plan fallback)', async () => {
 	const db = setup({ grant: { consent_at: null } });
 	const stripe = fakeStripe({
-		// The session's own consent_at is not compared when the grant
-		// carries none — email+plan equality alone defines the match.
+		// Email+plan equality alone is NOT an exact association: without a
+		// persisted consent_at on the grant, nothing can match, however
+		// unique the session looks.
 		sessions: [grantSession({ metadata: { email: GRANT.email, plan: GRANT.plan, consent_at: '2026-11-10T00:00:00.000Z' } })],
 		subscriptionsById: { sub_grant: { id: 'sub_grant', status: 'trialing' } }
 	});
-	const result = await applyPendingGrants(db, USER, stripe);
-	assert.equal(result, 'studio');
-	assert.deepEqual(stripe.retrieveCalls, ['sub_grant']);
-	assert.equal(db.users.get(USER.id).subscription_status, 'trialing');
-	assert.equal(db.grants.has(GRANT.email), false);
-	assertNeverActive(db);
+	const result = await quietly(() => applyPendingGrants(db, USER, stripe));
+	assertUnresolved(db, result);
+	assert.deepEqual(stripe.retrieveCalls, [], 'no subscription retrieved when unresolved');
+	assert.equal(db.users.get(USER.id).role, 'client', 'users row untouched');
 });
 
 test('h. grant.consent_at null + two email+plan sessions: UNRESOLVED', async () => {
@@ -491,7 +527,7 @@ test('m. no users row yet: grant kept, no Stripe calls', async () => {
 	assertNeverActive(db);
 });
 
-test('n. unique exact-match, subscription past_due: status verbatim, past_due_since left null (fail-open, no fabricated grace clock)', async () => {
+test('n. unique exact-match, subscription past_due: status verbatim; the update payload never writes subscription_past_due_since', async () => {
 	const db = setup();
 	const stripe = fakeStripe({
 		sessions: [grantSession()],
@@ -502,9 +538,112 @@ test('n. unique exact-match, subscription past_due: status verbatim, past_due_si
 	const row = db.users.get(USER.id);
 	assert.equal(row.subscription_status, 'past_due');
 	assert.equal(row.plan, 'studio');
-	// subscription.js fails OPEN on an undatable past_due; the true date is
-	// stamped by the webhook from the invoice event, not invented here.
+	// The field is not written at all: the row keeps whatever it already
+	// held (null in this fixture — nothing fabricated here; the true date
+	// is stamped by the webhook from the invoice event, and
+	// subscription.js fails OPEN on an undatable past_due).
 	assert.equal(row.subscription_past_due_since, null);
+	assertNoPastDueWrites(db);
 	assert.equal(db.grants.has(GRANT.email), false);
 	assertNeverActive(db);
+});
+
+test('o. established subscription_past_due_since on the users row survives a grant application untouched', async () => {
+	const db = setup({ userRow: { subscription_past_due_since: '2026-11-01T00:00:00.000Z' } });
+	const stripe = fakeStripe({
+		sessions: [grantSession()],
+		subscriptionsById: { sub_grant: { id: 'sub_grant', status: 'active' } }
+	});
+	const result = await applyPendingGrants(db, USER, stripe);
+	assert.equal(result, 'studio');
+	const row = db.users.get(USER.id);
+	assert.equal(row.subscription_status, 'active');
+	assert.equal(
+		row.subscription_past_due_since,
+		'2026-11-01T00:00:00.000Z',
+		'established past-due timestamp is not erased by grant application'
+	);
+	assertNoPastDueWrites(db);
+	assert.equal(db.grants.has(GRANT.email), false);
+});
+
+test('p. pagination: the exact match sits on page 2 — followed via has_more/starting_after and applied', async () => {
+	const db = setup();
+	const stripe = fakeStripe({
+		pages: [
+			{
+				data: [
+					// Same email+plan, different consent_at: not a match.
+					{
+						id: 'cs_p1a',
+						subscription: 'sub_p1a',
+						metadata: { email: GRANT.email, plan: GRANT.plan, consent_at: '2026-11-12T00:00:00.000Z' }
+					},
+					{ id: 'cs_p1b', subscription: 'sub_p1b', metadata: null }
+				],
+				has_more: true
+			},
+			{ data: [grantSession()], has_more: false }
+		],
+		subscriptionsById: {
+			sub_p1a: { id: 'sub_p1a', status: 'active' },
+			sub_p1b: { id: 'sub_p1b', status: 'active' },
+			sub_grant: { id: 'sub_grant', status: 'trialing' }
+		}
+	});
+	const result = await applyPendingGrants(db, USER, stripe);
+	assert.equal(result, 'studio');
+	assert.equal(stripe.listCalls.length, 2, 'paged past the first page');
+	assert.deepEqual(stripe.listCalls[0], { customer: 'cus_test123', limit: 100 });
+	assert.deepEqual(stripe.listCalls[1], {
+		customer: 'cus_test123',
+		limit: 100,
+		starting_after: 'cs_p1b'
+	});
+	assert.deepEqual(stripe.retrieveCalls, ['sub_grant']);
+	assert.equal(db.users.get(USER.id).subscription_status, 'trialing');
+	assert.equal(db.grants.has(GRANT.email), false);
+	assertNeverActive(db);
+});
+
+test('q. pagination: two pages, no exact match anywhere: UNRESOLVED, log line carries the totals', async () => {
+	const db = setup();
+	const stripe = fakeStripe({
+		pages: [
+			{
+				data: [
+					{
+						id: 'cs_q1',
+						subscription: 'sub_q1',
+						metadata: { email: GRANT.email, plan: GRANT.plan, consent_at: '2026-11-12T00:00:00.000Z' }
+					},
+					{ id: 'cs_q2', subscription: 'sub_q2', metadata: null }
+				],
+				has_more: true
+			},
+			{
+				data: [
+					{
+						id: 'cs_q3',
+						subscription: 'sub_q3',
+						metadata: { email: 'other@example.com', plan: GRANT.plan, consent_at: GRANT.consent_at }
+					}
+				],
+				has_more: false
+			}
+		],
+		subscriptionsById: {
+			sub_q1: { id: 'sub_q1', status: 'active' },
+			sub_q2: { id: 'sub_q2', status: 'active' },
+			sub_q3: { id: 'sub_q3', status: 'active' }
+		}
+	});
+	const { result, lines } = await captureErrors(() => applyPendingGrants(db, USER, stripe));
+	assertUnresolved(db, result);
+	assert.equal(stripe.listCalls.length, 2, 'both pages were scanned');
+	assert.deepEqual(stripe.retrieveCalls, []);
+	const logLine = lines.find((l) => l.includes('grant unresolved'));
+	assert.ok(logLine, 'unresolved log line emitted');
+	assert.ok(logLine.includes('0 exact-match'), 'log line carries the exact-match total');
+	assert.ok(logLine.includes('among 3 scanned'), 'log line carries the total sessions scanned');
 });
