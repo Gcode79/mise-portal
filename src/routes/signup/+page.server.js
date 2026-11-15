@@ -9,6 +9,7 @@ import { isFeatureEnabled, FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH, FLAG_NO_C
 import { TRIAL_INTENT_COOKIE, TRIAL_PLAN } from '$lib/noCardTrial.js';
 import { normalizeRefCode, findAffiliateByCode, REF_COOKIE_NAME } from '$lib/affiliates.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { createSignupCheckout } from '$lib/signupCheckout.js';
 
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ url, cookies }) => {
@@ -27,7 +28,11 @@ export const load = async ({ url, cookies }) => {
 		refCode,
 		partnersOn,
 		whitelabelLive,
-		noCardTrial
+		noCardTrial,
+		// Stable identity for this rendered signup form: the action derives
+		// Stripe idempotency keys from it, so duplicate submissions of this
+		// form replay instead of creating a second customer/subscription.
+		attemptId: crypto.randomUUID()
 	};
 };
 
@@ -76,6 +81,14 @@ export const actions = {
 		const formData = await request.formData();
 		const email = (formData.get('email') || '').toString().trim().toLowerCase();
 		const planKey = (formData.get('plan') || '').toString();
+		// Attempt identity for duplicate protection (see $lib/signupCheckout.js).
+		// Accept only the UUID the load minted; anything else (missing, stale,
+		// tampered) falls back to a fresh per-request ID, which still protects
+		// this request's own Stripe calls from conflicting with another attempt.
+		const rawAttemptId = (formData.get('attempt_id') || '').toString();
+		const attemptId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawAttemptId)
+			? rawAttemptId
+			: crypto.randomUUID();
 
 		if (!email) {
 			return fail(400, { email, plan: planKey, error: 'Email is required.' });
@@ -125,56 +138,26 @@ export const actions = {
 			// or invalid key fails here with a friendly message instead of
 			// crashing the whole route at import time.
 			const stripe = new Stripe(env.STRIPE_SECRET_KEY);
-			const customer = await stripe.customers.create({ email });
-			// Mise Partners referee incentive: 20% off the first year for
-			// referred signups. The coupon is created once in the Stripe
-			// Dashboard (Joshua owns it); STRIPE_REFERRAL_COUPON_ID names it.
-			// Unset → no discount applied, signup proceeds normally.
-			/** @type {Array<{ coupon: string }>} */
-			const discounts = [];
-			if (refCode && env.STRIPE_REFERRAL_COUPON_ID) {
-				discounts.push({ coupon: env.STRIPE_REFERRAL_COUPON_ID });
-			}
-			// Clickwrap audit trail: capture consent metadata at form time and
-			// pass through Stripe metadata so the webhook can log it when the
-			// user row is created. TOS_VERSION must match the "Last updated"
-			// date on /terms.
-			const session = await stripe.checkout.sessions.create({
-				customer: customer.id,
-				mode: 'subscription',
-				ui_mode: 'hosted_page',
-				billing_address_collection: 'auto',
-				phone_number_collection: { enabled: false },
-				automatic_tax: { enabled: false },
-				allow_promotion_codes: false,
-				payment_method_collection: 'always',
-				submit_type: 'auto',
-				integration_identifier: 'hosted_web_0001',
-				origin_context: 'web',
-				line_items: [{ price: priceId, quantity: 1 }],
-				...(discounts.length > 0 ? { discounts } : {}),
-				// Land on /dashboard, not /login. The dashboard load runs
-				// applyPendingGrants(), which is what promotes a brand-new buyer
-				// to role='agency'. Landing on /login stranded them there: that
-				// route has no load, never calls applyPendingGrants, and the
-				// ?welcome=agency param was read by nothing. A returning user with
-				// an active session is redirected to /login by hooks.server.js and
-				// ends up back here, so the grant still applies.
-				success_url: `${url.origin}/dashboard?welcome=agency`,
-				cancel_url: `${url.origin}/signup?plan=${planKey}`,
-				metadata: {
-					plan: planKey,
-					email,
-					...(refCode ? { ref_code: refCode } : {}),
+			// Clickwrap audit trail: capture consent at form time; the module
+			// passes it through Stripe metadata so the webhook can log it when
+			// the user row is created. TOS version must match the "Last
+			// updated" date on /terms. Customer + session creation (with
+			// attempt-scoped idempotency keys) lives in $lib/signupCheckout.js.
+			const session = await createSignupCheckout({
+				stripe,
+				email,
+				planKey,
+				priceId,
+				refCode,
+				couponId: env.STRIPE_REFERRAL_COUPON_ID,
+				origin: url.origin,
+				attemptId,
+				consent: {
 					tos_version: '2026-10-05',
 					privacy_version: '2026-09-30',
 					consent_ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('cf-connecting-ip') || 'unknown',
 					consent_ua: (request.headers.get('user-agent') || '').slice(0, 500),
 					consent_at: new Date().toISOString()
-				},
-				subscription_data: {
-					trial_period_days: 7,
-					metadata: { plan: planKey, email, ...(refCode ? { ref_code: refCode } : {}) }
 				}
 			});
 			throw redirect(303, /** @type {string} */ (session.url));

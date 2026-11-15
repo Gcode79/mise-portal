@@ -10,6 +10,7 @@
 	// a plan via radio buttons; must not reset if props update.
 	let plan = $state(form?.plan ?? selectedPlan ?? 'studio');
 	let agreed = $state(false);
+	let submitting = $state(false);
 	let referralCode = $state(untrack(() => form?.ref_code ?? refCode ?? ''));
 </script>
 
@@ -27,7 +28,8 @@
 			<p class="signup-subtitle">Pick a plan, enter your work email, and check out securely with Stripe.</p>
 		{/if}
 
-		<form method="POST" action="?/signup" class="signup-form">
+		<form method="POST" action="?/signup" class="signup-form" onsubmit={() => (submitting = true)}>
+			<input type="hidden" name="attempt_id" value={data.attemptId} />
 			<div class="plan-grid">
 				{#each planOrder as key}
 					{@const p = plans[/** @type {keyof typeof plans} */ (key)]}
@@ -72,9 +74,9 @@
 				<span>I agree to the <a href="/terms" use:slideover={{ title: 'Terms of Service' }}>Terms of Service</a> and <a href="/privacy" use:slideover={{ title: 'Privacy Policy' }}>Privacy Policy</a>.</span>
 			</label>
 
-			<button type="submit" class="cta-btn" disabled={!agreed}>Continue to secure checkout</button>
+			<button type="submit" class="cta-btn" disabled={!agreed || submitting}>{submitting ? 'Processing…' : 'Continue to secure checkout'}</button>
 			{#if noCardTrial}
-				<button type="submit" formaction="?/startTrial" class="cta-btn trial-btn" disabled={!agreed}>Start the 7-day Studio trial — no card</button>
+				<button type="submit" formaction="?/startTrial" class="cta-btn trial-btn" disabled={!agreed || submitting}>Start the 7-day Studio trial — no card</button>
 			{/if}
 		</form>
 

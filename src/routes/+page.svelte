@@ -84,6 +84,7 @@
 	/** @type {'solo' | 'studio' | 'whitelabel'} */
 	let cardPlan = $state('studio');
 	let cardAgreed = $state(false);
+	let cardSubmitting = $state(false);
 	/** @type {HTMLElement | null} */
 	let lastCardTrigger = null;
 
@@ -1201,7 +1202,8 @@
 				<button type="button" class="card-x" onclick={closeCard} aria-label="Close">✕</button>
 				<h2 class="card-title">Start your studio portal</h2>
 				<p class="card-sub">Pick a plan, enter your work email, and check out securely with Stripe.</p>
-				<form method="POST" action="/signup?/signup" class="card-form">
+				<form method="POST" action="/signup?/signup" class="card-form" onsubmit={() => (cardSubmitting = true)}>
+					<input type="hidden" name="attempt_id" value={data.attemptId} />
 					<div class="card-plans" role="radiogroup" aria-label="Plan">
 						<label class="card-plan" class:sel={cardPlan === 'solo'}>
 							<input type="radio" name="plan" value="solo" bind:group={cardPlan} />
@@ -1230,7 +1232,7 @@
 						<input type="checkbox" name="terms_agreed" bind:checked={cardAgreed} required />
 						<span>I agree to the <a href="/terms" use:slideover={{ title: 'Terms of Service' }}>Terms of Service</a> and <a href="/privacy" use:slideover={{ title: 'Privacy Policy' }}>Privacy Policy</a>.</span>
 					</label>
-					<button type="submit" class="card-cta" disabled={!cardAgreed}>Continue to secure checkout</button>
+					<button type="submit" class="card-cta" disabled={!cardAgreed || cardSubmitting}>{cardSubmitting ? 'Processing…' : 'Continue to secure checkout'}</button>
 				</form>
 				<p class="card-micro">7-day free trial · Card required upfront · Cancel anytime</p>
 			</div>

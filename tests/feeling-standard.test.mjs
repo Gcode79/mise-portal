@@ -79,7 +79,7 @@ describe('feeling standard · pop-out cards (destinations find the user)', () =>
 		assert.match(page, /action="\/signup\?\/signup"/);
 		assert.match(page, /name="plan" value="studio" bind:group=\{cardPlan\}/);
 		assert.match(page, /name="terms_agreed" bind:checked=\{cardAgreed\} required/);
-		assert.match(page, /disabled=\{!cardAgreed\}>Continue to secure checkout<\/button>/);
+		assert.match(page, /disabled=\{!cardAgreed \|\| cardSubmitting\}>\{cardSubmitting \? 'Processing…' : 'Continue to secure checkout'\}<\/button>/);
 	});
 
 	it('founding card shares the in-page form handler (one form, two doors)', () => {

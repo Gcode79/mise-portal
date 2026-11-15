@@ -38,7 +38,9 @@ test('signup action: whitelabel is refused while the flag is off, before Stripe 
 	const gateBlock = s.slice(gate, gate + 400);
 	assert.match(gateBlock, /isFeatureEnabled\(FLAG_WHITELABEL_LAUNCH\)/, 'the refusal checks the launch flag');
 	assert.match(gateBlock, /White-Label is coming soon/, 'the refusal carries the coming-soon message');
-	const stripe = s.indexOf('checkout.sessions.create');
+	// Checkout creation lives in $lib/signupCheckout.js (Fix 1 extraction);
+	// the gate must still run before the action invokes it.
+	const stripe = s.indexOf('createSignupCheckout({');
 	assert.ok(stripe > -1 && gate < stripe, 'the refusal runs before any checkout session is created');
 });
 

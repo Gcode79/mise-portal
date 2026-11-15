@@ -35,7 +35,9 @@ export const load = async ({ url, cookies }) => {
 			console.error('ref cookie handling failed:', /** @type {any} */ (e)?.message);
 		}
 	}
-	return { whitelabelLive, partnersEnabled };
+	// attemptId: stable identity for the signup modal form rendered from this
+	// load — the /signup action derives Stripe idempotency keys from it.
+	return { whitelabelLive, partnersEnabled, attemptId: crypto.randomUUID() };
 };
 
 /** @type {import('./$types').Actions} */
