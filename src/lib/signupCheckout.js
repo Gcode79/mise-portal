@@ -19,22 +19,49 @@
 // retry with the same attempt + params replays the customer create (same
 // key, same params) and only then creates the session — no second customer.
 //
-// Clickwrap metadata: Stripe idempotent replay requires byte-identical
-// params per key, so the session is created with attempt-stable metadata
-// only (plan/email/ref/version literals). The per-request consent fields
-// (ip/ua/timestamp) are written immediately afterwards via sessions.update,
-// so the webhook still sees the full clickwrap record at completion time.
-// Consent is written exactly once per session: after creation the session
-// is retrieved, and when consent_at is already present the update is
-// skipped entirely — a retry must never overwrite the first attempt's
-// consent evidence with a fresh timestamp. (The create response cannot
-// answer this: an idempotent replay returns the ORIGINAL create-time
-// response, whose metadata predates any update.) If the update — or the
-// retrieve that guards it — fails, the attempt FAILS (throws) rather than
-// proceeding without verified consent evidence: a retry with the same
-// attempt + params replays the create (no duplicate), re-checks the
-// session, and lands the update if it is still missing, so the consent
-// metadata is in place before any successful attempt completes.
+// Session metadata layout — two groups with different rules:
+//  - CREATE metadata (below) is attempt-stable and deterministic: plan,
+//    email, ref_code?, the clickwrap version literals, and
+//    attempt_issued_at (when the attempt was ISSUED — never a consent
+//    time; see $lib/attemptToken.js). Stripe idempotent replay requires
+//    byte-identical params per key, and every submission of an attempt
+//    carries the same values, so replays are exact.
+//  - The CONSENT UPDATE writes the acceptance trio — consent_at (the
+//    agreeing submission's own server stamp), consent_ip, consent_ua —
+//    via sessions.update immediately after creation, so the webhook
+//    still sees the full clickwrap record at completion time.
+//
+// Consent-write invariant: attempt_issued_at and the version fields are
+// immutable per attempt, and the acceptance trio is written EXACTLY ONCE
+// per attempt — by whichever submission's update wins at Stripe's
+// idempotency layer — so the stored trio is always one complete genuine
+// submission's tuple: never mixed across submissions, never overwritten.
+// Two mechanisms together guarantee it:
+//  - Sequential path: after creation the session is retrieved, and when
+//    consent_at is already present the update is skipped entirely — a
+//    retry never overwrites the landed evidence. (The create response
+//    cannot answer this: an idempotent replay returns the ORIGINAL
+//    create-time response, whose metadata predates any update.)
+//  - Concurrent path: two duplicates can both pass that retrieve check
+//    before either updates. The update therefore carries an idempotency
+//    key derived from the attempt AND the session it writes
+//    (`mise_signup_<attemptId>_<sessionId>_consent`): the first writer's
+//    params win; a second writer with different consent values gets an
+//    idempotency_error, retrieves the session, and — finding consent_at
+//    present — ADOPTS the winner's record and returns the session
+//    successfully instead of overwriting it. (If consent_at is somehow
+//    still absent, the error is rethrown: the attempt fails rather than
+//    guessing.) The session scoping matters: an in-page correction
+//    (plan/email change) mints a NEW session under the same attempt, and
+//    that session needs its own consent write — an attempt-only key
+//    would collide with the abandoned session's write and reject the
+//    correction. Non-idempotency update or
+//    retrieve failures also fail the attempt (throw): checkout must not
+//    proceed silently without verified consent evidence. A later retry
+//    with the same attempt + params replays the create (no duplicate),
+//    re-checks the session, and lands the update if it is still missing,
+//    so the consent metadata is in place before any successful attempt
+//    completes.
 
 /**
  * Small synchronous deterministic string hash (FNV-1a, hex output).
@@ -62,10 +89,11 @@ function paramHash(input) {
  * @param {string | undefined} args.couponId - referral coupon ID env value.
  * @param {string} args.origin - request origin for success/cancel URLs.
  * @param {string} args.attemptId - stable identity of this signup attempt.
- * @param {{ tos_version: string, privacy_version: string, consent_ip: string, consent_ua: string, consent_at: string }} args.consent
+ * @param {string} args.attemptIssuedAt - when the attempt was issued (signed at load; NOT a consent time).
+ * @param {{ tos_version: string, privacy_version: string, consent_ip: string, consent_ua: string, consent_at: string }} args.consent - this submission's acceptance observations; consent_at is the action's per-submission server stamp.
  * @returns {Promise<any>} the created (or replayed) Checkout session.
  */
-export async function createSignupCheckout({ stripe, email, planKey, priceId, refCode, couponId, origin, attemptId, consent }) {
+export async function createSignupCheckout({ stripe, email, planKey, priceId, refCode, couponId, origin, attemptId, attemptIssuedAt, consent }) {
 	// Identity separation — two different things are being identified:
 	//  - CUSTOMER identity = attemptId + email ONLY. The customer key must
 	//    NOT include plan/price/ref/coupon: a plan change is a new Checkout
@@ -89,15 +117,18 @@ export async function createSignupCheckout({ stripe, email, planKey, priceId, re
 		discounts.push({ coupon: couponId });
 	}
 
-	// Attempt-stable metadata only — no per-request values (consent ip/ua/at
-	// differ between the original request and a retry and would make Stripe
-	// reject the replay as an idempotency conflict).
+	// Attempt-stable create metadata only (see the layout note at the top
+	// of this file). The acceptance trio is deliberately NOT here: it is
+	// per-submission, and a params difference would make Stripe reject an
+	// idempotent replay as a conflict; the trio is written by the single
+	// post-create update below instead.
 	const createMetadata = {
 		plan: planKey,
 		email,
 		...(refCode ? { ref_code: refCode } : {}),
 		tos_version: consent.tos_version,
-		privacy_version: consent.privacy_version
+		privacy_version: consent.privacy_version,
+		attempt_issued_at: attemptIssuedAt
 	};
 
 	const session = await stripe.checkout.sessions.create(
@@ -137,25 +168,45 @@ export async function createSignupCheckout({ stripe, email, planKey, priceId, re
 		}
 	);
 
-	// Attach the per-request clickwrap fields now that the session exists —
-	// unless an earlier try of this same attempt already did. Retrieve the
+	// Attach the acceptance trio now that the session exists — unless an
+	// earlier submission of this same attempt already did. Retrieve the
 	// session's CURRENT metadata (a replayed create above returns the
 	// original create-time response, which never shows the update): if
-	// consent_at is already there, the first attempt's consent evidence
-	// stands and the update is skipped, so a retry cannot restamp it. If it
-	// is absent, write it now. A failure of either call fails the whole
-	// attempt (the caller's catch returns the friendly 500): checkout must
-	// not proceed silently without verified consent evidence.
+	// consent_at is already there, the landed evidence stands and the
+	// update is skipped (sequential path). If it is absent, write it —
+	// under an idempotency key derived from the attempt and this session,
+	// so when two concurrent submissions race past the retrieve check,
+	// exactly one writer's tuple lands on this session (concurrent path;
+	// see the invariant at the top of this file). A failure of either
+	// call fails the whole attempt
+	// (the caller's catch returns the friendly 500): checkout must not
+	// proceed silently without verified consent evidence.
 	const current = await stripe.checkout.sessions.retrieve(session.id);
 	if (!current.metadata?.consent_at) {
-		await stripe.checkout.sessions.update(session.id, {
-			metadata: {
-				...createMetadata,
-				consent_ip: consent.consent_ip,
-				consent_ua: consent.consent_ua,
-				consent_at: consent.consent_at
-			}
-		});
+		try {
+			await stripe.checkout.sessions.update(
+				session.id,
+				{
+					metadata: {
+						...createMetadata,
+						consent_ip: consent.consent_ip,
+						consent_ua: consent.consent_ua,
+						consent_at: consent.consent_at
+					}
+				},
+				{ idempotencyKey: `mise_signup_${attemptId}_${session.id}_consent` }
+			);
+		} catch (err) {
+			if (!err || typeof err !== 'object' || /** @type {any} */ (err).type !== 'idempotency_error') throw err;
+			// Another submission of this attempt won the consent write at
+			// Stripe's idempotency layer. Adopt the winner's record: if
+			// consent_at is now on the session, the stored trio is one
+			// complete genuine submission's tuple and this call succeeds
+			// with it. If it is still absent, the error stands — fail
+			// rather than guess at the consent state.
+			const after = await stripe.checkout.sessions.retrieve(session.id);
+			if (!after.metadata?.consent_at) throw err;
+		}
 	}
 
 	return session;

@@ -30,6 +30,8 @@
 
 		<form method="POST" action="?/signup" class="signup-form" onsubmit={() => (submitting = true)}>
 			<input type="hidden" name="attempt_id" value={form?.attemptId ?? data.attemptId} />
+			<input type="hidden" name="attempt_issued_at" value={form?.attemptIssuedAt ?? data.attemptIssuedAt} />
+			<input type="hidden" name="attempt_sig" value={form?.attemptSig ?? data.attemptSig} />
 			<div class="plan-grid">
 				{#each planOrder as key}
 					{@const p = plans[/** @type {keyof typeof plans} */ (key)]}

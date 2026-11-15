@@ -1,4 +1,6 @@
 import { redirect } from '@sveltejs/kit';
+import { tryServerEnv } from '$lib/serverEnv.js';
+import { mintAttemptToken } from '$lib/attemptToken.js';
 import { isFeatureEnabled, FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH } from '$lib/features.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { findAffiliateByCode, REF_COOKIE_NAME, REF_COOKIE_DAYS } from '$lib/affiliates.js';
@@ -35,9 +37,13 @@ export const load = async ({ url, cookies }) => {
 			console.error('ref cookie handling failed:', /** @type {any} */ (e)?.message);
 		}
 	}
-	// attemptId: stable identity for the signup modal form rendered from this
-	// load — the /signup action derives Stripe idempotency keys from it.
-	return { whitelabelLive, partnersEnabled, attemptId: crypto.randomUUID() };
+	// Signed attempt token for the signup modal form rendered from this
+	// load (see $lib/attemptToken.js): the /signup action derives Stripe
+	// idempotency keys from the attemptId and trusts the posted ID only
+	// when the signature binds it to the issuance stamp. attemptIssuedAt
+	// is when the attempt was ISSUED — never a consent time.
+	const attempt = await mintAttemptToken(tryServerEnv()?.env.STRIPE_SECRET_KEY);
+	return { whitelabelLive, partnersEnabled, ...attempt };
 };
 
 /** @type {import('./$types').Actions} */

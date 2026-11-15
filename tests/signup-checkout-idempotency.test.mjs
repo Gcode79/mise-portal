@@ -24,10 +24,14 @@
 //  j. different attemptIds never replay each other, even with identical
 //     email + plan;
 //  k. a retry after consent already landed does NOT repeat the update —
-//     the first attempt's consent_at stands, even when the retry submits
-//     a different consent timestamp;
+//     the first submission's consent trio stands, even though the retry
+//     is a new submission carrying its own fresh consent_at stamp;
 //  l. when the first attempt's update throws, the retry finds no consent
-//     on the session (via retrieve) and lands the update then.
+//     on the session (via retrieve) and lands the update then;
+//  m. FORCED INTERLEAVE: two concurrent submissions of one attempt, both
+//     passing the retrieve check before either updates — the update's
+//     attempt-derived idempotency key lets exactly one writer's complete
+//     consent tuple land; the loser adopts it. Run in both write orders.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -46,8 +50,16 @@ import { createSignupCheckout } from '$lib/signupCheckout.js';
 // idempotent create replay returns the ORIGINAL create-time response
 // (metadata as it was at creation — consent fields absent), while
 // sessions.retrieve returns the session's CURRENT stored metadata
-// (consent present once an update has landed). sessions.update calls are
-// counted via state.updates (one entry per call, including failed ones).
+// (consent present once an update has landed). sessions.update goes
+// through the same idempotency layer (same key + same params -> stored
+// response replayed without re-applying; same key + other params ->
+// idempotency_error; a failed update stores nothing, so a retry
+// re-executes). state.updates records one entry per update CALL
+// (including failed and rejected ones); state.updatesApplied counts only
+// the updates that actually mutated the stored record. retrieve/update
+// can be gated on test-controlled deferreds (state.holdRetrieves /
+// state.holdUpdates + the resolver queues) to force exact interleavings
+// of concurrent calls.
 // ---------------------------------------------------------------------------
 function makeFakeStripe() {
 	const store = new Map(); // idempotencyKey -> { paramsHash, promise }
@@ -56,10 +68,15 @@ function makeFakeStripe() {
 		customerCreates: 0,
 		sessionCreates: 0,
 		updates: [],
+		updatesApplied: 0,
 		failNextSessionCreate: false,
 		failNextSessionUpdate: false,
 		lastCustomerParams: null,
-		lastSessionParams: null
+		lastSessionParams: null,
+		holdRetrieves: false,
+		holdUpdates: false,
+		retrieveResolvers: [],
+		updateResolvers: []
 	};
 
 	const hash = (v) => JSON.stringify(v);
@@ -122,19 +139,28 @@ function makeFakeStripe() {
 						return { ...record, metadata: { ...record.metadata } };
 					}),
 				retrieve: async (id) => {
+					if (state.holdRetrieves) {
+						await new Promise((resolve) => state.retrieveResolvers.push(resolve));
+					}
 					const record = sessionsById.get(id);
 					if (!record) throw new Error(`No such checkout session: ${id}`);
 					return { ...record, metadata: { ...record.metadata } };
 				},
-				update: async (id, params) => {
-					state.updates.push({ id, params });
-					if (state.failNextSessionUpdate) {
-						state.failNextSessionUpdate = false;
-						throw new Error('injected sessions.update failure');
-					}
-					const record = sessionsById.get(id);
-					if (record && params.metadata) record.metadata = { ...params.metadata };
-					return { id, metadata: params.metadata };
+				update: (id, params, options) => {
+					state.updates.push({ id, params, options });
+					return idempotent('checkout.sessions.update', params, options, async () => {
+						if (state.failNextSessionUpdate) {
+							state.failNextSessionUpdate = false;
+							throw new Error('injected sessions.update failure');
+						}
+						if (state.holdUpdates) {
+							await new Promise((resolve) => state.updateResolvers.push(resolve));
+						}
+						const record = sessionsById.get(id);
+						if (record && params.metadata) record.metadata = { ...params.metadata };
+						state.updatesApplied += 1;
+						return { id, metadata: params.metadata };
+					});
 				}
 			}
 		}
@@ -160,6 +186,7 @@ function args(overrides = {}) {
 		couponId: undefined,
 		origin: 'https://miseportal.example',
 		attemptId: 'attempt-0001',
+		attemptIssuedAt: '2026-11-14T11:59:00.000Z',
 		consent: CONSENT,
 		...overrides
 	};
@@ -219,9 +246,18 @@ describe('createSignupCheckout idempotency', () => {
 		assert.equal(created.metadata.consent_ua, undefined);
 		assert.equal(created.metadata.tos_version, CONSENT.tos_version);
 		assert.equal(created.metadata.privacy_version, CONSENT.privacy_version);
+		// Issuance is create metadata (deterministic per attempt) — and is
+		// NOT a consent field.
+		assert.equal(created.metadata.attempt_issued_at, '2026-11-14T11:59:00.000Z');
 
 		assert.equal(state.updates.length, 1);
 		assert.equal(state.updates[0].id, session.id);
+		assert.equal(
+			state.updates[0].options?.idempotencyKey,
+			'mise_signup_attempt-0001_cs_fake_1_consent',
+			'the consent update carries the attempt+session-derived idempotency key'
+		);
+		assert.equal(state.updates[0].params.metadata.attempt_issued_at, '2026-11-14T11:59:00.000Z');
 		assert.equal(state.updates[0].params.metadata.consent_at, CONSENT.consent_at);
 		assert.equal(state.updates[0].params.metadata.consent_ip, CONSENT.consent_ip);
 		assert.equal(state.updates[0].params.metadata.consent_ua, CONSENT.consent_ua);
@@ -267,6 +303,13 @@ describe('createSignupCheckout idempotency', () => {
 		assert.notEqual(s2.id, s1.id, 'the stale session must not be replayed');
 		assert.equal(state.lastSessionParams.line_items[0].price, 'price_fake_solo');
 		assert.equal(state.lastSessionParams.metadata.plan, 'solo');
+		// The NEW session gets its own consent write (its update key is
+		// scoped to it): the correction must not die on a key collision
+		// with the abandoned session's write.
+		const corrected = await stripe.checkout.sessions.retrieve(s2.id);
+		assert.equal(corrected.metadata.consent_at, CONSENT.consent_at);
+		assert.equal(corrected.metadata.plan, 'solo');
+		assert.equal(state.updatesApplied, 2, 'one consent write per session');
 	});
 
 	it('h. email change under the same attemptId creates a new customer and session', async () => {
@@ -279,6 +322,12 @@ describe('createSignupCheckout idempotency', () => {
 		assert.notEqual(s2.id, s1.id);
 		assert.equal(s2.customer, 'cus_fake_2');
 		assert.notEqual(s2.customer, s1.customer, 'a changed email is a changed customer identity');
+		// Same session-scoping as (g): the corrected session receives its
+		// own consent write.
+		const corrected = await stripe.checkout.sessions.retrieve(s2.id);
+		assert.equal(corrected.metadata.consent_at, CONSENT.consent_at);
+		assert.equal(corrected.metadata.email, 'corrected@example.com');
+		assert.equal(state.updatesApplied, 2, 'one consent write per session');
 	});
 
 	it('i. sessions.update failure fails the attempt; retry replays the create and lands consent', async () => {
@@ -309,12 +358,14 @@ describe('createSignupCheckout idempotency', () => {
 		assert.notEqual(s1.customer, s2.customer);
 	});
 
-	it('k. retry after consent landed: update is not repeated and the first consent_at stands', async () => {
+	it('k. retry after consent landed: update is not repeated and the first consent trio stands', async () => {
 		const { stripe, state } = makeFakeStripe();
 		const s1 = await createSignupCheckout({ stripe, ...args() });
 		assert.equal(state.updates.length, 1, 'first attempt writes consent exactly once');
 
-		// The retry happens later, so its per-request consent values differ.
+		// The retry is a NEW submission of the same attempt: it carries its
+		// own fresh consent_at server stamp and its own ip, but the same
+		// attemptId + attemptIssuedAt.
 		const retryConsent = {
 			...CONSENT,
 			consent_ip: '198.51.100.9',
@@ -326,11 +377,13 @@ describe('createSignupCheckout idempotency', () => {
 		assert.equal(s2.id, s1.id);
 		assert.equal(state.updates.length, 1, 'update must not run again once consent is on the session');
 
-		// The stored consent evidence is still the FIRST attempt's.
+		// The stored consent evidence is still the FIRST submission's, and
+		// the immutable issuance stamp is untouched.
 		const current = await stripe.checkout.sessions.retrieve(s1.id);
 		assert.equal(current.metadata.consent_at, CONSENT.consent_at);
 		assert.equal(current.metadata.consent_ip, CONSENT.consent_ip);
 		assert.equal(current.metadata.consent_ua, CONSENT.consent_ua);
+		assert.equal(current.metadata.attempt_issued_at, '2026-11-14T11:59:00.000Z');
 	});
 
 	it('l. first update throws: retry retrieves, finds no consent, and lands the update', async () => {
@@ -347,6 +400,87 @@ describe('createSignupCheckout idempotency', () => {
 		const current = await stripe.checkout.sessions.retrieve(session.id);
 		assert.equal(current.metadata.consent_at, CONSENT.consent_at);
 		assert.equal(current.metadata.consent_ip, CONSENT.consent_ip);
+	});
+
+	it('m. forced interleave: concurrent consent writes land exactly one complete tuple (both write orders)', async () => {
+		// Poll a condition across macrotask turns while the gated fake has
+		// calls parked; everything in the fake settles in microtasks, so a
+		// bounded setImmediate loop is deterministic here.
+		const until = async (cond, label) => {
+			for (let i = 0; i < 10000; i++) {
+				if (cond()) return;
+				await new Promise((r) => setImmediate(r));
+			}
+			throw new Error(`interleave: timed out waiting for ${label}`);
+		};
+
+		// Two submissions of the SAME attempt (same attemptId +
+		// attemptIssuedAt) with DIFFERENT acceptance tuples — each is a
+		// genuine submission with its own server stamp / ip / ua.
+		const tupleA = { ...CONSENT, consent_at: '2026-11-14T12:00:01.000Z', consent_ip: '203.0.113.7', consent_ua: 'Browser/A' };
+		const tupleB = { ...CONSENT, consent_at: '2026-11-14T12:00:02.000Z', consent_ip: '198.51.100.9', consent_ua: 'Browser/B' };
+
+		async function runInterleave(winner) {
+			const { stripe, state } = makeFakeStripe();
+			state.holdRetrieves = true;
+			state.holdUpdates = true;
+			const pA = createSignupCheckout({ stripe, ...args({ consent: tupleA }) });
+			const pB = createSignupCheckout({ stripe, ...args({ consent: tupleB }) });
+
+			// Both submissions create/replay the one session, then park in
+			// the retrieve-preserve check — in invocation order [A, B].
+			await until(() => state.retrieveResolvers.length === 2, 'both pre-check retrieves parked');
+			const winnerIdx = winner === 'A' ? 0 : 1;
+			const loserIdx = 1 - winnerIdx;
+
+			// The winner's retrieve returns first: no consent yet, so it
+			// proceeds to the update and parks inside it — its attempt
+			// idempotency key is now claimed at the fake's Stripe layer.
+			state.retrieveResolvers[winnerIdx]();
+			await until(() => state.updateResolvers.length === 1, 'winner parked in update');
+
+			// The loser's retrieve returns: STILL no consent (the winner
+			// has not applied), so it also calls update — loses with an
+			// idempotency_error, catches it in the lib, and parks in its
+			// adoption retrieve.
+			state.retrieveResolvers[loserIdx]();
+			await until(() => state.retrieveResolvers.length === 3, 'loser parked in adoption retrieve');
+
+			// The winner's write lands — exactly one applied update.
+			state.updateResolvers[0]();
+			await until(() => state.updatesApplied === 1, 'winner update applied');
+
+			// The loser's adoption retrieve now sees the winner's
+			// consent_at, so the loser accepts the winner's record.
+			state.retrieveResolvers[2]();
+			const [sA, sB] = await Promise.all([pA, pB]);
+
+			state.holdRetrieves = false;
+			state.holdUpdates = false;
+			const final = await stripe.checkout.sessions.retrieve(sA.id);
+			return { state, sA, sB, final, winnerTuple: winner === 'A' ? tupleA : tupleB };
+		}
+
+		for (const winner of ['A', 'B']) {
+			const { state, sA, sB, final, winnerTuple } = await runInterleave(winner);
+			const tag = `winner ${winner}`;
+			assert.equal(state.customerCreates, 1, `${tag}: exactly one customer`);
+			assert.equal(state.sessionCreates, 1, `${tag}: exactly one session`);
+			assert.equal(sA.id, sB.id, `${tag}: both calls resolve to the same session`);
+			assert.equal(state.updates.length, 2, `${tag}: both submissions attempted the consent update`);
+			assert.equal(state.updatesApplied, 1, `${tag}: exactly one consent update applied (the loser adopted)`);
+			// Immutable per-attempt fields, exactly as issued.
+			assert.equal(final.metadata.attempt_issued_at, '2026-11-14T11:59:00.000Z', `${tag}: attempt_issued_at`);
+			assert.equal(final.metadata.tos_version, CONSENT.tos_version, `${tag}: tos_version`);
+			assert.equal(final.metadata.privacy_version, CONSENT.privacy_version, `${tag}: privacy_version`);
+			assert.equal(final.metadata.plan, 'studio', `${tag}: plan`);
+			assert.equal(final.metadata.email, 'buyer@example.com', `${tag}: email`);
+			// The acceptance trio is EXACTLY the winning (first-released)
+			// writer's complete tuple — no mixed fields, no third value.
+			assert.equal(final.metadata.consent_at, winnerTuple.consent_at, `${tag}: consent_at is the winner's`);
+			assert.equal(final.metadata.consent_ip, winnerTuple.consent_ip, `${tag}: consent_ip is the winner's`);
+			assert.equal(final.metadata.consent_ua, winnerTuple.consent_ua, `${tag}: consent_ua is the winner's`);
+		}
 	});
 
 });

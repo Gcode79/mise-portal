@@ -16,7 +16,11 @@
 //  - a failed create stores nothing, so a retry re-executes;
 //  - an idempotent create replay returns the ORIGINAL create-time
 //    response (metadata without consent), while sessions.retrieve
-//    returns the session's CURRENT stored metadata.
+//    returns the session's CURRENT stored metadata;
+//  - sessions.update runs through the same idempotency layer: same key
+//    + same params replays the stored response without re-applying,
+//    same key + other params throws idempotency_error, and a failed
+//    update stores nothing so a retry re-executes.
 
 const store = new Map(); // idempotencyKey -> { paramsHash, promise }
 const sessionsById = new Map(); // session id -> stored session record
@@ -108,15 +112,17 @@ export default class FakeStripe {
 					if (!record) throw new Error(`No such checkout session: ${id}`);
 					return { ...record, metadata: { ...record.metadata } };
 				},
-				update: async (id, params) => {
+				update: (id, params, options) => {
 					fakeStripeState.updates.push({ id, params });
-					if (fakeStripeState.failNextSessionUpdate) {
-						fakeStripeState.failNextSessionUpdate = false;
-						throw new Error('injected sessions.update failure');
-					}
-					const record = sessionsById.get(id);
-					if (record && params.metadata) record.metadata = { ...params.metadata };
-					return { id, metadata: params.metadata };
+					return idempotent('checkout.sessions.update', params, options, async () => {
+						if (fakeStripeState.failNextSessionUpdate) {
+							fakeStripeState.failNextSessionUpdate = false;
+							throw new Error('injected sessions.update failure');
+						}
+						const record = sessionsById.get(id);
+						if (record && params.metadata) record.metadata = { ...params.metadata };
+						return { id, metadata: params.metadata };
+					});
 				}
 			}
 		};
