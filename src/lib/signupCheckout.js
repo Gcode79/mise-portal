@@ -33,9 +33,10 @@
 //
 // Consent-write invariant: attempt_issued_at and the version fields are
 // immutable per attempt, and the acceptance trio is written EXACTLY ONCE
-// per attempt — by whichever submission's update wins at Stripe's
-// idempotency layer — so the stored trio is always one complete genuine
-// submission's tuple: never mixed across submissions, never overwritten.
+// per Checkout session — by whichever submission's update wins at
+// Stripe's idempotency layer under that session's consent key — so the
+// trio stored on a session is always one complete genuine submission's
+// tuple: never mixed across submissions, never overwritten.
 // Two mechanisms together guarantee it:
 //  - Sequential path: after creation the session is retrieved, and when
 //    consent_at is already present the update is skipped entirely — a

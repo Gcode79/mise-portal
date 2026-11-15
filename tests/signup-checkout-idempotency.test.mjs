@@ -32,6 +32,12 @@
 //     passing the retrieve check before either updates — the update's
 //     attempt-derived idempotency key lets exactly one writer's complete
 //     consent tuple land; the loser adopts it. Run in both write orders.
+//  n. EMPTY ADOPTION READ: the loser's post-conflict retrieve returns the
+//     session BEFORE the winner's update lands (no consent_at) — the
+//     helper rethrows the idempotency_error rather than adopting a
+//     missing record; once the winner's write completes, a retry of the
+//     losing submission replays the creates, attempts no further update,
+//     and the winner's complete tuple stands.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -481,6 +487,86 @@ describe('createSignupCheckout idempotency', () => {
 			assert.equal(final.metadata.consent_ip, winnerTuple.consent_ip, `${tag}: consent_ip is the winner's`);
 			assert.equal(final.metadata.consent_ua, winnerTuple.consent_ua, `${tag}: consent_ua is the winner's`);
 		}
+	});
+
+	it('n. empty adoption read: conflicted attempt rejects; retry after the winner lands preserves its tuple', async () => {
+		// Same bounded macrotask poll as case m.
+		const until = async (cond, label) => {
+			for (let i = 0; i < 10000; i++) {
+				if (cond()) return;
+				await new Promise((r) => setImmediate(r));
+			}
+			throw new Error(`empty-adoption: timed out waiting for ${label}`);
+		};
+
+		// The conflict below is produced by the fake's modeled idempotency
+		// layer (same key + different params -> idempotency_error, raised
+		// while the winner's write is still in flight) — the test double's
+		// scripted behavior, not a live Stripe observation.
+		const tupleA = { ...CONSENT, consent_at: '2026-11-14T12:00:01.000Z', consent_ip: '203.0.113.7', consent_ua: 'Browser/A' };
+		const tupleB = { ...CONSENT, consent_at: '2026-11-14T12:00:02.000Z', consent_ip: '198.51.100.9', consent_ua: 'Browser/B' };
+
+		const { stripe, state } = makeFakeStripe();
+		state.holdRetrieves = true;
+		state.holdUpdates = true;
+		const pA = createSignupCheckout({ stripe, ...args({ consent: tupleA }) });
+		const pB = createSignupCheckout({ stripe, ...args({ consent: tupleB }) });
+		// Observe B's settlement from the start so its rejection is handled.
+		const bOutcome = pB.then(
+			() => ({ ok: true, err: null }),
+			(err) => ({ ok: false, err })
+		);
+
+		// Both submissions park in the pre-check retrieve, in order [A, B].
+		await until(() => state.retrieveResolvers.length === 2, 'both pre-check retrieves parked');
+
+		// Winner A: its retrieve returns (no consent yet), it proceeds to
+		// the update and parks inside it — its consent key is now claimed
+		// at the fake's idempotency layer, but nothing has applied.
+		state.retrieveResolvers[0]();
+		await until(() => state.updateResolvers.length === 1, 'winner parked in update');
+
+		// Loser B: its retrieve returns (STILL no consent), it calls
+		// update, is rejected with idempotency_error, and parks in its
+		// adoption retrieve inside the lib's catch block.
+		state.retrieveResolvers[1]();
+		await until(() => state.retrieveResolvers.length === 3, 'loser parked in adoption retrieve');
+
+		// THE BRANCH UNDER TEST: release B's adoption retrieve BEFORE A's
+		// update lands. The session still carries no consent_at, so the
+		// lib must rethrow the conflict — not adopt a missing record, and
+		// not return a successful session.
+		state.retrieveResolvers[2]();
+		const b = await bOutcome;
+		assert.equal(b.ok, false, 'the conflicted attempt rejects when the adoption read finds no consent_at');
+		assert.equal(b.err?.type, 'idempotency_error', 'the original idempotency_error is rethrown');
+		assert.equal(state.updatesApplied, 0, 'no consent write has applied yet');
+
+		// The winning write now completes.
+		state.updateResolvers[0]();
+		const sA = await pA;
+		assert.equal(state.updatesApplied, 1, 'the winner update applies exactly once');
+
+		// Retry the losing submission with the same attempt + parameters:
+		// the creates replay, the pre-check retrieve finds the winner's
+		// consent already on the session, and no further update is tried.
+		state.holdRetrieves = false;
+		state.holdUpdates = false;
+		const sRetry = await createSignupCheckout({ stripe, ...args({ consent: tupleB }) });
+		assert.equal(sRetry.id, sA.id, 'the retry resolves to the same session');
+		assert.equal(state.customerCreates, 1, 'no additional customer');
+		assert.equal(state.sessionCreates, 1, 'no additional session');
+		assert.equal(state.updates.length, 2, 'no further consent update attempted (winner + loser only)');
+		assert.equal(state.updatesApplied, 1, 'no second applied consent write');
+
+		// The winner's complete tuple stands, with the attempt constants.
+		const final = await stripe.checkout.sessions.retrieve(sA.id);
+		assert.equal(final.metadata.consent_at, tupleA.consent_at, "consent_at is the winner's");
+		assert.equal(final.metadata.consent_ip, tupleA.consent_ip, "consent_ip is the winner's");
+		assert.equal(final.metadata.consent_ua, tupleA.consent_ua, "consent_ua is the winner's");
+		assert.equal(final.metadata.attempt_issued_at, '2026-11-14T11:59:00.000Z', 'attempt_issued_at unchanged');
+		assert.equal(final.metadata.tos_version, CONSENT.tos_version, 'tos_version unchanged');
+		assert.equal(final.metadata.privacy_version, CONSENT.privacy_version, 'privacy_version unchanged');
 	});
 
 });
