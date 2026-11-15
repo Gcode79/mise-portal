@@ -24,10 +24,17 @@
 // only (plan/email/ref/version literals). The per-request consent fields
 // (ip/ua/timestamp) are written immediately afterwards via sessions.update,
 // so the webhook still sees the full clickwrap record at completion time.
-// If that update fails, the attempt FAILS (throws) rather than proceeding
-// without the required consent evidence: a retry with the same attempt +
-// params replays the create (no duplicate) and re-attempts the update, so
-// the consent metadata lands before any successful attempt completes.
+// Consent is written exactly once per session: after creation the session
+// is retrieved, and when consent_at is already present the update is
+// skipped entirely — a retry must never overwrite the first attempt's
+// consent evidence with a fresh timestamp. (The create response cannot
+// answer this: an idempotent replay returns the ORIGINAL create-time
+// response, whose metadata predates any update.) If the update — or the
+// retrieve that guards it — fails, the attempt FAILS (throws) rather than
+// proceeding without verified consent evidence: a retry with the same
+// attempt + params replays the create (no duplicate), re-checks the
+// session, and lands the update if it is still missing, so the consent
+// metadata is in place before any successful attempt completes.
 
 /**
  * Small synchronous deterministic string hash (FNV-1a, hex output).
@@ -130,19 +137,26 @@ export async function createSignupCheckout({ stripe, email, planKey, priceId, re
 		}
 	);
 
-	// Attach the per-request clickwrap fields now that the session exists.
-	// A failure here must fail the whole attempt (the caller's catch returns
-	// the friendly 500): checkout must not proceed silently without the
-	// required consent evidence. This is safe to retry — the same attempt +
-	// params replays the create above, then re-attempts this update.
-	await stripe.checkout.sessions.update(session.id, {
-		metadata: {
-			...createMetadata,
-			consent_ip: consent.consent_ip,
-			consent_ua: consent.consent_ua,
-			consent_at: consent.consent_at
-		}
-	});
+	// Attach the per-request clickwrap fields now that the session exists —
+	// unless an earlier try of this same attempt already did. Retrieve the
+	// session's CURRENT metadata (a replayed create above returns the
+	// original create-time response, which never shows the update): if
+	// consent_at is already there, the first attempt's consent evidence
+	// stands and the update is skipped, so a retry cannot restamp it. If it
+	// is absent, write it now. A failure of either call fails the whole
+	// attempt (the caller's catch returns the friendly 500): checkout must
+	// not proceed silently without verified consent evidence.
+	const current = await stripe.checkout.sessions.retrieve(session.id);
+	if (!current.metadata?.consent_at) {
+		await stripe.checkout.sessions.update(session.id, {
+			metadata: {
+				...createMetadata,
+				consent_ip: consent.consent_ip,
+				consent_ua: consent.consent_ua,
+				consent_at: consent.consent_at
+			}
+		});
+	}
 
 	return session;
 }

@@ -85,25 +85,30 @@ export const actions = {
 		// Accept only the UUID the load minted; anything else (missing, stale,
 		// tampered) falls back to a fresh per-request ID, which still protects
 		// this request's own Stripe calls from conflicting with another attempt.
+		// Every fail() below returns this attemptId: when the action fails,
+		// SvelteKit re-runs load (which mints a FRESH token) and re-renders the
+		// form, so the forms prefer the action-returned token — otherwise a
+		// retry after an error would arrive under a new identity and create
+		// the duplicate customer this mechanism exists to prevent.
 		const rawAttemptId = (formData.get('attempt_id') || '').toString();
 		const attemptId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawAttemptId)
 			? rawAttemptId
 			: crypto.randomUUID();
 
 		if (!email) {
-			return fail(400, { email, plan: planKey, error: 'Email is required.' });
+			return fail(400, { email, plan: planKey, attemptId, error: 'Email is required.' });
 		}
 		if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-			return fail(400, { email, plan: planKey, error: 'Enter a valid email address.' });
+			return fail(400, { email, plan: planKey, attemptId, error: 'Enter a valid email address.' });
 		}
 		if (!PLANS[/** @type {keyof typeof PLANS} */ (planKey)]) {
-			return fail(400, { email, error: 'Choose a plan to continue.' });
+			return fail(400, { email, attemptId, error: 'Choose a plan to continue.' });
 		}
 		// White-Label purchase path: closed until the whitelabel_launch flag
 		// flips (parked posture). The flag alone isn't enough — the Stripe
 		// price ID must also exist (Joshua's Dashboard step).
 		if (planKey === 'whitelabel' && !(await isFeatureEnabled(FLAG_WHITELABEL_LAUNCH))) {
-			return fail(400, { email, plan: planKey, error: 'White-Label is coming soon — pick Solo or Studio to start today.' });
+			return fail(400, { email, plan: planKey, attemptId, error: 'White-Label is coming soon — pick Solo or Studio to start today.' });
 		}
 		// Mise Partners: typed referral-code backup. Invalid codes are
 		// ignored (not errors) — attribution is a bonus, never a blocker.
@@ -120,17 +125,17 @@ export const actions = {
 			}
 		}
 		if (formData.get('terms_agreed') !== 'on') {
-			return fail(400, { email, plan: planKey, error: 'Please agree to the Terms of Service and Privacy Policy to continue.' });
+			return fail(400, { email, plan: planKey, attemptId, error: 'Please agree to the Terms of Service and Privacy Policy to continue.' });
 		}
 
 		const priceId = env[PLAN_PRICE_ENV[/** @type {keyof typeof PLAN_PRICE_ENV} */ (planKey)]];
 		if (!priceId) {
 			console.error(`Signup blocked: missing ${PLAN_PRICE_ENV[/** @type {keyof typeof PLAN_PRICE_ENV} */ (planKey)]} env var`);
-			return fail(500, { email, plan: planKey, error: 'Billing is not configured yet. Please try again later.' });
+			return fail(500, { email, plan: planKey, attemptId, error: 'Billing is not configured yet. Please try again later.' });
 		}
 		if (!env.STRIPE_SECRET_KEY) {
 			console.error('Signup blocked: missing STRIPE_SECRET_KEY env var');
-			return fail(500, { email, plan: planKey, error: 'Billing is not configured yet. Please try again later.' });
+			return fail(500, { email, plan: planKey, attemptId, error: 'Billing is not configured yet. Please try again later.' });
 		}
 
 		try {
@@ -164,7 +169,7 @@ export const actions = {
 		} catch (err) {
 			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
 			console.error('Signup checkout error:', err);
-			return fail(500, { email, plan: planKey, error: 'Could not start checkout. Please try again.' });
+			return fail(500, { email, plan: planKey, attemptId, error: 'Could not start checkout. Please try again.' });
 		}
 	}
 };

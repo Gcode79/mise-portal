@@ -22,7 +22,12 @@
 //  i. a sessions.update failure fails the attempt (no session returned);
 //     the retry replays the create (still one session) and lands consent;
 //  j. different attemptIds never replay each other, even with identical
-//     email + plan.
+//     email + plan;
+//  k. a retry after consent already landed does NOT repeat the update —
+//     the first attempt's consent_at stands, even when the retry submits
+//     a different consent timestamp;
+//  l. when the first attempt's update throws, the retry finds no consent
+//     on the session (via retrieve) and lands the update then.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -37,9 +42,16 @@ import { createSignupCheckout } from '$lib/signupCheckout.js';
 //  - same key + other params  -> throws an idempotency_error, like Stripe;
 //  - a failed create stores nothing, so a retry with the same key
 //    re-executes (this is what makes the partial-failure retry work).
+// Session state mirrors real Stripe: sessions persist server-side, an
+// idempotent create replay returns the ORIGINAL create-time response
+// (metadata as it was at creation — consent fields absent), while
+// sessions.retrieve returns the session's CURRENT stored metadata
+// (consent present once an update has landed). sessions.update calls are
+// counted via state.updates (one entry per call, including failed ones).
 // ---------------------------------------------------------------------------
 function makeFakeStripe() {
 	const store = new Map(); // idempotencyKey -> { paramsHash, promise }
+	const sessionsById = new Map(); // session id -> stored session record
 	const state = {
 		customerCreates: 0,
 		sessionCreates: 0,
@@ -97,19 +109,31 @@ function makeFakeStripe() {
 						}
 						state.sessionCreates += 1;
 						state.lastSessionParams = params;
-						return {
+						const record = {
 							id: `cs_fake_${state.sessionCreates}`,
 							url: `https://checkout.stripe.test/pay/cs_fake_${state.sessionCreates}`,
 							customer: params.customer,
 							metadata: { ...params.metadata }
 						};
+						sessionsById.set(record.id, record);
+						// Snapshot of create-time state: later updates mutate
+						// the stored record, never this response — including
+						// when the response is replayed idempotently.
+						return { ...record, metadata: { ...record.metadata } };
 					}),
+				retrieve: async (id) => {
+					const record = sessionsById.get(id);
+					if (!record) throw new Error(`No such checkout session: ${id}`);
+					return { ...record, metadata: { ...record.metadata } };
+				},
 				update: async (id, params) => {
 					state.updates.push({ id, params });
 					if (state.failNextSessionUpdate) {
 						state.failNextSessionUpdate = false;
 						throw new Error('injected sessions.update failure');
 					}
+					const record = sessionsById.get(id);
+					if (record && params.metadata) record.metadata = { ...params.metadata };
 					return { id, metadata: params.metadata };
 				}
 			}
@@ -284,4 +308,45 @@ describe('createSignupCheckout idempotency', () => {
 		assert.notEqual(s1.id, s2.id);
 		assert.notEqual(s1.customer, s2.customer);
 	});
+
+	it('k. retry after consent landed: update is not repeated and the first consent_at stands', async () => {
+		const { stripe, state } = makeFakeStripe();
+		const s1 = await createSignupCheckout({ stripe, ...args() });
+		assert.equal(state.updates.length, 1, 'first attempt writes consent exactly once');
+
+		// The retry happens later, so its per-request consent values differ.
+		const retryConsent = {
+			...CONSENT,
+			consent_ip: '198.51.100.9',
+			consent_at: '2026-11-14T12:05:00.000Z'
+		};
+		const s2 = await createSignupCheckout({ stripe, ...args({ consent: retryConsent }) });
+		assert.equal(state.customerCreates, 1);
+		assert.equal(state.sessionCreates, 1, 'create replayed, not re-executed');
+		assert.equal(s2.id, s1.id);
+		assert.equal(state.updates.length, 1, 'update must not run again once consent is on the session');
+
+		// The stored consent evidence is still the FIRST attempt's.
+		const current = await stripe.checkout.sessions.retrieve(s1.id);
+		assert.equal(current.metadata.consent_at, CONSENT.consent_at);
+		assert.equal(current.metadata.consent_ip, CONSENT.consent_ip);
+		assert.equal(current.metadata.consent_ua, CONSENT.consent_ua);
+	});
+
+	it('l. first update throws: retry retrieves, finds no consent, and lands the update', async () => {
+		const { stripe, state } = makeFakeStripe();
+		state.failNextSessionUpdate = true;
+		await assert.rejects(() => createSignupCheckout({ stripe, ...args() }), /injected sessions\.update failure/);
+		assert.equal(state.updates.length, 1, 'the failed update call still counts as a call');
+
+		const session = await createSignupCheckout({ stripe, ...args() });
+		assert.equal(state.customerCreates, 1);
+		assert.equal(state.sessionCreates, 1, 'create replayed on the retry');
+		assert.equal(state.updates.length, 2, 'update re-attempted because consent was still missing');
+
+		const current = await stripe.checkout.sessions.retrieve(session.id);
+		assert.equal(current.metadata.consent_at, CONSENT.consent_at);
+		assert.equal(current.metadata.consent_ip, CONSENT.consent_ip);
+	});
+
 });

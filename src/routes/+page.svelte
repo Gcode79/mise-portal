@@ -7,7 +7,12 @@
 	import { reveal } from '$lib/actions/reveal.js';
 	import { PLAN_VAULT_BYTES, formatVaultCap } from '$lib/vaultCaps.js';
 
-	let { data } = $props();
+	let { data, form } = $props();
+	// The trial modal below posts to the /signup action; when that action
+	// fails, its result — including the preserved attemptId — is delivered
+	// as this page's form prop. This route declares no actions of its own,
+	// so the generated type of `form` is null; widen it for that one read.
+	const signupForm = $derived(/** @type {{ attemptId?: string } | null | undefined} */ (form));
 
 	let name = $state('');
 	let email = $state('');
@@ -1203,7 +1208,7 @@
 				<h2 class="card-title">Start your studio portal</h2>
 				<p class="card-sub">Pick a plan, enter your work email, and check out securely with Stripe.</p>
 				<form method="POST" action="/signup?/signup" class="card-form" onsubmit={() => (cardSubmitting = true)}>
-					<input type="hidden" name="attempt_id" value={data.attemptId} />
+					<input type="hidden" name="attempt_id" value={signupForm?.attemptId ?? data.attemptId} />
 					<div class="card-plans" role="radiogroup" aria-label="Plan">
 						<label class="card-plan" class:sel={cardPlan === 'solo'}>
 							<input type="radio" name="plan" value="solo" bind:group={cardPlan} />

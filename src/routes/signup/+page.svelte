@@ -29,7 +29,7 @@
 		{/if}
 
 		<form method="POST" action="?/signup" class="signup-form" onsubmit={() => (submitting = true)}>
-			<input type="hidden" name="attempt_id" value={data.attemptId} />
+			<input type="hidden" name="attempt_id" value={form?.attemptId ?? data.attemptId} />
 			<div class="plan-grid">
 				{#each planOrder as key}
 					{@const p = plans[/** @type {keyof typeof plans} */ (key)]}
