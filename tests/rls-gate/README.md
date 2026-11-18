@@ -44,11 +44,19 @@ touches a real Supabase project or production.
   *supplement*: it emits its generated suite, which is run and
   reported. Its result never changes the gate's exit code — the
   hand-written suite defines what counts as correct.
-  **Known state (2026-11-18):** rlsautotest 0.7.1 currently crashes
-  against this schema before emitting (`TypeError` in
-  `catalog.auth_profile`, a str/bytes bug in the tool), so the
-  supplement reports UNAVAILABLE. The harness surfaces that in its
-  log; it does not work around it.
+  **Known state (2026-11-18, corrected after the first CI runs):**
+  rlsautotest's behavior is environment-dependent. With the adopted
+  venv's pinned environment (Python 3.12, psycopg 3.3.9) `--emit`
+  crashes in `catalog.auth_profile` (`TypeError`, str/bytes) against
+  this schema, and the harness reports the supplement UNAVAILABLE.
+  In CI (pip-resolved environment) the same 0.7.1 emits and runs its
+  generated suite — 146 ok / 12 not ok in the runs attached to the
+  opening PR, where all 12 are probes the tool itself classifies
+  UNRELIABLE (its seed inserts fail on NOT NULL columns of
+  `signature_audit_log` and `terms_acceptances`, error 23502) and
+  there are zero bypass findings. The local crash's root cause is
+  not isolated beyond the environment difference; it is reported,
+  not worked around.
 
 ## Running it
 
