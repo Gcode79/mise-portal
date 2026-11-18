@@ -1,0 +1,65 @@
+name: RLS tenant-isolation gate
+
+# Builds the Mise schema from migrations/ on a disposable PostgreSQL
+# 16 container and runs the hand-written pgTAP tenant-isolation suite
+# in tests/rls-gate/. See tests/rls-gate/README.md for the three-run
+# acceptance protocol (baseline / deliberate regression / restored).
+#
+# The regression run is selected WITHOUT touching tests or fixtures:
+# adding the PR label `rls-gate:regression` fires the `labeled` event
+# and the job applies the deliberate policy loosening to the
+# disposable fixture only. Removing the label and pushing (or
+# re-running) restores the baseline configuration.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - 'migrations/**'
+      - 'tests/rls-gate/**'
+      - '.github/workflows/rls-gate.yml'
+  workflow_dispatch:
+    inputs:
+      regression:
+        description: 'Apply the deliberate policy loosening (the suite must fail on the named cross-tenant assertion)'
+        type: boolean
+        default: false
+
+jobs:
+  rls-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve run mode
+        env:
+          EVENT_ACTION: ${{ github.event.action }}
+          EVENT_LABEL: ${{ github.event.label.name }}
+          INPUT_REGRESSION: ${{ inputs.regression }}
+        run: |
+          if [ "$EVENT_ACTION" = "labeled" ] && [ "$EVENT_LABEL" = "rls-gate:regression" ]; then
+            echo "RLS_GATE_REGRESSION=1" >> "$GITHUB_ENV"
+            echo "Mode: DELIBERATE REGRESSION (labelled)"
+          elif [ "$INPUT_REGRESSION" = "true" ]; then
+            echo "RLS_GATE_REGRESSION=1" >> "$GITHUB_ENV"
+            echo "Mode: DELIBERATE REGRESSION (dispatch input)"
+          else
+            echo "RLS_GATE_REGRESSION=0" >> "$GITHUB_ENV"
+            echo "Mode: baseline"
+          fi
+
+      - name: Install the rlsautotest supplement (pinned, report-only)
+        run: pip install --quiet rlsautotest==0.7.1
+
+      - name: Run the gate (disposable Postgres 16 via docker)
+        env:
+          RLS_GATE_SUPPLEMENT: '1'
+        run: bash tests/rls-gate/run.sh --docker
+
+      - name: Upload gate artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rls-gate-out-${{ github.run_id }}-${{ github.run_attempt }}
+          path: rls-gate-out/
+          if-no-files-found: ignore
