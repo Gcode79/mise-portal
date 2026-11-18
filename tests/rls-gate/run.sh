@@ -61,7 +61,7 @@ case "$MODE" in
             'apt-get update -qq && apt-get install -y -qq postgresql-16-pgtap >/dev/null'
         # The adopted supabase-test-helpers are pure SQL: vendor them
         # into the container's extension directory.
-        SHAREDIR="$(psql "$DBURL" -tAc 'show sharedir')"
+        SHAREDIR="$(docker exec "$CONTAINER" pg_config --sharedir)"
         docker cp "$HERE/vendor/supabase_test_helpers.control" \
             "$CONTAINER:$SHAREDIR/extension/supabase_test_helpers.control"
         docker cp "$HERE/vendor/supabase_test_helpers--0.0.6.sql" \
@@ -71,7 +71,9 @@ case "$MODE" in
         DBURL="${RLS_GATE_DATABASE_URL:?RLS_GATE_DATABASE_URL must name a DISPOSABLE database}"
         HAVE_HELPERS="$(psql "$DBURL" -tAc "select 1 from pg_available_extensions where name='supabase_test_helpers'" || true)"
         if [ "$HAVE_HELPERS" != "1" ]; then
-            SHAREDIR="$(psql "$DBURL" -tAc 'show sharedir')"
+            # --url mode targets a database on this host: pg_config
+            # reports its sharedir.
+            SHAREDIR="$(pg_config --sharedir)"
             cp "$HERE/vendor/supabase_test_helpers.control" "$SHAREDIR/extension/"
             cp "$HERE/vendor/supabase_test_helpers--0.0.6.sql" "$SHAREDIR/extension/"
         fi
