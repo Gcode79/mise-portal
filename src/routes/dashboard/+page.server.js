@@ -466,25 +466,13 @@ export const actions = {
                 customerId = userRecord.stripe_customer_id;
             }
 
+            // LINKAGE CONTAINMENT (2026-11-15): an email-selected customer
+            // must never be used for portal creation or written back as a
+            // binding. The portal opens only against the account's stored
+            // binding; with none, fail safe — first bindings are made only
+            // through the documented admin verification process.
             if (!customerId) {
-                try {
-                    const customers = await stripe.customers.list({ email: user.email, limit: 1 });
-                    if (customers.data.length > 0) {
-                        customerId = customers.data[0].id;
-                        // Server-only write: stripe_customer_id is not writable by
-                        // the authenticated role (revoked in migration 035) to
-                        // prevent ID substitution attacks on the billing portal.
-                        await getAdminClient()
-                            .from('users')
-                            .upsert({ email: user.email, stripe_customer_id: customerId });
-                    }
-                } catch {
-                    // customer lookup failed
-                }
-            }
-
-            if (!customerId) {
-                return fail(400, { error: 'No Stripe customer found.' });
+                return fail(400, { error: 'Billing is not linked to your account yet. Contact support so we can verify and link your purchase.' });
             }
 
             const session = await stripe.billingPortal.sessions.create({

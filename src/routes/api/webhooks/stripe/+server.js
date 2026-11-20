@@ -124,78 +124,19 @@ export const POST = async ({ request }) => {
 				}
 
 				if (email && customerId) {
-					const { data: existing } = await admin.from('users').select('role, ref_code').eq('email', email).maybeSingle();
-					if (existing) {
-						// Returning user: activate + promote to agency (never demote an admin).
-						// Derive subscription_status from the live Stripe subscription
-						// instead of hardcoding 'active' — a trialing/$0 checkout
-						// (e.g. a 7-day trial) must read as trialing, not active.
-						let subscriptionStatus = 'active';
-						if (session.subscription) {
-							try {
-								const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
-								const liveSub = await stripe.subscriptions.retrieve(subId);
-								if (liveSub?.status) subscriptionStatus = liveSub.status;
-							} catch (err) {
-								console.error('subscription status lookup failed, defaulting to active:', err);
-							}
-						}
-						/** @type {{ subscription_status: string; stripe_customer_id: string; plan?: string; role?: string; ref_code?: string }} */
-						const updates = { subscription_status: subscriptionStatus, stripe_customer_id: customerId };
-						if (planKey) updates.plan = planKey;
-						if (existing.role !== ROLE_ADMIN) updates.role = 'agency';
-						// Mise Partners: persist the referral code from checkout
-						// metadata so first-payment attribution can find it.
-						// Never overwrite a code already on the row.
-						const checkoutRef = normalizeRefCode(session.metadata?.ref_code);
-						if (checkoutRef && !existing.ref_code) updates.ref_code = checkoutRef;
-						const { error: updateError } = await admin.from('users').update(updates).eq('email', email);
-						if (updateError) {
-							// Fail the webhook so Stripe retries. Returning 200 here would
-							// leave the subscription out of sync with no recovery path —
-							// the pending grant below must not be deleted on failure.
-							throw new Error(`webhook user update failed: ${updateError.message}`);
-						}
-						// Clickwrap audit trail: user row exists, log acceptance directly.
-						// Idempotent via the stripe event claim (webhook redeliveries
-						// won't re-run this block).
-						if (session.metadata?.tos_version) {
-							const { data: userRow } = await admin.from('users').select('id').eq('email', email).single();
-							if (userRow) {
-								await admin.from('terms_acceptances').insert({
-									user_id: userRow.id,
-									email,
-									ip_address: session.metadata?.consent_ip || null,
-									accepted_at: session.metadata?.consent_at || new Date().toISOString(),
-									tos_version: session.metadata.tos_version,
-									privacy_version: session.metadata?.privacy_version || 'unknown',
-									user_agent: session.metadata?.consent_ua || null
-								});
-							}
-						}
-						await admin.from('pending_agency_grants').delete().eq('email', email);
-					} else {
-						// Brand-new agency: no user row yet (created on first login).
-						// Park the grant; applyPendingGrants() applies it on first page load.
-						// Consent metadata rides along so the acceptance can be audit-logged.
-						const { error: grantError } = await admin.from('pending_agency_grants').upsert(
-							{
-								email,
-								plan: planKey,
-								stripe_customer_id: customerId,
-								ref_code: normalizeRefCode(session.metadata?.ref_code) || null,
-								tos_version: session.metadata?.tos_version || null,
-								privacy_version: session.metadata?.privacy_version || null,
-								consent_ip: session.metadata?.consent_ip || null,
-								consent_ua: session.metadata?.consent_ua || null,
-								consent_at: session.metadata?.consent_at || null
-							},
-							{ onConflict: 'email' }
-						);
-						if (grantError) {
-							throw new Error(`grant upsert failed: ${grantError.message}`);
-						}
-					}
+					// LINKAGE CONTAINMENT (2026-11-15): an anonymous completed
+					// checkout is UNTRUSTED PURCHASE EVIDENCE ONLY. It must not
+					// establish or replace account linkage, change entitlements,
+					// park a consumable grant, or create account-attributed
+					// consent — email equality is not ownership verification.
+					// The Stripe-side records and the handled-event claim below
+					// preserve the evidence; bindings form only through the
+					// documented admin verification process. NO writes to users,
+					// pending_agency_grants, or terms_acceptances happen here.
+					console.log(
+						'checkout.session.completed: containment — evidence only, no account writes',
+						JSON.stringify({ event: event.id, session: session.id, customer: customerId, email, plan: planKey })
+					);
 				} else {
 					console.error('checkout.session.completed: missing email or customer', event.id);
 				}
