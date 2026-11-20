@@ -11,13 +11,14 @@
 	import { timeAgo } from '$lib/standing.js';
 	import { invalidateAll } from '$app/navigation';
 	import { getClientActionState, getMirrorTabs, isMirrorPanelTab } from '$lib/clientPortal.js';
+	import { computeUnlockFlips, createSettleAction, createUnlockConsumer, snapshotLockStates } from '$lib/unlockSettle.js';
 	import AppSidebar from '$lib/components/AppSidebar.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { invoiceStatusLabel, invoiceStatusVariant } from '$lib/invoiceLabels.js';
 	import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 	import { formatAllowance } from '$lib/fileIntake.js';
 	import ActivityRail from '$lib/components/ActivityRail.svelte';
-	import { onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: DEFAULT_BRAND_COLOR, logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
@@ -283,6 +284,22 @@
 	// "Payment received" claim, and the flag clears on every outcome.
 	/** @type {string | null} */
 	let forceProcessingId = $state(null);
+	// Unlock settle (motion treatment, 2026-11-20): after a server-
+	// confirmed payment return, files observed flipping locked → released
+	// in the confirmation refresh get a one-shot glyph settle. The full
+	// trigger contract lives in $lib/unlockSettle.js — confirmation is an
+	// invoice-level fact that only ARMS the flow; the flip set is a
+	// client-side observation against the baseline captured at mount and
+	// claims no per-file attribution to the invoice. justReleasedIds is
+	// only the render signal; the consumer's registry is the claim
+	// authority (representations mounting after the application pass
+	// render settled, never replay).
+	/** @type {Set<string>} */
+	let justReleasedIds = $state(new Set());
+	const unlockConsumer = createUnlockConsumer();
+	const unlockSettleAction = createSettleAction(unlockConsumer);
+	/** @type {Map<string, boolean> | null} */
+	let unlockBaseline = null;
 	// Invoice pills speak the client's language, not the studio's internal
 	// state machine: "sent" describes our action, not their next step.
 	// Q2-4: the label + variant mapping lives in $lib/invoiceLabels.js —
@@ -803,6 +820,15 @@
 				// the server-rendered row may still say "Pay now" because the
 				// webhook hasn't landed. Cleared by confirmPayment below.
 				if (returnInvoiceId) forceProcessingId = returnInvoiceId;
+				// Unlock settle: capture the pre-confirmation file states as
+				// the baseline BEFORE the poll refreshes anything (untrack —
+				// this mount effect must not subscribe to data changes), and
+				// arm the one-shot consumer. Reduced-motion users are never
+				// armed; the preference is also rechecked at application
+				// time in settleAfterConfirmation, since it can change
+				// during the poll.
+				unlockBaseline = untrack(() => snapshotLockStates(data.vaultFiles));
+				if (!window.matchMedia('(prefers-reduced-motion:reduce)').matches) unlockConsumer.arm();
 				confirmPayment(/** @type {string} */ (returnInvoiceId));
 			}
 			window.history.replaceState({}, '', window.location.pathname);
@@ -849,6 +875,7 @@
 						forceProcessingId = null;
 						await invalidateAll();
 						setPaidNote(released_count);
+						void settleAfterConfirmation();
 						return;
 					}
 				}
@@ -868,6 +895,7 @@
 				if (recentlyPaid) {
 					forceProcessingId = null;
 					setPaidNote(released_count);
+					void settleAfterConfirmation();
 					return;
 				}
 			}
@@ -884,6 +912,56 @@
 			'var(--warn)'
 		);
 	}
+
+	// Unlock settle — an OBSERVER of the confirmation flow, never a
+	// participant. Both confirmation paths (normal poll success above,
+	// and the timeout path's final recheck) call this only AFTER their
+	// existing refresh and banner update have completed, fire-and-forget;
+	// confirmPayment's own logic — poll, forced state, banner, recheck —
+	// is untouched and runs fully on every path, every time. The one-shot
+	// claim deduplicates the ANIMATION only: the first confirmed path to
+	// arrive reserves the settle, the other simply doesn't animate. The
+	// comparison runs against the updated page data — never at claim
+	// time, never against stale data. Everything sits inside one
+	// try/catch so no motion failure can reject into or alter the
+	// confirmation flow. Any uncertainty (disposed mid-flight, reduced
+	// motion at application time, missing baseline) resolves to the
+	// settled state with no animation; downloads and pills already
+	// re-rendered from data and never wait on this.
+	async function settleAfterConfirmation() {
+		try {
+			if (!unlockConsumer.claim()) return;
+			await tick();
+			if (unlockConsumer.isDisposed()) return;
+			// The poll can run ~30s; the reduced-motion preference may
+			// have changed since arming. Recheck at application time —
+			// if reduced now, apply nothing (state still settles).
+			if (window.matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+			const flips = computeUnlockFlips(unlockBaseline, untrack(() => data.vaultFiles));
+			unlockConsumer.beginApplication(flips);
+			justReleasedIds = new Set(flips);
+			// Let the application pass flush: every representation mounted
+			// in this pass claims through the registry and animates
+			// together. Closing the window right after makes any later
+			// mount (tab switch, panel reopen, re-created element)
+			// render settled — no replay.
+			await tick();
+			if (unlockConsumer.isDisposed()) return;
+			unlockConsumer.closeApplication();
+		} catch {
+			// Progressive enhancement only: a failure here must never
+			// surface as an error state or disturb the settled render.
+			unlockConsumer.closeApplication();
+		}
+	}
+
+	// Teardown: dispose the consumer so an in-flight settle continuation
+	// (or a still-running poll) can never apply animation state after
+	// this page unmounts. settleAfterConfirmation checks isDisposed()
+	// after every await point.
+	onDestroy(() => {
+		unlockConsumer.dispose();
+	});
 </script>
 
 <svelte:window
@@ -1097,7 +1175,7 @@
 					{#each overviewVaultPreview as f (f.id)}
 						<button type="button" class="mirror-row mirror-file-row" onclick={() => openMirrorTab('vault')}>
 							<span class="mirror-file">
-								<span class="mirror-fic" class:open={!!f.released_at} aria-hidden="true">
+								<span class="mirror-fic" class:open={!!f.released_at} aria-hidden="true" use:unlockSettleAction={{ id: f.id, active: justReleasedIds.has(f.id) }}>
 									{#if f.released_at}
 										<svg width="19" height="19" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>
 									{:else}
@@ -3816,6 +3894,20 @@
 	.mirror-file { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 	.mirror-fic { width: 38px; height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--border); }
 	.mirror-fic.open { background: var(--ok-quiet); color: var(--ok); border-color: rgba(74, 222, 128, 0.25); }
+	/* Unlock settle (motion treatment, 2026-11-20): the class is added by
+	   the unlockSettle action only to files observed flipping locked →
+	   released in a server-confirmed payment return, only during the
+	   application pass. Restrained settle of the existing open-lock
+	   glyph — no morph, no loop, plays once when the class lands.
+	   animation-fill-mode: backwards applies the from-state during the
+	   per-file stagger delay so delayed files don't flash settled first.
+	   Duration-based, so the theme.css reduced-motion kill-switch
+	   collapses it (the JS also never arms/applies under reduced motion). */
+	.mirror-fic:global(.unlock-settling) { animation: unlock-settle var(--dur-pop) var(--ease-out) backwards; }
+	@keyframes unlock-settle {
+		from { transform: translateY(1px) scale(0.94); opacity: 0.5; }
+		to { transform: translateY(0) scale(1); opacity: 1; }
+	}
 	.mirror-file-row .mirror-row-t, .mirror-file-row .mirror-row-s { display: block; }
 	@media (max-width: 900px) {
 		.mirror-metrics { grid-template-columns: repeat(2, 1fr); }

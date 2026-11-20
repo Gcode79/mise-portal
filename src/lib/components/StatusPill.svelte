@@ -29,6 +29,11 @@
 		color: var(--ink-2);
 		white-space: nowrap;
 		line-height: 1;
+		/* Variant changes (Locked → Released, Awaiting → Paid) settle
+		   instead of snapping. Duration-based, so the theme.css global
+		   reduced-motion kill-switch (transition-duration: 0.01ms
+		   !important) collapses it for reduced-motion users. */
+		transition: background-color var(--dur-pop) var(--ease-out), color var(--dur-pop) var(--ease-out);
 	}
 	.status-pill[data-variant='paid'],
 	.status-pill[data-variant='released'] {
