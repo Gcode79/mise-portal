@@ -4,7 +4,7 @@ import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { resolveTenantByHost } from '$lib/studioDomains.js';
 import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
-import { shouldTouchActivity } from '$lib/subscriberPulse.js';
+import { TOUCH_WINDOW_MS } from '$lib/subscriberPulse.js';
 
 /** @type {import('@sveltejs/kit').Handle} */
 export async function handle({ event, resolve }) {
@@ -93,43 +93,69 @@ export async function handle({ event, resolve }) {
 			} else {
 				sessionUser.role = 'client';
 			}
-			// Subscriber Pulse activity touch (pulse-v1-spec §2): an
-			// agency account's presence in the app IS the activity
-			// signal. last_active_at is read on its own admin-client
-			// query — the gate select above is pinned verbatim by the
-			// W2-5 census (tests/w2-5-controls.test.mjs) and does not
-			// change. Throttled to one write per hour by the pure
-			// shouldTouchActivity check; written via the admin client
-			// (service_role — `authenticated` holds no UPDATE grant on
-			// this column). Detached and fire-and-forget: a failed
-			// touch is logged and never blocks or fails the request.
-			// Deleted/suspended accounts nulled sessionUser above, so
-			// they never reach this block.
+			// Subscriber Pulse activity touch (pulse-v1-spec §2, as
+			// remediated): an agency account's presence in the app IS
+			// the activity signal. ONE timestamp is captured at touch
+			// start and used for both the new value and the throttle
+			// cutoff. The write is a single conditional UPDATE whose
+			// WHERE guard (stored value NULL, or older than the
+			// cutoff) is the sole throttle and monotonicity authority:
+			// the database re-evaluates the guard against the locked
+			// row, so concurrent requests serialize, at most one
+			// applies, and the timestamp can never move backward.
+			// There is no separate read and no JS-side decision — the
+			// update's outcome is the decision (1 row returned =
+			// touched; 0 rows = the guard declined: already fresh, or
+			// a racing request won — a normal no-op, not an error, no
+			// retry). Written via the admin client (service_role —
+			// `authenticated` holds no UPDATE grant on this column).
+			// Completion: when the platform offers waitUntil
+			// (adapter-cloudflare supplies ctx at runtime; App.Platform
+			// does not declare it), the touch promise is registered
+			// with it and NOT awaited — waitUntil is a bounded,
+			// best-effort lifetime extension, not a durability
+			// guarantee; a lost touch costs one activity sample. With
+			// no platform context the touch is awaited before the
+			// handler proceeds (the fallback waits). Either way the
+			// touch catches its own failures, logs them, and never
+			// blocks or fails the request.
+			// MECHANISM DEPARTURE from §2 as originally drafted: the
+			// spec's "detached and fire-and-forget" read-decide-write
+			// is replaced by this guarded update + waitUntil/await
+			// completion; the observable contract (non-blocking in
+			// production, fail-silent, one write per hour) is
+			// unchanged. Deleted/suspended accounts nulled
+			// sessionUser above, so they never reach this block.
 			if (sessionUser && sessionUser.role === 'agency') {
 				const agencyEmail = sessionUser.email;
-				void (async () => {
+				const touch = (async () => {
 					try {
+						const touchedAt = new Date();
+						const cutoff = new Date(touchedAt.getTime() - TOUCH_WINDOW_MS).toISOString();
 						const admin = getAdminClient();
-						const { data: pulseRow, error: readError } = await admin
+						const { data: updated, error } = await admin
 							.from('users')
-							.select('last_active_at')
+							.update({ last_active_at: touchedAt.toISOString() })
 							.eq('email', agencyEmail)
-							.maybeSingle();
-						if (readError) {
-							console.error('pulse activity touch failed:', readError.message);
-							return;
+							.or(`last_active_at.is.null,last_active_at.lt.${cutoff}`)
+							.select('id');
+						if (error) {
+							console.error('pulse activity touch failed:', error.message);
 						}
-						if (shouldTouchActivity(pulseRow?.last_active_at ?? null, new Date())) {
-							const { error } = await admin
-								.from('users')
-								.update({ last_active_at: new Date().toISOString() })
-								.eq('email', agencyEmail);
-							if (error) console.error('pulse activity touch failed:', error.message);
-						}
+						// `updated` length is the outcome: 1 = touched,
+						// 0 = guard declined (normal no-op, no retry).
+						void updated;
 					} catch (touchError) {
 						console.error('pulse activity touch failed:', touchError);
 					}
 				})();
+				const platform = /** @type {any} */ (event.platform);
+				const waitUntil = platform?.ctx?.waitUntil;
+				if (typeof waitUntil === 'function') {
+					waitUntil.call(platform.ctx, touch);
+				} else {
+					await touch;
+				}
 			}
 		}
 		event.locals.user = sessionUser;
