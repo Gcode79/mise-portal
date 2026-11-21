@@ -22,6 +22,7 @@ set -uo pipefail
 TMP="$PWD/.verify-tmp"
 RAW="$TMP/raw"
 OUT="$PWD/verify-artifacts"
+MIG="$TMP/migwork"
 mkdir -p "$RAW" "$OUT"
 exec > >(tee "$RAW/run.log") 2>&1
 
@@ -74,6 +75,22 @@ fi
 echo "== Phase A: candidate integrity (reviewed manifest) =="
 sha256sum -c verification/candidate-manifest.sha256 | tee "$RAW/candidate-hashes.txt" \
 	|| fail "candidate-hashes" "candidate files do not match the reviewed manifest"
+sanitize
+
+echo "== Phase A1: assemble the migration workdir + dependency preflight =="
+# The migration runner is copied WITH its sibling dependency
+# structure (every scripts/*.mjs), never as a lone file: run
+# 44895176327 died because migrate.mjs was copied without its
+# sibling migrateLogic.mjs. The closure preflight proves the
+# assembled copy can resolve every relative import BEFORE the
+# stack is started.
+mkdir -p "$MIG/scripts" "$MIG/migrations"
+cp scripts/*.mjs "$MIG/scripts/"
+for f in migrations/*.sql; do
+	case "$(basename "$f")" in 066_*) ;; *) cp "$f" "$MIG/migrations/" ;; esac
+done
+node verification/check-deps.mjs "$MIG/scripts/migrate.mjs" \
+	|| fail "deps-preflight" "migration runner dependency closure incomplete in the assembled workdir (see run.log)"
 sanitize
 
 echo "== Phase B: generate local-only credentials =="
@@ -139,12 +156,7 @@ psql_local -c "create schema if not exists supabase_migrations;
 	create table if not exists supabase_migrations.schema_migrations
 	(version text primary key, name text, statements text[]);" \
 	|| fail "ledger" "could not prepare the migration ledger"
-MIG="$TMP/migwork"
-mkdir -p "$MIG/scripts" "$MIG/migrations"
-cp scripts/migrate.mjs "$MIG/scripts/migrate.mjs"
-for f in migrations/*.sql; do
-	case "$(basename "$f")" in 066_*) ;; *) cp "$f" "$MIG/migrations/" ;; esac
-done
+# $MIG was assembled and closure-checked in Phase A1.
 export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 node "$MIG/scripts/migrate.mjs" > "$RAW/migrate-phase1.log" 2>&1 \
 	|| fail "migrate-phase1" "migration chain to the pre-066 baseline failed (see migrate-phase1.log)"
