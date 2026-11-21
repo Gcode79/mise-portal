@@ -82,6 +82,77 @@ describe('getClientActionState', () => {
 		const result = getClientActionState(invoices, [], []);
 		assert.equal(result.type, 'caught-up');
 	});
+
+	// Approval loop (migration 066), priority order per Joshua's
+	// 2026-11-20 spec correction: invoice → contract → approval →
+	// caught-up. Approval sits BELOW the unsigned contract.
+	it('priority 1 still: unpaid invoice beats a pending approval', () => {
+		const invoices = [{ status: 'sent', amount_cents: 50000 }];
+		const approvals = [{ status: 'pending', title: 'Logo pack', versionNumber: 2 }];
+		const result = getClientActionState(invoices, [], [], approvals);
+		assert.equal(result.type, 'invoice');
+		assert.equal(result.action, 'pay');
+	});
+
+	it('priority 2: unsigned contract beats a pending approval', () => {
+		const contracts = [{ status: 'sent' }];
+		const approvals = [{ status: 'pending', title: 'Logo pack', versionNumber: 2 }];
+		const result = getClientActionState([], contracts, [], approvals);
+		assert.equal(result.type, 'contract');
+		assert.equal(result.action, 'sign');
+		assert.equal(result.link, '#agreements');
+	});
+
+	it('priority 3: pending approval beats the caught-up state', () => {
+		const approvals = [{ status: 'pending', title: 'Logo pack', versionNumber: 2 }];
+		const result = getClientActionState([], [], [], approvals);
+		assert.equal(result.type, 'approval');
+		assert.equal(result.action, 'review');
+		assert.equal(result.link, '#vault');
+		assert.equal(result.text, 'Review and approve: Logo pack (v2)');
+	});
+
+	it('approval text falls back gracefully without a title or version', () => {
+		const result = getClientActionState([], [], [], [{ status: 'pending' }]);
+		assert.equal(result.type, 'approval');
+		assert.equal(result.text, 'Review and approve your files');
+	});
+
+	it('approval text counts the other waiting approvals', () => {
+		const approvals = [
+			{ status: 'pending', title: 'Logo pack', versionNumber: 2 },
+			{ status: 'pending', title: 'Menu board', versionNumber: 1 }
+		];
+		const result = getClientActionState([], [], [], approvals);
+		assert.equal(result.text, 'Review and approve: Logo pack (v2) — 1 of 2 waiting');
+	});
+
+	it('decided approvals do not trigger the approval state', () => {
+		const approvals = [
+			{ status: 'approved', title: 'Logo pack', versionNumber: 1 },
+			{ status: 'changes_requested', title: 'Menu board', versionNumber: 3 }
+		];
+		const result = getClientActionState([], [], [], approvals);
+		assert.equal(result.type, 'caught-up');
+	});
+
+	it('no approvals argument: legacy three-argument behaviour is unchanged', () => {
+		const invoices = [{ status: 'paid', amount_cents: 50000 }];
+		const contracts = [{ status: 'signed' }];
+		assert.deepEqual(getClientActionState(invoices, contracts, []), getClientActionState(invoices, contracts, [], []));
+		assert.deepEqual(getClientActionState([], [{ status: 'sent' }], []), {
+			type: 'contract',
+			text: 'Sign your agreement',
+			link: '#agreements',
+			action: 'sign'
+		});
+		assert.deepEqual(getClientActionState([], [], []), {
+			type: 'caught-up',
+			text: "You're all caught up ✓",
+			link: null,
+			action: null
+		});
+	});
 });
 
 describe('getVisibleTabs', () => {
