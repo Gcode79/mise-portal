@@ -11,6 +11,7 @@
 	import { timeAgo } from '$lib/standing.js';
 	import { invalidateAll } from '$app/navigation';
 	import { getClientActionState, getMirrorTabs, isMirrorPanelTab } from '$lib/clientPortal.js';
+	import { isApprovalPreviewable } from '$lib/approvals.js';
 	import { computeUnlockFlips, createSettleAction, createUnlockConsumer, snapshotLockStates } from '$lib/unlockSettle.js';
 	import AppSidebar from '$lib/components/AppSidebar.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
@@ -1388,32 +1389,36 @@
 						<div class="approval-review">
 							<h3 class="approval-title">{p.title ?? p.fileName ?? 'Deliverable'} — v{p.versionNumber}</h3>
 							<p class="muted-sm">Sent {p.sentAt ? timeAgo(p.sentAt) : 'recently'} by your studio for your review. Approving does not release the file — finals still unlock when their invoice is paid.</p>
-							{#if p.previewKind === 'image' && !p.fileReleasedAt}
+							{#if p.previewable && !p.fileReleasedAt}
 								<div class="approval-preview-wrap">
 									<img
 										class="approval-preview"
-										src="/vault/{data.project.id}/preview/{p.projectFileId}"
+										src="/vault/{data.project.id}/preview/{p.projectFileId}?intent=approval"
 										alt="Watermarked preview of {p.fileName ?? 'the file'}"
 										loading="lazy"
 										draggable="false"
 									/>
 									<span class="vault-thumb-watermark" aria-hidden="true">{brand.whiteLabel ? (brand.studioName || '') : 'Mise'}</span>
 								</div>
+							{:else if p.previewable}
+								<p class="muted-sm">This file has been released — it is available in your vault below.</p>
 							{:else}
-								<p class="muted-sm">This file has no visual preview — you can still record your decision below.</p>
+								<p class="muted-sm">This file has no visual preview, so it can't be reviewed here.</p>
 							{/if}
-							<div class="approval-actions">
-								<form method="POST" action="?/decideApproval">
-									<input type="hidden" name="version_id" value={p.id} />
-									<input type="hidden" name="decision" value="approved" />
-									<button type="submit" class="btn-dark btn-sm">Approve</button>
-								</form>
-								<form method="POST" action="?/decideApproval">
-									<input type="hidden" name="version_id" value={p.id} />
-									<input type="hidden" name="decision" value="changes_requested" />
-									<button type="submit" class="btn-ghost btn-sm">Request changes</button>
-								</form>
-							</div>
+							{#if p.previewable && !p.fileReleasedAt}
+								<div class="approval-actions">
+									<form method="POST" action="?/decideApproval">
+										<input type="hidden" name="version_id" value={p.id} />
+										<input type="hidden" name="decision" value="approved" />
+										<button type="submit" class="btn-dark btn-sm">Approve</button>
+									</form>
+									<form method="POST" action="?/decideApproval">
+										<input type="hidden" name="version_id" value={p.id} />
+										<input type="hidden" name="decision" value="changes_requested" />
+										<button type="submit" class="btn-ghost btn-sm">Request changes</button>
+									</form>
+								</div>
+							{/if}
 						</div>
 					{/each}
 				{/if}
@@ -1643,7 +1648,7 @@
 											</select>
 										</form>
 									{/if}
-									{#if !f.released_at}
+									{#if !f.released_at && isApprovalPreviewable(f)}
 										<form method="POST" action="?/sendForApproval">
 											<input type="hidden" name="file_id" value={f.id} />
 											<button type="submit" class="btn-ghost btn-sm">Send for approval</button>

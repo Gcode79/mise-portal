@@ -138,27 +138,59 @@ export function shapeApprovalHistory(versions = [], deciderLabels = {}) {
 }
 
 /**
+ * Whether a vault file can be shown on the approval review surface at
+ * all. This mirrors the preview route's authoritative image predicate
+ * EXACTLY (src/routes/vault/[projectId]/preview/[fileId]/+server.js):
+ * an image is previewable when preview_kind says so OR the content
+ * type is an image type. Approvals are image-only in this release —
+ * locked non-image files have no proof surface and are refused at
+ * send and at decision time. There is never a fallback to the
+ * original bytes.
+ *
+ * @param {any} file - a project_files row (or the fields of one)
+ * @returns {boolean}
+ */
+export function isApprovalPreviewable(file) {
+	if (!file) return false;
+	return file.preview_kind === 'image' || (file.content_type || '').startsWith('image/');
+}
+
+/**
  * Guard for a client decision attempt. The route has already run its
  * entitlement chain (canAccessProject, archived/suspended gates) —
  * this helper owns the approval-specific refusals so they are unit
  * testable: the caller must be the client leg, the version must
  * belong to the project in scope, and it must still be pending.
  *
- * @param {{ role: string | null, version: ApprovalVersion | null, projectId: string }} args
+ * When the caller passes `file` (the decide action always does — the
+ * version's CURRENT project_files row, re-read at decision time), the
+ * file's eligibility is revalidated here: page data rendered earlier
+ * is never trusted. A file that was released, trashed, or is not an
+ * image cannot receive a decision. Callers that omit `file` keep the
+ * version-only behaviour.
+ *
+ * @param {{ role: string | null, version: ApprovalVersion | null, projectId: string, file?: any }} args
  * @returns {string | null} an error message, or null when the decision may proceed
  */
-export function approvalDecisionGuard({ role, version, projectId }) {
+export function approvalDecisionGuard({ role, version, projectId, file }) {
 	if (role !== 'client') return 'Only the project client can decide on an approval.';
 	if (!version) return 'That approval version no longer exists.';
 	if (version.project_id !== projectId) return 'That approval belongs to a different project.';
 	if (version.status !== APPROVAL_STATUS_PENDING) return 'That version has already been decided.';
+	if (file !== undefined) {
+		if (!file || file.deleted_at) return 'That file no longer exists.';
+		if (file.released_at) return 'That file has already been released.';
+		if (!isApprovalPreviewable(file)) return 'Only image files can be approved.';
+	}
 	return null;
 }
 
 /**
  * Guard for a studio send attempt: the caller must be on the studio
  * leg (agency or admin, mirroring canManageVault), and the file must
- * be a live vault file of the project in scope.
+ * be a live, still-locked, image vault file of the project in scope —
+ * released files and non-image files are refused here, server-side,
+ * no matter what the rendered page showed.
  *
  * @param {{ role: string | null, file: any, projectId: string }} args
  * @returns {string | null} an error message, or null when the send may proceed
@@ -168,5 +200,7 @@ export function approvalSendGuard({ role, file, projectId }) {
 	if (!file || file.deleted_at) return 'That file no longer exists.';
 	if (file.project_id !== projectId) return 'That file belongs to a different project.';
 	if (!file.is_vault) return 'Only vault files can be sent for approval.';
+	if (file.released_at) return 'That file has already been released.';
+	if (!isApprovalPreviewable(file)) return 'Only image files can be sent for approval.';
 	return null;
 }

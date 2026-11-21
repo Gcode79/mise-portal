@@ -21,7 +21,7 @@ const BUCKET = 'workspace_files';
 const PREVIEW_TTL_SECONDS = 3600;
 
 /** @type {import('./$types').RequestHandler} */
-export const GET = async ({ params, locals }) => {
+export const GET = async ({ params, locals, url }) => {
 	if (!locals.user) throw error(401, 'Not signed in.');
 
 	const client = locals.supabase;
@@ -66,7 +66,18 @@ export const GET = async ({ params, locals }) => {
 	}
 
 	// Released files go through the byte route - full download, as before.
+	// Approval-review exception: the approval surface's <img> asks with
+	// ?intent=approval, and this branch sits on the client leg only
+	// (owner-side callers returned above). If the file was released
+	// between the review page loading and this image request, the
+	// redirect below would hand the review surface the original bytes
+	// — so an approval-intent request fails closed with 409 instead of
+	// following the release redirect. Requests without the flag are
+	// unchanged.
 	if (file.released_at) {
+		if (url.searchParams.get('intent') === 'approval') {
+			throw error(409, 'This file has been released.');
+		}
 		throw redirect(302, `/vault/${params.projectId}/f/${params.fileId}`);
 	}
 

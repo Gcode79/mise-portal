@@ -166,7 +166,11 @@ describe('approvalDecisionGuard (authorization)', () => {
 });
 
 describe('approvalSendGuard (authorization)', () => {
-	const vaultFile = (over = {}) => ({ id: 'f1', project_id: 'p1', is_vault: true, deleted_at: null, ...over });
+	// Fixture amended 2026-11-20 (approval hardening): the sendable
+	// contract now also requires a locked image file (released_at null,
+	// image preview metadata) — the guard's released/image refusals are
+	// covered in tests/approvals-hardening.test.mjs.
+	const vaultFile = (over = {}) => ({ id: 'f1', project_id: 'p1', is_vault: true, deleted_at: null, released_at: null, preview_kind: 'image', content_type: 'image/png', ...over });
 
 	it('allows the studio leg to send a live vault file of the project', () => {
 		assert.equal(approvalSendGuard({ role: 'agency', file: vaultFile(), projectId: 'p1' }), null);

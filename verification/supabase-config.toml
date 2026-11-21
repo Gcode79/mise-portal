@@ -1,0 +1,19 @@
+# Isolated verification stack config (Supabase CLI).
+# Lives in a temp directory OUTSIDE the repository checkout when the
+# run starts, so the CLI never sees the repository's own supabase/
+# directory. No migrations or seed files are placed beside it: the
+# repository's own migration runner applies every migration in the
+# two-phase protocol. Nothing here links to a hosted project.
+project_id = "miseverify"
+
+[api]
+port = 54321
+
+[db]
+port = 54322
+
+[auth]
+site_url = "http://127.0.0.1:5173"
+
+[auth.email]
+enable_confirmations = false

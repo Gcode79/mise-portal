@@ -1,0 +1,77 @@
+# Isolated live-HTTP verification of the approval-loop candidate.
+#
+# Safety shape (established by reconnaissance, 2026-11-20):
+# - Triggers ONLY on pushes to the dedicated verification branch that
+#   change this workflow file itself — the exact branch plus the
+#   exact workflow path, nothing broader. Any rerun therefore needs
+#   a new explicit decision and a commit touching this file. It is
+#   never dispatched from main (a dispatchable workflow must live on
+#   the default branch, and ANY push to main fires the production
+#   deploy chain — so this file must never be added to main).
+# - Never open a pull request from the verification branch: the
+#   staging workflow fires on any PR and would migrate the staging
+#   database and deploy the staging worker.
+# - Uses NO repository or organization secrets and no deployment
+#   environment. Every credential is generated inside the run,
+#   masked, and scrubbed from the evidence artifacts.
+# - One job, standard GitHub-hosted runner, 45-minute timeout, no
+#   retries, no matrix. The runner is ephemeral; the explicit cleanup
+#   step below is the primary teardown, disposal is the backstop.
+
+name: Verify approval loop (isolated)
+
+on:
+  push:
+    branches: [verify/approval-loop-http]
+    paths:
+      - '.github/workflows/verify-approval-loop.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-approval-loop
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install app dependencies
+        run: npm ci
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.2.0
+
+      - name: Run the isolated verification
+        run: bash verification/run.sh
+
+      - name: Upload sanitized evidence (success or failure)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: approval-loop-verification-evidence
+          path: verify-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Cleanup — stop the app, the mail sink, and the stack
+        if: always()
+        run: |
+          if [ -f app.pid ]; then kill "$(cat app.pid)" 2>/dev/null || true; fi
+          sudo pkill -f 'verification/mail-sink.mjs' 2>/dev/null || true
+          if [ -d .verify-tmp/stack ]; then
+            (cd .verify-tmp/stack && supabase stop --no-backup) || true
+          fi
+          docker ps --format '{{.Names}}' || true

@@ -39,7 +39,7 @@ import { validateProjectDeletion } from '$lib/projectDeletion.js';
 import { foundingPillLabel } from '$lib/billing.js';
 import { sweepStorageCleanup } from '$lib/storageCleanup.js';
 import { releaseVaultFile } from '$lib/vaultRelease.js';
-import { nextVersionNumber, applyApprovalDecision, approvalDecisionGuard, approvalSendGuard, shapeApprovalHistory } from '$lib/approvals.js';
+import { nextVersionNumber, applyApprovalDecision, approvalDecisionGuard, approvalSendGuard, isApprovalPreviewable, shapeApprovalHistory } from '$lib/approvals.js';
 
 /**
  * Entitlement for this project is decided by canAccessProject() in
@@ -269,6 +269,11 @@ export const load = async ({ params, cookies, locals }) => {
 			.eq('project_id', project.id)
 			// In this MVP, we grab the most recent pending deliverable
 			.eq('status', 'pending_approval')
+			// Legacy boundary: rows anchored to a project file are managed
+			// by the approval loop (migration 066) — their state lives in
+			// deliverable_versions, never in this legacy status, and they
+			// must never surface in this panel.
+			.is('project_file_id', null)
 			.order('created_at', { ascending: false })
 			.limit(1)
 			.single();
@@ -459,6 +464,7 @@ export const load = async ({ params, cookies, locals }) => {
 					title: titleById.get(v.deliverable_id) ?? null,
 					file_name: fileById.get(v.project_file_id)?.file_name ?? null,
 					preview_kind: fileById.get(v.project_file_id)?.preview_kind ?? null,
+					content_type: fileById.get(v.project_file_id)?.content_type ?? null,
 					file_released_at: fileById.get(v.project_file_id)?.released_at ?? null
 				}));
 			}
@@ -662,6 +668,9 @@ export const load = async ({ params, cookies, locals }) => {
 				title: v.title ?? v.file_name ?? null,
 				fileName: v.file_name ?? null,
 				previewKind: v.preview_kind ?? null,
+				// Image eligibility by the preview route's own predicate:
+				// only previewable pendings render a review surface.
+				previewable: isApprovalPreviewable(v),
 				fileReleasedAt: v.file_released_at ?? null,
 				versionNumber: v.version_number,
 				status: v.status,
@@ -1023,12 +1032,16 @@ export const actions = {
 		// 1. Update the deliverable status, scoped to BOTH the deliverable id and
 		//    the entitled project. A deliverable id from another tenant matches
 		//    no row here and is rejected below, so the update cannot reach
-		//    outside this project.
+		//    outside this project. The legacy boundary scopes it further:
+		//    a loop-managed row (project_file_id set, migration 066) matches
+		//    no row either and is rejected the same way, unmutated — its
+		//    approval state lives in deliverable_versions.
 		const { data: deliverable, error } = await (viaMemberFallback ? getAdminClient() : supabase)
 			.from('deliverables')
 			.update({ status: 'approved' })
 			.eq('id', deliverableId)
 			.eq('project_id', project.id)
+			.is('project_file_id', null)
 			.select('*')
 			.single();
 
@@ -1116,6 +1129,9 @@ export const actions = {
 			.eq('id', deliverableId)
 			.eq('project_id', project.id)
 			.eq('status', 'approved')
+			// Legacy boundary (migration 066): loop-managed rows are not
+			// this surface's to unapprove — they match no row here.
+			.is('project_file_id', null)
 			.select('*')
 			.single();
 
@@ -1179,12 +1195,17 @@ export const actions = {
 		const suspendedFail = failIfClientSuspended(project, access);
 		if (suspendedFail) return suspendedFail;
 
-		// Confirm the deliverable belongs to this project before touching it.
+		// Confirm the deliverable belongs to this project before touching it —
+		// and that it is a legacy (unanchored) deliverable. A loop-managed
+		// row (project_file_id set, migration 066) reads as not found here,
+		// so this action rejects it before any activity is logged or the
+		// studio is notified; revisions on loop rows belong to the loop.
 		const { data: deliverable } = await (viaMemberFallback ? getAdminClient() : supabase)
 			.from('deliverables')
 			.select('id, title')
 			.eq('id', deliverableId)
 			.eq('project_id', project.id)
+			.is('project_file_id', null)
 			.maybeSingle();
 		if (!deliverable) {
 			return fail(404, { error: 'Deliverable not found.' });
@@ -2459,7 +2480,7 @@ export const actions = {
 
 		const { data: file } = await admin
 			.from('project_files')
-			.select('id, project_id, file_name, is_vault, deleted_at')
+			.select('id, project_id, file_name, is_vault, deleted_at, released_at, preview_kind, content_type')
 			.eq('id', fileId)
 			.eq('project_id', project.id)
 			.maybeSingle();
@@ -2491,33 +2512,63 @@ export const actions = {
 				.insert({ project_id: project.id, title: file.file_name ?? 'Deliverable', project_file_id: file.id })
 				.select('id, title')
 				.single();
-			if (createError || !created) {
+			if (created) {
+				deliverable = created;
+			} else if (createError?.code === '23505') {
+				// Concurrent first send: the unique lineage index
+				// (migration 066, one deliverable per project/file)
+				// means the winning send's deliverable now exists —
+				// adopt it and continue on the SAME lineage instead
+				// of failing or splitting the lineage.
+				const { data: raced } = await admin
+					.from('deliverables')
+					.select('id, title')
+					.eq('project_id', project.id)
+					.eq('project_file_id', file.id)
+					.maybeSingle();
+				deliverable = raced ?? null;
+			}
+			if (!deliverable) {
 				console.error('approval deliverable create failed:', createError);
 				return fail(500, { error: 'Could not prepare that deliverable for approval.', approvalFailed: true });
 			}
-			deliverable = created;
 		}
 
-		const { data: existing } = await admin
-			.from('deliverable_versions')
-			.select('version_number')
-			.eq('deliverable_id', deliverable.id);
-		const versionNumber = nextVersionNumber(existing || []);
+		// Version allocation: UNIQUE(deliverable_id, version_number)
+		// makes a racing send collide instead of duplicating a number.
+		// On a collision, recompute from a fresh read and retry —
+		// bounded, and any non-collision failure is final.
+		let version = null;
+		let versionNumber = 0;
+		let lastInsertError = null;
+		for (let attempt = 0; attempt < 3 && !version; attempt++) {
+			const { data: existing } = await admin
+				.from('deliverable_versions')
+				.select('version_number')
+				.eq('deliverable_id', deliverable.id);
+			versionNumber = nextVersionNumber(existing || []);
 
-		const { data: version, error: insertError } = await admin
-			.from('deliverable_versions')
-			.insert({
-				deliverable_id: deliverable.id,
-				project_id: project.id,
-				project_file_id: file.id,
-				version_number: versionNumber,
-				status: 'pending',
-				sent_by: locals.user.id
-			})
-			.select('id')
-			.single();
-		if (insertError || !version) {
-			console.error('approval version insert failed:', insertError);
+			const { data: inserted, error: insertError } = await admin
+				.from('deliverable_versions')
+				.insert({
+					deliverable_id: deliverable.id,
+					project_id: project.id,
+					project_file_id: file.id,
+					version_number: versionNumber,
+					status: 'pending',
+					sent_by: locals.user.id
+				})
+				.select('id')
+				.single();
+			if (inserted) {
+				version = inserted;
+			} else {
+				lastInsertError = insertError;
+				if (insertError?.code !== '23505') break;
+			}
+		}
+		if (!version) {
+			console.error('approval version insert failed:', lastInsertError);
 			return fail(500, { error: 'Could not send that file for approval.', approvalFailed: true });
 		}
 
@@ -2585,7 +2636,23 @@ export const actions = {
 			.eq('project_id', project.id)
 			.maybeSingle();
 
-		const guardError = approvalDecisionGuard({ role: access.role, version, projectId: project.id });
+		// Decision-time revalidation: the version's file eligibility is
+		// re-read NOW, scoped to this project — never trusted from the
+		// page data rendered when the review card was drawn. A file
+		// released or trashed after the send, or one that was never an
+		// image, cannot receive a decision.
+		let versionFile = null;
+		if (version) {
+			const { data: fileRow } = await admin
+				.from('project_files')
+				.select('id, project_id, preview_kind, content_type, released_at, deleted_at')
+				.eq('id', version.project_file_id)
+				.eq('project_id', project.id)
+				.maybeSingle();
+			versionFile = fileRow ?? null;
+		}
+
+		const guardError = approvalDecisionGuard({ role: access.role, version, projectId: project.id, file: versionFile });
 		if (guardError) {
 			return fail(!version ? 404 : 400, { error: guardError, approvalFailed: true });
 		}

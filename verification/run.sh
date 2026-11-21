@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# run.sh — orchestrate the isolated approval-loop verification inside
+# one GitHub-hosted runner. Everything lives on 127.0.0.1; every
+# credential is generated in-run, masked before any later step runs,
+# and scrubbed from the evidence before upload. No hosted Supabase
+# project is linked or touched; no repository secrets exist in this
+# workflow.
+#
+# Evidence hygiene: raw logs are written ONLY under .verify-tmp/raw,
+# which is never uploaded. The one uploaded directory,
+# verify-artifacts/, receives exclusively sanitized copies of an
+# explicit allowlist, produced by sanitize(). sanitize() runs after
+# every phase AND on script exit (trap), so an early failure cannot
+# bypass it; if sanitization itself fails, a file is simply absent —
+# raw output is never uploaded as a fallback.
+#
+# Exit codes: 0 = all assertions passed; 1 = assertion failures
+# (results.json has them); 2 = fixture failure; 3 = environment /
+# phase failure (phase-failure.json has the phase and message).
+set -uo pipefail
+
+TMP="$PWD/.verify-tmp"
+RAW="$TMP/raw"
+OUT="$PWD/verify-artifacts"
+mkdir -p "$RAW" "$OUT"
+exec > >(tee "$RAW/run.log") 2>&1
+
+SECRETS_FILE="$TMP/secret-values.txt"
+export VERIFY_SECRETS_FILE="$SECRETS_FILE"
+: > "$SECRETS_FILE"
+mask() { # mask <value> — register for log masking + artifact scrubbing
+	[ -n "${1:-}" ] || return 0
+	echo "::add-mask::$1"
+	grep -qxF "$1" "$SECRETS_FILE" || echo "$1" >> "$SECRETS_FILE"
+}
+ALLOWLIST_CSV="run.log,candidate-hashes.txt,migrate-phase1.log,migrate-phase2.log,drift.log,migrate-status.txt,fixtures.json,results.json,app.log,stack-start.log,phase-failure.json,mail-sink.jsonl,sanitize-selftest.log"
+SANITIZED="$TMP/sanitized"
+SELFTEST_OK=0
+publish_marker() { # fail-closed: the upload dir holds ONLY this marker
+	rm -f "$OUT"/* 2>/dev/null
+	printf '%s\n' 'Sanitization failed; evidence withheld.' > "$OUT/SANITIZATION-FAILED.txt"
+}
+sanitize() {
+	# Scrub into a PRIVATE staging dir (recreated fresh each pass,
+	# never the upload dir), by literal replacement (sanitize.mjs),
+	# then publish via publish.sh: allowlist-only, assembled in a
+	# swap dir, verified byte-for-byte. Any failure at any step —
+	# including a failed self-test gate — leaves the fixed marker
+	# and nothing else: no partial, stale, or raw logs are ever
+	# uploadable, and no copy error is suppressed.
+	if [ "$SELFTEST_OK" != "1" ]; then publish_marker; return; fi
+	rm -rf "$SANITIZED"
+	if node verification/sanitize.mjs --raw "$RAW" --secrets "$SECRETS_FILE" --out "$SANITIZED" --files "$ALLOWLIST_CSV" >> "$RAW/run.log" 2>&1; then
+		bash verification/publish.sh "$RAW" "$SANITIZED" "$OUT" "$ALLOWLIST_CSV" >> "$RAW/run.log" 2>&1 || publish_marker
+	else
+		publish_marker
+	fi
+}
+trap sanitize EXIT
+fail() { # fail <phase> <message>
+	echo "{\"phase\": \"$1\", \"error\": \"$2\"}" > "$RAW/phase-failure.json"
+	echo "PHASE FAILURE [$1]: $2"
+	exit 3
+}
+
+echo "== Phase A0: sanitizer self-test (fail-closed gate) =="
+if node verification/sanitize-selftest.mjs > "$RAW/sanitize-selftest.log" 2>&1; then
+	SELFTEST_OK=1
+	echo "sanitizer self-test passed"
+else
+	fail "sanitize-selftest" "sanitizer self-test failed; run aborted fail-closed, evidence withheld"
+fi
+
+echo "== Phase A: candidate integrity (reviewed manifest) =="
+sha256sum -c verification/candidate-manifest.sha256 | tee "$RAW/candidate-hashes.txt" \
+	|| fail "candidate-hashes" "candidate files do not match the reviewed manifest"
+sanitize
+
+echo "== Phase B: generate local-only credentials =="
+export STRIPE_SECRET_KEY="sk_test_$(openssl rand -hex 24)"
+export STRIPE_WEBHOOK_SECRET="whsec_$(openssl rand -hex 24)"
+export STRIPE_CONNECT_WEBHOOK_SECRET="whsec_$(openssl rand -hex 24)"
+export RESEND_API_KEY="re_$(openssl rand -hex 16)"
+export VERIFY_STUDIO_PASSWORD="Pw-$(openssl rand -hex 12)"
+export VERIFY_CLIENT_PASSWORD="Pw-$(openssl rand -hex 12)"
+export VERIFY_STRANGER_PASSWORD="Pw-$(openssl rand -hex 12)"
+for v in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_CONNECT_WEBHOOK_SECRET RESEND_API_KEY VERIFY_STUDIO_PASSWORD VERIFY_CLIENT_PASSWORD VERIFY_STRANGER_PASSWORD; do
+	mask "${!v}"
+done
+
+echo "== Phase B2: local mail sink for the app's email API =="
+sudo -n true 2>/dev/null || fail "mail-sink" "passwordless sudo unavailable; cannot bind the sink or edit hosts"
+openssl req -x509 -newkey rsa:2048 -keyout "$TMP/sink-key.pem" -out "$TMP/sink-cert.pem" \
+	-days 1 -nodes -subj "/CN=api.resend.com" \
+	-addext "subjectAltName=DNS:api.resend.com" > /dev/null 2>&1 \
+	|| fail "mail-sink" "could not generate the sink certificate"
+grep -q 'api.resend.com' /etc/hosts || echo '127.0.0.1 api.resend.com' | sudo tee -a /etc/hosts > /dev/null
+export SINK_KEY="$TMP/sink-key.pem"
+export SINK_CERT="$TMP/sink-cert.pem"
+export MAIL_SINK_LOG="$RAW/mail-sink.jsonl"
+: > "$MAIL_SINK_LOG"
+(sudo -n env SINK_KEY="$SINK_KEY" SINK_CERT="$SINK_CERT" MAIL_SINK_LOG="$MAIL_SINK_LOG" \
+	node verification/mail-sink.mjs > "$TMP/sink.out" 2>&1 & echo $! > "$TMP/sink.pid")
+for i in $(seq 1 15); do
+	if curl -sk -o /dev/null https://127.0.0.1:443/; then break; fi
+	sleep 1
+	[ "$i" = "15" ] && fail "mail-sink" "sink did not answer on 127.0.0.1:443 (see .verify-tmp/sink.out)"
+done
+echo "mail sink recording on 127.0.0.1:443 (api.resend.com resolves locally)"
+sanitize
+
+echo "== Phase C: start the isolated Supabase stack =="
+STACK="$TMP/stack"
+mkdir -p "$STACK/supabase"
+cp verification/supabase-config.toml "$STACK/supabase/config.toml"
+# Startup output is captured PRIVATELY: it can contain the stack's
+# generated keys before they are collected and masked. Only the
+# sanitized copy (produced after masking) joins the evidence.
+(cd "$STACK" && supabase start -x studio,analytics,logflare,vector,realtime,edge-runtime,pooler) \
+	> "$TMP/stack-start.private.log" 2>&1 \
+	|| fail "stack-start" "supabase start failed (private log withheld; sanitized copy in evidence)"
+(cd "$STACK" && supabase status -o env) > "$TMP/stack.env" 2>/dev/null \
+	|| fail "stack-status" "supabase status failed"
+getenv2() { grep -E "^$1=" "$TMP/stack.env" | head -1 | cut -d= -f2- | tr -d '"'; }
+export SUPABASE_URL="$(getenv2 API_URL)"
+export PUBLIC_SUPABASE_URL="$SUPABASE_URL"
+export PUBLIC_SUPABASE_ANON_KEY="$(getenv2 ANON_KEY)"
+export SUPABASE_SERVICE_ROLE_KEY="$(getenv2 SERVICE_ROLE_KEY)"
+mask "$PUBLIC_SUPABASE_ANON_KEY"
+mask "$SUPABASE_SERVICE_ROLE_KEY"
+cp "$TMP/stack-start.private.log" "$RAW/stack-start.log"
+DB_CONTAINER="supabase_db_miseverify"
+psql_local() { docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
+psql_local -c 'select 1' > /dev/null || fail "stack-db" "local database container not answering"
+sanitize
+
+echo "== Phase D: two-phase migration protocol (066 withheld, drift, 066) =="
+psql_local -c "create schema if not exists supabase_migrations;
+	create table if not exists supabase_migrations.schema_migrations
+	(version text primary key, name text, statements text[]);" \
+	|| fail "ledger" "could not prepare the migration ledger"
+MIG="$TMP/migwork"
+mkdir -p "$MIG/scripts" "$MIG/migrations"
+cp scripts/migrate.mjs "$MIG/scripts/migrate.mjs"
+for f in migrations/*.sql; do
+	case "$(basename "$f")" in 066_*) ;; *) cp "$f" "$MIG/migrations/" ;; esac
+done
+export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+node "$MIG/scripts/migrate.mjs" > "$RAW/migrate-phase1.log" 2>&1 \
+	|| fail "migrate-phase1" "migration chain to the pre-066 baseline failed (see migrate-phase1.log)"
+psql_local < verification/drift.sql > "$RAW/drift.log" 2>&1 \
+	|| fail "drift" "production-drift reproduction failed (see drift.log)"
+cp migrations/066_deliverable_versions.sql "$MIG/migrations/"
+node "$MIG/scripts/migrate.mjs" > "$RAW/migrate-phase2.log" 2>&1 \
+	|| fail "migrate-phase2" "applying candidate 066 failed (see migrate-phase2.log)"
+node "$MIG/scripts/migrate.mjs" --status > "$RAW/migrate-status.txt" 2>&1 || true
+sanitize
+
+echo "== Phase E: synthetic fixtures =="
+psql_local -t -A -c "select coalesce(json_object_agg(table_name, cols), '{}'::json) from (
+	select table_name, json_agg(json_build_object('column', column_name, 'type', data_type)) as cols
+	from information_schema.columns
+	where table_schema = 'public'
+		and table_name in ('users','projects','project_files','deliverables','invoices')
+		and is_nullable = 'NO' and column_default is null
+	group by table_name) s;" > verification/required.json \
+	|| fail "required-columns" "could not read required columns from the migrated schema"
+export FIXTURES_OUT="$RAW/fixtures.json"
+node verification/fixtures.mjs || exit 2
+sanitize
+
+echo "== Phase F: start the candidate app against the local stack =="
+cat > .env.local <<EOF
+PUBLIC_SUPABASE_URL=$SUPABASE_URL
+PUBLIC_SUPABASE_ANON_KEY=$PUBLIC_SUPABASE_ANON_KEY
+SUPABASE_SERVICE_ROLE_KEY=$SUPABASE_SERVICE_ROLE_KEY
+STRIPE_SECRET_KEY=$STRIPE_SECRET_KEY
+STRIPE_WEBHOOK_SECRET=$STRIPE_WEBHOOK_SECRET
+STRIPE_CONNECT_WEBHOOK_SECRET=$STRIPE_CONNECT_WEBHOOK_SECRET
+RESEND_API_KEY=$RESEND_API_KEY
+EOF
+export APP_URL="http://127.0.0.1:5173"
+export MAILPIT_URL="http://127.0.0.1:54324"
+export FIXTURES="$RAW/fixtures.json"
+export RESULTS_OUT="$RAW/results.json"
+export NODE_EXTRA_CA_CERTS="$TMP/sink-cert.pem"
+(NODE_EXTRA_CA_CERTS="$NODE_EXTRA_CA_CERTS" npm run dev -- --host 127.0.0.1 --port 5173 > "$RAW/app.log" 2>&1 & echo $! > "$PWD/app.pid")
+for i in $(seq 1 60); do
+	if curl -s -o /dev/null "http://127.0.0.1:5173/login"; then break; fi
+	sleep 2
+	[ "$i" = "60" ] && fail "app-start" "candidate app did not answer on 127.0.0.1:5173 (see app.log)"
+done
+echo "app answering on $APP_URL"
+sanitize
+
+echo "== Phase G: the four HTTP observations =="
+node verification/http-verify.mjs
+VERIFY_EXIT=$?
+sanitize
+rm -f .env.local
+exit $VERIFY_EXIT
