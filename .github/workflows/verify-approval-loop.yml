@@ -1,0 +1,223 @@
+# Isolated live-HTTP verification of the approval-loop candidate.
+# Verification attempt 4: harness corrections — classified mail
+# access, action-result identity checks, and a token-bearing
+# magic-link template for the local stack. Harness only; the
+# application candidate is unchanged.
+#
+# Verification attempt 5: candidate re-frozen with the rendering
+# correction (one-line null guard) and the revision-3 AUTHZ
+# checker; the drift layer carries the labeled minimum-baseline
+# users policy assumption. One candidate file changed; the
+# other seven are byte-identical to the attempt-4 freeze.
+#
+# Verification attempt 6: harness completion — V-phase actions
+# judged by their SvelteKit envelopes with allowlisted metadata,
+# guarded version rows with NOT RUN dependents, planned-assertion
+# completion in the structured results; the fixture studio
+# carries a fabricated entitled subscription state; the local
+# stack enables image transformation (the pinned CLI's default
+# is disabled). Harness only; the application candidate is
+# unchanged and byte-identical to the attempt-5 freeze.
+#
+# Verification attempt 7: release-leg corrections — the
+# fabricated payment event carries payment_status 'paid' and
+# the fixture invoice carries the Connect account the webhook
+# classifier requires; the V3 stranger-page check uses the
+# content-level denial assessment on its own response; signed
+# URLs are never recorded raw (safe fields only) and the
+# pattern gate fails publication on signed-URL/JWT/token-query
+# classes. Harness only; the candidate is unchanged.
+#
+# Verification attempt 8: V3 premise correction — fixture
+# file 2 is assigned to an unpaid milestone no invoice
+# references, so the general invoice's release (which covers
+# unassigned files only, migration 014/021) leaves it locked;
+# two V2 premise records observe both files' lock and
+# assignment state before and after payment (planned
+# assertions 27 -> 29; all original assertions unchanged).
+# Harness only; the candidate is unchanged.
+#
+# Verification attempt 9: Phase E schema-snapshot correction —
+# the snapshot's table selection now includes
+# project_milestones (attempt 8 died at the fixture preflight:
+# the milestone insert targeted a table the snapshot never
+# selected). A contract suite derives the selection from
+# run.sh's own query and drives the real preflight with it,
+# including the old selection as a negative control.
+# Harness only; the candidate is unchanged.
+# Verification attempt 10: the application under test is the
+# revised candidate v2 — main (ed9cf008) plus exactly eleven
+# files (main-based project page with the approval hunks and
+# null guard, the clientPortal approval branch, the focused
+# client-action tests, the perf-loads approvalsTask
+# expectation, and the seven byte-identical adopted files).
+# The harness is attempt 9's, byte-identical except: the
+# candidate manifest regenerated for the eleven files, this
+# workflow's branch trigger and stanza, and ONE added planned
+# assertion — V1.7 action-card approval surfacing (planned
+# assertions 29 -> 30; all 29 originals unchanged). The old
+# verification branch and repro/attempt3-auth are untouched.
+#
+# Verification attempt 11: the application under test is the
+# v3 correction candidate — the v2 eleven files plus the
+# actionable-projection correction (approvals.js helper,
+# the load's actionableApprovals projection, the card's
+# call site, one pin update in the client-action tests)
+# and one new focused suite (twelve files). Attempt 10 ran
+# 29/30: its V1.7 failed because a pending version orphaned
+# by release stayed countable by the card while the decision
+# guard rightly refused it. V1.7 is REVISED here under the
+# product ruling: the card prompts only for actionable
+# approvals; the orphan stays stored pending and undecided.
+# Planned assertions remain 30 (29 originals unchanged;
+# V1.7 replaced, not added). Harness otherwise identical
+# to attempt 10. Prior branches untouched.
+#
+# Verification attempt 12: the application under test is
+# the ADOPTED v3 candidate, byte-identical (the same
+# twelve files, the same manifest). Attempt 11 ran 29/30:
+# its revised V1.7 failed on a check-premise defect — the
+# absence legs probed the whole page for the substring
+# 'Review and approve', which also matches the review
+# block's static subtitle, so they were unsatisfiable
+# whenever the approvals section rendered. The ONLY
+# harness changes here: a new card-specific probe
+# (verification/card-probe.mjs) that parses the rendered
+# card element itself (exactly one container required,
+# fail-closed otherwise), V1.7's three page readings
+# scoped to that probe, a contract + render test for the
+# probe, and this workflow's branch trigger and stanza.
+# V1.7's assertion text and product semantics are
+# unchanged; planned assertions remain 30 (the 29
+# originals unchanged). Prior branches untouched.
+#
+# Verification attempt 13: the application under test is
+# the ADOPTED v3 candidate, byte-identical (the same
+# twelve files, the same manifest). Attempt 12 ran 29/30:
+# its card probe matched the literal class string and
+# found zero containers live, because the page's own
+# <style> block makes Svelte append a scoped hash class
+# to the rendered attribute. The ONLY harness changes
+# here: the probe now parses open tags structurally and
+# matches 'client-action-card' (and the card's action-text
+# span) as whitespace-delimited class TOKENS, independent
+# of class order and extra classes; V1.7's readings
+# record bounded cardDiagnostics (HTTP status, token
+# match count, probe outcome, card type/text/button);
+# the probe's contract test renders the card WITH the
+# page's style block so the scoped class is present in
+# the exercise. V1.7's assertion text, semantics and
+# state checks are unchanged; planned assertions remain
+# 30. Prior branches untouched.
+#
+# Safety shape (established by reconnaissance, 2026-11-20):
+# - Triggers ONLY on pushes to the dedicated verification branch that
+#   change this workflow file itself — the exact branch plus the
+#   exact workflow path, nothing broader. Any rerun therefore needs
+#   a new explicit decision and a commit touching this file. It is
+#   never dispatched from main (a dispatchable workflow must live on
+#   the default branch, and ANY push to main fires the production
+#   deploy chain — so this file must never be added to main).
+# - Never open a pull request from the verification branch: the
+#   staging workflow fires on any PR and would migrate the staging
+#   database and deploy the staging worker.
+# - Uses NO repository or organization secrets and no deployment
+#   environment. Every credential is generated inside the run,
+#   masked, and scrubbed from the evidence artifacts.
+# - One job, standard GitHub-hosted runner, 45-minute timeout, no
+#   retries, no matrix. The runner is ephemeral; the explicit cleanup
+#   step below is the primary teardown, disposal is the backstop.
+#   The cleanup step VERIFIES teardown (no stack containers, no
+#   app/sink processes, no listening ports) and fails if anything
+#   survives — the teardown commands themselves stay
+#   failure-suppressed, their post-checks do not.
+
+name: Verify approval loop (isolated)
+
+on:
+  push:
+    branches: [verify/approval-loop-http-v3-a13]
+    paths:
+      - '.github/workflows/verify-approval-loop.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-approval-loop
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install app dependencies
+        run: npm ci
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.2.0
+
+      - name: Run the isolated verification
+        run: bash verification/run.sh
+
+      - name: Upload sanitized evidence (success or failure)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: approval-loop-verification-evidence
+          path: verify-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Cleanup — stop the app, the mail sink, and the stack (verified)
+        if: always()
+        run: |
+          rm -f .env.local
+          # The app runs under setsid (run.sh Phase F), so app.pid is
+          # its process-GROUP id: killing the group takes npm, vite,
+          # and every descendant together — killing the lone pid
+          # would orphan the dev server.
+          if [ -f app.pid ]; then kill -- -"$(cat app.pid)" 2>/dev/null || true; fi
+          if [ -f .verify-tmp/sink.pid ]; then
+            spid="$(cat .verify-tmp/sink.pid)"
+            pkill -P "$spid" 2>/dev/null || true
+            kill "$spid" 2>/dev/null || true
+          fi
+          sudo pkill -f 'verification/mail-sink.mjs' 2>/dev/null || true
+          if [ -d .verify-tmp/stack ]; then
+            (cd .verify-tmp/stack && supabase stop --no-backup) || true
+          fi
+          sleep 2
+          # Post-checks: teardown is verified, never inferred from the
+          # failure-suppressed commands above. Output is printed
+          # either way; the step fails if anything survives.
+          fail=0
+          remaining="$(docker ps --format '{{.Names}}')"
+          echo "containers remaining: ${remaining:-<none>}"
+          [ -n "$remaining" ] && fail=1
+          if [ -f app.pid ]; then
+            if kill -0 -"$(cat app.pid)" 2>/dev/null; then echo "app process group still alive: $(cat app.pid)"; fail=1; fi
+          fi
+          for pat in 'vite dev' 'verification/mail-sink.mjs'; do
+            if pgrep -f "$pat" > /dev/null; then echo "process still alive: $pat"; fail=1; fi
+          done
+          for port in 5173 443 54321 54322 54324; do
+            if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "port still accepting connections: $port"; fail=1; fi
+          done
+          if [ "$fail" = "1" ]; then
+            echo '::error::cleanup post-check failed — teardown incomplete; surviving processes:'
+            ps -eo pid,ppid,pgid,args | grep -E 'vite|mail-sink|supabase' | grep -v grep || true
+            exit 1
+          fi
+          echo 'cleanup verified: no containers, no app process group, no sink, no listening ports'
