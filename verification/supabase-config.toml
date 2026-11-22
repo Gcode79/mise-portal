@@ -17,3 +17,14 @@ site_url = "http://127.0.0.1:5173"
 
 [auth.email]
 enable_confirmations = false
+
+# The pinned GoTrue default magic-link template is link-only: it
+# renders {{ .ConfirmationURL }} and never {{ .Token }}, so the
+# emailed message carries no typed code — while the app's sign-in
+# flow is built around typing the 6-digit code (verifyOtp). Give
+# the LOCAL stack a template that carries both, identical in shape
+# to the default plus the token line. Local stack only; production
+# Auth settings are untouched.
+[auth.email.template.magic_link]
+subject = "Your sign-in code"
+content_path = "./supabase/templates/magic-link.html"

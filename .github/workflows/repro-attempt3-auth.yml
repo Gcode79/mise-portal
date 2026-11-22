@@ -1,0 +1,114 @@
+# Diagnostic reproduction of the attempt-3 AUTH failure.
+#
+# Safety shape:
+# - DIAGNOSTIC ONLY. This workflow runs verification/repro-diagnose.sh,
+#   which stops run.sh after Phase F (VERIFY_STOP_AFTER=f): Phase G
+#   and the V1–V4 assertions NEVER execute, results.json is never
+#   produced, and no verification verdict is claimed or implied.
+# - Triggers ONLY on pushes to the dedicated scratch branch that
+#   change this workflow file itself — the exact branch plus the
+#   exact workflow path, nothing broader.
+# - This file must NEVER be added to main (any push to main fires the
+#   production deploy chain) and no pull request may be opened from
+#   the scratch branch (the staging workflow fires on any PR and
+#   would migrate the staging database and deploy the staging
+#   worker). The scratch branch is deleted after the run.
+# - Uses NO repository or organization secrets. Every credential is
+#   generated inside the run, masked, and scrubbed from the evidence
+#   artifacts; probe output (counts, booleans, message IDs) goes to
+#   the job log only.
+# - One job, standard GitHub-hosted runner, 25-minute timeout, no
+#   retries, no matrix. The cleanup step VERIFIES teardown (no stack
+#   containers, the app's process group gone, no sink process, no
+#   listening ports) and fails if anything survives; runner disposal
+#   is the backstop, not the teardown.
+
+name: Reproduce attempt-3 AUTH (diagnostic)
+
+on:
+  push:
+    branches: [repro/attempt3-auth]
+    paths:
+      - '.github/workflows/repro-attempt3-auth.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repro-attempt3-auth
+  cancel-in-progress: false
+
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install app dependencies
+        run: npm ci
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.2.0
+
+      - name: Run the diagnostic reproduction (no Phase G)
+        run: bash verification/repro-diagnose.sh
+
+      - name: Upload sanitized evidence (success or failure)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: attempt3-auth-repro-evidence
+          path: verify-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Cleanup — stop the app, the mail sink, and the stack (verified)
+        if: always()
+        run: |
+          rm -f .env.local
+          # The app runs under setsid (run.sh Phase F), so app.pid is
+          # its process-GROUP id: killing the group takes npm, vite,
+          # and every descendant together — killing the lone pid
+          # would orphan the dev server.
+          if [ -f app.pid ]; then kill -- -"$(cat app.pid)" 2>/dev/null || true; fi
+          if [ -f .verify-tmp/sink.pid ]; then
+            spid="$(cat .verify-tmp/sink.pid)"
+            pkill -P "$spid" 2>/dev/null || true
+            kill "$spid" 2>/dev/null || true
+          fi
+          sudo pkill -f 'verification/mail-sink.mjs' 2>/dev/null || true
+          if [ -d .verify-tmp/stack ]; then
+            (cd .verify-tmp/stack && supabase stop --no-backup) || true
+          fi
+          sleep 2
+          # Post-checks: teardown is verified, never inferred from the
+          # failure-suppressed commands above. Output is printed
+          # either way; the step fails if anything survives.
+          fail=0
+          remaining="$(docker ps --format '{{.Names}}')"
+          echo "containers remaining: ${remaining:-<none>}"
+          [ -n "$remaining" ] && fail=1
+          if [ -f app.pid ]; then
+            if kill -0 -"$(cat app.pid)" 2>/dev/null; then echo "app process group still alive: $(cat app.pid)"; fail=1; fi
+          fi
+          for pat in 'vite dev' 'verification/mail-sink.mjs'; do
+            if pgrep -f "$pat" > /dev/null; then echo "process still alive: $pat"; fail=1; fi
+          done
+          for port in 5173 443 54321 54322 54324; do
+            if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "port still accepting connections: $port"; fail=1; fi
+          done
+          if [ "$fail" = "1" ]; then
+            echo '::error::cleanup post-check failed — teardown incomplete; surviving processes:'
+            ps -eo pid,ppid,pgid,args | grep -E 'vite|mail-sink|supabase' | grep -v grep || true
+            exit 1
+          fi
+          echo 'cleanup verified: no containers, no app process group, no sink, no listening ports'

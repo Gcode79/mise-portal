@@ -136,6 +136,104 @@ function publishCase(setup) {
 		`exit ${code}; upload holds: ${files.join(', ')}`);
 }
 
+
+// ── Credential-class negative controls (pattern gate) ───────────────
+// Attempt 3's artifact kept the `supabase start` banner's own
+// credential fields: they were never REGISTERED, and the literal
+// sanitizer can only replace registered values. Each class below is
+// tested INDEPENDENTLY, in three parts:
+//   1. negative control — with the canary UNREGISTERED, the literal
+//      sanitizer leaves it in place (proves registration is
+//      load-bearing and documents the original gap permanently);
+//   2. the pattern gate flags the staged output and names the class;
+//   3. with the canary registered (what run.sh's Phase C extraction
+//      now does), the sanitizer removes it and the gate is clean.
+// Removing one class from pattern-gate.mjs fails exactly that
+// class's part-2 check and no other.
+const gatePath = join(here, 'pattern-gate.mjs');
+function runGate(dir) {
+	try {
+		const out = execFileSync(process.execPath, [gatePath, dir], { stdio: 'pipe' });
+		return { code: 0, out: out.toString() };
+	} catch (e) {
+		return { code: e.status ?? 1, out: (e.stdout || '').toString() };
+	}
+}
+function sanitizeInto(rawD, secretsFile, outD) {
+	execFileSync(process.execPath, [sanitizePath, '--raw', rawD, '--secrets', secretsFile, '--out', outD, '--files', 'stack-start.log'], { stdio: 'pipe' });
+	return readFileSync(join(outD, 'stack-start.log'), 'utf8');
+}
+const CLASS_CASES = [
+	{ cls: 'sb-publishable-key', canary: 'sb_publishable_SYNTHETICcanary0123456789', line: (c) => `banner key line: ${c}` },
+	{ cls: 'sb-secret-key', canary: 'sb_secret_SYNTHETICcanary0123456789', line: (c) => `banner key line: ${c}` },
+	{ cls: 'db-url-password', canary: 'postgresql://postgres:canary-password@127.0.0.1:54322/postgres', line: (c) => `db url: ${c}` },
+	{ cls: 'stack-banner-row', canary: 'ab'.repeat(16), line: (c) => `│ Access Key │ ${c} │` },
+	{ cls: 'stack-banner-row', canary: 'cd'.repeat(32), line: (c) => `│ Secret Key │ ${c} │` }
+];
+for (const { cls, canary, line } of CLASS_CASES) {
+	const dir = mkdtempSync(join(tmpdir(), 'gate-selftest-'));
+	const rawD = join(dir, 'raw');
+	mkdirSync(rawD, { recursive: true });
+	writeFileSync(join(rawD, 'stack-start.log'), line(canary) + '\nbenign line\n');
+	const noSecrets = join(dir, 'empty-secrets.txt');
+	writeFileSync(noSecrets, '');
+	const withSecrets = join(dir, 'secrets.txt');
+	writeFileSync(withSecrets, canary + '\n');
+
+	const unreg = sanitizeInto(rawD, noSecrets, join(dir, 'out-unreg'));
+	check(`negative control [${cls}]: unregistered canary survives the literal sanitizer`, unreg.includes(canary));
+	const g1 = runGate(join(dir, 'out-unreg'));
+	check(`pattern gate flags the missed class [${cls}]`, g1.code !== 0 && g1.out.includes(cls), g1.out.trim().split('\n')[0] || '');
+
+	const reg = sanitizeInto(rawD, withSecrets, join(dir, 'out-reg'));
+	const g2 = runGate(join(dir, 'out-reg'));
+	check(`registered canary is scrubbed and the gate is clean [${cls}]`, !reg.includes(canary) && g2.code === 0);
+}
+
+
+// ── Banner registration failure tests ───────────────────────────────
+// Registration must FAIL LOUDLY when an expected field is absent —
+// silently extracting nothing is the attempt-3 defect. Each missing
+// label is tested independently: the extractor must exit non-zero,
+// name exactly the missing field(s), and print NO values (a partial
+// set is never registered as if complete).
+const bannerPath = join(here, 'banner-values.mjs');
+function runBanner(file) {
+	try {
+		const out = execFileSync(process.execPath, [bannerPath, file], { stdio: 'pipe' });
+		return { code: 0, out: out.toString(), err: '' };
+	} catch (e) {
+		return { code: e.status ?? 1, out: (e.stdout || '').toString(), err: (e.stderr || '').toString() };
+	}
+}
+const BANNER_ROWS = [
+	['Publishable', 'sb_publishable_SYNTHETICcanary'],
+	['Secret', 'sb_secret_SYNTHETICcanary'],
+	['Access Key', 'ab'.repeat(16)],
+	['Secret Key', 'cd'.repeat(32)]
+];
+const bannerText = (rows) => rows.map(([l, v]) => `│ ${l} │ ${v} │`).join('\n') + '\n';
+{
+	const f = join(work, 'banner-ok.log');
+	writeFileSync(f, bannerText(BANNER_ROWS));
+	const r = runBanner(f);
+	check('banner extraction returns all four values', r.code === 0 && r.out.trim().split('\n').length === 4, `exit ${r.code}`);
+}
+for (const [label] of BANNER_ROWS) {
+	const f = join(work, `banner-missing-${label.replace(/\s/g, '')}.log`);
+	writeFileSync(f, bannerText(BANNER_ROWS.filter(([l]) => l !== label)));
+	const r = runBanner(f);
+	check(`missing banner field fails closed and is named [${label}]`,
+		r.code !== 0 && r.err.includes(label) && r.out.trim() === '',
+		`exit ${r.code}`);
+}
+{
+	const f = join(work, 'banner-empty.log');
+	writeFileSync(f, bannerText(BANNER_ROWS.map(([l, v]) => (l === 'Secret' ? [l, ''] : [l, v]))));
+	const r = runBanner(f);
+	check('empty banner value cell fails closed [Secret]', r.code !== 0 && r.err.includes('Secret'), `exit ${r.code}`);
+}
+
 const passed = checks.filter((c) => c.pass).length;
 console.log(`\n${passed}/${checks.length} self-test checks passed`);
 process.exit(passed === checks.length ? 0 : 1);

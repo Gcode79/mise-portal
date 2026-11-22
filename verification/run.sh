@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # run.sh — orchestrate the isolated approval-loop verification inside
-# one GitHub-hosted runner. Everything lives on 127.0.0.1; every
-# credential is generated in-run, masked before any later step runs,
-# and scrubbed from the evidence before upload. No hosted Supabase
+# one GitHub-hosted runner. The app and the mail sink bind
+# 127.0.0.1; the local Supabase stack binds 0.0.0.0 on the runner
+# (the CLI's own warning says so) — "isolated" means a separate
+# stack with synthetic data on an ephemeral runner, not
+# loopback-only networking. Every credential is generated in-run,
+# masked before any later step runs, and scrubbed from the
+# evidence before upload; a credential-class pattern gate
+# (pattern-gate.mjs) fails publication closed if any unregistered
+# credential class survives scrubbing. No hosted Supabase
 # project is linked or touched; no repository secrets exist in this
 # workflow.
 #
@@ -52,7 +58,13 @@ sanitize() {
 	if [ "$SELFTEST_OK" != "1" ]; then publish_marker; return; fi
 	rm -rf "$SANITIZED"
 	if node verification/sanitize.mjs --raw "$RAW" --secrets "$SECRETS_FILE" --out "$SANITIZED" --files "$ALLOWLIST_CSV" >> "$RAW/run.log" 2>&1; then
-		bash verification/publish.sh "$RAW" "$SANITIZED" "$OUT" "$ALLOWLIST_CSV" >> "$RAW/run.log" 2>&1 || publish_marker
+		if node verification/pattern-gate.mjs "$SANITIZED" >> "$RAW/run.log" 2>&1; then
+			bash verification/publish.sh "$RAW" "$SANITIZED" "$OUT" "$ALLOWLIST_CSV" >> "$RAW/run.log" 2>&1 || publish_marker
+		else
+			echo '{"phase": "sanitize-pattern-gate", "error": "credential-class pattern survived sanitization; evidence withheld"}' > "$RAW/phase-failure.json"
+			: > "$TMP/pattern-gate.failed"
+			publish_marker
+		fi
 	else
 		publish_marker
 	fi
@@ -130,6 +142,12 @@ echo "== Phase C: start the isolated Supabase stack =="
 STACK="$TMP/stack"
 mkdir -p "$STACK/supabase"
 cp verification/supabase-config.toml "$STACK/supabase/config.toml"
+# The config's magic-link template must be in place before the
+# stack starts: the CLI resolves content_path against the project
+# root (the start working directory, $STACK), so
+# ./supabase/templates/magic-link.html lands exactly here.
+mkdir -p "$STACK/supabase/templates"
+cp verification/templates/magic-link.html "$STACK/supabase/templates/magic-link.html"
 # Startup output is captured PRIVATELY: it can contain the stack's
 # generated keys before they are collected and masked. Only the
 # sanitized copy (produced after masking) joins the evidence.
@@ -146,6 +164,27 @@ export SUPABASE_SERVICE_ROLE_KEY="$(getenv2 SERVICE_ROLE_KEY)"
 mask "$PUBLIC_SUPABASE_ANON_KEY"
 mask "$SUPABASE_SERVICE_ROLE_KEY"
 cp "$TMP/stack-start.private.log" "$RAW/stack-start.log"
+# The CLI banner also prints credential fields that `supabase status
+# -o env` does not hand this script under a name masked above — the
+# sb_publishable_/sb_secret_ pair and the storage S3 pair appear only
+# as banner table rows (attempt 3's sanitized stack-start.log kept
+# them). Extract those values by their row labels from the PRIVATE
+# banner and register them like every other value; also register the
+# status-env database URL whole (it carries the local password).
+# The pattern gate in sanitize() is the class-level backstop if any
+# of these labels ever change.
+# Extraction FAILS THE RUN if any expected field is missing or
+# empty (banner-values.mjs): a registration step that silently finds
+# nothing is how attempt 3 shipped unregistered credentials.
+banner_tmp="$TMP/banner-values.txt"
+if ! node verification/banner-values.mjs "$TMP/stack-start.private.log" > "$banner_tmp"; then
+	fail "stack-credentials" "a banner credential field was missing or empty; refusing to run with unregistered stack credentials (see run.log)"
+fi
+while IFS= read -r v; do mask "$v"; done < "$banner_tmp"
+rm -f "$banner_tmp"
+DB_URL_VALUE="$(getenv2 DB_URL)"
+[ -n "$DB_URL_VALUE" ] || fail "stack-credentials" "supabase status did not provide DB_URL; refusing to run with an unregistered database URL"
+mask "$DB_URL_VALUE"
 DB_CONTAINER="supabase_db_miseverify"
 psql_local() { docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
 psql_local -c 'select 1' > /dev/null || fail "stack-db" "local database container not answering"
@@ -196,7 +235,10 @@ export MAILPIT_URL="http://127.0.0.1:54324"
 export FIXTURES="$RAW/fixtures.json"
 export RESULTS_OUT="$RAW/results.json"
 export NODE_EXTRA_CA_CERTS="$TMP/sink-cert.pem"
-(NODE_EXTRA_CA_CERTS="$NODE_EXTRA_CA_CERTS" npm run dev -- --host 127.0.0.1 --port 5173 > "$RAW/app.log" 2>&1 & echo $! > "$PWD/app.pid")
+# setsid: the app leads its own process GROUP, and app.pid records
+# that group id, so the workflow cleanup can kill npm, vite, and
+# every descendant together instead of orphaning the dev server.
+(setsid env NODE_EXTRA_CA_CERTS="$NODE_EXTRA_CA_CERTS" npm run dev -- --host 127.0.0.1 --port 5173 > "$RAW/app.log" 2>&1 & echo $! > "$PWD/app.pid")
 for i in $(seq 1 60); do
 	if curl -s -o /dev/null "http://127.0.0.1:5173/login"; then break; fi
 	sleep 2
@@ -205,9 +247,23 @@ done
 echo "app answering on $APP_URL"
 sanitize
 
+# Diagnostic stop (reproduction only): VERIFY_STOP_AFTER=f ends the
+# run here — stack and app stay up for otp-probe.mjs, Phase G never
+# executes, and results.json is never produced. Unset in the verify
+# workflow, where behavior is unchanged.
+if [ "${VERIFY_STOP_AFTER:-}" = "f" ]; then
+	echo "== Diagnostic stop: VERIFY_STOP_AFTER=f — Phase G not run =="
+	# A sanitizer-gate failure during any earlier phase keeps its
+	# failure status here too: the diagnostic stop never converts a
+	# withheld-evidence run into a successful exit.
+	[ -f "$TMP/pattern-gate.failed" ] && exit 3
+	exit 0
+fi
+
 echo "== Phase G: the four HTTP observations =="
 node verification/http-verify.mjs
 VERIFY_EXIT=$?
 sanitize
 rm -f .env.local
+[ -f "$TMP/pattern-gate.failed" ] && exit 3
 exit $VERIFY_EXIT
