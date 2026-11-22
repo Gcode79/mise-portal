@@ -33,11 +33,14 @@
 // cookies. Each consumed OTP is appended to the run's secrets file
 // so artifact sanitization scrubs it like any other credential.
 import { createHash, createHmac } from 'node:crypto';
+import { expectActionSuccess, assertSessionIdentity, assertAuthenticatedUser } from './action-result.mjs';
+import { fetchMessageList, fetchMessageDetail, addressedTo } from './mail-poll.mjs';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
 
 const APP = process.env.APP_URL || 'http://127.0.0.1:5173';
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const ANON_KEY = process.env.PUBLIC_SUPABASE_ANON_KEY;
 const MAIL = process.env.MAILPIT_URL || 'http://127.0.0.1:54324';
 const WHSEC = process.env.STRIPE_CONNECT_WEBHOOK_SECRET;
 const SINK_LOG = process.env.MAIL_SINK_LOG;
@@ -137,42 +140,120 @@ function sinkAttempts() {
 
 // ── OTP sign-in through the app's own actions + local mail ───────────
 async function waitForOtp(email) {
+	// Same 30 x 2s window as reviewed — NOT extended. Every mail
+	// failure is classified by mail-poll.mjs (transport / http /
+	// schema, at the list or detail stage) and counted by kind; a
+	// failed call is never read as an empty inbox.
+	const failures = { transport: 0, http: 0, schema: 0 };
+	const detailFailures = { transport: 0, http: 0, schema: 0 };
+	let lastCount = 0;
 	for (let i = 0; i < 30; i++) {
-		const list = await (await fetch(`${MAIL}/api/v1/messages?limit=20`)).json().catch(() => null);
-		const msgs = list?.messages || [];
-		for (const m of msgs) {
-			const to = JSON.stringify(m.To || []).toLowerCase();
-			if (!to.includes(email.toLowerCase())) continue;
-			const full = await (await fetch(`${MAIL}/api/v1/message/${m.ID}`)).json().catch(() => null);
-			const text = `${full?.Text || ''} ${full?.HTML || ''}`;
-			const match = text.match(/\b(\d{6})\b/);
-			if (match) return match[1];
+		let msgs = null;
+		try {
+			msgs = await fetchMessageList(MAIL);
+		} catch (e) {
+			failures[e.kind] = (failures[e.kind] || 0) + 1;
+		}
+		if (msgs) {
+			lastCount = msgs.length;
+			for (const m of msgs) {
+				if (!addressedTo(m, email)) continue;
+				let full = null;
+				try {
+					full = await fetchMessageDetail(MAIL, m.ID);
+				} catch (e) {
+					detailFailures[e.kind] = (detailFailures[e.kind] || 0) + 1;
+				}
+				if (!full) continue;
+				const text = `${full.Text || ''} ${full.HTML || ''}`;
+				const match = text.match(/\b(\d{6})\b/);
+				if (match) return match[1];
+			}
 		}
 		await new Promise((r) => setTimeout(r, 2000));
 	}
+	const failTotal = failures.transport + failures.http + failures.schema;
+	if (failTotal === 30) {
+		throw new Error(
+			`mailpit list failed 30/30 — transport ${failures.transport}, http ${failures.http}, schema ${failures.schema}`
+		);
+	}
+	console.log(
+		`waitForOtp: no code observed for ${email} in the messages whose content could be read; ` +
+			`mailpit list held ${lastCount} message(s); ` +
+			`list failures transport/http/schema: ${failures.transport}/${failures.http}/${failures.schema}; ` +
+			`detail failures transport/http/schema: ${detailFailures.transport}/${detailFailures.http}/${detailFailures.schema} ` +
+			`(a detail failure means that message's content could not be observed — it is not evidence about whether mail arrived)`
+	);
 	return null;
 }
-async function login(email) {
+async function login(email, expectedId) {
 	const jar = makeJar();
+	// Validate the action RESULTS, not just the transport: a SvelteKit
+	// fail(400) is a JSON envelope, not a 5xx, and the old >= 500 check
+	// could not see the app refusing to send a code at all.
 	const sent = await action(jar, '/login?/login', { email });
-	if (sent.status >= 500) throw new Error(`login action HTTP ${sent.status} for ${email}`);
+	await expectActionSuccess(sent, `login action for ${email}`);
 	const otp = await waitForOtp(email);
 	if (!otp) throw new Error(`no OTP email arrived for ${email}`);
 	if (SECRETS_FILE) appendFileSync(SECRETS_FILE, otp + '\n');
 	const verified = await action(jar, '/login?/verify', { email, token: otp });
-	if (verified.status >= 500) throw new Error(`verify action HTTP ${verified.status} for ${email}`);
+	const verifyData = await expectActionSuccess(verified, `verify action for ${email}`);
+	// Exact identity, BOTH fields: the verify result must name the
+	// fixture user — the exact ID and the exact email. A matching
+	// email with a different ID is a different user and is rejected.
+	assertSessionIdentity(verifyData, { id: expectedId, email }, `verify action for ${email}`);
+	// AUTHENTICATION proof: GoTrue itself must recognize the session
+	// token and name the same exact identity. This is the only claim
+	// login() makes. Project authorization is a different claim,
+	// checked separately in the Run section — an authenticated user
+	// with no project rights (the stranger) must be able to sign in
+	// here. (The token is registered for sanitization like every
+	// other credential this process touches.)
+	const token = verifyData?.session?.session?.access_token;
+	registerSecret(token);
+	const who = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+		headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` }
+	});
+	const whoBody = await who.json().catch(() => null);
+	if (who.status !== 200) {
+		throw new Error(`authentication check for ${email}: GoTrue /auth/v1/user HTTP ${who.status}`);
+	}
+	assertAuthenticatedUser(whoBody, { id: expectedId, email }, `authentication check for ${email}`);
 	return jar;
 }
 
 // ── Run ──────────────────────────────────────────────────────────────
 let studio, client, stranger;
 try {
-	studio = await login(fx.studioEmail);
-	client = await login(fx.clientEmail);
-	stranger = await login(fx.strangerEmail);
-	record('AUTH', 'all three fixture users sign in through the app OTP flow', true, 'studio + client + stranger sessions established');
+	studio = await login(fx.studioEmail, fx.studioId);
+	client = await login(fx.clientEmail, fx.clientId);
+	stranger = await login(fx.strangerEmail, fx.strangerId);
+	record('AUTH', 'all three fixture users authenticate through the app OTP flow (exact id + email, GoTrue-confirmed)', true, 'studio + client + stranger sessions established');
 } catch (e) {
-	record('AUTH', 'all three fixture users sign in through the app OTP flow', false, e.message);
+	record('AUTH', 'all three fixture users authenticate through the app OTP flow (exact id + email, GoTrue-confirmed)', false, e.message);
+	finish();
+}
+
+// Project authorization — a separate claim from AUTH, recorded
+// separately: the entitled identities reach the project page; the
+// authenticated stranger and an unauthenticated jar do not.
+try {
+	const legs = [];
+	const sp = await followGet(studio, `${APP}/project/${fx.projectId}`);
+	legs.push(['studio reaches the project page', sp.status === 200 && !sp.finalUrl.includes('/login')]);
+	const cp = await followGet(client, `${APP}/project/${fx.projectId}`);
+	legs.push(['client reaches the project page', cp.status === 200 && !cp.finalUrl.includes('/login')]);
+	const xp = await followGet(stranger, `${APP}/project/${fx.projectId}`);
+	legs.push(['stranger is denied the project page', xp.status !== 200]);
+	const ap = await followGet(makeJar(), `${APP}/project/${fx.projectId}`);
+	legs.push(['anonymous is denied the project page', ap.finalUrl.includes('/login') || ap.status === 401 || ap.status === 403]);
+	const authzPass = legs.every(([, ok]) => ok);
+	record('AUTHZ', 'project authorization is distinct from authentication (entitled reach it; stranger + anonymous do not)',
+		authzPass, legs.map(([n, ok]) => `${n}: ${ok ? 'ok' : 'FAILED'}`).join('; '));
+	if (!authzPass) finish();
+} catch (e) {
+	record('AUTHZ', 'project authorization is distinct from authentication (entitled reach it; stranger + anonymous do not)', false, e.message);
 	finish();
 }
 

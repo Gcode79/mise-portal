@@ -20,6 +20,10 @@
 # - One job, standard GitHub-hosted runner, 45-minute timeout, no
 #   retries, no matrix. The runner is ephemeral; the explicit cleanup
 #   step below is the primary teardown, disposal is the backstop.
+#   The cleanup step VERIFIES teardown (no stack containers, no
+#   app/sink processes, no listening ports) and fails if anything
+#   survives — the teardown commands themselves stay
+#   failure-suppressed, their post-checks do not.
 
 name: Verify approval loop (isolated)
 
@@ -69,12 +73,44 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Cleanup — stop the app, the mail sink, and the stack
+      - name: Cleanup — stop the app, the mail sink, and the stack (verified)
         if: always()
         run: |
-          if [ -f app.pid ]; then kill "$(cat app.pid)" 2>/dev/null || true; fi
+          rm -f .env.local
+          # The app runs under setsid (run.sh Phase F), so app.pid is
+          # its process-GROUP id: killing the group takes npm, vite,
+          # and every descendant together — killing the lone pid
+          # would orphan the dev server.
+          if [ -f app.pid ]; then kill -- -"$(cat app.pid)" 2>/dev/null || true; fi
+          if [ -f .verify-tmp/sink.pid ]; then
+            spid="$(cat .verify-tmp/sink.pid)"
+            pkill -P "$spid" 2>/dev/null || true
+            kill "$spid" 2>/dev/null || true
+          fi
           sudo pkill -f 'verification/mail-sink.mjs' 2>/dev/null || true
           if [ -d .verify-tmp/stack ]; then
             (cd .verify-tmp/stack && supabase stop --no-backup) || true
           fi
-          docker ps --format '{{.Names}}' || true
+          sleep 2
+          # Post-checks: teardown is verified, never inferred from the
+          # failure-suppressed commands above. Output is printed
+          # either way; the step fails if anything survives.
+          fail=0
+          remaining="$(docker ps --format '{{.Names}}')"
+          echo "containers remaining: ${remaining:-<none>}"
+          [ -n "$remaining" ] && fail=1
+          if [ -f app.pid ]; then
+            if kill -0 -"$(cat app.pid)" 2>/dev/null; then echo "app process group still alive: $(cat app.pid)"; fail=1; fi
+          fi
+          for pat in 'vite dev' 'verification/mail-sink.mjs'; do
+            if pgrep -f "$pat" > /dev/null; then echo "process still alive: $pat"; fail=1; fi
+          done
+          for port in 5173 443 54321 54322 54324; do
+            if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "port still accepting connections: $port"; fail=1; fi
+          done
+          if [ "$fail" = "1" ]; then
+            echo '::error::cleanup post-check failed — teardown incomplete; surviving processes:'
+            ps -eo pid,ppid,pgid,args | grep -E 'vite|mail-sink|supabase' | grep -v grep || true
+            exit 1
+          fi
+          echo 'cleanup verified: no containers, no app process group, no sink, no listening ports'
