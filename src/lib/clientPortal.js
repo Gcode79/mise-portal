@@ -8,14 +8,18 @@
  * Strict priority order:
  *   1. Unpaid invoice → pay to unlock files
  *   2. Unsigned contract → sign agreement
- *   3. Default → all caught up
+ *   3. Pending approval → review the version the studio sent
+ *   4. Default → all caught up
  *
  * @param {Array<any>} invoices - Project invoices
  * @param {Array<any>} contracts - Project contracts
  * @param {Array<any>} vaultFiles - Vault files (for locked count)
+ * @param {Array<any>} [approvals] - Deliverable versions (migration 066);
+ *   any entry with status 'pending' is awaiting the client's decision.
+ *   Optional: callers that pass nothing keep the legacy behaviour.
  * @returns {{ type: string, text: string, link: string | null, action: string | null }}
  */
-export function getClientActionState(invoices = [], contracts = [], vaultFiles = []) {
+export function getClientActionState(invoices = [], contracts = [], vaultFiles = [], approvals = []) {
 	const unpaidAll = invoices.filter((inv) => inv.status === 'sent' || inv.status === 'overdue');
 	const unpaid = unpaidAll[0];
 	if (unpaid) {
@@ -32,6 +36,16 @@ export function getClientActionState(invoices = [], contracts = [], vaultFiles =
 	const unsigned = contracts.find((c) => c.status === 'sent');
 	if (unsigned) {
 		return { type: 'contract', text: 'Sign your agreement', link: '#agreements', action: 'sign' };
+	}
+	const pendingApprovals = (approvals || []).filter((a) => a?.status === 'pending');
+	const pendingApproval = pendingApprovals[0];
+	if (pendingApproval) {
+		// Name the referent, like the invoice branch: which deliverable,
+		// which version, and how many are waiting in total.
+		const titleText = pendingApproval.title ? `: ${pendingApproval.title}` : ' your files';
+		const versionText = pendingApproval.versionNumber ? ` (v${pendingApproval.versionNumber})` : '';
+		const countText = pendingApprovals.length > 1 ? ` — 1 of ${pendingApprovals.length} waiting` : '';
+		return { type: 'approval', text: `Review and approve${titleText}${versionText}${countText}`, link: '#vault', action: 'review' };
 	}
 	return { type: 'caught-up', text: "You're all caught up ✓", link: null, action: null };
 }

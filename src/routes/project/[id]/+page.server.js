@@ -39,6 +39,7 @@ import { validateProjectDeletion } from '$lib/projectDeletion.js';
 import { foundingPillLabel } from '$lib/billing.js';
 import { sweepStorageCleanup } from '$lib/storageCleanup.js';
 import { releaseVaultFile } from '$lib/vaultRelease.js';
+import { nextVersionNumber, applyApprovalDecision, approvalDecisionGuard, approvalSendGuard, isApprovalPreviewable, shapeApprovalHistory, actionablePendingApprovals } from '$lib/approvals.js';
 
 /**
  * Entitlement for this project is decided by canAccessProject() in
@@ -252,6 +253,7 @@ export const load = async ({ params, cookies, locals }) => {
 	/** @type {any[]} */ let intakeResponses = [];
 	/** @type {any} */ let intakeAnswers = {};
 	/** @type {any[]} */ let activityRows = [];
+	/** @type {any[]} */ let approvalRows = [];
 	/** @type {import('$lib/invites.js').InviteRow[]} */ let projectInvites = [];
 	const admin = getAdminClient();
 
@@ -267,6 +269,11 @@ export const load = async ({ params, cookies, locals }) => {
 			.eq('project_id', project.id)
 			// In this MVP, we grab the most recent pending deliverable
 			.eq('status', 'pending_approval')
+			// Legacy boundary: rows anchored to a project file are managed
+			// by the approval loop (migration 066) — their state lives in
+			// deliverable_versions, never in this legacy status, and they
+			// must never surface in this panel.
+			.is('project_file_id', null)
 			.order('created_at', { ascending: false })
 			.limit(1)
 			.single();
@@ -424,6 +431,45 @@ export const load = async ({ params, cookies, locals }) => {
 				(invoiceRows || []).filter(/** @param {any} i */ (i) => i.status === 'sent' || i.status === 'overdue').map(/** @param {any} i */ (i) => i.id),
 				(failRows || []).map(/** @param {any} r */ (r) => r.description || '')
 			);
+		}
+	})();
+	const approvalsTask = (async () => {
+		// Approval loop (migration 066): versioned deliverable records
+		// for this project. Read via the admin client like the vault and
+		// invoice rows — entitlement was already decided by
+		// canAccessProject() above, and the deliverable_versions RLS
+		// policies have the same missing member leg as deliverables.
+		// Fail-soft pre-066 (or on any read error): the approvals section
+		// renders empty rather than failing the portal.
+		approvalRows = [];
+		try {
+			await vaultTask;
+			const { data: versions, error: versionsError } = await admin
+				.from('deliverable_versions')
+				.select('id, deliverable_id, project_id, project_file_id, version_number, status, sent_by, created_at, decided_by, decided_at')
+				.eq('project_id', project.id)
+				.order('created_at', { ascending: false });
+			if (versionsError) {
+				console.error('approval versions load failed:', versionsError);
+			} else if ((versions || []).length > 0) {
+				const deliverableIds = [...new Set((versions || []).map(/** @param {any} v */ (v) => v.deliverable_id))];
+				const { data: dels } = await admin
+					.from('deliverables')
+					.select('id, title')
+					.in('id', deliverableIds);
+				const titleById = new Map((dels || []).map(/** @param {any} d */ (d) => [d.id, d.title ?? null]));
+				const fileById = new Map((vaultRows || []).map(/** @param {any} f */ (f) => [f.id, f]));
+				approvalRows = (versions || []).map(/** @param {any} v */ (v) => ({
+					...v,
+					title: titleById.get(v.deliverable_id) ?? null,
+					file_name: fileById.get(v.project_file_id)?.file_name ?? null,
+					preview_kind: fileById.get(v.project_file_id)?.preview_kind ?? null,
+					content_type: fileById.get(v.project_file_id)?.content_type ?? null,
+					file_released_at: fileById.get(v.project_file_id)?.released_at ?? null
+				}));
+			}
+		} catch (e) {
+			console.error('approval versions load failed:', e);
 		}
 	})();
 	const retainerTask = (async () => {
@@ -590,7 +636,28 @@ export const load = async ({ params, cookies, locals }) => {
 		}
 	})();
 
-	await Promise.all([deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, trashTask, usageTask, intakeFilesTask]);
+	await Promise.all([deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, trashTask, usageTask, intakeFilesTask, approvalsTask]);
+
+	// Approval loop: the shaped pending projection (review block)
+	// and, derived from it in the return below, the actionable
+	// subset that drives the next-action card.
+	const pendingShaped = approvalRows
+		.filter(/** @param {any} v */ (v) => v.status === 'pending')
+		.map(/** @param {any} v */ (v) => ({
+			id: v.id,
+			deliverableId: v.deliverable_id,
+			projectFileId: v.project_file_id,
+			title: v.title ?? v.file_name ?? null,
+			fileName: v.file_name ?? null,
+			previewKind: v.preview_kind ?? null,
+			// Image eligibility by the preview route's own predicate:
+			// only previewable pendings render a review surface.
+			previewable: isApprovalPreviewable(v),
+			fileReleasedAt: v.file_released_at ?? null,
+			versionNumber: v.version_number,
+			status: v.status,
+			sentAt: v.created_at ?? null
+		}));
 
 	return {
 		project,
@@ -610,6 +677,18 @@ export const load = async ({ params, cookies, locals }) => {
 		activities: activityRows,
 		clientSuspended: !!project.client_suspended,
 		deliverable: deliverableRow || null,
+		// Approval loop (migration 066): pending versions drive the
+		// client's next-action card and the review block; the history is
+		// the read-only record of every version and its decision.
+		pendingApprovals: pendingShaped,
+		// The actionable projection for the next-action card: the
+		// subset of pendings the client can still decide (locked,
+		// live, previewable files only). Released or trashed files'
+		// stored pending versions stay in pendingApprovals for the
+		// review block's informational notes and in the history,
+		// but they can never prompt for an impossible decision.
+		actionableApprovals: actionablePendingApprovals(pendingShaped),
+		approvalHistory: shapeApprovalHistory(approvalRows, locals.user?.id ? { [locals.user.id]: 'You' } : {}),
 		vaultFiles: vaultRows || [],
 		milestones: milestoneRows || [],
 		vaultRole: access.role,
@@ -965,12 +1044,16 @@ export const actions = {
 		// 1. Update the deliverable status, scoped to BOTH the deliverable id and
 		//    the entitled project. A deliverable id from another tenant matches
 		//    no row here and is rejected below, so the update cannot reach
-		//    outside this project.
+		//    outside this project. The legacy boundary scopes it further:
+		//    a loop-managed row (project_file_id set, migration 066) matches
+		//    no row either and is rejected the same way, unmutated — its
+		//    approval state lives in deliverable_versions.
 		const { data: deliverable, error } = await (viaMemberFallback ? getAdminClient() : supabase)
 			.from('deliverables')
 			.update({ status: 'approved' })
 			.eq('id', deliverableId)
 			.eq('project_id', project.id)
+			.is('project_file_id', null)
 			.select('*')
 			.single();
 
@@ -1058,6 +1141,9 @@ export const actions = {
 			.eq('id', deliverableId)
 			.eq('project_id', project.id)
 			.eq('status', 'approved')
+			// Legacy boundary (migration 066): loop-managed rows are not
+			// this surface's to unapprove — they match no row here.
+			.is('project_file_id', null)
 			.select('*')
 			.single();
 
@@ -1121,12 +1207,17 @@ export const actions = {
 		const suspendedFail = failIfClientSuspended(project, access);
 		if (suspendedFail) return suspendedFail;
 
-		// Confirm the deliverable belongs to this project before touching it.
+		// Confirm the deliverable belongs to this project before touching it —
+		// and that it is a legacy (unanchored) deliverable. A loop-managed
+		// row (project_file_id set, migration 066) reads as not found here,
+		// so this action rejects it before any activity is logged or the
+		// studio is notified; revisions on loop rows belong to the loop.
 		const { data: deliverable } = await (viaMemberFallback ? getAdminClient() : supabase)
 			.from('deliverables')
 			.select('id, title')
 			.eq('id', deliverableId)
 			.eq('project_id', project.id)
+			.is('project_file_id', null)
 			.maybeSingle();
 		if (!deliverable) {
 			return fail(404, { error: 'Deliverable not found.' });
@@ -2378,5 +2469,243 @@ export const actions = {
 			}
 			return fail(500, { error: 'Could not release that file.' });
 		}
+	},
+
+	// Approval loop (migration 066): the studio sends an existing vault
+	// file for client approval. The first send for a file creates the
+	// deliverable anchoring its lineage (title = the file name); every
+	// send adds a new PENDING deliverable_versions row whose number
+	// increments per lineage. Studio-leg only, via the shared studio
+	// management gate (owning studio, not archived, subscription write
+	// access). Sending never releases the file.
+	sendForApproval: async ({ request, params, cookies, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Not signed in.', approvalFailed: true });
+		const gate = await requireStudioManage({ params, cookies, locals }, 'deliverable approvals');
+		if (gate.failed) return gate.failed;
+		const { project, admin } = gate;
+
+		const formData = await request.formData();
+		const fileId = formData.get('file_id');
+		if (!fileId || typeof fileId !== 'string') {
+			return fail(400, { error: 'Missing file id.', approvalFailed: true });
+		}
+
+		const { data: file } = await admin
+			.from('project_files')
+			.select('id, project_id, file_name, is_vault, deleted_at, released_at, preview_kind, content_type')
+			.eq('id', fileId)
+			.eq('project_id', project.id)
+			.maybeSingle();
+
+		const supabase = getSupabase(cookies);
+		const access = await canAccessProject(supabase, locals.user, project);
+		const guardError = approvalSendGuard({ role: access.role, file, projectId: project.id });
+		if (guardError) {
+			return fail(!file ? 404 : 403, { error: guardError, approvalFailed: true });
+		}
+
+		// Find-or-create the deliverable anchoring this file's lineage.
+		// deliverables.project_file_id exists only once migration 066 is
+		// applied; before that every write below fails closed with the
+		// prepare error rather than corrupting the legacy table.
+		let deliverable = null;
+		{
+			const { data } = await admin
+				.from('deliverables')
+				.select('id, title')
+				.eq('project_id', project.id)
+				.eq('project_file_id', file.id)
+				.maybeSingle();
+			deliverable = data ?? null;
+		}
+		if (!deliverable) {
+			const { data: created, error: createError } = await admin
+				.from('deliverables')
+				.insert({ project_id: project.id, title: file.file_name ?? 'Deliverable', project_file_id: file.id })
+				.select('id, title')
+				.single();
+			if (created) {
+				deliverable = created;
+			} else if (createError?.code === '23505') {
+				// Concurrent first send: the unique lineage index
+				// (migration 066, one deliverable per project/file)
+				// means the winning send's deliverable now exists —
+				// adopt it and continue on the SAME lineage instead
+				// of failing or splitting the lineage.
+				const { data: raced } = await admin
+					.from('deliverables')
+					.select('id, title')
+					.eq('project_id', project.id)
+					.eq('project_file_id', file.id)
+					.maybeSingle();
+				deliverable = raced ?? null;
+			}
+			if (!deliverable) {
+				console.error('approval deliverable create failed:', createError);
+				return fail(500, { error: 'Could not prepare that deliverable for approval.', approvalFailed: true });
+			}
+		}
+
+		// Version allocation: UNIQUE(deliverable_id, version_number)
+		// makes a racing send collide instead of duplicating a number.
+		// On a collision, recompute from a fresh read and retry —
+		// bounded, and any non-collision failure is final.
+		let version = null;
+		let versionNumber = 0;
+		let lastInsertError = null;
+		for (let attempt = 0; attempt < 3 && !version; attempt++) {
+			const { data: existing } = await admin
+				.from('deliverable_versions')
+				.select('version_number')
+				.eq('deliverable_id', deliverable.id);
+			versionNumber = nextVersionNumber(existing || []);
+
+			const { data: inserted, error: insertError } = await admin
+				.from('deliverable_versions')
+				.insert({
+					deliverable_id: deliverable.id,
+					project_id: project.id,
+					project_file_id: file.id,
+					version_number: versionNumber,
+					status: 'pending',
+					sent_by: locals.user.id
+				})
+				.select('id')
+				.single();
+			if (inserted) {
+				version = inserted;
+			} else {
+				lastInsertError = insertError;
+				if (insertError?.code !== '23505') break;
+			}
+		}
+		if (!version) {
+			console.error('approval version insert failed:', lastInsertError);
+			return fail(500, { error: 'Could not send that file for approval.', approvalFailed: true });
+		}
+
+		// Correspondence log, best effort — never fails the send.
+		try {
+			await admin.from('project_activities').insert({
+				project_id: project.id,
+				action_type: 'deliverable_version_sent',
+				description: `Sent "${file.file_name ?? 'a file'}" for approval (version ${versionNumber}).`
+			});
+		} catch (activityError) {
+			console.error('Approval send activity log failed:', activityError);
+		}
+
+		return { success: true, approvalSent: true, versionId: version.id, versionNumber };
+	},
+
+	// Approval loop (migration 066): the client records ONE decision on
+	// a pending deliverable version — approve, or request changes. The
+	// review itself happens against the downscaled/watermarked preview
+	// served by /vault/[projectId]/preview/[fileId]; this action only
+	// records the outcome. Approval never releases the file: unlocking
+	// stays payment-driven through vaultRelease.
+	decideApproval: async ({ request, params, cookies, locals }) => {
+		if (!locals.user) return fail(401, { error: 'Not signed in.', approvalFailed: true });
+		const supabase = getSupabase(cookies);
+		const formData = await request.formData();
+		const versionId = formData.get('version_id');
+		const decision = formData.get('decision');
+
+		if (!versionId || typeof versionId !== 'string') {
+			return fail(400, { error: 'Missing approval version.', approvalFailed: true });
+		}
+		if (decision !== 'approved' && decision !== 'changes_requested') {
+			return fail(400, { error: 'Choose Approve or Request changes.', approvalFailed: true });
+		}
+
+		// Same entitlement chain as the legacy approve action: project
+		// from the URL, access verdict, archived + client-leg +
+		// suspended gates — a crafted POST from anyone but the project's
+		// own client fails closed before any row is touched.
+		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
+		if (!project) {
+			return fail(404, { error: 'Project not found or access denied.', approvalFailed: true });
+		}
+		const access = await canAccessProject(supabase, locals.user, project);
+		if (!access.allowed) {
+			return fail(403, { error: 'You do not have access to this project.', approvalFailed: true });
+		}
+		const archived = failIfArchived(project);
+		if (archived) return archived;
+		const clientOnly = requireClientLeg(access, 'decide deliverable approvals');
+		if (clientOnly) return clientOnly;
+		const suspendedFail = failIfClientSuspended(project, access);
+		if (suspendedFail) return suspendedFail;
+
+		const admin = getAdminClient();
+		// Scoped to BOTH the version id and the entitled project: a
+		// version id from another tenant matches no row here and
+		// collapses to the same 404 as a missing version.
+		const { data: version } = await admin
+			.from('deliverable_versions')
+			.select('id, deliverable_id, project_id, project_file_id, version_number, status, sent_by, created_at, decided_by, decided_at')
+			.eq('id', versionId)
+			.eq('project_id', project.id)
+			.maybeSingle();
+
+		// Decision-time revalidation: the version's file eligibility is
+		// re-read NOW, scoped to this project — never trusted from the
+		// page data rendered when the review card was drawn. A file
+		// released or trashed after the send, or one that was never an
+		// image, cannot receive a decision.
+		let versionFile = null;
+		if (version) {
+			const { data: fileRow } = await admin
+				.from('project_files')
+				.select('id, project_id, preview_kind, content_type, released_at, deleted_at')
+				.eq('id', version.project_file_id)
+				.eq('project_id', project.id)
+				.maybeSingle();
+			versionFile = fileRow ?? null;
+		}
+
+		const guardError = approvalDecisionGuard({ role: access.role, version, projectId: project.id, file: versionFile });
+		if (guardError) {
+			return fail(!version ? 404 : 400, { error: guardError, approvalFailed: true });
+		}
+
+		const decided = applyApprovalDecision(version, decision, locals.user.id, new Date().toISOString());
+		if (!decided) {
+			return fail(400, { error: 'That version has already been decided.', approvalFailed: true });
+		}
+
+		// The status='pending' predicate makes the write itself the
+		// second line of defence: a double-submit or a race can never
+		// overwrite a recorded decision.
+		const { data: updated, error: updateError } = await admin
+			.from('deliverable_versions')
+			.update({ status: decided.status, decided_by: decided.decided_by, decided_at: decided.decided_at })
+			.eq('id', version.id)
+			.eq('project_id', project.id)
+			.eq('status', 'pending')
+			.select('id')
+			.maybeSingle();
+
+		if (updateError || !updated) {
+			if (updateError) console.error('approval decision write failed:', updateError);
+			return fail(400, { error: 'That version has already been decided.', approvalFailed: true });
+		}
+
+		// Correspondence log, best effort — logging must never fail the
+		// decision itself (same posture as the legacy approve action).
+		try {
+			await admin.from('project_activities').insert({
+				project_id: project.id,
+				action_type: decision === 'approved' ? 'deliverable_version_approved' : 'deliverable_version_changes_requested',
+				description:
+					decision === 'approved'
+						? `Client approved deliverable version ${version.version_number}.`
+						: `Client requested changes on deliverable version ${version.version_number}.`
+			});
+		} catch (activityError) {
+			console.error('Approval decision activity log failed:', activityError);
+		}
+
+		return { success: true, approvalDecision: decision, versionId: version.id };
 	}
 };
