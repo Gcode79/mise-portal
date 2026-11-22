@@ -170,13 +170,13 @@ sanitize
 
 echo "== Phase E: synthetic fixtures =="
 psql_local -t -A -c "select coalesce(json_object_agg(table_name, cols), '{}'::json) from (
-	select table_name, json_agg(json_build_object('column', column_name, 'type', data_type)) as cols
+	select table_name, json_agg(json_build_object('column', column_name, 'type', data_type, 'nullable', is_nullable, 'default', column_default) order by ordinal_position) as cols
 	from information_schema.columns
 	where table_schema = 'public'
 		and table_name in ('users','projects','project_files','deliverables','invoices')
-		and is_nullable = 'NO' and column_default is null
-	group by table_name) s;" > verification/required.json \
-	|| fail "required-columns" "could not read required columns from the migrated schema"
+	group by table_name) s;" > verification/schema.json \
+	|| fail "schema-snapshot" "could not read the migrated schema for the fixture preflight"
+export FIXTURE_SCHEMA="verification/schema.json"
 export FIXTURES_OUT="$RAW/fixtures.json"
 node verification/fixtures.mjs || exit 2
 sanitize

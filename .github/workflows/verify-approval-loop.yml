@@ -1,6 +1,6 @@
 # Isolated live-HTTP verification of the approval-loop candidate.
-# Verification attempt 2: corrective harness re-run — migration
-# runner sibling-dependency fix + dependency-closure preflight.
+# Verification attempt 3: corrective harness re-run — fixture
+# payload correction (invoices schema) + payload/schema preflight.
 # Harness only; the application candidate is unchanged.
 #
 # Safety shape (established by reconnaissance, 2026-11-20):
