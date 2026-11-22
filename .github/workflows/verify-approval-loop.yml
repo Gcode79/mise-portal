@@ -36,6 +36,15 @@
 # assignment state before and after payment (planned
 # assertions 27 -> 29; all original assertions unchanged).
 # Harness only; the candidate is unchanged.
+#
+# Verification attempt 9: Phase E schema-snapshot correction —
+# the snapshot's table selection now includes
+# project_milestones (attempt 8 died at the fixture preflight:
+# the milestone insert targeted a table the snapshot never
+# selected). A contract suite derives the selection from
+# run.sh's own query and drives the real preflight with it,
+# including the old selection as a negative control.
+# Harness only; the candidate is unchanged.
 # Safety shape (established by reconnaissance, 2026-11-20):
 # - Triggers ONLY on pushes to the dedicated verification branch that
 #   change this workflow file itself — the exact branch plus the
