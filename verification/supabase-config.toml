@@ -1,0 +1,43 @@
+# Isolated verification stack config (Supabase CLI).
+# Lives in a temp directory OUTSIDE the repository checkout when the
+# run starts, so the CLI never sees the repository's own supabase/
+# directory. No migrations or seed files are placed beside it: the
+# repository's own migration runner applies every migration in the
+# two-phase protocol. Nothing here links to a hosted project.
+project_id = "miseverify"
+
+[api]
+port = 54321
+
+[db]
+port = 54322
+
+[auth]
+site_url = "http://127.0.0.1:5173"
+
+[auth.email]
+enable_confirmations = false
+
+# The pinned GoTrue default magic-link template is link-only: it
+# renders {{ .ConfirmationURL }} and never {{ .Token }}, so the
+# emailed message carries no typed code — while the app's sign-in
+# flow is built around typing the 6-digit code (verifyOtp). Give
+# the LOCAL stack a template that carries both, identical in shape
+# to the default plus the token line. Local stack only; production
+# Auth settings are untouched.
+[auth.email.template.magic_link]
+subject = "Your sign-in code"
+content_path = "./supabase/templates/magic-link.html"
+
+[storage.image_transformation]
+# Production-shaped: hosted Supabase serves image transformations,
+# and the candidate's preview route is built on them. In the pinned
+# CLI (3.2.0, packages/config/src/storage.ts) this key's default is
+# false and an absent section decodes to disabled — attempt 5's
+# stack therefore ran with no imgproxy service at all, and the
+# preview route's signed transform URL served the original bytes.
+# Enabling it here makes the CLI compose the imgproxy service in
+# (packages/stack: imgproxy's http endpoint feeds Storage's
+# IMGPROXY_URL / IMAGE_TRANSFORMATION_ENABLED). Runtime behavior
+# of the corrected stack is NOT RUN until a future approved run.
+enabled = true

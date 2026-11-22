@@ -16,10 +16,13 @@ const legacy = readFileSync(new URL('../src/routes/dashboard/[id]/+page.server.j
 const appHtml = readFileSync(new URL('../src/app.html', import.meta.url), 'utf8');
 
 describe('PERF-1 — load waterfalls collapsed', () => {
-	it('project load settles its section tasks together (sixteen since Wave 3 added intakeFiles (was fifteen since PR-C))', () => {
+	it('project load settles its section tasks together (seventeen since the approval loop added approvalsTask (was sixteen since Wave 3 added intakeFiles))', () => {
+		// Task list amended deliberately, 2026-11-20 (approval loop,
+		// migration 066): approvalsTask feeds the pending-approval
+		// action card and the read-only version history.
 		assert.match(
 			project,
-			/await Promise\.all\(\[deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, trashTask, usageTask, intakeFilesTask\]\)/
+			/await Promise\.all\(\[deliverableTask, vaultTask, milestonesTask, invoicesTask, connectTask, brandingTask, failedTask, retainerTask, contractsTask, intakeTask, activitiesTask, ownerTask, trashTask, usageTask, intakeFilesTask, approvalsTask\]\)/
 		);
 	});
 
