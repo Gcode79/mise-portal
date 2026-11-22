@@ -1,7 +1,7 @@
 // fixtures.mjs — synthetic fixtures for the isolated verification run.
 //
 // Creates, against the LOCAL Supabase stack only (127.0.0.1):
-//   - three Auth users (studio + client + unrelated stranger) via the
+//   - four Auth users (studio + client + unrelated stranger + policy probe) via the
 //     real GoTrue Admin API
 //   - their public.users rows (role agency / client; the studio
 //     carries the synthetic Connect account id the fabricated webhook
@@ -56,6 +56,7 @@ const schema = JSON.parse(readFileSync(process.env.FIXTURE_SCHEMA || 'verificati
 const studioEmail = 'studio@verify.test';
 const clientEmail = 'client@verify.test';
 const strangerEmail = 'stranger@verify.test';
+const probeEmail = 'probe@verify.test';
 const CONNECT_ACCOUNT = 'acct_verify_local';
 const AMOUNT_CENTS = 5000;
 const TAKE_RATE_BPS = 300;
@@ -80,6 +81,7 @@ function buildPlan(ids) {
 			{ table: 'users', payload: { id: ids.studioId, email: studioEmail, ...studioExtras() } },
 			{ table: 'users', payload: { id: ids.clientId, email: clientEmail, role: 'client' } },
 			{ table: 'users', payload: { id: ids.strangerId, email: strangerEmail, role: 'client' } },
+			{ table: 'users', payload: { id: ids.probeId, email: probeEmail, role: 'client' } },
 			{
 				table: 'projects',
 				payload: {
@@ -149,6 +151,7 @@ const placeholderIds = {
 	studioId: randomUUID(),
 	clientId: randomUUID(),
 	strangerId: randomUUID(),
+	probeId: randomUUID(),
 	projectId: randomUUID(),
 	fileId1: randomUUID(),
 	fileId2: randomUUID(),
@@ -251,8 +254,9 @@ async function createUser(email, password) {
 const studioId = await createUser(studioEmail, process.env.VERIFY_STUDIO_PASSWORD);
 const clientId = await createUser(clientEmail, process.env.VERIFY_CLIENT_PASSWORD);
 const strangerId = await createUser(strangerEmail, process.env.VERIFY_STRANGER_PASSWORD);
+const probeId = await createUser(probeEmail, process.env.VERIFY_PROBE_PASSWORD);
 
-const ids = { ...placeholderIds, studioId, clientId, strangerId };
+const ids = { ...placeholderIds, studioId, clientId, strangerId, probeId };
 const plan = buildPlan(ids);
 const byTable = (table) => plan.inserts.filter((i) => i.table === table).map((i) => i.payload);
 const userPayload = (email) => byTable('users').find((p) => p.email === email);
@@ -274,6 +278,11 @@ await ensureUserRow(clientId, userPayload(clientEmail));
 // The stranger is a real signed-in user with no relation to the
 // project — the unrelated-user denial checks act as them.
 await ensureUserRow(strangerId, userPayload(strangerEmail));
+// The probe is a fourth identity with NO project membership,
+// created solely for the T3 write-protection probe (its own role
+// escalation attempt, judged by stored state). It appears in no
+// project, invite, or deliverable fixture.
+await ensureUserRow(probeId, userPayload(probeEmail));
 
 const projectPayload = byTable('projects')[0];
 await insert('projects', projectPayload);
@@ -309,12 +318,15 @@ writeFileSync(
 	JSON.stringify(
 		{
 			projectId,
+			projectName: 'Verification Project',
 			studioId,
 			clientId,
 			strangerId,
+			probeId,
 			studioEmail,
 			clientEmail,
 			strangerEmail,
+			probeEmail,
 			fileId1: ids.fileId1,
 			fileId2: ids.fileId2,
 			legacyDeliverableId: legacy.id,

@@ -1,7 +1,7 @@
 736c617de54596c64ba6b3d77302a718010d65f6185e3f31f2f063d4aeb0829a  migrations/066_deliverable_versions.sql
 d80afed23b44250ef49137214bd342eb5c6caa5be3fec4fda149e1419e100fbe  src/routes/project/[id]/+page.server.js
 ff18989f5523daaaa164a56a423d431f0dadc94c92ee671a3aecccd5064552ac  src/lib/approvals.js
-6792899fe7f491d4bb6badaaf37a683e28ea9e488ee0a4622f5a282ea1be71b3  src/routes/project/[id]/+page.svelte
+31cb1e638f1be8bfa8590e45f2bc3386ecd312f91f35dd59a34bc5d39a57a43c  src/routes/project/[id]/+page.svelte
 87ed66fd101c3b001aa2e61f86687071d4b32477118a7fda707a01621475f11a  src/routes/vault/[projectId]/preview/[fileId]/+server.js
 51669e5aa884e1b58ab42ea5cf147dafaf53d6045c0c94f374c57dd0a56ce79e  tests/approvals.test.mjs
 98e3663f36658ff6a04fbcd88b339755153f664103aefae9cb0fe3df3538c0bc  tests/approvals-hardening.test.mjs

@@ -35,6 +35,8 @@
 import { createHash, createHmac } from 'node:crypto';
 import { expectActionSuccess, assertSessionIdentity, assertAuthenticatedUser } from './action-result.mjs';
 import { fetchMessageList, fetchMessageDetail, addressedTo } from './mail-poll.mjs';
+import { assessEntitled, assessDenied, assessAnonymous } from './authz-assess.mjs';
+import { runPolicyChecks } from './policy-checks.mjs';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
 
 const APP = process.env.APP_URL || 'http://127.0.0.1:5173';
@@ -108,19 +110,21 @@ async function action(jar, path, fields) {
 }
 async function followGet(jar, url, max = 6) {
 	const chain = [];
+	const urlChain = [];
 	let current = url;
 	for (let i = 0; i <= max; i++) {
 		const res = await req(jar, current, {});
 		chain.push(res.status);
+		urlChain.push(current);
 		const loc = res.headers.get('location');
 		if (res.status >= 300 && res.status < 400 && loc) {
 			current = new URL(loc, current).toString();
 			continue;
 		}
 		const buf = Buffer.from(await res.arrayBuffer());
-		return { status: res.status, chain, headers: res.headers, buf, finalUrl: current };
+		return { status: res.status, chain, urlChain, headers: res.headers, buf, finalUrl: current };
 	}
-	return { status: 0, chain, headers: new Headers(), buf: Buffer.alloc(0), finalUrl: current };
+	return { status: 0, chain, urlChain, headers: new Headers(), buf: Buffer.alloc(0), finalUrl: current };
 }
 
 // ── State reads through PostgREST with the service key ───────────────
@@ -220,18 +224,45 @@ async function login(email, expectedId) {
 		throw new Error(`authentication check for ${email}: GoTrue /auth/v1/user HTTP ${who.status}`);
 	}
 	assertAuthenticatedUser(whoBody, { id: expectedId, email }, `authentication check for ${email}`);
-	return jar;
+	return { jar, token };
 }
 
 // ── Run ──────────────────────────────────────────────────────────────
-let studio, client, stranger;
+let studio, client, stranger, sessions;
 try {
-	studio = await login(fx.studioEmail, fx.studioId);
-	client = await login(fx.clientEmail, fx.clientId);
-	stranger = await login(fx.strangerEmail, fx.strangerId);
-	record('AUTH', 'all three fixture users authenticate through the app OTP flow (exact id + email, GoTrue-confirmed)', true, 'studio + client + stranger sessions established');
+	const sStudio = await login(fx.studioEmail, fx.studioId);
+	const sClient = await login(fx.clientEmail, fx.clientId);
+	const sStranger = await login(fx.strangerEmail, fx.strangerId);
+	const sProbe = await login(fx.probeEmail, fx.probeId);
+	studio = sStudio.jar; client = sClient.jar; stranger = sStranger.jar;
+	sessions = {
+		studio: { token: sStudio.token, id: fx.studioId, email: fx.studioEmail, role: 'agency' },
+		client: { token: sClient.token, id: fx.clientId, email: fx.clientEmail, role: 'client' },
+		stranger: { token: sStranger.token, id: fx.strangerId, email: fx.strangerEmail, role: 'client' },
+		probe: { token: sProbe.token, id: fx.probeId, email: fx.probeEmail, role: 'client' }
+	};
+	record('AUTH', 'all four fixture users authenticate through the app OTP flow (exact id + email, GoTrue-confirmed)', true, 'studio + client + stranger + probe sessions established');
 } catch (e) {
-	record('AUTH', 'all three fixture users authenticate through the app OTP flow (exact id + email, GoTrue-confirmed)', false, e.message);
+	record('AUTH', 'all four fixture users authenticate through the app OTP flow (exact id + email, GoTrue-confirmed)', false, e.message);
+	finish();
+}
+
+// Users-policy checks (T1–T3) — run after AUTH, before AUTHZ and
+// V1–V4, against the drift layer's labeled minimum-baseline
+// users policy. The requests under test use only each identity's
+// ordinary authenticated client (the token from its real OTP
+// session); the service role serves solely as T3's independent
+// state observer. ANY failure stops the run here (fail-and-stop):
+// in particular, if the probe's role-escalation write ever lands,
+// no AUTHZ or V conclusion from this run stands.
+try {
+	const policy = await runPolicyChecks({ supabaseUrl: SUPABASE_URL, anonKey: ANON_KEY, serviceKey: SERVICE_KEY, sessions });
+	for (const r of policy.results) {
+		record('POLICY', `${r.id} users-policy check`, r.pass, r.detail);
+	}
+	if (policy.stop) finish();
+} catch (e) {
+	record('POLICY', 'users-policy checks executed', false, e.message);
 	finish();
 }
 
@@ -239,15 +270,40 @@ try {
 // separately: the entitled identities reach the project page; the
 // authenticated stranger and an unauthenticated jar do not.
 try {
+	// Corrected contracts (from the app's intended behavior): an
+	// entitled identity must receive the project page itself —
+	// positively identified by the fixture project's name in the
+	// body, at the project URL. A non-entitled identity must
+	// receive one of the designed denial states (in-portal
+	// not-found / wrong-email render, or a login redirect) with
+	// NO project content. A 5xx, a transport failure, an
+	// unexpected redirect, or a generic/blank 200 fails every leg:
+	// a crash is not a denial, and a bare 200 is not the page.
+	const projectUrl = `${APP}/project/${fx.projectId}`;
+	// LOGIN_MARKER is pinned from the login page source at the
+	// candidate commit: src/routes/login/+page.svelte:26 — the
+	// login card's static subtitle, rendered unconditionally.
+	// If that page changes, the login-destination legs fail closed
+	// until this constant is re-pinned from the new source.
+	const LOGIN_MARKER = 'Use your email to sign in or create an account.';
+	const markers = { projectUrl, projectMarker: fx.projectName, loginMarker: LOGIN_MARKER };
+	const asRes = async (jar) => {
+		try {
+			const r = await followGet(jar, projectUrl);
+			return { status: r.status, finalUrl: r.finalUrl, urlChain: r.urlChain, body: r.buf.toString('utf8') };
+		} catch (e) {
+			return { error: e.message };
+		}
+	};
 	const legs = [];
-	const sp = await followGet(studio, `${APP}/project/${fx.projectId}`);
-	legs.push(['studio reaches the project page', sp.status === 200 && !sp.finalUrl.includes('/login')]);
-	const cp = await followGet(client, `${APP}/project/${fx.projectId}`);
-	legs.push(['client reaches the project page', cp.status === 200 && !cp.finalUrl.includes('/login')]);
-	const xp = await followGet(stranger, `${APP}/project/${fx.projectId}`);
-	legs.push(['stranger is denied the project page', xp.status !== 200]);
-	const ap = await followGet(makeJar(), `${APP}/project/${fx.projectId}`);
-	legs.push(['anonymous is denied the project page', ap.finalUrl.includes('/login') || ap.status === 401 || ap.status === 403]);
+	const sv = assessEntitled(await asRes(studio), markers);
+	legs.push([`studio reaches the project page (${sv.reason})`, sv.ok]);
+	const cv = assessEntitled(await asRes(client), markers);
+	legs.push([`client reaches the project page (${cv.reason})`, cv.ok]);
+	const xv = assessDenied(await asRes(stranger), markers);
+	legs.push([`stranger is denied the project page (${xv.reason})`, xv.ok]);
+	const av = assessAnonymous(await asRes(makeJar()), markers);
+	legs.push([`anonymous is denied the project page (${av.reason})`, av.ok]);
 	const authzPass = legs.every(([, ok]) => ok);
 	record('AUTHZ', 'project authorization is distinct from authentication (entitled reach it; stranger + anonymous do not)',
 		authzPass, legs.map(([n, ok]) => `${n}: ${ok ? 'ok' : 'FAILED'}`).join('; '));

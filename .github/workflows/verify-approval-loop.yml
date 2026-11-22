@@ -4,6 +4,11 @@
 # magic-link template for the local stack. Harness only; the
 # application candidate is unchanged.
 #
+# Verification attempt 5: candidate re-frozen with the rendering
+# correction (one-line null guard) and the revision-3 AUTHZ
+# checker; the drift layer carries the labeled minimum-baseline
+# users policy assumption. One candidate file changed; the
+# other seven are byte-identical to the attempt-4 freeze.
 # Safety shape (established by reconnaissance, 2026-11-20):
 # - Triggers ONLY on pushes to the dedicated verification branch that
 #   change this workflow file itself — the exact branch plus the
