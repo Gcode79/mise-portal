@@ -34,7 +34,7 @@
 // so artifact sanitization scrubs it like any other credential.
 import { createHash, createHmac } from 'node:crypto';
 import { expectActionSuccess, assertSessionIdentity, assertAuthenticatedUser } from './action-result.mjs';
-import { assessAction, sendSucceeded, decideSucceeded, singleVersion, pendingCount, notRunRecord, previewPrerequisites, buildResults, completePlanned } from './vphase.mjs';
+import { assessAction, sendSucceeded, decideSucceeded, singleVersion, pendingCount, notRunRecord, previewPrerequisites, buildResults, completePlanned, scrubText } from './vphase.mjs';
 import { fetchMessageList, fetchMessageDetail, addressedTo } from './mail-poll.mjs';
 import { assessEntitled, assessDenied, assessAnonymous } from './authz-assess.mjs';
 import { runPolicyChecks } from './policy-checks.mjs';
@@ -318,6 +318,15 @@ try {
 	finish();
 }
 
+// LOGIN_MARKER is pinned from the login page source at the
+// candidate commit: src/routes/login/+page.svelte:26 — the
+// login card's static subtitle, rendered unconditionally.
+// If that page changes, the login-destination legs fail closed
+// until this constant is re-pinned from the new source.
+// Module-level: the AUTHZ prerequisite and the V3 stranger-page
+// assessment share it.
+const LOGIN_MARKER = 'Use your email to sign in or create an account.';
+
 // Project authorization — a separate claim from AUTH, recorded
 // separately: the entitled identities reach the project page; the
 // authenticated stranger and an unauthenticated jar do not.
@@ -332,12 +341,6 @@ try {
 	// unexpected redirect, or a generic/blank 200 fails every leg:
 	// a crash is not a denial, and a bare 200 is not the page.
 	const projectUrl = `${APP}/project/${fx.projectId}`;
-	// LOGIN_MARKER is pinned from the login page source at the
-	// candidate commit: src/routes/login/+page.svelte:26 — the
-	// login card's static subtitle, rendered unconditionally.
-	// If that page changes, the login-destination legs fail closed
-	// until this constant is re-pinned from the new source.
-	const LOGIN_MARKER = 'Use your email to sign in or create an account.';
 	const markers = { projectUrl, projectMarker: fx.projectName, loginMarker: LOGIN_MARKER };
 	const asRes = async (jar) => {
 		try {
@@ -370,7 +373,7 @@ try {
 	await vPhases();
 } catch (e) {
 	vException = e;
-	console.log(`FAIL V unhandled exception — ${e?.message || e}`);
+	console.log(`FAIL V unhandled exception — ${scrubText(e?.message || String(e))}`);
 }
 finish(vException);
 
@@ -465,6 +468,14 @@ async function vPhases() {
 			object: {
 				id: 'cs_verify_local',
 				amount_total: fx.amountCents,
+				// A completed session that actually settled: the
+				// candidate's classifier (src/lib/connectWebhook.js)
+				// refuses to apply money to any session whose
+				// payment_status is not 'paid' — attempt 6's event
+				// omitted the field and was correctly ignored
+				// ('session not paid'). Fabricated, like every
+				// field of this synthetic event.
+				payment_status: 'paid',
 				payment_intent: 'pi_verify_local',
 				metadata: { invoice_id: fx.invoiceId, project_id: P },
 				customer_details: { email: fx.clientEmail }
@@ -486,9 +497,16 @@ async function vPhases() {
 
 	const raceRes = await req(client, `${APP}${approvalUrl}`, {});
 	const raceLoc = raceRes.headers.get('location');
+	// Safe fields only: a Location on this route is a SIGNED
+	// storage URL — its raw value (and token query) is never
+	// recorded. Status, presence, and the parsed pathname are
+	// the evidence (attempt 6 published the raw value; see the
+	// attempt-7 package's publication-defect note).
+	let racePath = null;
+	try { racePath = raceLoc ? new URL(raceLoc).pathname : null; } catch { /* presence only */ }
 	record('V2', 'approval-intent preview after release answers 409 with no Location header',
 		raceRes.status === 409 && raceLoc === null,
-		`HTTP ${raceRes.status}; Location: ${raceLoc}`);
+		`HTTP ${raceRes.status}; locationPresent: ${raceLoc !== null}; path: ${racePath}`);
 
 	// V3 — ordinary downloads + unrelated-user denials.
 	const dl = await followGet(client, `${APP}/vault/${P}/f/${fx.fileId1}`);
@@ -499,8 +517,21 @@ async function vPhases() {
 	const lockedRes = await req(client, `${APP}/vault/${P}/f/${fx.fileId2}`, {});
 	record('V3', 'still-locked file refuses the entitled client', lockedRes.status === 403, `HTTP ${lockedRes.status}`);
 
-	const strangerPage = await req(stranger, `${APP}/project/${P}`, {});
-	record('V3', 'unrelated user is denied the project page', strangerPage.status !== 200, `HTTP ${strangerPage.status}`);
+	// The stranger page is assessed with the same content-level
+	// denial contract AUTHZ uses (authz-assess.mjs) — but on
+	// THIS response, fetched here: AUTHZ's earlier verdict is
+	// not a substitute. (Attempt 6's status-only check failed a
+	// designed in-portal denial render at HTTP 200.)
+	const strangerPageRes = await (async () => {
+		try {
+			const r = await followGet(stranger, `${APP}/project/${P}`);
+			return { status: r.status, finalUrl: r.finalUrl, urlChain: r.urlChain, body: r.buf.toString('utf8') };
+		} catch (e) {
+			return { error: e.message };
+		}
+	})();
+	const strangerPageVerdict = assessDenied(strangerPageRes, { projectUrl: `${APP}/project/${P}`, projectMarker: fx.projectName, loginMarker: LOGIN_MARKER });
+	record('V3', 'unrelated user is denied the project page', strangerPageVerdict.ok, strangerPageVerdict.reason);
 	const strangerPreview = await req(stranger, `${APP}${approvalUrl}`, {});
 	record('V3', 'unrelated user is denied the approval preview', strangerPreview.status !== 200, `HTTP ${strangerPreview.status}`);
 	const strangerDownload = await req(stranger, `${APP}/vault/${P}/f/${fx.fileId1}`, {});

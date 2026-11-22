@@ -67,3 +67,8 @@ test('negative gate coverage retained: missing or none subscription state is sti
 	assert.equal(studioWriteAccess({ role: 'agency', subscription_status: 'none' }).allowed, false);
 	assert.equal(studioWriteAccess({ role: 'agency', subscription_status: 'active' }).allowed, true);
 });
+
+test('the fixture invoice carries the connected account the webhook classifier requires', () => {
+	const invoiceBlock = fixtures.slice(fixtures.indexOf("table: 'invoices'"), fixtures.indexOf("table: 'invoices'") + 800);
+	assert.match(invoiceBlock, /stripe_connected_account_id: CONNECT_ACCOUNT/);
+});

@@ -121,6 +121,13 @@ function buildPlan(ids) {
 					id: ids.invoiceId,
 					project_id: ids.projectId,
 					agency_id: ids.studioId,
+					// The account this invoice was issued against: the
+					// webhook classifier (and the apply RPC) refuse a
+					// Connect event whose account does not match the
+					// invoice's — attempt 6's invoice carried no
+					// account and would have been ignored on that
+					// gate next. The studio's synthetic Connect id.
+					stripe_connected_account_id: CONNECT_ACCOUNT,
 					amount_cents: AMOUNT_CENTS,
 					take_rate_bps: TAKE_RATE_BPS,
 					status: 'sent'

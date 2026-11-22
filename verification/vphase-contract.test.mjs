@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stringify as devalueStringify } from 'devalue';
 import {
+	scrubText,
 	completePlanned,
 	assessAction,
 	actionMeta,
@@ -178,4 +179,23 @@ test('planned completion matches on id + check, not on check alone', () => {
 	const missing = completePlanned(results, planned, 'r');
 	assert.equal(missing.length, 1);
 	assert.equal(missing[0].id, 'V4');
+});
+
+test('scrubText removes signed-URL queries and JWTs from free text, keeping pathnames', () => {
+	const dirty = 'fetch failed for http://127.0.0.1:54321/storage/v1/render/image/sign/b/f.png?token=eyJhbGciOiJIUzI1NiJ9.eyJ0cmFuc2Zvcm1hdGlvbnMiOiJoZWlnaHQ6MTAyNCJ9.signaturepart123456 and more';
+	const clean = scrubText(dirty);
+	assert.equal(clean.includes('eyJ'), false);
+	assert.equal(clean.includes('token='), false);
+	assert.match(clean, /\/storage\/v1\/render\/image\/sign\/b\/f\.png\?<redacted-query>/);
+});
+
+test('scrubText leaves ordinary text and bare pathnames untouched', () => {
+	assert.equal(scrubText('HTTP 500 at /project/abc — designed denial'), 'HTTP 500 at /project/abc — designed denial');
+});
+
+test('buildResults scrubs exception messages before recording them', () => {
+	const err = new Error('GET http://127.0.0.1:54321/storage/v1/object/sign/b/f.png?token=eyJhbGciOiJIUzI1NiJ9.eyJ4IjoxfQ.signature123456 failed');
+	const { payload } = buildResults({ results: [], exception: err });
+	assert.equal(payload.results[0].detail.includes('eyJ'), false);
+	assert.equal(payload.results[0].detail.includes('token='), false);
 });

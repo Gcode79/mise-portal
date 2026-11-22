@@ -10,6 +10,15 @@
 //   sb-secret-key        sb_secret_<token> anywhere
 //   sb-publishable-key   sb_publishable_<token> anywhere
 //   db-url-password      postgresql://user:password@ anywhere
+//   signed-storage-url   a storage sign path carrying a query
+//                        string (a pathname alone — the shape the
+//                        harness legitimately records — is legal;
+//                        a sign URL with its token query is not)
+//   jwt                  a three-segment JWT anywhere (signed
+//                        storage tokens are JWTs; no legitimate
+//                        evidence file carries one)
+//   token-query          a token= query value of plausible
+//                        credential length anywhere
 //   stack-banner-row     a `supabase start` banner table row labelled
 //                        Publishable / Secret / Access Key / Secret Key
 //                        whose value cell is neither empty nor the
@@ -30,7 +39,10 @@ if (!dir) {
 const ANYWHERE = [
 	['sb-secret-key', /sb_secret_[A-Za-z0-9_-]{8,}/],
 	['sb-publishable-key', /sb_publishable_[A-Za-z0-9_-]{8,}/],
-	['db-url-password', /postgresql:\/\/[^\s:/]+:[^\s@]+@/]
+	['db-url-password', /postgresql:\/\/[^\s:/]+:[^\s@]+@/],
+	['signed-storage-url', /\/storage\/v1\/(?:render\/image|object)\/sign\/[^\s"']*\?/],
+	['jwt', /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/],
+	['token-query', /[?&]token=[A-Za-z0-9._~-]{16,}/]
 ];
 const BANNER_LABELS = new Set(['Publishable', 'Secret', 'Access Key', 'Secret Key']);
 

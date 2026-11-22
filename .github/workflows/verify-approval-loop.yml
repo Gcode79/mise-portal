@@ -18,6 +18,15 @@
 # stack enables image transformation (the pinned CLI's default
 # is disabled). Harness only; the application candidate is
 # unchanged and byte-identical to the attempt-5 freeze.
+#
+# Verification attempt 7: release-leg corrections — the
+# fabricated payment event carries payment_status 'paid' and
+# the fixture invoice carries the Connect account the webhook
+# classifier requires; the V3 stranger-page check uses the
+# content-level denial assessment on its own response; signed
+# URLs are never recorded raw (safe fields only) and the
+# pattern gate fails publication on signed-URL/JWT/token-query
+# classes. Harness only; the candidate is unchanged.
 # Safety shape (established by reconnaissance, 2026-11-20):
 # - Triggers ONLY on pushes to the dedicated verification branch that
 #   change this workflow file itself — the exact branch plus the

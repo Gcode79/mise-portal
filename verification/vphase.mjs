@@ -97,6 +97,17 @@ export function completePlanned(results, planned, reason) {
 	return missing;
 }
 
+// Scrub free text (exception messages, foreign error strings)
+// before it is recorded or printed: URL query strings and JWT
+// shapes are removed, so an error that embeds a signed URL can
+// never carry its token into published evidence. Pathnames are
+// preserved — they are the useful diagnostic.
+export function scrubText(text) {
+	return String(text)
+		.replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '<redacted-jwt>')
+		.replace(/((?:https?|postgres(?:ql)?):\/\/[^\s?"'<>]+)\?[^\s"'<>]*/g, '$1?<redacted-query>');
+}
+
 // Build the results payload + exit code. Executed records are
 // preserved verbatim; an exception, when present, is appended
 // as a failed record. Exit 0 requires every record passed and
@@ -108,7 +119,7 @@ export function buildResults({ results, actionEvidence = [], exception = null })
 			id: 'V',
 			check: 'V-phase execution completed without an unhandled exception',
 			pass: false,
-			detail: `${exception?.name || 'Error'}: ${String(exception?.message || exception).slice(0, 300)}`
+			detail: `${exception?.name || 'Error'}: ${scrubText(exception?.message || String(exception)).slice(0, 300)}`
 		});
 	}
 	const passed = all.filter((r) => r.pass).length;
