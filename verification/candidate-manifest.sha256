@@ -1,0 +1,11 @@
+736c617de54596c64ba6b3d77302a718010d65f6185e3f31f2f063d4aeb0829a  migrations/066_deliverable_versions.sql
+d80afed23b44250ef49137214bd342eb5c6caa5be3fec4fda149e1419e100fbe  src/routes/project/[id]/+page.server.js
+ff18989f5523daaaa164a56a423d431f0dadc94c92ee671a3aecccd5064552ac  src/lib/approvals.js
+df6fb1fb14454ae662cee6848957773a458f1c46a6ec9fa129f36700c0049e79  src/routes/project/[id]/+page.svelte
+87ed66fd101c3b001aa2e61f86687071d4b32477118a7fda707a01621475f11a  src/routes/vault/[projectId]/preview/[fileId]/+server.js
+b7b512550589db981c9ab9d12eae9045fd45dce7d0a9db1cca0fa6c13d4adf6d  src/lib/clientPortal.js
+51669e5aa884e1b58ab42ea5cf147dafaf53d6045c0c94f374c57dd0a56ce79e  tests/approvals.test.mjs
+98e3663f36658ff6a04fbcd88b339755153f664103aefae9cb0fe3df3538c0bc  tests/approvals-hardening.test.mjs
+c9f59ddbaaf6366277f3fd710695f0094f51c69ba0437430c38ba551b419a206  tests/approvals-compat.test.mjs
+b0814f39551d2fa57dda6d27996bcbded98987b2eea8e5711a2a5ea7ea9925d0  tests/client-action-approval-states.test.mjs
+a786ff16bf54b7dc5f7fce00fcd266fdbafccf9b9c0ed98cc111cc480312536e  tests/perf-loads.test.mjs

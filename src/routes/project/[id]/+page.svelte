@@ -11,6 +11,7 @@
 	import { timeAgo } from '$lib/standing.js';
 	import { invalidateAll } from '$app/navigation';
 	import { getClientActionState, getMirrorTabs, isMirrorPanelTab } from '$lib/clientPortal.js';
+	import { isApprovalPreviewable } from '$lib/approvals.js';
 	import AppSidebar from '$lib/components/AppSidebar.svelte';
 	import StatusPill from '$lib/components/StatusPill.svelte';
 	import { invoiceStatusLabel, invoiceStatusVariant } from '$lib/invoiceLabels.js';
@@ -342,7 +343,7 @@
 
 	// Phase 29: Smart tabs + action card (pure logic in $lib/clientPortal.js)
 	let clientActionState = $derived(
-		isClientViewer ? getClientActionState(data.invoices ?? [], data.contracts ?? [], data.vaultFiles ?? []) : null
+		isClientViewer ? getClientActionState(data.invoices ?? [], data.contracts ?? [], data.vaultFiles ?? [], data.pendingApprovals ?? []) : null
 	);
 
 	// ── Workspace panels (locked-in UI) ───────────────────────────────────
@@ -480,7 +481,7 @@
 	let p1InviteError = $state('');
 	let p1Copied = $state(false);
 	let p1EditOpen = $state(false);
-	let p1BrandColor = $state(untrack(() => data.project.brand_color || '#171717'));
+	let p1BrandColor = $state(untrack(() => data.project?.brand_color || '#171717'));
 
 	/** @param {any} inv */
 	function p1InviteStatus(inv) {
@@ -1013,8 +1014,9 @@
 					onclick={() => {
 						if (clientActionState.link === '#invoices') activeTab = 'invoices';
 						else if (clientActionState.link === '#agreements') activeTab = 'agreements';
+						else if (clientActionState.link === '#vault') activeTab = 'vault';
 					}}
-				>{clientActionState.type === 'invoice' ? 'Pay now' : 'Review & sign'}</button>
+				>{clientActionState.type === 'invoice' ? 'Pay now' : clientActionState.type === 'approval' ? 'Review' : 'Review & sign'}</button>
 			{/if}
 		</div>
 	{/if}
@@ -1298,6 +1300,71 @@
 			Finals unlock when your studio releases them.{(data.vaultFiles ?? []).length > 0 ? ` · ${(data.vaultFiles ?? []).length} file${(data.vaultFiles ?? []).length === 1 ? '' : 's'}` : ''}
 		</p>
 
+		{#if form?.approvalFailed && form?.error}<p class="form-error" role="alert">{form.error}</p>{/if}
+		{#if form?.approvalSent}<p class="muted-sm">Sent for approval — v{form.versionNumber} is now with your client.</p>{/if}
+		{#if form?.approvalDecision}<p class="muted-sm">Decision recorded: {form.approvalDecision === 'approved' ? 'approved' : 'changes requested'}.</p>{/if}
+
+		{#if (data.pendingApprovals ?? []).length > 0 || (data.approvalHistory ?? []).length > 0}
+			<div class="approval-block">
+				{#if isClientViewer}
+					{#each data.pendingApprovals ?? [] as p (p.id)}
+						<div class="approval-review">
+							<h3 class="approval-title">{p.title ?? p.fileName ?? 'Deliverable'} — v{p.versionNumber}</h3>
+							<p class="muted-sm">Sent {p.sentAt ? timeAgo(p.sentAt) : 'recently'} by your studio for your review. Approving does not release the file — finals still unlock when their invoice is paid.</p>
+							{#if p.previewable && !p.fileReleasedAt}
+								<div class="approval-preview-wrap">
+									<img
+										class="approval-preview"
+										src="/vault/{data.project.id}/preview/{p.projectFileId}?intent=approval"
+										alt="Watermarked preview of {p.fileName ?? 'the file'}"
+										loading="lazy"
+										draggable="false"
+									/>
+									<span class="vault-thumb-watermark" aria-hidden="true">{brand.whiteLabel ? (brand.studioName || '') : 'Mise'}</span>
+								</div>
+							{:else if p.previewable}
+								<p class="muted-sm">This file has been released — it is available in your vault below.</p>
+							{:else}
+								<p class="muted-sm">This file has no visual preview, so it can't be reviewed here.</p>
+							{/if}
+							{#if p.previewable && !p.fileReleasedAt}
+								<div class="approval-actions">
+									<form method="POST" action="?/decideApproval">
+										<input type="hidden" name="version_id" value={p.id} />
+										<input type="hidden" name="decision" value="approved" />
+										<button type="submit" class="btn-dark btn-sm">Approve</button>
+									</form>
+									<form method="POST" action="?/decideApproval">
+										<input type="hidden" name="version_id" value={p.id} />
+										<input type="hidden" name="decision" value="changes_requested" />
+										<button type="submit" class="btn-ghost btn-sm">Request changes</button>
+									</form>
+								</div>
+							{/if}
+						</div>
+					{/each}
+				{/if}
+
+				{#if (data.approvalHistory ?? []).length > 0}
+					<h3 class="approval-history-title">Approval history</h3>
+					<ul class="approval-history">
+						{#each data.approvalHistory as h (h.id)}
+							<li class="approval-history-row">
+								<span class="approval-history-main">{h.title ?? 'Deliverable'} · {h.versionLabel} — {h.decisionLabel}</span>
+								<span class="muted-sm">
+									{#if h.status === 'pending'}
+										Sent {h.sentAt ? timeAgo(h.sentAt) : ''} · awaiting review
+									{:else}
+										{h.deciderLabel ?? 'Client'} · {h.decidedAt ? timeAgo(h.decidedAt) : ''}
+									{/if}
+								</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{/if}
+
 		{#if data.usage}
 			<div class="fv-usage">
 				<div class="fv-usage-row tnum">
@@ -1501,6 +1568,12 @@
 													<option value={m.id} disabled={!!m.paid_at}>{m.title}{m.paid_at ? ' (paid)' : ''}</option>
 												{/each}
 											</select>
+										</form>
+									{/if}
+									{#if !f.released_at && isApprovalPreviewable(f)}
+										<form method="POST" action="?/sendForApproval">
+											<input type="hidden" name="file_id" value={f.id} />
+											<button type="submit" class="btn-ghost btn-sm">Send for approval</button>
 										</form>
 									{/if}
 									<form method="POST" action="?/deleteFile" onsubmit={(e) => { if (!confirm(`Move "${f.file_name}" to trash? It will disappear from the vault for everyone, but you can restore it from Trash.`)) e.preventDefault(); }}>
@@ -2635,6 +2708,32 @@
 	}
 	.vault-section { margin-top: 2rem; }
 	.deliverable-section { margin-bottom: 0; }
+
+	/* Approval loop (migration 066): pending review + read-only history. */
+	.approval-block { margin: 0 0 1.25rem; }
+	.approval-review {
+		border: 1px solid var(--border);
+		border-radius: var(--radius-card);
+		background: var(--surface);
+		padding: 1rem;
+		margin-bottom: 1rem;
+	}
+	.approval-title { margin: 0 0 0.25rem; font-size: var(--text-md); }
+	.approval-preview-wrap { position: relative; margin: 0.75rem 0; max-width: 420px; }
+	.approval-preview { display: block; width: 100%; height: auto; border-radius: var(--radius-control); }
+	.approval-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+	.approval-actions form { margin: 0; }
+	.approval-history-title { margin: 0 0 0.5rem; font-size: var(--text-md); }
+	.approval-history { list-style: none; margin: 0; padding: 0; }
+	.approval-history-row {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		flex-wrap: wrap;
+		padding: 0.4rem 0;
+		border-top: 1px solid var(--border);
+		font-size: var(--text-sm);
+	}
 
 	/* Milestone strip: which payment gates which files, at a glance. */
 	.milestone-strip {
