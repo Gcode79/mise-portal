@@ -5,15 +5,19 @@
 //   { "type": "success" | "failure" | "redirect" | "error", ... }
 // where success/failure carry `data` as a devalue-stringified string
 // (kit serializes action results with devalue). A fail(400, ...) from
-// an action therefore arrives as HTTP 400 with type "failure" — NOT
-// as a 5xx — so a caller that only checks `status >= 500` cannot see
+// an action therefore arrives as an envelope whose own `status`
+// field carries the fail() code (the transport status does not —
+// a fail() can ride over HTTP 200), so a caller that only checks
+// the transport status cannot see
 // the app refusing the request. This module resolves the envelope
 // (including the devalue payload) and fails closed on any shape it
 // does not recognize.
 //
 // Used by http-verify.mjs for the AUTH sign-in path and by
-// otp-probe.mjs for diagnosis. The V1–V4 observations keep using the
-// plain status checks they were reviewed with — unchanged.
+// otp-probe.mjs for diagnosis. Since the attempt-5 correction,
+// the V1–V4 observations also validate envelopes through this
+// parser (via vphase.mjs): a fail() rides over HTTP 200, so the
+// transport status alone cannot see an action refusing.
 
 // The payload is decoded with the devalue library itself — the
 // same library @sveltejs/kit uses to produce it (a top-level

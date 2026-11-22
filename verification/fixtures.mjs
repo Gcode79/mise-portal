@@ -5,7 +5,8 @@
 //     real GoTrue Admin API
 //   - their public.users rows (role agency / client; the studio
 //     carries the synthetic Connect account id the fabricated webhook
-//     will use)
+//     will use, and a fabricated 'active' subscription_status —
+//     invented entitled-test-studio state, not production data)
 //   - one project, two vault image files (bytes uploaded to Storage),
 //     one legacy deliverable (unanchored, file_url set, pending), and
 //     one unpaid invoice in the payable 'sent' state
@@ -63,7 +64,17 @@ const TAKE_RATE_BPS = 300;
 
 // ── Planned payloads (single source for preflight AND execution) ──
 function studioExtras() {
-	return { role: 'agency', stripe_connect_account_id: CONNECT_ACCOUNT, stripe_connect_onboarded: true };
+	// subscription_status 'active': a FABRICATED entitled test
+	// studio — invented subscription state for a synthetic
+	// identity, not observed production subscription data. The
+	// candidate's studio write-access gate (requireStudioManage)
+	// refuses a studio whose status is the migration default
+	// 'none' before any send logic runs (attempt 5's send died
+	// there); a studio that can manage deliverables at all
+	// carries an active or trialing status, so the fixture
+	// studio is given one. Studio only — no other fixture user
+	// carries a subscription_status.
+	return { role: 'agency', subscription_status: 'active', stripe_connect_account_id: CONNECT_ACCOUNT, stripe_connect_onboarded: true };
 }
 function buildPlan(ids) {
 	const filePayload = (fileId, label) => ({

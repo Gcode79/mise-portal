@@ -9,6 +9,15 @@
 # checker; the drift layer carries the labeled minimum-baseline
 # users policy assumption. One candidate file changed; the
 # other seven are byte-identical to the attempt-4 freeze.
+#
+# Verification attempt 6: harness completion — V-phase actions
+# judged by their SvelteKit envelopes with allowlisted metadata,
+# guarded version rows with NOT RUN dependents, planned-assertion
+# completion in the structured results; the fixture studio
+# carries a fabricated entitled subscription state; the local
+# stack enables image transformation (the pinned CLI's default
+# is disabled). Harness only; the application candidate is
+# unchanged and byte-identical to the attempt-5 freeze.
 # Safety shape (established by reconnaissance, 2026-11-20):
 # - Triggers ONLY on pushes to the dedicated verification branch that
 #   change this workflow file itself — the exact branch plus the

@@ -34,6 +34,7 @@
 // so artifact sanitization scrubs it like any other credential.
 import { createHash, createHmac } from 'node:crypto';
 import { expectActionSuccess, assertSessionIdentity, assertAuthenticatedUser } from './action-result.mjs';
+import { assessAction, sendSucceeded, decideSucceeded, singleVersion, pendingCount, notRunRecord, previewPrerequisites, buildResults, completePlanned } from './vphase.mjs';
 import { fetchMessageList, fetchMessageDetail, addressedTo } from './mail-poll.mjs';
 import { assessEntitled, assessDenied, assessAnonymous } from './authz-assess.mjs';
 import { runPolicyChecks } from './policy-checks.mjs';
@@ -55,6 +56,57 @@ function record(id, check, pass, detail) {
 	results.push({ id, check, pass: !!pass, detail: String(detail).slice(0, 600) });
 	console.log(`${pass ? 'PASS' : 'FAIL'} ${id} ${check} — ${String(detail).slice(0, 200)}`);
 }
+
+// V-phase action evidence: allowlisted envelope metadata only
+// (action name, envelope type/status, classification) — never
+// the envelope's data. Published inside results.json.
+const actionEvidence = [];
+function recordAction(meta) {
+	actionEvidence.push(meta);
+	console.log(`ACTION ${meta.action} — envelope ${meta.type}/${meta.status} (${meta.classification})`);
+}
+function recordNotRun(id, check, reason) {
+	const r = notRunRecord(id, check, reason);
+	results.push(r);
+	console.log(`NOT RUN ${id} ${check} — ${reason}`);
+}
+
+// Every planned assertion in the run, by exact record name.
+// finish() completes this list: anything unrecorded when the
+// run finalizes — an AUTH, POLICY, or AUTHZ failure ends the
+// run long before the V-phases — is appended as NOT RUN, so
+// the structured results always carry an explicit PASS, FAIL,
+// or NOT RUN for the whole plan, and NOT RUN never counts as
+// a pass (buildResults counts only pass:true records).
+const PLANNED = [
+	{ id: 'AUTH', check: 'all four fixture users authenticate through the app OTP flow (exact id + email, GoTrue-confirmed)' },
+	{ id: 'POLICY', check: 'T1 users-policy check' },
+	{ id: 'POLICY', check: 'T2 users-policy check' },
+	{ id: 'POLICY', check: 'T3 users-policy check' },
+	{ id: 'AUTHZ', check: 'project authorization is distinct from authentication (entitled reach it; stranger + anonymous do not)' },
+	{ id: 'V1', check: 'studio sends the locked image for approval' },
+	{ id: 'V1', check: 'client project page renders the review surface with the approval image URL' },
+	{ id: 'V1', check: 'the approval image URL serves a downscaled preview, never the original bytes' },
+	{ id: 'V1', check: 'client decision round-trips (approved, identity + timestamp recorded)' },
+	{ id: 'V1', check: 'approval does NOT release the file' },
+	{ id: 'V1', check: 'downloading the approved-but-still-locked file is refused' },
+	{ id: 'V2', check: 'a fresh pending review exists before release' },
+	{ id: 'V2', check: 'locally signed TEST payment event releases the file through the real webhook path' },
+	{ id: 'V2', check: 'approval-intent preview after release answers 409 with no Location header' },
+	{ id: 'V3', check: 'released file downloads with the exact original bytes' },
+	{ id: 'V3', check: 'still-locked file refuses the entitled client' },
+	{ id: 'V3', check: 'unrelated user is denied the project page' },
+	{ id: 'V3', check: 'unrelated user is denied the approval preview' },
+	{ id: 'V3', check: 'unrelated user is denied the download' },
+	{ id: 'V3', check: 'unrelated user cannot decide the pending version' },
+	{ id: 'V4', check: 'legacy approve on the loop row fails at the boundary (expected HTTP 500) and changes nothing' },
+	{ id: 'V4', check: 'legacy unapprove on the loop row fails at the boundary (expected HTTP 400) and changes nothing' },
+	{ id: 'V4', check: 'legacy requestRevision on the loop row fails at the boundary (expected HTTP 404) and changes nothing' },
+	{ id: 'V4', check: 'boundary rejections create no activity rows and attempt no notification' },
+	{ id: 'V4', check: 'legacy approve succeeds for the client on the legacy row (HTTP 200)' },
+	{ id: 'V4', check: 'legacy unapprove succeeds for the client on the legacy row (HTTP 200)' },
+	{ id: 'V4', check: 'legacy requestRevision succeeds (HTTP 200), records activity, and attempts the studio notification' }
+];
 
 // ── Secret registration for artifact sanitization ────────────────────
 // Every credential value this process receives — including every
@@ -313,161 +365,239 @@ try {
 	finish();
 }
 
-const P = fx.projectId;
-const approvalUrl = `/vault/${P}/preview/${fx.fileId1}?intent=approval`;
-
-// V1 — locked review + decision round-trip.
-const sendRes = await action(studio, `/project/${P}?/sendForApproval`, { file_id: fx.fileId1 });
-const pending1 = await rest(`deliverable_versions?project_file_id=eq.${fx.fileId1}&status=eq.pending&select=id,deliverable_id,status`);
-record('V1', 'studio sends the locked image for approval', sendRes.status < 500 && pending1.length === 1,
-	`action HTTP ${sendRes.status}; pending versions for file: ${pending1.length}`);
-const version1 = pending1[0];
-
-const pageRes = await req(client, `${APP}/project/${P}`, {});
-const pageHtml = await pageRes.text();
-record('V1', 'client project page renders the review surface with the approval image URL',
-	pageRes.status === 200 && pageHtml.includes(approvalUrl),
-	`HTTP ${pageRes.status}; page contains "${approvalUrl}": ${pageHtml.includes(approvalUrl)}`);
-
-const preview = await followGet(client, `${APP}${approvalUrl}`);
-const previewSha = createHash('sha256').update(preview.buf).digest('hex');
-record('V1', 'the approval image URL serves a downscaled preview, never the original bytes',
-	preview.status === 200 &&
-		(preview.headers.get('content-type') || '').startsWith('image/') &&
-		previewSha !== fx.imageSha256 &&
-		preview.buf.length < fx.imageBytes,
-	`chain ${preview.chain.join('>')} final ${preview.status}, ${preview.buf.length} of ${fx.imageBytes} bytes, sha differs: ${previewSha !== fx.imageSha256}`);
-
-const decideRes = await action(client, `/project/${P}?/decideApproval`, { version_id: version1.id, decision: 'approved' });
-const decided = await one(`deliverable_versions?id=eq.${version1.id}&select=status,decided_by,decided_at`);
-record('V1', 'client decision round-trips (approved, identity + timestamp recorded)',
-	decideRes.status < 500 && decided?.status === 'approved' && decided?.decided_by === fx.clientId && !!decided?.decided_at,
-	`action HTTP ${decideRes.status}; row: ${JSON.stringify(decided)}`);
-const fileAfterDecision = await one(`project_files?id=eq.${fx.fileId1}&select=released_at`);
-record('V1', 'approval does NOT release the file', fileAfterDecision?.released_at === null,
-	`released_at = ${fileAfterDecision?.released_at}`);
-const lockedDownload = await req(client, `${APP}/vault/${P}/f/${fx.fileId1}`, {});
-record('V1', 'downloading the approved-but-still-locked file is refused', lockedDownload.status === 403,
-	`HTTP ${lockedDownload.status}`);
-
-// V2 — fresh pending review, then release, then the race.
-const resendRes = await action(studio, `/project/${P}?/sendForApproval`, { file_id: fx.fileId1 });
-const pending2 = await rest(`deliverable_versions?project_file_id=eq.${fx.fileId1}&status=eq.pending&select=id,deliverable_id,status`);
-record('V2', 'a fresh pending review exists before release', resendRes.status < 500 && pending2.length === 1,
-	`action HTTP ${resendRes.status}; pending versions now: ${pending2.length}`);
-const version2 = pending2[0] || version1;
-
-const eventPayload = JSON.stringify({
-	id: 'evt_verify_local',
-	type: 'checkout.session.completed',
-	account: fx.connectAccount,
-	data: {
-		object: {
-			id: 'cs_verify_local',
-			amount_total: fx.amountCents,
-			payment_intent: 'pi_verify_local',
-			metadata: { invoice_id: fx.invoiceId, project_id: P },
-			customer_details: { email: fx.clientEmail }
-		}
-	}
-});
-const ts = Math.floor(Date.now() / 1000);
-const sig = createHmac('sha256', WHSEC).update(`${ts}.${eventPayload}`).digest('hex');
-const hookRes = await fetch(`${APP}/api/webhooks/stripe-connect`, {
-	method: 'POST',
-	headers: { 'Content-Type': 'application/json', 'stripe-signature': `t=${ts},v1=${sig}` },
-	body: eventPayload
-});
-const invoiceAfter = await one(`invoices?id=eq.${fx.invoiceId}&select=status`);
-const fileAfterPay = await one(`project_files?id=eq.${fx.fileId1}&select=released_at`);
-record('V2', 'locally signed TEST payment event releases the file through the real webhook path',
-	invoiceAfter?.status === 'paid' && !!fileAfterPay?.released_at,
-	`webhook HTTP ${hookRes.status}; invoice status = ${invoiceAfter?.status}; released_at = ${fileAfterPay?.released_at}`);
-
-const raceRes = await req(client, `${APP}${approvalUrl}`, {});
-const raceLoc = raceRes.headers.get('location');
-record('V2', 'approval-intent preview after release answers 409 with no Location header',
-	raceRes.status === 409 && raceLoc === null,
-	`HTTP ${raceRes.status}; Location: ${raceLoc}`);
-
-// V3 — ordinary downloads + unrelated-user denials.
-const dl = await followGet(client, `${APP}/vault/${P}/f/${fx.fileId1}`);
-const dlSha = createHash('sha256').update(dl.buf).digest('hex');
-record('V3', 'released file downloads with the exact original bytes',
-	dl.status === 200 && dlSha === fx.imageSha256,
-	`chain ${dl.chain.join('>')} final ${dl.status}; sha match: ${dlSha === fx.imageSha256}`);
-const lockedRes = await req(client, `${APP}/vault/${P}/f/${fx.fileId2}`, {});
-record('V3', 'still-locked file refuses the entitled client', lockedRes.status === 403, `HTTP ${lockedRes.status}`);
-
-const strangerPage = await req(stranger, `${APP}/project/${P}`, {});
-record('V3', 'unrelated user is denied the project page', strangerPage.status !== 200, `HTTP ${strangerPage.status}`);
-const strangerPreview = await req(stranger, `${APP}${approvalUrl}`, {});
-record('V3', 'unrelated user is denied the approval preview', strangerPreview.status !== 200, `HTTP ${strangerPreview.status}`);
-const strangerDownload = await req(stranger, `${APP}/vault/${P}/f/${fx.fileId1}`, {});
-record('V3', 'unrelated user is denied the download', strangerDownload.status !== 200, `HTTP ${strangerDownload.status}`);
-const v2Before = await one(`deliverable_versions?id=eq.${version2.id}&select=status,decided_by,decided_at`);
-const strangerDecide = await action(stranger, `/project/${P}?/decideApproval`, { version_id: version2.id, decision: 'approved' });
-const v2After = await one(`deliverable_versions?id=eq.${version2.id}&select=status,decided_by,decided_at`);
-record('V3', 'unrelated user cannot decide the pending version',
-	strangerDecide.status >= 400 && JSON.stringify(v2After) === JSON.stringify(v2Before),
-	`action HTTP ${strangerDecide.status}; version unchanged: ${JSON.stringify(v2After) === JSON.stringify(v2Before)}`);
-
-// V4 — legacy / loop separation, exercised by the entitled CLIENT.
-const anchoredId = version1.deliverable_id;
-const snapAnchored = await one(`deliverables?id=eq.${anchoredId}&select=status`);
-const snapVersion = await one(`deliverable_versions?id=eq.${version1.id}&select=status,decided_by,decided_at`);
-const countActivities = async () => (await rest(`project_activities?project_id=eq.${P}&select=id`)).length;
-const activitiesBefore = await countActivities();
-const sinkBefore = sinkAttempts().length;
-
-const expectedBoundary = { approve: 500, unapprove: 400, requestRevision: 404 };
-for (const name of ['approve', 'unapprove', 'requestRevision']) {
-	const fields = { deliverable_id: anchoredId };
-	if (name === 'requestRevision') fields.notes = 'Please revise this.';
-	const res = await action(client, `/project/${P}?/${name}`, fields);
-	const afterRow = await one(`deliverables?id=eq.${anchoredId}&select=status`);
-	const afterVersion = await one(`deliverable_versions?id=eq.${version1.id}&select=status,decided_by,decided_at`);
-	record('V4', `legacy ${name} on the loop row fails at the boundary (expected HTTP ${expectedBoundary[name]}) and changes nothing`,
-		res.status === expectedBoundary[name] &&
-			JSON.stringify(afterRow) === JSON.stringify(snapAnchored) &&
-			JSON.stringify(afterVersion) === JSON.stringify(snapVersion),
-		`action HTTP ${res.status}; anchored status before/after: ${snapAnchored?.status}/${afterRow?.status}; version unchanged: ${JSON.stringify(afterVersion) === JSON.stringify(snapVersion)}`);
+let vException = null;
+try {
+	await vPhases();
+} catch (e) {
+	vException = e;
+	console.log(`FAIL V unhandled exception — ${e?.message || e}`);
 }
-const activitiesAfterLoop = await countActivities();
-const sinkAfterLoop = sinkAttempts();
-record('V4', 'boundary rejections create no activity rows and attempt no notification',
-	activitiesAfterLoop === activitiesBefore && sinkAfterLoop.length === sinkBefore,
-	`activities ${activitiesBefore} -> ${activitiesAfterLoop}; mail attempts ${sinkBefore} -> ${sinkAfterLoop.length}`);
+finish(vException);
 
-const legacyApprove = await action(client, `/project/${P}?/approve`, { deliverable_id: fx.legacyDeliverableId });
-const legacyAfterApprove = await one(`deliverables?id=eq.${fx.legacyDeliverableId}&select=status`);
-record('V4', 'legacy approve succeeds for the client on the legacy row (HTTP 200)',
-	legacyApprove.status === 200 && legacyAfterApprove?.status === 'approved',
-	`action HTTP ${legacyApprove.status}; status = ${legacyAfterApprove?.status}`);
-const legacyUnapprove = await action(client, `/project/${P}?/unapprove`, { deliverable_id: fx.legacyDeliverableId });
-const legacyAfterUnapprove = await one(`deliverables?id=eq.${fx.legacyDeliverableId}&select=status`);
-record('V4', 'legacy unapprove succeeds for the client on the legacy row (HTTP 200)',
-	legacyUnapprove.status === 200 && legacyAfterUnapprove?.status === 'pending_approval',
-	`action HTTP ${legacyUnapprove.status}; status = ${legacyAfterUnapprove?.status}`);
-const sinkBeforeRevision = sinkAttempts().length;
-const legacyRevision = await action(client, `/project/${P}?/requestRevision`, {
-	deliverable_id: fx.legacyDeliverableId,
-	notes: 'Please revise this.'
-});
-const activitiesFinal = await countActivities();
-const revisionAttempts = sinkAttempts().slice(sinkBeforeRevision);
-record('V4', 'legacy requestRevision succeeds (HTTP 200), records activity, and attempts the studio notification',
-	legacyRevision.status === 200 &&
-		activitiesFinal > activitiesAfterLoop &&
-		revisionAttempts.some((a) => JSON.stringify(a.to || '').includes(fx.studioEmail)),
-	`action HTTP ${legacyRevision.status}; activities ${activitiesAfterLoop} -> ${activitiesFinal}; sink attempts in window: ${revisionAttempts.length}, to studio: ${revisionAttempts.some((a) => JSON.stringify(a.to || '').includes(fx.studioEmail))}`);
+async function vPhases() {
+	const P = fx.projectId;
+	const approvalUrl = `/vault/${P}/preview/${fx.fileId1}?intent=approval`;
 
-finish();
+	// V1 — locked review + decision round-trip. Actions are judged
+	// by their SvelteKit envelopes (a fail() rides over HTTP 200),
+	// and every step that needs the version row is guarded on
+	// exactly one pending row existing.
+	const sendRes = await action(studio, `/project/${P}?/sendForApproval`, { file_id: fx.fileId1 });
+	const sendEnv = await assessAction(sendRes, 'sendForApproval');
+	recordAction(sendEnv.meta);
+	const pending1 = await rest(`deliverable_versions?project_file_id=eq.${fx.fileId1}&status=eq.pending&select=id,deliverable_id,status`);
+	const version1 = singleVersion(pending1);
+	record('V1', 'studio sends the locked image for approval',
+		sendEnv.ok && sendSucceeded(sendEnv.data) && !!version1,
+		`envelope ${sendEnv.meta.type}/${sendEnv.meta.status} (${sendEnv.meta.classification}); semantic send fields ok: ${sendSucceeded(sendEnv.data)}; pending versions for file: ${pendingCount(pending1)}`);
 
-function finish() {
-	const passed = results.filter((r) => r.pass).length;
+	// The review-surface and decision steps genuinely depend on
+	// the version row. The preview byte check and the locked
+	// download refusal do not — their prerequisites are the
+	// entitled session and the file's lock state — so they stay
+	// independently executable when the send path failed.
+	const fileState1 = await one(`project_files?id=eq.${fx.fileId1}&select=released_at,is_vault,preview_kind,content_type`);
+	if (version1) {
+		const pageRes = await req(client, `${APP}/project/${P}`, {});
+		const pageHtml = await pageRes.text();
+		record('V1', 'client project page renders the review surface with the approval image URL',
+			pageRes.status === 200 && pageHtml.includes(approvalUrl),
+			`HTTP ${pageRes.status}; page contains "${approvalUrl}": ${pageHtml.includes(approvalUrl)}`);
+	} else {
+		recordNotRun('V1', 'client project page renders the review surface with the approval image URL', 'no single pending version row from the send');
+	}
+
+	if (previewPrerequisites(fileState1)) {
+		const preview = await followGet(client, `${APP}${approvalUrl}`);
+		const previewSha = createHash('sha256').update(preview.buf).digest('hex');
+		let previewFinalPath = 'unparseable';
+		try { previewFinalPath = new URL(preview.finalUrl).pathname; } catch { /* path shape only; never the signed query */ }
+		record('V1', 'the approval image URL serves a downscaled preview, never the original bytes',
+			preview.status === 200 &&
+				(preview.headers.get('content-type') || '').startsWith('image/') &&
+				previewSha !== fx.imageSha256 &&
+				preview.buf.length < fx.imageBytes,
+			`chain ${preview.chain.join('>')} final ${preview.status}, ${preview.buf.length} of ${fx.imageBytes} bytes, sha differs: ${previewSha !== fx.imageSha256}; final path: ${previewFinalPath}`);
+	} else {
+		recordNotRun('V1', 'the approval image URL serves a downscaled preview, never the original bytes', 'file lock state not established as locked');
+	}
+
+	if (version1) {
+		const decideRes = await action(client, `/project/${P}?/decideApproval`, { version_id: version1.id, decision: 'approved' });
+		const decideEnv = await assessAction(decideRes, 'decideApproval');
+		recordAction(decideEnv.meta);
+		const decided = await one(`deliverable_versions?id=eq.${version1.id}&select=status,decided_by,decided_at`);
+		record('V1', 'client decision round-trips (approved, identity + timestamp recorded)',
+			decideEnv.ok && decideSucceeded(decideEnv.data, version1.id) && decided?.status === 'approved' && decided?.decided_by === fx.clientId && !!decided?.decided_at,
+			`envelope ${decideEnv.meta.type}/${decideEnv.meta.status} (${decideEnv.meta.classification}); row: ${JSON.stringify(decided)}`);
+		const fileAfterDecision = await one(`project_files?id=eq.${fx.fileId1}&select=released_at`);
+		record('V1', 'approval does NOT release the file', fileAfterDecision?.released_at === null,
+			`released_at = ${fileAfterDecision?.released_at}`);
+	} else {
+		recordNotRun('V1', 'client decision round-trips (approved, identity + timestamp recorded)', 'no single pending version row from the send');
+		recordNotRun('V1', 'approval does NOT release the file', 'no decision was recorded (no version row)');
+	}
+
+	if (previewPrerequisites(fileState1)) {
+		const lockedDownload = await req(client, `${APP}/vault/${P}/f/${fx.fileId1}`, {});
+		record('V1', 'downloading the approved-but-still-locked file is refused', lockedDownload.status === 403,
+			`HTTP ${lockedDownload.status}`);
+	} else {
+		recordNotRun('V1', 'downloading the approved-but-still-locked file is refused', 'file lock state not established as locked');
+	}
+
+	// V2 — fresh pending review, then release, then the race.
+	const resendRes = await action(studio, `/project/${P}?/sendForApproval`, { file_id: fx.fileId1 });
+	const resendEnv = await assessAction(resendRes, 'sendForApproval');
+	recordAction(resendEnv.meta);
+	const pending2 = await rest(`deliverable_versions?project_file_id=eq.${fx.fileId1}&status=eq.pending&select=id,deliverable_id,status`);
+	// Exactly one FRESH pending row — never a fallback to the
+	// earlier version, which may already be decided.
+	const version2 = singleVersion(pending2);
+	record('V2', 'a fresh pending review exists before release', resendEnv.ok && sendSucceeded(resendEnv.data) && !!version2,
+		`envelope ${resendEnv.meta.type}/${resendEnv.meta.status} (${resendEnv.meta.classification}); pending versions now: ${pendingCount(pending2)}`);
+
+	const eventPayload = JSON.stringify({
+		id: 'evt_verify_local',
+		type: 'checkout.session.completed',
+		account: fx.connectAccount,
+		data: {
+			object: {
+				id: 'cs_verify_local',
+				amount_total: fx.amountCents,
+				payment_intent: 'pi_verify_local',
+				metadata: { invoice_id: fx.invoiceId, project_id: P },
+				customer_details: { email: fx.clientEmail }
+			}
+		}
+	});
+	const ts = Math.floor(Date.now() / 1000);
+	const sig = createHmac('sha256', WHSEC).update(`${ts}.${eventPayload}`).digest('hex');
+	const hookRes = await fetch(`${APP}/api/webhooks/stripe-connect`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', 'stripe-signature': `t=${ts},v1=${sig}` },
+		body: eventPayload
+	});
+	const invoiceAfter = await one(`invoices?id=eq.${fx.invoiceId}&select=status`);
+	const fileAfterPay = await one(`project_files?id=eq.${fx.fileId1}&select=released_at`);
+	record('V2', 'locally signed TEST payment event releases the file through the real webhook path',
+		invoiceAfter?.status === 'paid' && !!fileAfterPay?.released_at,
+		`webhook HTTP ${hookRes.status}; invoice status = ${invoiceAfter?.status}; released_at = ${fileAfterPay?.released_at}`);
+
+	const raceRes = await req(client, `${APP}${approvalUrl}`, {});
+	const raceLoc = raceRes.headers.get('location');
+	record('V2', 'approval-intent preview after release answers 409 with no Location header',
+		raceRes.status === 409 && raceLoc === null,
+		`HTTP ${raceRes.status}; Location: ${raceLoc}`);
+
+	// V3 — ordinary downloads + unrelated-user denials.
+	const dl = await followGet(client, `${APP}/vault/${P}/f/${fx.fileId1}`);
+	const dlSha = createHash('sha256').update(dl.buf).digest('hex');
+	record('V3', 'released file downloads with the exact original bytes',
+		dl.status === 200 && dlSha === fx.imageSha256,
+		`chain ${dl.chain.join('>')} final ${dl.status}; sha match: ${dlSha === fx.imageSha256}`);
+	const lockedRes = await req(client, `${APP}/vault/${P}/f/${fx.fileId2}`, {});
+	record('V3', 'still-locked file refuses the entitled client', lockedRes.status === 403, `HTTP ${lockedRes.status}`);
+
+	const strangerPage = await req(stranger, `${APP}/project/${P}`, {});
+	record('V3', 'unrelated user is denied the project page', strangerPage.status !== 200, `HTTP ${strangerPage.status}`);
+	const strangerPreview = await req(stranger, `${APP}${approvalUrl}`, {});
+	record('V3', 'unrelated user is denied the approval preview', strangerPreview.status !== 200, `HTTP ${strangerPreview.status}`);
+	const strangerDownload = await req(stranger, `${APP}/vault/${P}/f/${fx.fileId1}`, {});
+	record('V3', 'unrelated user is denied the download', strangerDownload.status !== 200, `HTTP ${strangerDownload.status}`);
+	if (version2) {
+		const v2Before = await one(`deliverable_versions?id=eq.${version2.id}&select=status,decided_by,decided_at`);
+		const strangerDecideRes = await action(stranger, `/project/${P}?/decideApproval`, { version_id: version2.id, decision: 'approved' });
+		const strangerDecideEnv = await assessAction(strangerDecideRes, 'decideApproval');
+		recordAction(strangerDecideEnv.meta);
+		const v2After = await one(`deliverable_versions?id=eq.${version2.id}&select=status,decided_by,decided_at`);
+		record('V3', 'unrelated user cannot decide the pending version',
+			!strangerDecideEnv.ok && JSON.stringify(v2After) === JSON.stringify(v2Before),
+			`envelope ${strangerDecideEnv.meta.type}/${strangerDecideEnv.meta.status} (${strangerDecideEnv.meta.classification}); version unchanged: ${JSON.stringify(v2After) === JSON.stringify(v2Before)}`);
+	} else {
+		recordNotRun('V3', 'unrelated user cannot decide the pending version', 'no single pending version row from the resend');
+	}
+
+	// V4 — legacy / loop separation, exercised by the entitled CLIENT.
+	// The whole group operates on V1's anchored row; without a valid
+	// version1 the group is NOT RUN, in full.
+	if (!version1) {
+		const expectedBoundary0 = { approve: 500, unapprove: 400, requestRevision: 404 };
+		for (const name of ['approve', 'unapprove', 'requestRevision']) {
+			recordNotRun('V4', `legacy ${name} on the loop row fails at the boundary (expected HTTP ${expectedBoundary0[name]}) and changes nothing`, 'no single pending version row from the V1 send');
+		}
+		recordNotRun('V4', 'boundary rejections create no activity rows and attempt no notification', 'no single pending version row from the V1 send');
+		recordNotRun('V4', 'legacy approve succeeds for the client on the legacy row (HTTP 200)', 'no single pending version row from the V1 send');
+		recordNotRun('V4', 'legacy unapprove succeeds for the client on the legacy row (HTTP 200)', 'no single pending version row from the V1 send');
+		recordNotRun('V4', 'legacy requestRevision succeeds (HTTP 200), records activity, and attempts the studio notification', 'no single pending version row from the V1 send');
+	} else {
+	const anchoredId = version1.deliverable_id;
+	const snapAnchored = await one(`deliverables?id=eq.${anchoredId}&select=status`);
+	const snapVersion = await one(`deliverable_versions?id=eq.${version1.id}&select=status,decided_by,decided_at`);
+	const countActivities = async () => (await rest(`project_activities?project_id=eq.${P}&select=id`)).length;
+	const activitiesBefore = await countActivities();
+	const sinkBefore = sinkAttempts().length;
+
+	const expectedBoundary = { approve: 500, unapprove: 400, requestRevision: 404 };
+	for (const name of ['approve', 'unapprove', 'requestRevision']) {
+		const fields = { deliverable_id: anchoredId };
+		if (name === 'requestRevision') fields.notes = 'Please revise this.';
+		const res = await action(client, `/project/${P}?/${name}`, fields);
+		const env = await assessAction(res, name);
+		recordAction(env.meta);
+		const afterRow = await one(`deliverables?id=eq.${anchoredId}&select=status`);
+		const afterVersion = await one(`deliverable_versions?id=eq.${version1.id}&select=status,decided_by,decided_at`);
+		record('V4', `legacy ${name} on the loop row fails at the boundary (expected HTTP ${expectedBoundary[name]}) and changes nothing`,
+			env.meta.status === expectedBoundary[name] &&
+				JSON.stringify(afterRow) === JSON.stringify(snapAnchored) &&
+				JSON.stringify(afterVersion) === JSON.stringify(snapVersion),
+			`envelope ${env.meta.type}/${env.meta.status} (${env.meta.classification}); anchored status before/after: ${snapAnchored?.status}/${afterRow?.status}; version unchanged: ${JSON.stringify(afterVersion) === JSON.stringify(snapVersion)}`);
+	}
+	const activitiesAfterLoop = await countActivities();
+	const sinkAfterLoop = sinkAttempts();
+	record('V4', 'boundary rejections create no activity rows and attempt no notification',
+		activitiesAfterLoop === activitiesBefore && sinkAfterLoop.length === sinkBefore,
+		`activities ${activitiesBefore} -> ${activitiesAfterLoop}; mail attempts ${sinkBefore} -> ${sinkAfterLoop.length}`);
+
+	const legacyApproveRes = await action(client, `/project/${P}?/approve`, { deliverable_id: fx.legacyDeliverableId });
+	const legacyApproveEnv = await assessAction(legacyApproveRes, 'approve');
+	recordAction(legacyApproveEnv.meta);
+	const legacyAfterApprove = await one(`deliverables?id=eq.${fx.legacyDeliverableId}&select=status`);
+	record('V4', 'legacy approve succeeds for the client on the legacy row (HTTP 200)',
+		legacyApproveEnv.ok && legacyAfterApprove?.status === 'approved',
+		`envelope ${legacyApproveEnv.meta.type}/${legacyApproveEnv.meta.status} (${legacyApproveEnv.meta.classification}); status = ${legacyAfterApprove?.status}`);
+	const legacyUnapproveRes = await action(client, `/project/${P}?/unapprove`, { deliverable_id: fx.legacyDeliverableId });
+	const legacyUnapproveEnv = await assessAction(legacyUnapproveRes, 'unapprove');
+	recordAction(legacyUnapproveEnv.meta);
+	const legacyAfterUnapprove = await one(`deliverables?id=eq.${fx.legacyDeliverableId}&select=status`);
+	record('V4', 'legacy unapprove succeeds for the client on the legacy row (HTTP 200)',
+		legacyUnapproveEnv.ok && legacyAfterUnapprove?.status === 'pending_approval',
+		`envelope ${legacyUnapproveEnv.meta.type}/${legacyUnapproveEnv.meta.status} (${legacyUnapproveEnv.meta.classification}); status = ${legacyAfterUnapprove?.status}`);
+	const sinkBeforeRevision = sinkAttempts().length;
+	const legacyRevisionRes = await action(client, `/project/${P}?/requestRevision`, {
+		deliverable_id: fx.legacyDeliverableId,
+		notes: 'Please revise this.'
+	});
+	const legacyRevisionEnv = await assessAction(legacyRevisionRes, 'requestRevision');
+	recordAction(legacyRevisionEnv.meta);
+	const activitiesFinal = await countActivities();
+	const revisionAttempts = sinkAttempts().slice(sinkBeforeRevision);
+	record('V4', 'legacy requestRevision succeeds (HTTP 200), records activity, and attempts the studio notification',
+		legacyRevisionEnv.ok &&
+			activitiesFinal > activitiesAfterLoop &&
+			revisionAttempts.some((a) => JSON.stringify(a.to || '').includes(fx.studioEmail)),
+		`envelope ${legacyRevisionEnv.meta.type}/${legacyRevisionEnv.meta.status} (${legacyRevisionEnv.meta.classification}); activities ${activitiesAfterLoop} -> ${activitiesFinal}; sink attempts in window: ${revisionAttempts.length}, to studio: ${revisionAttempts.some((a) => JSON.stringify(a.to || '').includes(fx.studioEmail))}`);
+	}
+}
+
+function finish(exception = null) {
+	for (const r of completePlanned(results, PLANNED, 'not reached before finalization')) {
+		results.push(r);
+		console.log(`NOT RUN ${r.id} ${r.check} — not reached before finalization`);
+	}
+	const { payload, exitCode } = buildResults({ results, actionEvidence, exception });
 	mkdirSync('verify-artifacts', { recursive: true });
-	writeFileSync(OUT, JSON.stringify({ passed, total: results.length, results }, null, 2));
-	console.log(`\n${passed}/${results.length} assertions passed. Results: ${OUT}`);
-	process.exit(passed === results.length ? 0 : 1);
+	writeFileSync(OUT, JSON.stringify(payload, null, 2));
+	console.log(`\n${payload.passed}/${payload.total} assertions passed. Results: ${OUT}`);
+	process.exit(exitCode);
 }
