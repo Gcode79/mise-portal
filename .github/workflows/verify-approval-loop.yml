@@ -27,6 +27,15 @@
 # URLs are never recorded raw (safe fields only) and the
 # pattern gate fails publication on signed-URL/JWT/token-query
 # classes. Harness only; the candidate is unchanged.
+#
+# Verification attempt 8: V3 premise correction — fixture
+# file 2 is assigned to an unpaid milestone no invoice
+# references, so the general invoice's release (which covers
+# unassigned files only, migration 014/021) leaves it locked;
+# two V2 premise records observe both files' lock and
+# assignment state before and after payment (planned
+# assertions 27 -> 29; all original assertions unchanged).
+# Harness only; the candidate is unchanged.
 # Safety shape (established by reconnaissance, 2026-11-20):
 # - Triggers ONLY on pushes to the dedicated verification branch that
 #   change this workflow file itself — the exact branch plus the

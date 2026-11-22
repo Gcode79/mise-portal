@@ -12,6 +12,18 @@
 # project is linked or touched; no repository secrets exist in this
 # workflow.
 #
+# Outbound destinations (record, updated attempt 8): the runner
+# pulls the pinned stack images (public.ecr.aws/supabase/*,
+# including imgproxy since attempt 6) and npm packages; the app
+# under verification additionally makes one real outbound HTTPS
+# call of its own — the stripe-connect webhook route's defensive
+# payment-intent lookup to api.stripe.com with the run's
+# fabricated test key (observed in attempt 7's app.log:
+# authentication failure, caught by the route, flow proceeds
+# via the session path). No credential or behavior change is
+# attached to this note; it records the destination so the
+# run's egress is never a surprise.
+#
 # Evidence hygiene: raw logs are written ONLY under .verify-tmp/raw,
 # which is never uploaded. The one uploaded directory,
 # verify-artifacts/, receives exclusively sanitized copies of an

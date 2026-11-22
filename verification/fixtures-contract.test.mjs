@@ -72,3 +72,13 @@ test('the fixture invoice carries the connected account the webhook classifier r
 	const invoiceBlock = fixtures.slice(fixtures.indexOf("table: 'invoices'"), fixtures.indexOf("table: 'invoices'") + 800);
 	assert.match(invoiceBlock, /stripe_connected_account_id: CONNECT_ACCOUNT/);
 });
+
+test('the fixture milestone is unpaid, unreferenced by the invoice, and assigned to file 2 only', () => {
+	const milestoneBlock = fixtures.slice(fixtures.indexOf("table: 'project_milestones'"), fixtures.indexOf("table: 'project_milestones'") + 500);
+	assert.match(milestoneBlock, /id: ids\.milestoneId/);
+	assert.match(milestoneBlock, /status: 'pending'/);
+	assert.match(milestoneBlock, /amount_cents: AMOUNT_CENTS/);
+	// milestone insert precedes the project_files inserts (FK order)
+	assert.ok(fixtures.indexOf("table: 'project_milestones'") < fixtures.indexOf("table: 'project_files'"));
+	assert.match(fixtures, /filePayload\(ids\.fileId2, 'verify-image-two\.png', ids\.milestoneId\)/);
+});

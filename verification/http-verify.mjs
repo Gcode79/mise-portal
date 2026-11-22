@@ -91,7 +91,9 @@ const PLANNED = [
 	{ id: 'V1', check: 'approval does NOT release the file' },
 	{ id: 'V1', check: 'downloading the approved-but-still-locked file is refused' },
 	{ id: 'V2', check: 'a fresh pending review exists before release' },
+	{ id: 'V2', check: 'release premise holds before payment (both files locked; file 1 unassigned, file 2 on the unpaid milestone)' },
 	{ id: 'V2', check: 'locally signed TEST payment event releases the file through the real webhook path' },
+	{ id: 'V2', check: 'release scope after payment (file 1 released; the milestone file remains locked)' },
 	{ id: 'V2', check: 'approval-intent preview after release answers 409 with no Location header' },
 	{ id: 'V3', check: 'released file downloads with the exact original bytes' },
 	{ id: 'V3', check: 'still-locked file refuses the entitled client' },
@@ -460,6 +462,19 @@ async function vPhases() {
 	record('V2', 'a fresh pending review exists before release', resendEnv.ok && sendSucceeded(resendEnv.data) && !!version2,
 		`envelope ${resendEnv.meta.type}/${resendEnv.meta.status} (${resendEnv.meta.classification}); pending versions now: ${pendingCount(pending2)}`);
 
+	// Release premise, observed BEFORE payment: both files
+	// locked; file 1 unassigned (the general invoice's scope);
+	// file 2 assigned to the fixture milestone, which no
+	// invoice in this run pays or references. If this premise
+	// does not hold, the release-scope records below — and
+	// V3's still-locked refusal — have no meaning.
+	const file1Before = await one(`project_files?id=eq.${fx.fileId1}&select=released_at,milestone_id`);
+	const file2Before = await one(`project_files?id=eq.${fx.fileId2}&select=released_at,milestone_id`);
+	record('V2', 'release premise holds before payment (both files locked; file 1 unassigned, file 2 on the unpaid milestone)',
+		file1Before?.released_at === null && file1Before?.milestone_id === null &&
+		file2Before?.released_at === null && file2Before?.milestone_id === fx.milestoneId,
+		`file1 released_at=${file1Before?.released_at} milestone=${file1Before?.milestone_id}; file2 released_at=${file2Before?.released_at} milestone=${file2Before?.milestone_id} (expected ${fx.milestoneId})`);
+
 	const eventPayload = JSON.stringify({
 		id: 'evt_verify_local',
 		type: 'checkout.session.completed',
@@ -494,6 +509,17 @@ async function vPhases() {
 	record('V2', 'locally signed TEST payment event releases the file through the real webhook path',
 		invoiceAfter?.status === 'paid' && !!fileAfterPay?.released_at,
 		`webhook HTTP ${hookRes.status}; invoice status = ${invoiceAfter?.status}; released_at = ${fileAfterPay?.released_at}`);
+
+	// Release scope, observed AFTER payment: the general
+	// invoice released file 1; the milestone file's
+	// released_at must still be null (migration 014: a
+	// milestone-assigned file never releases via a general
+	// invoice). Nothing here resets or edits released_at —
+	// this is a read-back of what the payment did.
+	const file2AfterPay = await one(`project_files?id=eq.${fx.fileId2}&select=released_at`);
+	record('V2', 'release scope after payment (file 1 released; the milestone file remains locked)',
+		!!fileAfterPay?.released_at && file2AfterPay?.released_at === null,
+		`file1 released_at = ${fileAfterPay?.released_at}; file2 released_at = ${file2AfterPay?.released_at}`);
 
 	const raceRes = await req(client, `${APP}${approvalUrl}`, {});
 	const raceLoc = raceRes.headers.get('location');

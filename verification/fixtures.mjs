@@ -77,7 +77,7 @@ function studioExtras() {
 	return { role: 'agency', subscription_status: 'active', stripe_connect_account_id: CONNECT_ACCOUNT, stripe_connect_onboarded: true };
 }
 function buildPlan(ids) {
-	const filePayload = (fileId, label) => ({
+	const filePayload = (fileId, label, milestoneId = null) => ({
 		id: fileId,
 		project_id: ids.projectId,
 		file_path: `${ids.projectId}/${fileId}.png`,
@@ -85,7 +85,17 @@ function buildPlan(ids) {
 		content_type: 'image/png',
 		preview_kind: 'image',
 		is_vault: true,
-		released_at: null
+		released_at: null,
+		// Explicit assignment (migration 014): a milestone-
+		// assigned file NEVER releases via a general invoice —
+		// only that milestone's own paid invoice is the key.
+		// File 1 stays unassigned (the general invoice releases
+		// it); file 2 is assigned to the unpaid fixture
+		// milestone, so it must survive the general payment
+		// still locked (the attempt-7 V3 premise correction:
+		// attempt 7's unassigned file 2 was correctly released
+		// by the general invoice alongside file 1).
+		...(milestoneId ? { milestone_id: milestoneId } : {})
 	});
 	return {
 		inserts: [
@@ -103,8 +113,20 @@ function buildPlan(ids) {
 					project_name: 'Verification Project'
 				}
 			},
+			{
+				table: 'project_milestones',
+				payload: {
+					id: ids.milestoneId,
+					project_id: ids.projectId,
+					title: 'Verification Milestone (unpaid)',
+					status: 'pending',
+					amount_cents: AMOUNT_CENTS
+					// paid_at stays NULL and NO invoice references
+					// this milestone: it is never paid in the run.
+				}
+			},
 			{ table: 'project_files', payload: filePayload(ids.fileId1, 'verify-image-one.png') },
-			{ table: 'project_files', payload: filePayload(ids.fileId2, 'verify-image-two.png') },
+			{ table: 'project_files', payload: filePayload(ids.fileId2, 'verify-image-two.png', ids.milestoneId) },
 			{
 				table: 'deliverables',
 				payload: {
@@ -173,6 +195,7 @@ const placeholderIds = {
 	projectId: randomUUID(),
 	fileId1: randomUUID(),
 	fileId2: randomUUID(),
+	milestoneId: randomUUID(),
 	legacyId: randomUUID(),
 	invoiceId: randomUUID()
 };
@@ -314,6 +337,8 @@ await call('/storage/v1/bucket', {
 const png = makePng(1600, 1200);
 const imageSha256 = createHash('sha256').update(png).digest('hex');
 
+await insert('project_milestones', byTable('project_milestones')[0]);
+
 for (const payload of byTable('project_files')) {
 	const up = await fetch(`${SUPABASE_URL}/storage/v1/object/workspace_files/${payload.file_path}`, {
 		method: 'POST',
@@ -347,6 +372,7 @@ writeFileSync(
 			probeEmail,
 			fileId1: ids.fileId1,
 			fileId2: ids.fileId2,
+			milestoneId: ids.milestoneId,
 			legacyDeliverableId: legacy.id,
 			invoiceId: invoice.id,
 			amountCents: AMOUNT_CENTS,
