@@ -554,7 +554,7 @@
 	      "name": "Is Mise live?",
 	      "acceptedAnswer": {
 	        "@type": "Answer",
-	        "text": "Yes — studios are running client work through Mise today. Founding studios lock the 3% rate for life."
+	        "text": "Yes — studios are running client work through Mise today. Fees apply only when a client pays."
 	      }
 	    },
 	    {
@@ -901,7 +901,7 @@
 	<div class="wrap founding-band" use:reveal>
 		<div class="band-copy">
 			<p class="kicker">FOUNDING STUDIOS</p>
-			<h2>Lock <em><span>3%</span></em> for life.</h2>
+			<h2>Fees apply only when a client pays.</h2>
 			<p class="band-sub">Solo and Studio run at 3%. White-Label runs at 2%.</p>
 		</div>
 		<p class="band-sub">Portal live in a day — we set it up with you. · Direct line to the roadmap. · Founding badge in your studio settings.</p>
@@ -1011,7 +1011,7 @@
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-live'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-live'} onclick={() => (openQa = openQa === 'qa-live' ? null : 'qa-live')}>Is Mise live?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
-					{#if openQa === 'qa-live'}<div class="qa-a"><p>Yes — studios are running client work through Mise today. Founding studios lock the 3% rate for life.</p></div>{/if}
+					{#if openQa === 'qa-live'}<div class="qa-a"><p>Yes — studios are running client work through Mise today. Fees apply only when a client pays.</p></div>{/if}
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-cover'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-cover'} onclick={() => (openQa = openQa === 'qa-cover' ? null : 'qa-cover')}>What does the 3% cover?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
