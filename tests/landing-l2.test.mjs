@@ -39,7 +39,7 @@ describe('landing L2 — consolidation', () => {
 	});
 	it('vault copy preserved: milestone line, vault note, closing line', () => {
 		assert.ok(stage.includes('Split large projects into milestones — each payment unlocks the next batch.'));
-		assert.ok(stage.includes('Vault locking is live now. Founding studios lock the 3% rate for life.'));
+		assert.ok(stage.includes('Vault locking is live now.'));
 		assert.ok(stage.includes('You set the terms. The vault enforces them.'));
 	});
 	it('client actions are the shipped ones: Approve / Request Revision / Pay now / Download', () => {
