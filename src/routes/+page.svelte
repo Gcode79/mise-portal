@@ -883,7 +883,7 @@
 						{#if stageView === 'client' && invoicePaid}
 							<div class="action-bar"><button type="button" class="btn btn-pri btn-sm">Download finals</button><span class="bar-note">Released to you — download any time.</span></div>
 						{/if}
-						<p class="vault-note">Vault locking is live now. Founding studios lock the 3% rate for life.</p>
+						<p class="vault-note">Vault locking is live now.</p>
 					</div>
 					<video class="vault-image" muted loop playsinline autoplay preload="metadata" poster="/images/mise-vault-paid-first.webp" aria-label="Vault door opening in a loop — paid first, released after" data-vault-video>
 						<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
