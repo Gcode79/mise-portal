@@ -49,6 +49,9 @@
 	// PR-E: creation forms live behind their actions, never as the
 	// window's face; one agreement document open at a time.
 	let showCreateForm = $state(false);
+	// Vault release confirmation is IN-PAGE state, never a native dialog:
+	// a suppressed confirm() silently cancels the release (ENG-11, 2026-11-30).
+	let releaseConfirmId = $state(null);
 	let showIntakeForm = $state(false);
 	let openContractId = $state(null);
 	// Q2-1/Q2-2/Q2-3 (cycle 3): the Invoices forms, the milestone editor,
@@ -1328,6 +1331,7 @@
 			{/if}
 			{#if fvUploadError}<p class="form-error" role="alert">{fvUploadError}</p>{/if}
 			{#if form?.uploadFailed && form?.error}<p class="form-error" role="alert">{form.error}</p>{/if}
+			{#if form?.releaseFailed && form?.error}<p class="form-error" role="alert">{form.error}</p>{/if}
 			{#if driveOpen}
 				<div class="fv-drive-panel">
 					{#if drivePicking && driveItems.length === 0}
@@ -1486,9 +1490,15 @@
 						{#if data.canIssueInvoice || data.canManageProject}
 							<span class="fv-row-actions">
 								{#if data.canIssueInvoice && !f.released_at}
-									<form method="POST" action="?/releaseFile" onsubmit={(e) => { if (!confirm(`Release "${f.file_name}" to the client? This is permanent — the client can download it immediately.`)) e.preventDefault(); }}>
+									<form method="POST" action="?/releaseFile">
 										<input type="hidden" name="file_id" value={f.id} />
-										<button type="submit" class="btn-dark btn-sm">Mark paid &amp; release</button>
+										{#if releaseConfirmId === f.id}
+											<span class="release-confirm-note">Release {f.file_name}? Permanent — the client can download it immediately.</span>
+											<button type="submit" class="btn-dark btn-sm">Confirm release</button>
+											<button type="button" class="btn-ghost btn-sm" onclick={() => (releaseConfirmId = null)}>Cancel</button>
+										{:else}
+											<button type="submit" class="btn-dark btn-sm" onclick={(e) => { e.preventDefault(); releaseConfirmId = f.id; }}>Mark paid &amp; release</button>
+										{/if}
 									</form>
 								{/if}
 								{#if data.canManageProject}
