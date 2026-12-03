@@ -147,13 +147,13 @@ export const POST = async ({ request }) => {
 				const invoice = event.data.object;
 				const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
 				if (customerId) {
-					// ATOMIC: set status AND grace timestamp in one update.
-					// The old code did two separate updates: flip status, then
-					// stamp the timestamp. If customer.subscription.updated
-					// arrived first and set past_due, this handler's .neq()
-					// guard skipped the flip AND the timestamp — leaving the
-					// grace period undated and access permitted indefinitely.
-					// One update closes the race regardless of event order.
+					// Set status AND grace timestamp in one update when this
+					// event is the one that flips the account. The .neq()
+					// guard cannot distinguish "already past_due with a
+					// running clock" from "already past_due with NO clock"
+					// (customer.subscription.updated arrived first) — the
+					// clock-initialization update below closes that second
+					// case without ever resetting an existing timestamp.
 					const { data: flipped, error } = await admin
 						.from('users')
 						.update({
@@ -162,24 +162,70 @@ export const POST = async ({ request }) => {
 						})
 						.eq('stripe_customer_id', customerId)
 						.neq('subscription_status', 'past_due')
-						.select('id, email, studio_name, plan');
+						.select('id, email, studio_name, plan, subscription_past_due_since');
 					if (error) {
 						// Fail the webhook so Stripe retries. Returning 200
 						// here would leave the subscription out of sync with
 						// no recovery path.
 						throw new Error(`past_due update failed: ${error.message}`);
 					}
-					if (flipped && flipped.length > 0) {
-						// The grace clock just started — the owner must hear
-						// about it now, not discover a locked account later.
-						// The row count is the send-once gate: a redelivered
-						// event re-runs harmlessly and never re-sends.
-						const owner = flipped[0];
-						await notifyStudioPaymentFailed({
-							email: owner.email,
-							studioName: owner.studio_name,
-							plan: owner.plan
-						});
+					// ORDER-INDEPENDENCE (ENG-12): if
+					// customer.subscription.updated arrived first, the flip
+					// above matched no rows and the grace clock was never
+					// stamped — leaving the grace period undated and
+					// access permitted indefinitely. Initialize a MISSING
+					// timestamp without ever resetting an existing one:
+					// the IS NULL guard is the no-reset guarantee, and on
+					// redelivery both updates are no-ops.
+					const { data: initialized, error: initError } = await admin
+						.from('users')
+						.update({
+							subscription_past_due_since: new Date(event.created * 1000).toISOString()
+						})
+						.eq('stripe_customer_id', customerId)
+						.eq('subscription_status', 'past_due')
+						.is('subscription_past_due_since', null)
+						.select('id, email, studio_name, plan, subscription_past_due_since');
+					if (initError) {
+						throw new Error(`past_due clock init failed: ${initError.message}`);
+					}
+					// The episode notification fires exactly once per
+					// past_due episode, whichever event order started it:
+					// the flip row, the initialized row, or — when
+					// subscription.updated stamped the clock first (it
+					// never notifies) — the existing row, with the
+					// per-episode claim as the send-once gate. A new
+					// episode stamps a new timestamp, hence a new claim
+					// key, and notifies again. Fail-soft like the other
+					// cosmetic sends: the money path above keeps its own
+					// fail-hard semantics.
+					try {
+						let noticeRow = (flipped && flipped[0]) || (initialized && initialized[0]) || null;
+						if (!noticeRow) {
+							const { data: existing } = await admin
+								.from('users')
+								.select('id, email, studio_name, plan, subscription_status, subscription_past_due_since')
+								.eq('stripe_customer_id', customerId)
+								.maybeSingle();
+							if (existing && existing.subscription_status === 'past_due' && existing.subscription_past_due_since) {
+								noticeRow = existing;
+							}
+						}
+						if (noticeRow) {
+							const claimed = await claimStripeEvent(admin, {
+								id: `pastdue-notice:${customerId}:${noticeRow.subscription_past_due_since}`,
+								type: 'studio_payment_failed_notice'
+							});
+							if (claimed) {
+								await notifyStudioPaymentFailed({
+									email: noticeRow.email,
+									studioName: noticeRow.studio_name,
+									plan: noticeRow.plan
+								});
+							}
+						}
+					} catch (noticeErr) {
+						console.error('payment_failed notice failed (non-fatal)', noticeErr);
 					}
 					// W2-2 ledger: record the failure WITH its detail
 					// (amount due, attempt count, next attempt, decline
@@ -408,6 +454,26 @@ export const POST = async ({ request }) => {
 					const { error } = await admin.from('users').update(updates).eq('stripe_customer_id', customerId);
 					if (error) {
 						throw new Error(`subscription sync failed: ${error.message}`);
+					}
+
+					// ORDER-INDEPENDENCE (ENG-12): entering (or already
+					// sitting in) past_due with no grace clock gets one
+					// initialized from this event. Whichever of this
+					// handler and invoice.payment_failed arrives second
+					// finds the clock set and leaves it alone — the
+					// IS NULL guard never resets an existing timestamp.
+					if (subscription.status === 'past_due') {
+						const { error: initError } = await admin
+							.from('users')
+							.update({
+								subscription_past_due_since: new Date(event.created * 1000).toISOString()
+							})
+							.eq('stripe_customer_id', customerId)
+							.eq('subscription_status', 'past_due')
+							.is('subscription_past_due_since', null);
+						if (initError) {
+							throw new Error(`past_due clock init failed: ${initError.message}`);
+						}
 					}
 
 					// The scheduled change has landed (the active price now
