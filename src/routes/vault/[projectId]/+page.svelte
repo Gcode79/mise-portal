@@ -5,6 +5,8 @@
 	let { data, form } = $props();
 
 	let uploading = $state(false);
+	// In-page release confirmation — never a native dialog (ENG-11, 2026-11-30).
+	let releaseConfirmId = $state(null);
 	let progress = $state(0);
 	/** @type {HTMLInputElement | null} */
 	let fileInput = $state(null);
@@ -339,13 +341,15 @@
 						{#if data.canManage && !f.released_at}
 							<!-- Releasing is permanent — the client can download
 							     immediately — so it always asks first. -->
-							<form
-								method="POST"
-								action="?/release"
-								onsubmit={(e) => { if (!confirm(`Release "${f.file_name}" to the client? This is permanent — the client can download it immediately.`)) e.preventDefault(); }}
-							>
+							<form method="POST" action="?/release">
 								<input type="hidden" name="file_id" value={f.id} />
-								<button class="btn pri tiny" type="submit">Mark paid &amp; release</button>
+								{#if releaseConfirmId === f.id}
+									<span class="release-confirm-note">Release {f.file_name}? Permanent — the client can download it immediately.</span>
+									<button class="btn pri tiny" type="submit">Confirm release</button>
+									<button class="btn tiny" type="button" onclick={() => (releaseConfirmId = null)}>Cancel</button>
+								{:else}
+									<button class="btn pri tiny" type="submit" onclick={(e) => { e.preventDefault(); releaseConfirmId = f.id; }}>Mark paid &amp; release</button>
+								{/if}
 							</form>
 						{/if}
 					</span>

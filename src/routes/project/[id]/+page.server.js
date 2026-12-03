@@ -2349,17 +2349,17 @@ export const actions = {
 	// activity trail, and client email live there, shared with the
 	// payment webhook so the triggers can never drift apart.
 	releaseFile: async ({ request, params, cookies, locals }) => {
-		if (!locals.user) return fail(401, { error: 'Not signed in.' });
+		if (!locals.user) return fail(401, { releaseFailed: true, error: 'Not signed in.' });
 		const supabase = getSupabase(cookies);
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
-		if (!project) return fail(404, { error: 'Project not found.' });
+		if (!project) return fail(404, { releaseFailed: true, error: 'Project not found.' });
 		const access = await canAccessProject(supabase, locals.user, project);
-		if (!access.allowed || !canManageVault(access)) return fail(403, { error: 'Only the owning studio can manage the vault.' });
+		if (!access.allowed || !canManageVault(access)) return fail(403, { releaseFailed: true, error: 'Only the owning studio can manage the vault.' });
 
 		const formData = await request.formData();
 		const fileId = formData.get('file_id');
 		if (!fileId || typeof fileId !== 'string') {
-			return fail(400, { error: 'Missing file id.' });
+			return fail(400, { releaseFailed: true, error: 'Missing file id.' });
 		}
 
 		try {
@@ -2368,15 +2368,15 @@ export const actions = {
 				fileId,
 				releasedBy: locals.user.id
 			});
-			if (!released) return fail(400, { error: 'That file is already released.' });
+			if (!released) return fail(400, { releaseFailed: true, error: 'That file is already released.' });
 			return { success: true, releasedId: fileId, fileName };
 		} catch (err) {
 			const message = err instanceof Error ? err.message : 'Could not release that file.';
 			console.error('vault release failed:', message);
 			if (message === 'File not found in this vault.') {
-				return fail(404, { error: message });
+				return fail(404, { releaseFailed: true, error: message });
 			}
-			return fail(500, { error: 'Could not release that file.' });
+			return fail(500, { releaseFailed: true, error: 'Could not release that file.' });
 		}
 	}
 };
