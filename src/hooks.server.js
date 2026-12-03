@@ -146,6 +146,12 @@ export async function handle({ event, resolve }) {
 				}
 			} catch (e) {
 				console.error('support-view mutation block failed:', e);
+				// A02: fail CLOSED. This block exists to refuse mutations
+				// during a live support session; when its own checks
+				// cannot run, a non-GET project-keyed request is refused
+				// rather than waved through on a logged error. The
+				// healthy path above is unchanged.
+				return new Response(SUPPORT_VIEW_BLOCK_REASON, { status: 403 });
 			}
 		}
 	}
