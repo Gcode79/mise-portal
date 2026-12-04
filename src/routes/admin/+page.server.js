@@ -1,6 +1,6 @@
 import { resolveBrandColor } from '$lib/brandColor.js';
 import { fail, redirect } from '@sveltejs/kit';
-import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
+import { resolveUserRole, requireResolvedRoles, ROLE_ADMIN } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { softDeleteUser, restoreUser, purgeUser } from '$lib/accountDeletion.js';
 import { PLANS } from '$lib/pricing.js';
@@ -11,8 +11,8 @@ import { logAdminAction } from '$lib/adminAudit.js';
 import { previewImageCapForPlan, previewImageLabel, PLAN_VAULT_BYTES, formatBytes } from '$lib/vault.js';
 
 export const load = async ({ locals }) => {
-    const role = await getUserRole(locals.supabase, locals.user);
-    requireRoles(role, [ROLE_ADMIN]);
+    const role = await resolveUserRole(locals.supabase, locals.user);
+    requireResolvedRoles(role, [ROLE_ADMIN]);
 
     // Money overview: every subscriber, their active clients, and what's
     // pending — so the platform's revenue is visible in one place.
@@ -216,8 +216,8 @@ export const load = async ({ locals }) => {
 export const actions = {
     create: async ({ request, locals }) => {
         try {
-            const role = await getUserRole(locals.supabase, locals.user);
-            requireRoles(role, [ROLE_ADMIN]);
+            const role = await resolveUserRole(locals.supabase, locals.user);
+            requireResolvedRoles(role, [ROLE_ADMIN]);
 
             const formData = await request.formData();
             const projectName = formData.get('project_name');
@@ -278,8 +278,8 @@ export const actions = {
     // button press — never automatic. Idempotent: re-running fixes nothing twice.
     reconcile: async ({ locals }) => {
         try {
-            const role = await getUserRole(locals.supabase, locals.user);
-            requireRoles(role, [ROLE_ADMIN]);
+            const role = await resolveUserRole(locals.supabase, locals.user);
+            requireResolvedRoles(role, [ROLE_ADMIN]);
 
             const admin = getAdminClient();
             const { data, error } = await admin.rpc('reconcile_paid_unreleased', { p_dry_run: false });
@@ -307,8 +307,8 @@ export const actions = {
     // project; a studio with no projects starts the session anyway
     // (it renders when a project exists) and returns here.
     enterSupport: async ({ request, locals }) => {
-        const role = await getUserRole(locals.supabase, locals.user);
-        requireRoles(role, [ROLE_ADMIN]);
+        const role = await resolveUserRole(locals.supabase, locals.user);
+        requireResolvedRoles(role, [ROLE_ADMIN]);
         const formData = await request.formData();
         const studioId = formData.get('studio_id')?.toString().trim();
         if (!studioId) return fail(400, { error: 'Missing studio.', support: true });
@@ -330,8 +330,8 @@ export const actions = {
     },
 
     exitSupport: async ({ request, locals }) => {
-        const role = await getUserRole(locals.supabase, locals.user);
-        requireRoles(role, [ROLE_ADMIN]);
+        const role = await resolveUserRole(locals.supabase, locals.user);
+        requireResolvedRoles(role, [ROLE_ADMIN]);
         const formData = await request.formData();
         const studioId = formData.get('studio_id')?.toString().trim();
         if (!studioId) return fail(400, { error: 'Missing studio.' });
@@ -344,8 +344,8 @@ export const actions = {
     // so money records remain available. A true hard purge is refused while
     // any invoices or retainers reference the user.
     adminSoftDelete: async ({ request, locals }) => {
-        const role = await getUserRole(locals.supabase, locals.user);
-        requireRoles(role, [ROLE_ADMIN]);
+        const role = await resolveUserRole(locals.supabase, locals.user);
+        requireResolvedRoles(role, [ROLE_ADMIN]);
         const userId = (await request.formData()).get('user_id')?.toString().trim();
         if (!userId) return fail(400, { error: 'Missing user.' });
         if (userId === locals.user?.id) {
@@ -363,8 +363,8 @@ export const actions = {
     },
 
     adminRestore: async ({ request, locals }) => {
-        const role = await getUserRole(locals.supabase, locals.user);
-        requireRoles(role, [ROLE_ADMIN]);
+        const role = await resolveUserRole(locals.supabase, locals.user);
+        requireResolvedRoles(role, [ROLE_ADMIN]);
         const userId = (await request.formData()).get('user_id')?.toString().trim();
         if (!userId) return fail(400, { error: 'Missing user.' });
         try {
@@ -379,8 +379,8 @@ export const actions = {
     },
 
     adminPurge: async ({ request, locals }) => {
-        const role = await getUserRole(locals.supabase, locals.user);
-        requireRoles(role, [ROLE_ADMIN]);
+        const role = await resolveUserRole(locals.supabase, locals.user);
+        requireResolvedRoles(role, [ROLE_ADMIN]);
         const userId = (await request.formData()).get('user_id')?.toString().trim();
         if (!userId) return fail(400, { error: 'Missing user.' });
         if (userId === locals.user?.id) {
