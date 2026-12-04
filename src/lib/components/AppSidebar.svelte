@@ -46,13 +46,58 @@
 	   mock-up's one behavior addition); G1 close set — scrim, Esc, and
 	   any destination tap. Desktop never sees the trigger or scrim. */
 	let drawerOpen = $state(false);
+	/* Modal behavior set (2026-11-03, audit F1 — newly identified
+	   requirements, implemented as ONE behavior): focus entry,
+	   containment, restoration, closed-state inertness, scroll lock.
+	   Desktop is untouched: inertness arms only under the 900px
+	   breakpoint (mobileMq), where the closed drawer is off-canvas. */
+	let burgerEl = $state(/** @type {HTMLButtonElement | null} */ (null));
+	let asideEl = $state(/** @type {HTMLElement | null} */ (null));
+	let mobileMq = $state(false);
+	/** @returns {HTMLElement[]} */
+	function drawerFocusables() {
+		if (!asideEl) return [];
+		return [...asideEl.querySelectorAll('a[href], button:not([disabled]), input:not([disabled])')]
+			.map((el) => /** @type {HTMLElement} */ (el))
+			.filter((el) => el.offsetParent !== null || el === document.activeElement);
+	}
 	function closeDrawer() {
+		if (!drawerOpen) return;
 		drawerOpen = false;
+		burgerEl?.focus();
 	}
 	/** @param {KeyboardEvent} e */
 	function onWinKey(e) {
 		if (e.key === 'Escape') closeDrawer();
+		if (e.key !== 'Tab' || !drawerOpen || !mobileMq) return;
+		const items = drawerFocusables();
+		if (items.length === 0) {
+			e.preventDefault();
+			return;
+		}
+		const first = items[0];
+		const last = items[items.length - 1];
+		const active = document.activeElement;
+		if (e.shiftKey && (active === first || !asideEl?.contains(active))) {
+			e.preventDefault();
+			last.focus();
+		} else if (!e.shiftKey && (active === last || !asideEl?.contains(active))) {
+			e.preventDefault();
+			first.focus();
+		}
 	}
+	$effect(() => {
+		if (!drawerOpen || !mobileMq) return;
+		// Focus entry + scroll lock while the drawer is open (phone
+		// width only — the modal lifecycle is breakpoint-aware: leaving
+		// phone width runs this effect's cleanup, restoring scroll).
+		drawerFocusables()[0]?.focus();
+		const prevOverflow = document.body.style.overflow;
+		document.body.style.overflow = 'hidden';
+		return () => {
+			document.body.style.overflow = prevOverflow;
+		};
+	});
 
 	// The sidebar is fixed; the page shifts right to meet it. Managed here so
 	// any surface that renders the shell gets the offset for free, and it is
@@ -61,6 +106,12 @@
 	$effect(() => {
 		const mq = window.matchMedia('(max-width: 900px)');
 		const apply = () => {
+			mobileMq = mq.matches;
+			// Breakpoint exit: an open drawer at phone width becomes the
+			// desktop sidebar — reset the mobile-open state directly
+			// (never via closeDrawer: the trigger is hidden here, and
+			// focus must not be restored to it).
+			if (!mq.matches && drawerOpen) drawerOpen = false;
 			document.body.style.paddingLeft = mq.matches ? '' : '240px';
 		};
 		apply();
@@ -117,11 +168,11 @@
 </script>
 
 <svelte:window onkeydown={onWinKey} />
-<button type="button" class="sb-burger" aria-label="Open menu" aria-expanded={drawerOpen} onclick={() => (drawerOpen = true)}>☰</button>
+<button type="button" class="sb-burger" bind:this={burgerEl} aria-label="Open menu" aria-expanded={drawerOpen} onclick={() => (drawerOpen = true)}>☰</button>
 {#if drawerOpen}
 	<button type="button" class="sb-scrim" aria-label="Close menu" onclick={closeDrawer}></button>
 {/if}
-<aside class="app-sidebar" class:drawer-open={drawerOpen} aria-label="Studio">
+<aside class="app-sidebar" bind:this={asideEl} inert={!drawerOpen && mobileMq} class:drawer-open={drawerOpen} aria-label="Studio">
 	<div class="sb-logo">
 		{#if logoUrl}
 			<img class="sb-logo-img" src={logoUrl} alt="" />
