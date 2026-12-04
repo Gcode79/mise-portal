@@ -10,6 +10,11 @@ import { TRIAL_INTENT_COOKIE, TRIAL_PLAN } from '$lib/noCardTrial.js';
 import { normalizeRefCode, findAffiliateByCode, REF_COOKIE_NAME } from '$lib/affiliates.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 
+// Preventive containment of the paid signup action (owner Executive Ruling
+// 2026-12-03 21:30 HST). While true, the signup action refuses before any
+// Stripe object is created. See the gate inside actions.signup.
+const PAID_SIGNUP_CONTAINED = true;
+
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ url, cookies }) => {
 	const raw = url.searchParams.get('plan') ?? '';
@@ -76,6 +81,22 @@ export const actions = {
 		const formData = await request.formData();
 		const email = (formData.get('email') || '').toString().trim().toLowerCase();
 		const planKey = (formData.get('plan') || '').toString();
+
+		// PREVENTIVE CONTAINMENT (owner Executive Ruling 2026-12-03 21:30 HST):
+		// paid signup is closed until the payment-to-entitlement grant path is
+		// remediated. This gate fires before any Stripe object exists — no
+		// customer, no checkout session, no charge is possible through this
+		// action while it stands. Lifting containment is removing this check,
+		// through the same release gates that installed it. The manual
+		// disposition process remains the contingency for edge cases.
+		if (PAID_SIGNUP_CONTAINED) {
+			return fail(503, {
+				email,
+				plan: planKey,
+				error:
+					'Paid signups are paused while we complete a billing upgrade. Nothing was charged. Join the waitlist at hello@miseportal.com and we will reach out the moment signups reopen.'
+			});
+		}
 
 		if (!email) {
 			return fail(400, { email, plan: planKey, error: 'Email is required.' });
