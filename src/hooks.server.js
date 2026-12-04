@@ -4,6 +4,10 @@ import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { resolveTenantByHost } from '$lib/studioDomains.js';
 import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
+import { handleServerError } from '$lib/errorCapture.js';
+
+/** @type {import('@sveltejs/kit').HandleServerError} */
+export const handleError = handleServerError;
 
 /** @type {import('@sveltejs/kit').Handle} */
 export async function handle({ event, resolve }) {
