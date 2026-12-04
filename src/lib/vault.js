@@ -141,11 +141,11 @@ export function formatBytes(bytes) {
  * client           -> only when their email matches project.client_email
  * anything else    -> denied
  *
- * @returns {Promise<{allowed: boolean, role: string|null, reason: string, supportView?: boolean, supportGate?: { agencyId: string, studioName: string, toggleOn: boolean }, supportSession?: { id: string, expiresAt: string }, studioName?: string}>}
+ * @returns {Promise<{allowed: boolean, role: string|null, reason: string, supportView?: boolean, supportGate?: { agencyId: string, studioName: string, toggleOn: boolean }, supportSession?: { id: string, expiresAt: string }, studioName?: string, unresolved?: boolean}>}
  */
 /**
  * @param {any} supabase @param {any} user @param {any} project
- * @returns {Promise<{allowed: boolean, role: string|null, reason: string, supportView?: boolean, supportGate?: { agencyId: string, studioName: string, toggleOn: boolean }, supportSession?: { id: string, expiresAt: string }, studioName?: string}>}
+ * @returns {Promise<{allowed: boolean, role: string|null, reason: string, supportView?: boolean, supportGate?: { agencyId: string, studioName: string, toggleOn: boolean }, supportSession?: { id: string, expiresAt: string }, studioName?: string, unresolved?: boolean}>}
  */
 export async function canAccessProject(supabase, user, project, adminOverride = null) {
 	if (!user) return { allowed: false, role: null, reason: 'Not signed in.' };
