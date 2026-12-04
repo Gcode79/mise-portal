@@ -5,6 +5,8 @@
 // authenticated, exactly like pending_agency_grants.
 import { json } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { sendEmail } from '$lib/email.js';
+import { serverEnv } from '$lib/serverEnv.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MAX_NAME = 120;
@@ -26,6 +28,13 @@ export const POST = async ({ request }) => {
 		return bad('Invalid request body.');
 	}
 
+	// Honeypot: the landing form renders a hidden 'website' field no person
+	// fills. A filled value means a bot — answer exactly like a success and
+	// persist nothing, so the form's user-facing behavior never changes.
+	if (typeof payload.website === 'string' && payload.website.trim() !== '') {
+		return json({ ok: true });
+	}
+
 	const name = typeof payload.name === 'string' ? payload.name.trim() : '';
 	const email = typeof payload.email === 'string' ? payload.email.trim() : '';
 	const challenge = typeof payload.challenge === 'string' && CHALLENGES.has(payload.challenge)
@@ -41,6 +50,35 @@ export const POST = async ({ request }) => {
 
 	try {
 		const admin = getAdminClient();
+
+		// Duplicate suppression + rate posture, read from the capture table
+		// itself (the codebase has no rate-limit store; this anonymous insert
+		// path is service-role only, so the check rides the same client). The
+		// dedupe key is (email, challenge) — the table's capture context; the
+		// rate window is per-email. Both suppressions answer like a success
+		// and persist nothing. A failed CHECK never loses a real lead: it
+		// logs and falls through to the insert.
+		const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+		const hourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
+		const { data: recent, error: recentError } = await admin
+			.from('founding_interest')
+			.select('challenge, created_at')
+			.ilike('email', email.replace(/([%_\\])/g, '\\$1'))
+			.gte('created_at', dayAgo);
+		if (recentError) {
+			console.error('founding-interest suppression check failed:', recentError.message);
+		} else if (Array.isArray(recent)) {
+			const inLastHour = recent.filter((r) => r.created_at >= hourAgo).length;
+			if (inLastHour >= 5) {
+				console.log('founding-interest: rate suppression (no values logged)');
+				return json({ ok: true });
+			}
+			if (recent.some((r) => (r.challenge ?? null) === challenge)) {
+				console.log('founding-interest: duplicate suppression (no values logged)');
+				return json({ ok: true });
+			}
+		}
+
 		const { error } = await admin.from('founding_interest').insert({ name, email, challenge });
 		if (error) {
 			// Not logged with values — this table holds names and email addresses.
@@ -50,6 +88,25 @@ export const POST = async ({ request }) => {
 	} catch (e) {
 		console.error('founding-interest handler error:', /** @type {any} */ (e)?.message);
 		return json({ error: 'Could not save that. Please try again.' }, { status: 500 });
+	}
+
+	// Owner notification through the app's own sendEmail path. Best-effort
+	// by the callers' convention: sendEmail throws on failure, the capture
+	// is already saved, so a failed notification logs and never fails the
+	// submission. reply_to is the lead's own address (deliberate, per the
+	// codebase's reply_to convention) so the owner can answer directly.
+	try {
+		const { env } = serverEnv();
+		const notifyTo = env.FOUNDING_NOTIFY_EMAIL || 'hello@miseportal.com';
+		await sendEmail(
+			notifyTo,
+			`New founding interest: ${name}`,
+			`A new founding-interest capture landed on the Mise landing page.\n\nName: ${name}\nEmail: ${email}\nBiggest headache: ${challenge ?? '(not answered)'}\n\nReply to this email to reach them directly.`,
+			'Mise Portal',
+			email
+		);
+	} catch (e) {
+		console.error('founding-interest notify failed:', /** @type {any} */ (e)?.message);
 	}
 
 	return json({ ok: true });

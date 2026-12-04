@@ -12,6 +12,7 @@
 	let name = $state('');
 	let email = $state('');
 	let challenge = $state('');
+	let hpWebsite = $state(''); // honeypot — never rendered visibly; bots fill it, people never see it
 	let submitting = $state(false);
 	let sent = $state(false);
 	let error = $state('');
@@ -326,7 +327,7 @@
 			const res = await fetch('/api/founding-interest', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ name: name.trim(), email: email.trim(), challenge: challenge || null })
+				body: JSON.stringify({ name: name.trim(), email: email.trim(), challenge: challenge || null, website: hpWebsite })
 			});
 			if (!res.ok) {
 				error = 'Something went wrong. Please try again.';
@@ -1059,6 +1060,7 @@
 					<input id="founding-name" name="name" type="text" placeholder="Your name" autocomplete="name" bind:value={name} />
 					<label class="sr-only" for="founding-email">Email</label>
 					<input id="founding-email" name="email" type="email" placeholder="you@studio.com" autocomplete="email" bind:value={email} />
+					<input type="text" name="website" bind:value={hpWebsite} autocomplete="off" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;opacity:0" />
 					<button class="btn btn-pri" type="submit" disabled={submitting}>
 						{submitting ? 'Sending…' : 'Send it'}
 					</button>
@@ -1259,6 +1261,7 @@
 							<input id="fw-email" name="email" type="email" placeholder="you@studio.com" autocomplete="email" bind:value={email} />
 						</div>
 						{#if error}<p class="card-error" role="alert">{error}</p>{/if}
+						<input type="text" name="website" bind:value={hpWebsite} autocomplete="off" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;opacity:0" />
 						<button type="submit" class="card-cta" disabled={submitting}>{submitting ? 'Sending…' : 'Send it'}</button>
 					</form>
 				{/if}
