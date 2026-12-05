@@ -17,7 +17,7 @@
 	import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 	import { formatAllowance } from '$lib/fileIntake.js';
 	import ActivityRail from '$lib/components/ActivityRail.svelte';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
 	const brand = $derived(data.branding ?? { studioName: null, brandColor: DEFAULT_BRAND_COLOR, logoUrl: null, whiteLabel: false });
 	// Contrast-safe text for brand-colored surfaces (the studio can pick any
@@ -42,7 +42,9 @@
 		if (!activeBtn) return;
 		const navRect = tabsNav.getBoundingClientRect();
 		const btnRect = activeBtn.getBoundingClientRect();
-		tabIndicator.style.left = `${btnRect.left - navRect.left}px`;
+		// Feeling Standard (PR-2): the marker slides on transform only,
+		// on the signature curve; width snaps (it is set, never animated).
+		tabIndicator.style.transform = `translateX(${btnRect.left - navRect.left}px)`;
 		tabIndicator.style.width = `${btnRect.width}px`;
 	});
 	let showRevisionForm = $state(false);
@@ -67,6 +69,7 @@
 
 	// ── P2/AC-5: vault upload + Drive import, homed from /vault/[projectId].
 	let fvUploading = $state(false);
+	let fvDragging = $state(false);
 	let fvProgress = $state(0);
 	/** @type {HTMLInputElement | null} */
 	let fvFileInput = $state(null);
@@ -194,7 +197,20 @@
 	async function fvOnPick(e) {
 		const input = /** @type {HTMLInputElement} */ (e.target);
 		const file = input.files?.[0];
-		if (!file) return;
+		if (file) await fvHandleFile(file);
+	}
+
+	/** @param {DragEvent} e */
+	async function fvOnDrop(e) {
+		e.preventDefault();
+		fvDragging = false;
+		if (fvUploading) return;
+		const file = e.dataTransfer?.files?.[0];
+		if (file) await fvHandleFile(file);
+	}
+
+	/** @param {File} file */
+	async function fvHandleFile(file) {
 		fvUploading = true;
 		fvProgress = 0;
 		fvUploadError = '';
@@ -527,6 +543,46 @@
 			await navigator.clipboard.writeText(p1InviteUrl);
 			p1Copied = true;
 		} catch { /* clipboard unavailable — the field is selectable */ }
+	}
+
+	// Feeling Standard (PR-2): the Share LINK CARD — this surface's two
+	// links in place, under the two-link rule (the project link is for
+	// client file drops; the invite link is for collaborator joins —
+	// never interchanged). G1 closes: scrim, Esc, close control; focus
+	// returns to the trigger. The invite row reuses the invites card's
+	// own state, so a link created here is the same one shown there.
+	let shareOpen = $state(false);
+	/** @type {HTMLElement | null} */
+	let shareTrigger = $state(null);
+	/** @type {HTMLButtonElement | null} */
+	let shareCloseBtn = $state(null);
+	let shareCopied = $state(false);
+	let shareClientUrl = $state('');
+	$effect(() => {
+		if (data.project?.id) shareClientUrl = `${window.location.origin}/project/${data.project.id}`;
+	});
+	/** @param {HTMLElement} el */
+	async function openShare(el) {
+		shareTrigger = el;
+		shareCopied = false;
+		shareOpen = true;
+		await tick();
+		shareCloseBtn?.focus();
+	}
+	function closeShare() {
+		shareOpen = false;
+		shareTrigger?.focus();
+	}
+	async function copyClientLink() {
+		try {
+			await navigator.clipboard.writeText(shareClientUrl);
+			shareCopied = true;
+			setTimeout(() => (shareCopied = false), 2000);
+		} catch { /* clipboard unavailable — the field is selectable */ }
+	}
+	/** @param {KeyboardEvent} e */
+	function shareKeydown(e) {
+		if (shareOpen && e.key === 'Escape') closeShare();
 	}
 
 	/** @param {string} inviteId */
@@ -892,6 +948,7 @@
 <svelte:window
 	onkeydown={(e) => {
 		if (e.key === 'Escape') previewOpen = false;
+		shareKeydown(e);
 	}}
 />
 
@@ -973,6 +1030,9 @@
 					</h1>
 					<p class="project-sub">Everything for your project, in one place.</p>
 				</div>
+				{#if data.project}
+					<button type="button" class="btn-ghost btn-sm" onclick={(e) => openShare(e.currentTarget)}>Share project</button>
+				{/if}
 				{#if data.project?.booking_url}
 					<a
 						href={data.project.booking_url}
@@ -1049,6 +1109,37 @@
 				<button type="button" class="mirror-panel-x" bind:this={panelCloseBtn} onclick={closeMirrorPanel} aria-label="Close panel">✕</button>
 			</header>
 			<div class="mirror-panel-body" bind:this={panelBodyEl}></div>
+		</div>
+	{/if}
+
+	{#if shareOpen}
+		<div class="sh-scrim" role="presentation" onclick={closeShare}></div>
+		<div class="sh-card" role="dialog" aria-modal="true" aria-label="Share this project">
+			<div class="sh-head">
+				<h2>Share this project</h2>
+				<button type="button" class="sh-x" bind:this={shareCloseBtn} onclick={closeShare} aria-label="Close share card">✕</button>
+			</div>
+			<div class="sh-row">
+				<p class="sh-label">Client link — for file drops</p>
+				<div class="p1-new">
+					<input type="text" readonly value={shareClientUrl} onclick={(e) => e.currentTarget.select()} />
+					<button type="button" class="p1-btn" onclick={copyClientLink}>{shareCopied ? 'Copied ✓' : 'Copy'}</button>
+				</div>
+				<p class="sh-note">Clients open this link to view this project and download released files.</p>
+			</div>
+			<div class="sh-row">
+				<p class="sh-label">Invite link — for collaborator joins</p>
+				{#if p1InviteUrl}
+					<div class="p1-new">
+						<input type="text" readonly value={p1InviteUrl} onclick={(e) => e.currentTarget.select()} />
+						<button type="button" class="p1-btn" onclick={p1CopyInvite}>{p1Copied ? 'Copied ✓' : 'Copy'}</button>
+					</div>
+					<p class="sh-note">Copy it now — the full link is never shown again.</p>
+				{:else}
+					<button type="button" class="p1-btn" onclick={p1CreateInvite} disabled={p1InviteBusy}>{p1InviteBusy ? 'Creating…' : 'New invite link'}</button>
+					{#if p1InviteError}<p class="p1-error">{p1InviteError}</p>{/if}
+				{/if}
+			</div>
 		</div>
 	{/if}
 
@@ -1312,7 +1403,15 @@
 		{/if}
 
 		{#if data.canIssueInvoice}
-			<div class="fv-tools">
+			<div
+				class="fv-tools"
+				role="region"
+				aria-label="Vault upload — drop a file here to upload it"
+				class:dragging={fvDragging}
+				ondragover={(e) => { e.preventDefault(); fvDragging = true; }}
+				ondragleave={() => (fvDragging = false)}
+				ondrop={fvOnDrop}
+			>
 				<label class="btn-dark btn-sm" for="fv-file">{fvUploading ? `Uploading… ${fvProgress}%` : 'Upload to vault'}</label>
 				<input id="fv-file" type="file" bind:this={fvFileInput} onchange={fvOnPick} disabled={fvUploading} style="display:none" />
 				{#if data.drive?.enabled}
@@ -2590,10 +2689,11 @@
 	.portal-tabs { position: relative; }
 	.tab-indicator {
 		position: absolute;
+		left: 0;
 		bottom: -1px;
 		height: 2px;
 		background: var(--brand);
-		transition: left 250ms var(--ease-out), width 250ms var(--ease-out);
+		transition: transform 0.45s var(--ease-cinema);
 		pointer-events: none;
 	}
 	.card {
@@ -2895,6 +2995,15 @@
 		white-space: nowrap;
 		border: 0;
 	}
+	/* Feeling Standard (PR-2): rows settle in with a short stagger when a
+	   list renders (uploads, vault, contracts) — transform/opacity only. */
+	.file-row { animation: rowSettle 0.45s var(--ease-cinema) backwards; }
+	.file-row:nth-child(2) { animation-delay: 0.05s; }
+	.file-row:nth-child(3) { animation-delay: 0.1s; }
+	.file-row:nth-child(4) { animation-delay: 0.15s; }
+	.file-row:nth-child(5) { animation-delay: 0.2s; }
+	.file-row:nth-child(6) { animation-delay: 0.25s; }
+	@keyframes rowSettle { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 	.file-row {
 		display: flex;
 		align-items: center;
@@ -3631,7 +3740,7 @@
 		background: rgba(0, 0, 0, 0.55);
 		backdrop-filter: blur(2px);
 		z-index: 9000;
-		animation: mirrorFade 0.18s var(--ease-out);
+		animation: mirrorFade 0.3s var(--ease-cinema);
 	}
 	.mirror-panel {
 		position: fixed;
@@ -3648,7 +3757,7 @@
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
-		animation: mirrorPop var(--dur-modal) var(--ease-out);
+		animation: mirrorPop 0.45s var(--ease-cinema);
 	}
 	.mirror-panel-head {
 		display: flex;
@@ -3688,6 +3797,20 @@
 	:global(.mirror-panel-body .messages-section .section-head) { flex-shrink: 0; }
 	:global(.mirror-panel-body .message-list) { flex: 1; max-height: none; min-height: 0; margin-bottom: 0; }
 	:global(.mirror-panel-body .message-form) { flex-shrink: 0; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+	/* Feeling Standard (PR-2): the Share LINK CARD rides the mirror
+	   panel's geometry on the signature curve. */
+	.sh-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(2px); z-index: 9000; animation: mirrorFade 0.3s var(--ease-cinema); }
+	.sh-card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, 94vw); z-index: 9001; background: var(--bg-raise); border: 1px solid var(--border-2); border-radius: 16px; box-shadow: var(--shadow-overlay); padding: 1.125rem 1.375rem 1.375rem; animation: shIn 0.45s var(--ease-cinema); }
+	@keyframes shIn { from { opacity: 0; transform: translate(-50%, -48%) scale(0.985); } to { opacity: 1; transform: translate(-50%, -50%); } }
+	.sh-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+	.sh-head h2 { margin: 0; font-size: var(--text-2lg); font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+	.sh-x { background: var(--surface-2); border: 1px solid var(--border-2); color: var(--ink-2); width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: var(--text-md); line-height: 1; flex-shrink: 0; }
+	.sh-x:hover { color: var(--ink); }
+	.sh-row { margin-top: 1.125rem; }
+	.sh-label { margin: 0 0 0.375rem; font-weight: 600; color: var(--ink); }
+	.sh-note { margin: 0.375rem 0 0; font-size: var(--text-xs); color: var(--ink-4); }
+	.sh-card .p1-btn { transition: transform 0.18s var(--ease-cinema); }
+	.sh-card .p1-btn:active { transform: scale(0.96); }
 	@keyframes mirrorPop {
 		from { opacity: 0; transform: translate(-50%, -48%) scale(0.985); }
 		to { opacity: 1; transform: translate(-50%, -50%); }
@@ -3766,7 +3889,9 @@
 	.fv-plan { text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
 	.fv-bar { background: var(--surface-3); border-radius: var(--radius-control); height: 6px; overflow: hidden; }
 	.fv-fill { background: var(--ink-2); height: 100%; transition: width var(--dur-press) var(--ease-out); }
-	.fv-tools { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.5rem; }
+	.fv-tools { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.5rem; padding: 0.375rem; border: 1px dashed transparent; border-radius: 10px; transition: border-color 0.3s var(--ease-cinema), background 0.3s var(--ease-cinema); }
+	/* Feeling Standard (PR-2): the upload zone answers a drag — border warms. */
+	.fv-tools.dragging { border-color: var(--brand); background: var(--surface-2); }
 	.fv-tools label { cursor: pointer; }
 	.fv-row-actions { display: inline-flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-left: auto; }
 	.fv-row-actions form { display: inline-flex; }
@@ -3826,6 +3951,12 @@
 	.mirror-file { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 	.mirror-fic { width: 38px; height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--surface-2); color: var(--ink-3); border: 1px solid var(--border); }
 	.mirror-fic.open { background: var(--ok-quiet); color: var(--ok); border-color: rgba(74, 222, 128, 0.25); }
+	/* Feeling Standard (PR-2): the vault seal settles when a file's state
+	   flips locked -> released — the canonical rules above stay untouched;
+	   the motion rides these additive rules (transform/opacity one-shot). */
+	.mirror-fic { transition: background 0.45s var(--ease-cinema), color 0.45s var(--ease-cinema), border-color 0.45s var(--ease-cinema); }
+	.mirror-fic.open { animation: sealSettle 0.45s var(--ease-cinema); }
+	@keyframes sealSettle { from { transform: scale(0.88); opacity: 0.35; } to { transform: scale(1); opacity: 1; } }
 	.mirror-file-row .mirror-row-t, .mirror-file-row .mirror-row-s { display: block; }
 	@media (max-width: 900px) {
 		.mirror-metrics { grid-template-columns: repeat(2, 1fr); }
