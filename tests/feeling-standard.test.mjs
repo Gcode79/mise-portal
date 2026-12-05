@@ -43,7 +43,7 @@ describe('feeling standard · motion system', () => {
 		assert.match(page, /class="fee-math" class:open=\{feeMathOpen\}/);
 		assert.match(page, /aria-expanded=\{feeMathOpen\}/);
 		assert.match(page, /\.fee-math\.open \.fm-body \{ grid-template-rows: 1fr; \}/);
-		assert.ok(page.includes('On a $5,000 invoice, Mise costs $150'));
+		assert.ok(page.includes("On a $5,000 invoice at the 3% rate, Mise's fee is $150 and your studio receives $4,850."));
 	});
 });
 
