@@ -7,6 +7,7 @@ import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, isClientSuspended, loadProjectForUser } from '$lib/vault.js';
 import { getProjectInvoice, createCheckoutSession } from '$lib/invoices.js';
+import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 
 /** @type {import('./$types').RequestHandler} */
 export const POST = async ({ params, request, locals, url }) => {
@@ -39,6 +40,11 @@ export const POST = async ({ params, request, locals, url }) => {
 
 	const access = await canAccessProject(client, locals.user, project);
 	if (!access.allowed) throw error(403, 'You do not have access to this project.');
+	// A01: a support-view verdict is READ-ONLY — it must never reach
+	// checkout creation. The sibling mutating routes (invites,
+	// messages, contracts) already refuse it with the B1 string; this
+	// route was the gap (it checked allowed and nothing else).
+	if (access.supportView) throw error(403, SUPPORT_VIEW_BLOCK_REASON);
 	// Suspended client leg: uniform denial. The wall directs the client to
 	// the studio; the owner reinstates with one click once paid.
 	if (isClientSuspended(project, access)) throw error(403, 'Client access to this project is suspended.');
