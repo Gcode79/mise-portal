@@ -1,4 +1,5 @@
 // src/routes/login/+page.server.js
+import { logAuthDiagnostic } from '$lib/authDiag.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { resolveContextBrand } from '$lib/loginBrand.js';
@@ -187,7 +188,17 @@ export const actions = {
 			}
 
 			if (error) {
-				console.error('Supabase verify error:', JSON.stringify(error));
+				// R2: diagnose by provider code only — the raw error object
+				// can carry request context and is never logged whole.
+				logAuthDiagnostic('otp_verify_failed', { code: error?.code });
+				return fail(400, { error: 'Invalid or expired code. Please try again.' });
+			}
+
+			// R3 (auth-hardening 2026-12-03): a verify response without a
+			// session is NOT a success — the flow must not report success
+			// (or establish a half-session the client then bounces off).
+			if (!data?.session) {
+				logAuthDiagnostic('otp_session_missing', { code: 'no_session' });
 				return fail(400, { error: 'Invalid or expired code. Please try again.' });
 			}
 

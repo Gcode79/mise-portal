@@ -8,7 +8,7 @@
 // to ROLE_CLIENT so an agency or admin can never ride it into someone else's
 // project. Both of those routes now call canAccessProject() so the rule is
 // defined once.
-import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from './roles.js';
+import { getUserRole, resolveUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from './roles.js';
 import { findActiveSupportSession } from './supportAccess.js';
 // NOTE: supabaseAdmin.js is imported lazily inside the functions that need
 // it — a static import would pull serverEnv.js -> $app/server, which does
@@ -141,17 +141,23 @@ export function formatBytes(bytes) {
  * client           -> only when their email matches project.client_email
  * anything else    -> denied
  *
- * @returns {Promise<{allowed: boolean, role: string|null, reason: string, supportView?: boolean, supportGate?: { agencyId: string, studioName: string, toggleOn: boolean }, supportSession?: { id: string, expiresAt: string }, studioName?: string}>}
+ * @returns {Promise<{allowed: boolean, role: string|null, reason: string, supportView?: boolean, supportGate?: { agencyId: string, studioName: string, toggleOn: boolean }, supportSession?: { id: string, expiresAt: string }, studioName?: string, unresolved?: boolean}>}
  */
 /**
  * @param {any} supabase @param {any} user @param {any} project
- * @returns {Promise<{allowed: boolean, role: string|null, reason: string, supportView?: boolean, supportGate?: { agencyId: string, studioName: string, toggleOn: boolean }, supportSession?: { id: string, expiresAt: string }, studioName?: string}>}
+ * @returns {Promise<{allowed: boolean, role: string|null, reason: string, supportView?: boolean, supportGate?: { agencyId: string, studioName: string, toggleOn: boolean }, supportSession?: { id: string, expiresAt: string }, studioName?: string, unresolved?: boolean}>}
  */
 export async function canAccessProject(supabase, user, project, adminOverride = null) {
 	if (!user) return { allowed: false, role: null, reason: 'Not signed in.' };
 	if (!project) return { allowed: false, role: null, reason: 'Project not found.' };
 
-	const role = await getUserRole(supabase, user);
+	const resolution = await resolveUserRole(supabase, user);
+	const role = resolution.role;
+	// R1 (auth-hardening 2026-12-03): an unresolved role lookup denies
+	// at this gate — no leg below may grant on a defaulted role.
+	if (!resolution.resolved) {
+		return { allowed: false, role, reason: 'role unresolved', unresolved: true };
+	}
 	if (role === ROLE_ADMIN) {
 		// Mode A (Oct 15 model) is untouched: inside the admin's OWN
 		// workspace (projects carrying the admin's id as agency_id) the
@@ -324,8 +330,8 @@ export async function loadProjectForUser(supabase, user, projectId, adminOverrid
 			// read-only view). Loading is not entitlement — the access
 			// check still decides, and its denial branches return no
 			// project data to the client.
-			const role = await getUserRole(supabase, user);
-			if (role !== ROLE_ADMIN) return { project: null, viaMemberFallback: false };
+			const roleResolution = await resolveUserRole(supabase, user);
+			if (roleResolution.role !== ROLE_ADMIN) return { project: null, viaMemberFallback: false };
 			const { data: adminProj, error: adminErr } = await admin
 				.from('projects')
 				.select('*')

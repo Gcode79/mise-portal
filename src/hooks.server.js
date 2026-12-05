@@ -39,17 +39,27 @@ export async function handle({ event, resolve }) {
 			const withDeleted = await supabase
 				.from('users')
 				.select('role, deleted_at, suspended_at')
-				.eq('email', sessionUser.email)
+				.eq('id', sessionUser.id)
 				.single();
 			if (withDeleted.error && /deleted_at|suspended_at/i.test(withDeleted.error.message || '')) {
 				const { data } = await supabase
 					.from('users')
 					.select('role')
-					.eq('email', sessionUser.email)
+					.eq('id', sessionUser.id)
 					.single();
 				userRecord = data ?? null;
 			} else {
 				userRecord = withDeleted.data ?? null;
+				// R1/R2 (auth-hardening 2026-12-03): a lookup ERROR (as
+				// opposed to no row) leaves the role unresolved — the
+				// session defaults to 'client' below, the state is
+				// marked on locals, diagnosed by code, and every
+				// authorization gate re-resolves and denies on it.
+				const lookupCode = withDeleted.error?.code;
+				if (withDeleted.error && lookupCode !== 'PGRST116') {
+					event.locals.roleUnresolved = true;
+					console.error(JSON.stringify({ scope: 'auth-diagnostic', event: 'hooks_role_unresolved', code: /^[A-Za-z0-9_]{2,32}$/.test(String(lookupCode || '')) ? lookupCode : 'unspecified', userId: sessionUser.id }));
+				}
 			}
 			if (userRecord) {
 				sessionUser.role = userRecord.role;

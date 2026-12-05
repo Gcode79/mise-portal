@@ -11,6 +11,8 @@ declare global {
 			supabase: SupabaseClient;
 			/** White-label tenant resolved from the Host header (null on canonical hosts). */
 			tenant: { agency_id: string; domain: string; studio_name: string | null } | null;
+			/** Set by hooks when the role lookup errored (R1): the session's role is a default, and authorization gates must re-resolve and deny on unresolved. */
+			roleUnresolved?: boolean;
 		}
 		// interface PageData {}
 		// interface PageState {}
