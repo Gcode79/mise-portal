@@ -33,6 +33,9 @@
         <div class="error-code">{status}</div>
         <h1>{headline}</h1>
         <p>{detail}</p>
+        {#if page.error?.errorId}
+            <p class="error-ref">Reference: {page.error.errorId}</p>
+        {/if}
         <div class="error-actions">
             {#if signedIn}
                 <a href="/dashboard" class="btn-primary">Back to Dashboard</a>

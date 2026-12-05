@@ -5,7 +5,11 @@ import type { User, SupabaseClient } from '@supabase/supabase-js';
 
 declare global {
 	namespace App {
-		// interface Error {}
+		interface Error {
+			/** Correlation id from the exception-capture hook (PR #220):
+			 *  present on unexpected (5xx) errors, absent otherwise. */
+			errorId?: string;
+		}
 		interface Locals {
 			user: User | null;
 			supabase: SupabaseClient;
