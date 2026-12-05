@@ -228,7 +228,7 @@ export const actions = {
 		const formData = await request.formData();
 		const fileId = formData.get('file_id');
 		if (!fileId || typeof fileId !== 'string') {
-			return fail(400, { error: 'Missing file id.' });
+			return fail(400, { releaseFailed: true, error: 'Missing file id.' });
 		}
 
 		// Single release path (see $lib/vaultRelease.js): the guarded update,
@@ -240,15 +240,15 @@ export const actions = {
 				fileId,
 				releasedBy: user.id
 			});
-			if (!released) return fail(400, { error: 'That file is already released.' });
+			if (!released) return fail(400, { releaseFailed: true, error: 'That file is already released.' });
 			return { success: true, releasedId: fileId, fileName };
 		} catch (err) {
 			const message = err instanceof Error ? err.message : 'Could not release that file.';
 			console.error('vault release failed:', message);
 			if (message === 'File not found in this vault.') {
-				return fail(404, { error: message });
+				return fail(404, { releaseFailed: true, error: message });
 			}
-			return fail(500, { error: 'Could not release that file.' });
+			return fail(500, { releaseFailed: true, error: 'Could not release that file.' });
 		}
 	}
 };

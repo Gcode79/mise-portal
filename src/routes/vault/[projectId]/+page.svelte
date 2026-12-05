@@ -318,6 +318,7 @@
 		{/if}
 
 	{#if form?.error}<p class="error">{form.error}</p>{/if}
+	{#if form?.releaseFailed && form?.error}<p class="error" role="alert">{form.error}</p>{/if}
 	{#if form?.success}<p class="ok">Done.</p>{/if}
 
 	{#if data.files.length === 0}
