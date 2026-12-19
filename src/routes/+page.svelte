@@ -749,7 +749,7 @@
 		<p class="fx-kick" use:reveal>How it works</p>
 		<h2 class="fx-h" use:reveal>Three steps from scope to settled.</h2>
 		<div class="fx-steps" use:reveal>
-			<div class="fx-step"><p class="fx-sn">Step 01</p><h3>Send one link</h3><p>Your client gets a single portal link — bookings, contract, invoice, and the files, all behind it.</p></div>
+			<div class="fx-step"><p class="fx-sn">Step 01</p><h3>Send one link</h3><p>One link gives your client access to the contract, invoice, and project files. For scheduling, add a link to your external booking page.</p></div>
 			<div class="fx-step"><p class="fx-sn">Step 02</p><h3>Client pays through Stripe</h3><p>The invoice is paid by card through Stripe. Until it clears, the final files stay locked.</p></div>
 			<div class="fx-step"><p class="fx-sn">Step 03</p><h3>Files unlock on their own</h3><p>The moment payment lands, the portal releases the files. No follow-up email. No “just checking in.”</p></div>
 		</div>
@@ -957,7 +957,6 @@
 					<li>{formatVaultCap(PLAN_VAULT_BYTES.whitelabel)} file vault</li>
 					<li>Unlimited payment milestones</li>
 					<li>Remove Mise branding from your client portal</li>
-					<li>Custom domain — on the roadmap</li>
 				</ul>
 				{#if data.whitelabelLive}
 					<a class="btn btn-pri" href="/signup?plan=whitelabel" onclick={(e) => cardTrigger(e, 'trial', 'whitelabel')}>Choose White-Label</a>
