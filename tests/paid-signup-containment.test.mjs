@@ -29,7 +29,7 @@ test('containment gate exists and precedes every Stripe write in the signup acti
 	const session = s.indexOf('checkout.sessions.create');
 	assert.ok(customers > -1 && gate < customers, 'gate precedes customer creation');
 	assert.ok(session > -1 && gate < session, 'gate precedes checkout session creation');
-	const block = s.slice(gate, gate + 600);
+	const block = s.slice(gate, gate + 1200);
 	assert.match(block, /fail\(503/);
 	assert.ok(block.includes(MESSAGE), 'gate carries the exact containment message');
 });

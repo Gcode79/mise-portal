@@ -74,6 +74,23 @@ export function environmentViolations(env) {
 }
 
 /**
+ * Staging-only paid-signup test opt-in. Paid signup containment stays intact
+ * everywhere else: the opt-in flag alone proves nothing unless the runtime
+ * identity is the declared staging environment (staging Supabase, test
+ * Stripe mode and test key class) with no consistency violations. Production,
+ * undeclared or mismatched environments fail closed.
+ * @param {Record<string, any>} env
+ * @returns {boolean}
+ */
+export const STAGING_PAID_SIGNUP_TEST_FLAG = 'PAID_SIGNUP_STAGING_TEST';
+export function isStagingPaidSignupTestAuthorized(env) {
+	const flag = String((env && env[STAGING_PAID_SIGNUP_TEST_FLAG]) || '').trim();
+	if (flag !== 'enabled') return false;
+	if (declaredEnvironment(env) !== 'staging') return false;
+	return environmentViolations(env).length === 0;
+}
+
+/**
  * Guard for payment and auth-write paths. Throws EnvConsistencyError
  * (status 503) on any violation; returns the declared environment when
  * consistent.

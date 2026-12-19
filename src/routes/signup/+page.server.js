@@ -8,7 +8,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { getStripe, declaredStripeMode } from '$lib/stripeMode.js';
 import { serverEnv } from '$lib/serverEnv.js';
-import { assertEnvironmentConsistency, EnvConsistencyError } from '$lib/envConsistency.js';
+import { assertEnvironmentConsistency, EnvConsistencyError, isStagingPaidSignupTestAuthorized } from '$lib/envConsistency.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { isFeatureEnabled, FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH, FLAG_NO_CARD_TRIAL } from '$lib/features.js';
 import { TRIAL_INTENT_COOKIE, TRIAL_PLAN } from '$lib/noCardTrial.js';
@@ -96,12 +96,19 @@ export const actions = {
 		// through the same release gates that installed it. The manual
 		// disposition process remains the contingency for edge cases.
 		if (PAID_SIGNUP_CONTAINED) {
-			return fail(503, {
-				email,
-				plan: planKey,
-				error:
-					'Paid signups are paused while we complete a billing upgrade. Nothing was charged. Join the waitlist at hello@miseportal.com and we will reach out the moment signups reopen.'
-			});
+			// Narrow staging-only test escape hatch: requires BOTH the explicit
+			// owner-provisioned opt-in `PAID_SIGNUP_STAGING_TEST=enabled` AND a
+			// runtime identity that proves declared staging (staging Supabase,
+			// test Stripe mode/key). Production, undeclared or mismatched
+			// environments fail closed with the same containment response.
+			if (!isStagingPaidSignupTestAuthorized(env)) {
+				return fail(503, {
+					email,
+					plan: planKey,
+					error:
+						'Paid signups are paused while we complete a billing upgrade. Nothing was charged. Join the waitlist at hello@miseportal.com and we will reach out the moment signups reopen.'
+				});
+			}
 		}
 
 		try {

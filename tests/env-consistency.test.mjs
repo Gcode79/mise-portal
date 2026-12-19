@@ -7,7 +7,8 @@ import {
 	measuredSupabaseRef,
 	environmentViolations,
 	assertEnvironmentConsistency,
-	EnvConsistencyError
+	EnvConsistencyError,
+	isStagingPaidSignupTestAuthorized
 } from '../src/lib/envConsistency.js';
 
 const prod = {
@@ -58,5 +59,19 @@ describe('environment consistency assertion (Step 2e)', () => {
 	it('parses the Supabase ref from the URL and rejects non-Supabase hosts', () => {
 		assert.equal(measuredSupabaseRef(prod), 'zhfpvkiqumzemknpfitp');
 		assert.equal(measuredSupabaseRef({ PUBLIC_SUPABASE_URL: 'https://example.com' }), null);
+	});
+	it('staging paid-signup test opt-in requires explicit flag AND verified staging identity', () => {
+		const flag = { PAID_SIGNUP_STAGING_TEST: 'enabled' };
+		assert.equal(isStagingPaidSignupTestAuthorized(mut(staging, flag)), true);
+		assert.equal(isStagingPaidSignupTestAuthorized(staging), false);
+		assert.equal(isStagingPaidSignupTestAuthorized(mut(staging, { PAID_SIGNUP_STAGING_TEST: 'true' })), false);
+		assert.equal(isStagingPaidSignupTestAuthorized(mut(staging, { PAID_SIGNUP_STAGING_TEST: 'enabled ' })), true);
+		assert.equal(isStagingPaidSignupTestAuthorized(mut(prod, flag)), false);
+		assert.equal(isStagingPaidSignupTestAuthorized(mut(staging, { ...flag, ENVIRONMENT_NAME: undefined })), false);
+		assert.equal(isStagingPaidSignupTestAuthorized(mut(staging, { ...flag, STRIPE_MODE: 'live' })), false);
+		assert.equal(isStagingPaidSignupTestAuthorized(mut(staging, { ...flag, STRIPE_SECRET_KEY: 'sk_live_x' })), false);
+		assert.equal(isStagingPaidSignupTestAuthorized(mut(staging, { ...flag, PUBLIC_SUPABASE_URL: prod.PUBLIC_SUPABASE_URL })), false);
+		assert.equal(isStagingPaidSignupTestAuthorized(mut(staging, { ...flag, STRIPE_SECRET_KEY: undefined })), false);
+		assert.equal(isStagingPaidSignupTestAuthorized(null), false);
 	});
 });
