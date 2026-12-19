@@ -58,7 +58,7 @@ describe('stripe mode crossover gate', () => {
 				if (statSync(p).isDirectory()) walk(p);
 				else if (/\.(js|svelte)$/.test(name)) {
 					const text = readFileSync(p, 'utf8');
-					if (text.includes('new Stripe(') && !p.endsWith('src/lib/stripeMode.js')) offenders.push(p);
+					if (text.includes('new Stripe(') && !p.replaceAll('\\', '/').endsWith('src/lib/stripeMode.js')) offenders.push(p);
 				}
 			}
 		};

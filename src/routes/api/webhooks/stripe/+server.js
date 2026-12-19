@@ -75,6 +75,10 @@ import { applyBoundCheckoutGrant } from '$lib/entitlement.js';
 //                 state; when such an event syncs a non-canceled
 //                 status the branches also clear canceled_at so
 //                 later ordering stays coherent).
+/**
+ * @param {import('@supabase/supabase-js').SupabaseClient} admin
+ * @param {string} customerId
+ */
 async function readCancellationState(admin, customerId) {
 	const { data, error } = await admin
 		.from('users')

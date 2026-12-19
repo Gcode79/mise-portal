@@ -21,6 +21,7 @@ export const PROD_SUPABASE_REF = 'zhfpvkiqumzemknpfitp';
 export const STAGING_SUPABASE_REF = 'zglgvfnhsrhobhimudrm';
 
 export class EnvConsistencyError extends Error {
+	/** @param {string[]} violations */
 	constructor(violations) {
 		super(`Environment consistency refused: ${violations.join('; ')}`);
 		this.name = 'EnvConsistencyError';
@@ -80,6 +81,7 @@ export function environmentViolations(env) {
  */
 export function assertEnvironmentConsistency(env) {
 	const violations = environmentViolations(env);
-	if (violations.length) throw new EnvConsistencyError(violations);
-	return declaredEnvironment(env);
+	const declared = declaredEnvironment(env);
+	if (violations.length || !declared) throw new EnvConsistencyError(violations);
+	return declared;
 }
