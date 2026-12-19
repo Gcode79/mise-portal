@@ -1,0 +1,92 @@
+bound grant: email mismatch for bound user u1
+checkout.session.completed: bound grant processed {"event":"evt_reject","session":"cs_evt_reject","user":"u1","applied":false,"reason":"email_mismatch"}
+checkout.session.completed: bound grant processed {"event":"evt_race","session":"cs_evt_race","user":"u1","applied":true,"plan":"studio"}
+checkout.session.completed: bound grant processed {"event":"evt_first","session":"cs_evt_first","user":"u1","applied":true,"plan":"studio"}
+▶ F-3 bound checkout with real entitlement writer
+  ✖ preserves the cancellation when the bound email differs (12.772169ms)
+  ✖ never grants over a cancellation committed after the guard read (1.903104ms)
+  ✖ records the subscription on first checkout and ignores its stale replay after cancellation (1.700907ms)
+✖ F-3 bound checkout with real entitlement writer (17.865666ms)
+ℹ tests 3
+ℹ suites 1
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 354.275396
+
+✖ failing tests:
+
+test at tests/cancellation-journey.test.mjs:852:2
+✖ preserves the cancellation when the bound email differs (12.772169ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+      {
+  +     canceled_at: null,
+  -     canceled_at: '2026-12-19T04:14:00.000Z',
+        email: 'other@example.com',
+        id: 'u1',
+        plan: 'none',
+        role: 'agency',
+        stripe_customer_id: 'cus_repro',
+  +     stripe_subscription_id: 'sub_new',
+  -     stripe_subscription_id: 'sub_repro',
+        studio_name: 'Repro Studio',
+        subscription_past_due_since: null,
+        subscription_status: 'canceled'
+      }
+    ]
+  
+      at TestContext.<anonymous> (file:///workspace/work/mise-review/tests/cancellation-journey.test.mjs:858:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1905:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ { id: 'u1', email: 'other@example.com', studio_name: 'Repro Studio', plan: 'none', role: 'agency', stripe_customer_id: 'cus_repro', subscription_status: 'canceled', subscription_past_due_since: null, canceled_at: null, stripe_subscription_id: 'sub_new' } ],
+    expected: [ { id: 'u1', email: 'other@example.com', studio_name: 'Repro Studio', plan: 'none', role: 'agency', stripe_customer_id: 'cus_repro', subscription_status: 'canceled', subscription_past_due_since: null, canceled_at: '2026-12-19T04:14:00.000Z', stripe_subscription_id: 'sub_repro' } ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/cancellation-journey.test.mjs:860:2
+✖ never grants over a cancellation committed after the guard read (1.903104ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'active'
+  - 'canceled'
+  
+      at TestContext.<anonymous> (file:///workspace/work/mise-review/tests/cancellation-journey.test.mjs:869:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'active',
+    expected: 'canceled',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/cancellation-journey.test.mjs:875:2
+✖ records the subscription on first checkout and ignores its stale replay after cancellation (1.700907ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'sub_repro'
+  
+      at TestContext.<anonymous> (file:///workspace/work/mise-review/tests/cancellation-journey.test.mjs:880:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'sub_repro',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

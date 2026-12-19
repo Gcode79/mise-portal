@@ -1,0 +1,234 @@
+diff --git a/src/lib/entitlement.js b/src/lib/entitlement.js
+index 27537bb..72eea52 100644
+--- a/src/lib/entitlement.js
++++ b/src/lib/entitlement.js
+@@ -55,6 +55,7 @@ export function resolveSignupBinding(user, formEmail) {
+  *   planKey: string | null,
+  *   customerId: string,
+  *   subscriptionStatus: string,
++ *   guard?: { canceledAt: string | null, previousId: string | null, subscriptionId: string },
+  *   consent?: { tos_version?: string, privacy_version?: string, consent_ip?: string, consent_ua?: string, consent_at?: string } | null
+  * }} grant
+  * @returns {Promise<{ applied: boolean, reason?: string, plan?: string | null }>}
+@@ -94,7 +95,25 @@ export async function applyBoundCheckoutGrant(admin, grant) {
+ 	// Never demote an admin (the applyNoCardTrial precedent).
+ 	if (row.role !== 'admin') update.role = 'agency';
+ 
+-	const { error: updateErr } = await admin.from('users').update(update).eq('id', userId);
++	// Commit the entitlement and its subscription identity together. A
++	// concurrent cancellation or replacement invalidates the guard read.
++	const guard = grant.guard;
++	if (guard) {
++		update.stripe_subscription_id = guard.subscriptionId;
++		update.canceled_at = null;
++	}
++	let write = admin.from('users').update(update).eq('id', userId);
++	if (guard) {
++		write = guard.canceledAt === null
++			? write.is('canceled_at', null) : write.eq('canceled_at', guard.canceledAt);
++		write = guard.previousId === null
++			? write.is('stripe_subscription_id', null) : write.eq('stripe_subscription_id', guard.previousId);
++		write = write.eq('email', row.email).select('id');
++	}
++	const { data: written, error: updateErr } = await write;
++	if (guard && !updateErr && written?.length !== 1) {
++		throw new Error('bound grant: account changed during checkout, retry required');
++	}
+ 	if (updateErr) {
+ 		throw new Error(`bound grant: users update failed: ${updateErr.message}`);
+ 	}
+diff --git a/src/routes/api/webhooks/stripe/+server.js b/src/routes/api/webhooks/stripe/+server.js
+index 69e52e9..ad7e8d8 100644
+--- a/src/routes/api/webhooks/stripe/+server.js
++++ b/src/routes/api/webhooks/stripe/+server.js
+@@ -304,17 +304,9 @@ export const POST = async ({ request }) => {
+ 							throw new Error(`bound checkout completed without a subscription: ${session.id}`);
+ 						}
+ 						const boundSub = await stripe.subscriptions.retrieve(subId);
+-						// Cancellation ordering guard (F-3 leg): a late
+-						// REDELIVERY of the original checkout, arriving
+-						// after that subscription was canceled, must not
+-						// re-apply the grant (it restored the plan field
+-						// on the canceled row). A checkout created AFTER
+-						// the cancellation — or one carrying a different
+-						// subscription — is a genuine new purchase: the
+-						// grant proceeds and the stamp clears after it
+-						// (GPT2-8, below). A missing row falls through
+-						// to the grant, which throws its own loud
+-						// no-row error.
++						// A terminal subscription cannot establish a new entitlement,
++						// even on redelivery after a different purchase.
++						if (boundSub.status === 'canceled' || boundSub.status === 'incomplete_expired') break;
+ 						const { data: boundRow, error: boundRowError } = await admin
+ 							.from('users')
+ 							.select('id, canceled_at, stripe_subscription_id')
+@@ -340,6 +332,11 @@ export const POST = async ({ request }) => {
+ 							planKey,
+ 							customerId,
+ 							subscriptionStatus: boundSub.status,
++							guard: {
++								canceledAt: boundRow?.canceled_at ?? null,
++								previousId: boundRow?.stripe_subscription_id ?? null,
++								subscriptionId: subId
++							},
+ 							consent: {
+ 								tos_version: session.metadata?.tos_version,
+ 								privacy_version: session.metadata?.privacy_version,
+@@ -352,40 +349,6 @@ export const POST = async ({ request }) => {
+ 							'checkout.session.completed: bound grant processed',
+ 							JSON.stringify({ event: event.id, session: session.id, user: boundUserId, ...result })
+ 						);
+-						if (boundRow?.canceled_at) {
+-							// Stamp clearing is the FINAL write of this
+-							// leg, after the grant has succeeded (GPT2-8).
+-							// It previously ran BEFORE the grant: a grant
+-							// failure then left the row unstamped but
+-							// ungranted — the cancellation evidence
+-							// destroyed and nothing granted in exchange.
+-							// Now a failed grant (the throw above) leaves
+-							// the pre-existing cancellation fully intact,
+-							// and the redelivery re-runs the whole leg.
+-							// The clear is conditional on the stamp
+-							// exactly as read (GPT2-7 pattern): a NEWER
+-							// cancellation landing concurrently since the
+-							// guard read is never erased by this older
+-							// checkout's clear — the clear then matches
+-							// zero rows, which after a landed grant is
+-							// the correct end state, so it is logged,
+-							// not fatal.
+-							const { data: cleared, error: clearError } = await admin
+-								.from('users')
+-								.update({ canceled_at: null, stripe_subscription_id: subId })
+-								.eq('id', boundUserId)
+-								.eq('canceled_at', boundRow.canceled_at)
+-								.select('id');
+-							if (clearError) {
+-								throw new Error(`cancellation stamp clear failed: ${clearError.message}`);
+-							}
+-							if (!cleared || cleared.length === 0) {
+-								console.log(
+-									'checkout.session.completed: cancellation stamp already changed since the guard read; leaving the newer state in place',
+-									JSON.stringify({ event: event.id, session: session.id, user: boundUserId, subscription: subId })
+-								);
+-							}
+-						}
+ 					} else {
+ 						// LINKAGE CONTAINMENT (2026-11-15), retained for
+ 						// UNBOUND sessions (Payment Link purchases, legacy
+diff --git a/tests/cancellation-journey.test.mjs b/tests/cancellation-journey.test.mjs
+index 3879918..b85f423 100644
+--- a/tests/cancellation-journey.test.mjs
++++ b/tests/cancellation-journey.test.mjs
+@@ -24,34 +24,9 @@
+ //
+ // Shape notes (stated, not silently skipped — the same convention
+ // as the grace file's dispute.closed note):
+-//   - The BOUND checkout leg of behavior 2 (checkout.session.completed
+-//     carrying metadata.user_id) resolves its subscription through a
+-//     live Stripe retrieve, which this rig cannot serve; it remains
+-//     a code-reviewed claim. Review result (2026-12-16): the handler
+-//     reads the subscription's live status and applyBoundCheckoutGrant
+-//     writes plan + that live status — for the deleted subscription
+-//     the status written is 'canceled', so ACCESS is not resurrected
+-//     (the access policy is status-driven), but the plan FIELD is
+-//     restored to the purchased plan on a late redelivery of the
+-//     original checkout event. Recorded as a finding in the
+-//     workstream record; not asserted here.
+-//     UPDATE (guard v3, 2026-12-17): the bound leg IS now driven,
+-//     for the establishment and stamp-ordering behaviors only
+-//     (2d re-based, GPT-2 re-based, GPT2-8), through module-boundary
+-//     doubles: $lib/stripeMode.js is faked so getStripe() returns a
+-//     hybrid client (the REAL SDK instance for signature
+-//     verification, with subscriptions.retrieve/update stubbed
+-//     against a per-test registry), and $lib/entitlement.js's
+-//     applyBoundCheckoutGrant is faked with a mode switch
+-//     ('ok' performs the real grant's users-row write through the
+-//     admin fake; 'fail' throws before any write, mirroring the
+-//     real grant's fail-hard single-update contract). The pure
+-//     stripeMode functions in the fake are copied verbatim from
+-//     src/lib/stripeMode.js. What remains NOT asserted here: the
+-//     real grant's internals (covered by
+-//     tests/entitlement-correction.test.mjs against the real
+-//     module) and the F-3 late-redelivery plan-field behavior
+-//     above, which still rides the real grant.
++//   - Bound checkout runs the real grant against an in-memory admin.
++//     Stripe signatures use the SDK. Subscription retrieval is stubbed.
++//     The fail switch simulates a thrown grant before any write.
+ //   - Behavior 5 exercises the selection predicate + queue builder
+ //     composition the admin dunning page performs; the page's own
+ //     load function (auth, PLANS name mapping) is not importable in
+@@ -121,6 +96,7 @@ export function publishableKeyForMode(env) {
+ 	return null;
+ }
+ `;
++globalThis.__realGrant = (await import('../src/lib/entitlement.js')).applyBoundCheckoutGrant;
+ const fakeEntitlementModule = `
+ export async function applyBoundCheckoutGrant(admin, grant) {
+ 	const mode = globalThis.__cancelGrantMode || 'ok';
+@@ -129,16 +105,7 @@ export async function applyBoundCheckoutGrant(admin, grant) {
+ 	if (mode === 'fail') {
+ 		throw new Error('synthetic bound-grant failure');
+ 	}
+-	// Mirror the real grant's users-row write (plan, live subscription
+-	// status, customer, role promotion) so row state after a
+-	// successful grant is faithful. The terms-acceptance insert is an
+-	// audit side table outside this journey's scope.
+-	const { error } = await admin
+-		.from('users')
+-		.update({ plan: grant.planKey, subscription_status: grant.subscriptionStatus, stripe_customer_id: grant.customerId, role: 'agency' })
+-		.eq('id', grant.userId);
+-	if (error) throw new Error('synthetic bound-grant write failed: ' + error.message);
+-	return { applied: true, plan: grant.planKey };
++	return globalThis.__realGrant(admin, grant);
+ }
+ `;
+ const hooks = `
+@@ -855,3 +822,48 @@ describe('GUARD V3 — GPT residual findings (2026-12-17)', () => {
+ 		assert.equal(studioWriteAccess(rowB2).allowed, true);
+ 	});
+ });
++
++describe('F-3 bound checkout with real entitlement writer', () => {
++ it('preserves the cancellation when the bound email differs', async () => {
++  const admin = setup([freshUser({ email: 'other@example.com' })]);
++  await deliver(deletedEvent('evt_reject_cancel'));
++  const before = structuredClone(admin.tables.users);
++  stubSubscription('sub_new');
++  await deliver(boundCheckout('evt_reject', now + 60));
++  assert.deepEqual(admin.tables.users, before);
++ });
++ it('never grants over a cancellation committed after the guard read', async () => {
++  const admin = setup([freshUser({ stripe_subscription_id: 'sub_repro' })]);
++  stubSubscription('sub_repro');
++  armInterleave(admin, row => Object.assign(row, {
++   canceled_at: iso(now+1), subscription_status:'canceled', plan:null
++  }));
++  const event = boundCheckout('evt_race', now, 'sub_repro');
++  const response = await deliver(event);
++  const row = admin.tables.users[0];
++  assert.equal(row.subscription_status, 'canceled');
++  assert.equal(row.plan, null);
++  assert.equal(response.status, 500);
++  assert.equal((await deliver(event)).status, 200);
++  assert.equal(row.plan, null);
++ });
++ it('ignores a terminal checkout from a superseded subscription', async () => {
++  const admin = setup([freshUser({stripe_subscription_id:'sub_new'})]);
++  const before = structuredClone(admin.tables.users);
++  stubSubscription('sub_old',{status:'canceled'});
++  assert.equal((await deliver(boundCheckout('evt_terminal',now,'sub_old'))).status,200);
++  assert.deepEqual(admin.tables.users,before);
++ });
++ it('records the subscription on first checkout and ignores its stale replay after cancellation', async () => {
++  const admin = setup([freshUser({plan:null, subscription_status:null})]);
++  stubSubscription('sub_repro');
++  assert.equal((await deliver(boundCheckout('evt_first', now, 'sub_repro'))).status,200);
++  const row = admin.tables.users[0];
++  assert.equal(row.stripe_subscription_id, 'sub_repro');
++  assert.equal(row.plan, 'studio');
++  await deliver(deletedEvent('evt_first_cancel',now+1));
++  const before = structuredClone(row);
++  assert.equal((await deliver(boundCheckout('evt_old', now, 'sub_repro'))).status,200);
++  assert.deepEqual(row,before);
++ });
++});

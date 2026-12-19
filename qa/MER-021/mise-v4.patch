@@ -1,0 +1,3164 @@
+diff --git a/.github/workflows/staging.yml b/.github/workflows/staging.yml
+index 62d5944..c0c10e8 100644
+--- a/.github/workflows/staging.yml
++++ b/.github/workflows/staging.yml
+@@ -17,7 +17,7 @@ name: Staging
+ 
+ on:
+   pull_request:
+-    types: [opened, synchronize, reopened, ready_for_review]
++    types: [opened, synchronize, reopened]
+ 
+ concurrency:
+   group: staging
+@@ -28,14 +28,7 @@ permissions:
+   pull-requests: write
+ 
+ jobs:
+-  # Draft PRs do not touch the staging environment: the whole chain
+-  # skips (needs cascade) until the PR is marked ready for review,
+-  # which refires this workflow via the ready_for_review type above.
+-  # Mise CI still runs on drafts independently, so test signal is
+-  # never lost — only the environment legs (and their failure mail)
+-  # wait for a candidate that is actually up for staging verification.
+   test:
+-    if: github.event.pull_request.draft == false
+     uses: ./.github/workflows/ci.yml
+ 
+   migrate-staging:
+diff --git a/migrations/065_users_cancellation_guard.sql b/migrations/065_users_cancellation_guard.sql
+new file mode 100644
+index 0000000..c22dae2
+--- /dev/null
++++ b/migrations/065_users_cancellation_guard.sql
+@@ -0,0 +1,29 @@
++-- 065_users_cancellation_guard.sql
++--
++-- F-1/F-2 fix (2026-12-16): the Stripe webhook's
++-- customer.subscription.updated and invoice.payment_failed branches
++-- sync the users row by stripe_customer_id with no ordering guard,
++-- so a stale pre-deletion event of either type delivered AFTER
++-- customer.subscription.deleted resurrects paid access (updated:
++-- status flips back to active; payment_failed: past_due + a fresh
++-- grace clock + dunning re-entry). Ordering an event against a
++-- cancellation needs two facts the row did not store: WHICH
++-- subscription was canceled and WHEN it was canceled.
++--
++--   canceled_at           stamped by the subscription.deleted
++--                         branch from the event's own `created`
++--                         timestamp; cleared when a genuinely new
++--                         subscription supersedes the cancellation.
++--   stripe_subscription_id the subscription the row's state
++--                         currently belongs to; maintained by the
++--                         subscription sync branches and stamped
++--                         at cancellation.
++--
++-- Both nullable: a row that has never canceled keeps NULLs and the
++-- ordering guard is inert for it. No other schema change.
++
++ALTER TABLE public.users
++  ADD COLUMN IF NOT EXISTS canceled_at timestamptz;
++
++ALTER TABLE public.users
++  ADD COLUMN IF NOT EXISTS stripe_subscription_id text;
+diff --git a/src/lib/connect.js b/src/lib/connect.js
+index 6d123ab..0adf195 100644
+--- a/src/lib/connect.js
++++ b/src/lib/connect.js
+@@ -11,7 +11,7 @@
+ //
+ // Never import from client code: this module constructs the Stripe client
+ // from the platform secret key.
+-import Stripe from 'stripe';
++import { getStripe } from '$lib/stripeMode.js';
+ import { serverEnv } from '$lib/serverEnv.js';
+ 
+ /** Platform Stripe client (secret key). Throws when billing is unconfigured. */
+@@ -20,7 +20,7 @@ export function platformStripe() {
+ 	if (!env.STRIPE_SECRET_KEY) {
+ 		throw new Error('Billing is not configured yet (STRIPE_SECRET_KEY).');
+ 	}
+-	return new Stripe(env.STRIPE_SECRET_KEY);
++	return getStripe();
+ }
+ 
+ /**
+diff --git a/src/lib/entitlement.js b/src/lib/entitlement.js
+new file mode 100644
+index 0000000..27537bb
+--- /dev/null
++++ b/src/lib/entitlement.js
+@@ -0,0 +1,134 @@
++// ============================================================
++// entitlement.js — the permanent payment-to-entitlement correction.
++//
++// The defect this replaces: a completed paid signup was bound to an
++// account by EMAIL ONLY. The webhook parked the purchase in
++// pending_agency_grants keyed by email, and the first later login with
++// that email consumed it. Email equality is not ownership proof, so the
++// path was frozen under linkage containment (2026-11-15) and paid
++// signups were preventively contained (2026-12-03).
++//
++// The correction binds the purchase to an AUTHENTICATED account before
++// any money moves:
++//   1. The paid signup action requires a signed-in session and stamps
++//      the server-side user id into the checkout session metadata
++//      (resolveSignupBinding below — the id never comes from form data).
++//   2. The Stripe webhook, on checkout.session.completed, applies the
++//      entitlement DIRECTLY to that user's row (applyBoundCheckoutGrant)
++//      and writes the clickwrap acceptance against the same user id.
++//   3. Sessions WITHOUT a bound user id (Payment Link purchases, legacy
++//      sessions) get NO automatic entitlement — they remain evidence for
++//      the manual disposition process, exactly as under containment.
++//      The email-keyed grant path stays frozen permanently; this module
++//      supersedes it for new purchases rather than unfreezing it.
++//
++// Failure contract: a failed entitlement write THROWS, so the webhook
++// fails and Stripe retries — the same posture as the cancellation path.
++// A purchase must never be silently swallowed. The terms-acceptance
++// insert is the one non-fatal leg (the entitlement stands; the missing
++// audit row is logged for backfill), matching applyNoCardTrial.
++// ============================================================
++
++/**
++ * Decide whether a paid-signup attempt may proceed to checkout.
++ * The binding is the authenticated session's user, never form input.
++ *
++ * @param {{ id?: string, email?: string } | null | undefined} user locals.user
++ * @param {string} formEmail the email entered on the signup form (normalised)
++ * @returns {{ ok: true, userId: string } | { ok: false, reason: 'unauthenticated' | 'email_mismatch' }}
++ */
++export function resolveSignupBinding(user, formEmail) {
++	if (!user?.id) return { ok: false, reason: 'unauthenticated' };
++	const accountEmail = (user.email || '').trim().toLowerCase();
++	const entered = (formEmail || '').trim().toLowerCase();
++	if (!accountEmail || accountEmail !== entered) return { ok: false, reason: 'email_mismatch' };
++	return { ok: true, userId: user.id };
++}
++
++/**
++ * Apply a bound checkout's entitlement to the buyer's own users row.
++ *
++ * @param {any} admin service-role Supabase client
++ * @param {{
++ *   userId: string,
++ *   email: string,
++ *   planKey: string | null,
++ *   customerId: string,
++ *   subscriptionStatus: string,
++ *   consent?: { tos_version?: string, privacy_version?: string, consent_ip?: string, consent_ua?: string, consent_at?: string } | null
++ * }} grant
++ * @returns {Promise<{ applied: boolean, reason?: string, plan?: string | null }>}
++ */
++export async function applyBoundCheckoutGrant(admin, grant) {
++	const { userId, email, planKey, customerId, subscriptionStatus, consent } = grant;
++	if (!userId) return { applied: false, reason: 'no_user_id' };
++
++	const { data: row, error: readErr } = await admin
++		.from('users')
++		.select('id, email, role')
++		.eq('id', userId)
++		.single();
++	if (readErr || !row) {
++		// The account is authenticated by construction, so its row is
++		// created by the handle_new_user trigger on first login. A missing
++		// row means the binding and the database disagree — fail loudly
++		// (the webhook retries) rather than falling back to email matching.
++		throw new Error(`bound grant: no users row for bound user ${userId}`);
++	}
++	// Defense in depth: the row the id resolves to must be the account
++	// whose email the checkout was created for. A mismatch means the
++	// binding was tampered with or the account changed email mid-flow;
++	// either way, write nothing and surface it.
++	const rowEmail = (row.email || '').trim().toLowerCase();
++	if (rowEmail !== (email || '').trim().toLowerCase()) {
++		console.error('bound grant: email mismatch for bound user', userId);
++		return { applied: false, reason: 'email_mismatch' };
++	}
++
++	/** @type {Record<string, unknown>} */
++	const update = {
++		plan: planKey,
++		subscription_status: subscriptionStatus,
++		stripe_customer_id: customerId
++	};
++	// Never demote an admin (the applyNoCardTrial precedent).
++	if (row.role !== 'admin') update.role = 'agency';
++
++	const { error: updateErr } = await admin.from('users').update(update).eq('id', userId);
++	if (updateErr) {
++		throw new Error(`bound grant: users update failed: ${updateErr.message}`);
++	}
++
++	if (consent?.tos_version) {
++		// Idempotency under the webhook's claim-after design: a redelivery
++		// that arrives before the event claim re-runs this function. The
++		// users update above is naturally idempotent; the acceptance insert
++		// is not, so it is guarded on the deterministic consent timestamp
++		// the signup action stamped into the session metadata.
++		const acceptedAt = consent.consent_at || new Date().toISOString();
++		const { data: existing } = await admin
++			.from('terms_acceptances')
++			.select('id')
++			.eq('user_id', userId)
++			.eq('accepted_at', acceptedAt)
++			.maybeSingle();
++		if (!existing) {
++			const { error: acceptErr } = await admin.from('terms_acceptances').insert({
++				user_id: userId,
++				email: rowEmail,
++				ip_address: consent.consent_ip || null,
++				accepted_at: acceptedAt,
++				tos_version: consent.tos_version,
++				privacy_version: consent.privacy_version || 'unknown',
++				user_agent: consent.consent_ua || null
++			});
++			if (acceptErr) {
++				// Non-fatal, same as the trial flow: the entitlement stands;
++				// the missing audit row is logged for manual backfill.
++				console.error('bound grant: terms acceptance log failed:', acceptErr.message);
++			}
++		}
++	}
++
++	return { applied: true, plan: planKey };
++}
+diff --git a/src/lib/envConsistency.js b/src/lib/envConsistency.js
+new file mode 100644
+index 0000000..ddb1f58
+--- /dev/null
++++ b/src/lib/envConsistency.js
+@@ -0,0 +1,85 @@
++// Environment-consistency assertion (corrective record Step 2(e), prepared
++// 2026-12-13 — NOT deployed; layers on the crossover candidate).
++//
++// The preflight (env_preflight.py, QA-accepted 2026-12-12) checks identity
++// from OUTSIDE, at placement time. This module is the same rule set enforced
++// from INSIDE, at request time, on the paths that can move money or write
++// auth state: any mismatch — or any UNKNOWN — refuses with a 503-shaped
++// error (the proven containment shape) instead of proceeding.
++//
++// Mirrored rules (kept in step with env_preflight.py by the fixture tests):
++//   production <-> production Supabase ref + live Stripe mode/key class
++//   staging    <-> staging Supabase ref + test Stripe mode/key class
++//   absent/unrecognized declared environment fails closed (QA-N2 class)
++// The queue binding is not name-readable from inside a Worker, so the queue
++// leg stays with the external preflight; this module covers identity legs
++// that ARE measurable at runtime (declared name, Supabase ref, Stripe mode,
++// key class).
++import { declaredStripeMode, keyMode } from '$lib/stripeMode.js';
++
++export const PROD_SUPABASE_REF = 'zhfpvkiqumzemknpfitp';
++export const STAGING_SUPABASE_REF = 'zglgvfnhsrhobhimudrm';
++
++export class EnvConsistencyError extends Error {
++	constructor(violations) {
++		super(`Environment consistency refused: ${violations.join('; ')}`);
++		this.name = 'EnvConsistencyError';
++		this.status = 503;
++		this.violations = violations;
++	}
++}
++
++/** @param {Record<string, any>} env @returns {'production'|'staging'|null} */
++export function declaredEnvironment(env) {
++	const name = String((env && env.ENVIRONMENT_NAME) || '').trim().toLowerCase();
++	return name === 'production' || name === 'staging' ? name : null;
++}
++
++/** @param {Record<string, any>} env @returns {string|null} the Supabase project ref in PUBLIC_SUPABASE_URL */
++export function measuredSupabaseRef(env) {
++	try {
++		const host = new URL(String((env && env.PUBLIC_SUPABASE_URL) || '')).hostname;
++		return host.endsWith('.supabase.co') ? host.split('.')[0] : null;
++	} catch {
++		return null;
++	}
++}
++
++/** @param {Record<string, any>} env @returns {string[]} violations (empty = consistent) */
++export function environmentViolations(env) {
++	const v = [];
++	const declared = declaredEnvironment(env);
++	if (!declared) {
++		v.push('environment identity is not declared (ENVIRONMENT_NAME) — fail closed');
++		return v;
++	}
++	const expectedRef = declared === 'production' ? PROD_SUPABASE_REF : STAGING_SUPABASE_REF;
++	const ref = measuredSupabaseRef(env);
++	if (ref !== expectedRef) {
++		v.push(`Supabase destination mismatch: ${declared} expects project ${expectedRef}, measured ${ref ?? 'UNKNOWN'}`);
++	}
++	const expectedMode = declared === 'production' ? 'live' : 'test';
++	const mode = declaredStripeMode(env);
++	if (mode !== expectedMode) {
++		v.push(`Stripe mode mismatch: ${declared} expects declared mode "${expectedMode}", measured ${mode ?? 'UNDECLARED'}`);
++	}
++	const secret = env && env.STRIPE_SECRET_KEY;
++	if (!secret) {
++		v.push('Stripe secret key is absent — UNKNOWN identity on a guarded path, fail closed');
++	} else if (keyMode(secret) !== expectedMode) {
++		v.push(`Stripe key class mismatch: ${declared} expects a "${expectedMode}" key, measured ${keyMode(secret) ?? 'UNRECOGNIZED'}`);
++	}
++	return v;
++}
++
++/**
++ * Guard for payment and auth-write paths. Throws EnvConsistencyError
++ * (status 503) on any violation; returns the declared environment when
++ * consistent.
++ * @param {Record<string, any>} env @returns {'production'|'staging'}
++ */
++export function assertEnvironmentConsistency(env) {
++	const violations = environmentViolations(env);
++	if (violations.length) throw new EnvConsistencyError(violations);
++	return declaredEnvironment(env);
++}
+diff --git a/src/lib/observatoryBilling.js b/src/lib/observatoryBilling.js
+index 7387e52..00a2fda 100644
+--- a/src/lib/observatoryBilling.js
++++ b/src/lib/observatoryBilling.js
+@@ -13,7 +13,7 @@
+ // caller falls back to the listed-price basis it used before — an
+ // observatory that errors out on a Stripe hiccup serves no one.
+ 
+-import Stripe from 'stripe';
++import { getStripe } from '$lib/stripeMode.js';
+ import { serverEnv } from '$lib/serverEnv.js';
+ import { collectedMonthlyCents, subscriptionComped } from '$lib/stripePlans.js';
+ 
+@@ -26,7 +26,7 @@ export async function collectedByUserId(users) {
+ 	const out = new Map();
+ 	const { env } = serverEnv();
+ 	if (!env.STRIPE_SECRET_KEY) return out;
+-	const stripe = new Stripe(env.STRIPE_SECRET_KEY);
++	const stripe = getStripe();
+ 	for (const u of users ?? []) {
+ 		if (u.subscription_status !== 'active' || !u.stripe_customer_id) continue;
+ 		try {
+diff --git a/src/lib/stripeMode.js b/src/lib/stripeMode.js
+new file mode 100644
+index 0000000..116dc57
+--- /dev/null
++++ b/src/lib/stripeMode.js
+@@ -0,0 +1,82 @@
++// Stripe mode crossover enforcement (standing control, 2026-12-05).
++//
++// Every environment DECLARES its Stripe mode (STRIPE_MODE = "live" or
++// "test", set in that environment's wrangler vars). This module is the
++// ONLY place a Stripe client is constructed, and construction refuses
++// — before any Stripe call exists — when the configured secret key's
++// mode disagrees with the declared mode, or when no mode is declared.
++// A staging deployment accidentally given a live key cannot construct
++// a client at all; a production deployment given a test key likewise.
++//
++// Webhook handlers additionally assert each verified event's livemode
++// against the declared mode before any processing (assertEventMode),
++// and the publishable key is only served when its mode pairs with the
++// declared mode (publishableKeyForMode).
++import Stripe from 'stripe';
++import { serverEnv } from '$lib/serverEnv.js';
++import { assertEnvironmentConsistency } from '$lib/envConsistency.js';
++
++/** @param {Record<string, any>} env @returns {'live'|'test'|null} */
++export function declaredStripeMode(env) {
++	const mode = String((env && env.STRIPE_MODE) || '').trim().toLowerCase();
++	return mode === 'live' || mode === 'test' ? mode : null;
++}
++
++/** @param {unknown} secretKey @returns {'live'|'test'|null} */
++export function keyMode(secretKey) {
++	if (typeof secretKey !== 'string') return null;
++	if (secretKey.startsWith('sk_live_') || secretKey.startsWith('rk_live_')) return 'live';
++	if (secretKey.startsWith('sk_test_') || secretKey.startsWith('rk_test_')) return 'test';
++	return null;
++}
++
++/** @param {Record<string, any>} env @param {unknown} secretKey @returns {'live'|'test'} */
++export function assertKeyMatchesMode(env, secretKey) {
++	const declared = declaredStripeMode(env);
++	if (!declared) {
++		throw new Error('Stripe mode is not declared for this environment (STRIPE_MODE). Billing is refused.');
++	}
++	const actual = keyMode(secretKey);
++	if (!actual) {
++		throw new Error('Stripe secret key has no recognizable mode prefix. Billing is refused.');
++	}
++	if (actual !== declared) {
++		throw new Error(
++			`Stripe mode crossover refused: this environment declares "${declared}" but the configured key is a "${actual}" key.`
++		);
++	}
++	return declared;
++}
++
++/** The single Stripe construction path. Throws on crossover. */
++export function getStripe() {
++	const { env } = serverEnv();
++	assertEnvironmentConsistency(env);
++	const secretKey = env.STRIPE_SECRET_KEY;
++	if (!secretKey) {
++		throw new Error('Billing is not configured yet (STRIPE_SECRET_KEY).');
++	}
++	assertKeyMatchesMode(env, secretKey);
++	return new Stripe(secretKey);
++}
++
++/** Webhook gate: a verified event whose livemode disagrees with the
++ * declared mode is dropped before any processing or write. */
++/** @param {Record<string, any>} env @param {{ livemode?: boolean } | null | undefined} event @returns {boolean} */
++export function assertEventMode(env, event) {
++	const declared = declaredStripeMode(env);
++	if (!declared) return false;
++	const eventMode = event && event.livemode ? 'live' : 'test';
++	return eventMode === declared;
++}
++
++/** Publishable keys pair by prefix with the declared mode. */
++/** @param {Record<string, any>} env @returns {string|null} */
++export function publishableKeyForMode(env) {
++	const declared = declaredStripeMode(env);
++	const key = (env && env.STRIPE_PUBLISHABLE_KEY) || '';
++	if (!declared || !key) return null;
++	if (declared === 'live' && key.startsWith('pk_live_')) return key;
++	if (declared === 'test' && key.startsWith('pk_test_')) return key;
++	return null;
++}
+diff --git a/src/routes/+page.svelte b/src/routes/+page.svelte
+index 092fa78..c124df1 100644
+--- a/src/routes/+page.svelte
++++ b/src/routes/+page.svelte
+@@ -12,6 +12,7 @@
+ 	let name = $state('');
+ 	let email = $state('');
+ 	let challenge = $state('');
++	let hpWebsite = $state(''); // honeypot — never rendered visibly; bots fill it, people never see it
+ 	let submitting = $state(false);
+ 	let sent = $state(false);
+ 	let error = $state('');
+@@ -326,7 +327,7 @@
+ 			const res = await fetch('/api/founding-interest', {
+ 				method: 'POST',
+ 				headers: { 'Content-Type': 'application/json' },
+-				body: JSON.stringify({ name: name.trim(), email: email.trim(), challenge: challenge || null })
++				body: JSON.stringify({ name: name.trim(), email: email.trim(), challenge: challenge || null, website: hpWebsite })
+ 			});
+ 			if (!res.ok) {
+ 				error = 'Something went wrong. Please try again.';
+@@ -1059,6 +1060,7 @@
+ 					<input id="founding-name" name="name" type="text" placeholder="Your name" autocomplete="name" bind:value={name} />
+ 					<label class="sr-only" for="founding-email">Email</label>
+ 					<input id="founding-email" name="email" type="email" placeholder="you@studio.com" autocomplete="email" bind:value={email} />
++					<input type="text" name="website" bind:value={hpWebsite} autocomplete="off" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;opacity:0" />
+ 					<button class="btn btn-pri" type="submit" disabled={submitting}>
+ 						{submitting ? 'Sending…' : 'Send it'}
+ 					</button>
+@@ -1259,6 +1261,7 @@
+ 							<input id="fw-email" name="email" type="email" placeholder="you@studio.com" autocomplete="email" bind:value={email} />
+ 						</div>
+ 						{#if error}<p class="card-error" role="alert">{error}</p>{/if}
++						<input type="text" name="website" bind:value={hpWebsite} autocomplete="off" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;opacity:0" />
+ 						<button type="submit" class="card-cta" disabled={submitting}>{submitting ? 'Sending…' : 'Send it'}</button>
+ 					</form>
+ 				{/if}
+diff --git a/src/routes/admin/grants.js b/src/routes/admin/grants.js
+deleted file mode 100644
+index 3e294a6..0000000
+--- a/src/routes/admin/grants.js
++++ /dev/null
+@@ -1,61 +0,0 @@
+-// Applies pending agency grants created by the Stripe webhook.
+-// A brand-new agency pays on /signup before their public.users row exists
+-// (it is created by the handle_new_user trigger on first login), so the
+-// webhook parks their grant in pending_agency_grants and this applies it
+-// on their first authenticated page load.
+-// MUST run with the service-role client. Since migrations/003_rls_hardening.sql,
+-// `authenticated` holds column-level UPDATE on public.users for only
+-// (email, stripe_customer_id) — the table-level grant that 002 failed to
+-// override has been revoked and the column grant re-applied, so a normal
+-// client cannot write `role` at all. RLS alone would not be enough, since
+-// `own user update` only checks row identity.
+-/** @param {any} admin @param {{ id?: string, email?: string } | null | undefined} user */
+-export async function applyPendingGrants(admin, user) {
+-	if (!user?.id || !user?.email) return null;
+-	// Grants are parked with a lowercased email (see the Stripe webhook), and
+-	// lookup must match on the same form or a mixed-case auth email misses.
+-	const email = user.email.trim().toLowerCase();
+-	try {
+-		const { data: grant, error: grantError } = await admin
+-			.from('pending_agency_grants')
+-			.select('*')
+-			.eq('email', email)
+-			.single();
+-		if (grantError || !grant) return null;
+-
+-		const { data: row } = await admin.from('users').select('role').eq('id', user.id).single();
+-		// Users row not created yet (handle_new_user runs on first login):
+-		// keep the grant so a later page load retries the promotion.
+-		// Deleting it here would destroy proof of payment with no promotion.
+-		if (!row) {
+-			console.warn(`applyPendingGrants: no users row for ${user.id} yet; keeping grant for retry`);
+-			return null;
+-		}
+-		// Never demote an admin. The grant has served its purpose — an
+-		// admin outranks it — so it can be cleared.
+-		if (row.role === 'admin') {
+-			await admin.from('pending_agency_grants').delete().eq('email', email);
+-			return null;
+-		}
+-		const { error: promoteErr } = await admin
+-			.from('users')
+-			.update({
+-				role: 'agency',
+-				plan: grant.plan,
+-				subscription_status: 'active',
+-				stripe_customer_id: grant.stripe_customer_id
+-			})
+-			.eq('id', user.id);
+-		if (promoteErr) {
+-			// Promotion failed: keep the grant so the next page load
+-			// retries instead of losing the paid plan.
+-			console.error('applyPendingGrants promotion failed:', promoteErr);
+-			return null;
+-		}
+-		await admin.from('pending_agency_grants').delete().eq('email', email);
+-		return grant.plan;
+-	} catch (err) {
+-		console.error('applyPendingGrants failed:', err);
+-		return null;
+-	}
+-}
+diff --git a/src/routes/api/founding-interest/+server.js b/src/routes/api/founding-interest/+server.js
+index 042595d..2565bfa 100644
+--- a/src/routes/api/founding-interest/+server.js
++++ b/src/routes/api/founding-interest/+server.js
+@@ -5,6 +5,8 @@
+ // authenticated, exactly like pending_agency_grants.
+ import { json } from '@sveltejs/kit';
+ import { getAdminClient } from '$lib/supabaseAdmin.js';
++import { sendEmail } from '$lib/email.js';
++import { serverEnv } from '$lib/serverEnv.js';
+ 
+ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+ const MAX_NAME = 120;
+@@ -26,6 +28,13 @@ export const POST = async ({ request }) => {
+ 		return bad('Invalid request body.');
+ 	}
+ 
++	// Honeypot: the landing form renders a hidden 'website' field no person
++	// fills. A filled value means a bot — answer exactly like a success and
++	// persist nothing, so the form's user-facing behavior never changes.
++	if (typeof payload.website === 'string' && payload.website.trim() !== '') {
++		return json({ ok: true });
++	}
++
+ 	const name = typeof payload.name === 'string' ? payload.name.trim() : '';
+ 	const email = typeof payload.email === 'string' ? payload.email.trim() : '';
+ 	const challenge = typeof payload.challenge === 'string' && CHALLENGES.has(payload.challenge)
+@@ -41,6 +50,35 @@ export const POST = async ({ request }) => {
+ 
+ 	try {
+ 		const admin = getAdminClient();
++
++		// Duplicate suppression + rate posture, read from the capture table
++		// itself (the codebase has no rate-limit store; this anonymous insert
++		// path is service-role only, so the check rides the same client). The
++		// dedupe key is (email, challenge) — the table's capture context; the
++		// rate window is per-email. Both suppressions answer like a success
++		// and persist nothing. A failed CHECK never loses a real lead: it
++		// logs and falls through to the insert.
++		const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
++		const hourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
++		const { data: recent, error: recentError } = await admin
++			.from('founding_interest')
++			.select('challenge, created_at')
++			.ilike('email', email.replace(/([%_\\])/g, '\\$1'))
++			.gte('created_at', dayAgo);
++		if (recentError) {
++			console.error('founding-interest suppression check failed:', recentError.message);
++		} else if (Array.isArray(recent)) {
++			const inLastHour = recent.filter((r) => r.created_at >= hourAgo).length;
++			if (inLastHour >= 5) {
++				console.log('founding-interest: rate suppression (no values logged)');
++				return json({ ok: true });
++			}
++			if (recent.some((r) => (r.challenge ?? null) === challenge)) {
++				console.log('founding-interest: duplicate suppression (no values logged)');
++				return json({ ok: true });
++			}
++		}
++
+ 		const { error } = await admin.from('founding_interest').insert({ name, email, challenge });
+ 		if (error) {
+ 			// Not logged with values — this table holds names and email addresses.
+@@ -52,5 +90,24 @@ export const POST = async ({ request }) => {
+ 		return json({ error: 'Could not save that. Please try again.' }, { status: 500 });
+ 	}
+ 
++	// Owner notification through the app's own sendEmail path. Best-effort
++	// by the callers' convention: sendEmail throws on failure, the capture
++	// is already saved, so a failed notification logs and never fails the
++	// submission. reply_to is the lead's own address (deliberate, per the
++	// codebase's reply_to convention) so the owner can answer directly.
++	try {
++		const { env } = serverEnv();
++		const notifyTo = env.FOUNDING_NOTIFY_EMAIL || 'hello@miseportal.com';
++		await sendEmail(
++			notifyTo,
++			`New founding interest: ${name}`,
++			`A new founding-interest capture landed on the Mise landing page.\n\nName: ${name}\nEmail: ${email}\nBiggest headache: ${challenge ?? '(not answered)'}\n\nReply to this email to reach them directly.`,
++			'Mise Portal',
++			email
++		);
++	} catch (e) {
++		console.error('founding-interest notify failed:', /** @type {any} */ (e)?.message);
++	}
++
+ 	return json({ ok: true });
+ };
+diff --git a/src/routes/api/stripe/publishable-key/+server.js b/src/routes/api/stripe/publishable-key/+server.js
+index 3e70f42..41c45fb 100644
+--- a/src/routes/api/stripe/publishable-key/+server.js
++++ b/src/routes/api/stripe/publishable-key/+server.js
+@@ -6,11 +6,14 @@
+ // account but cannot create charges. No auth required.
+ import { json } from '@sveltejs/kit';
+ import { serverEnv } from '$lib/serverEnv.js';
++import { publishableKeyForMode } from '$lib/stripeMode.js';
+ 
+ /** @type {import('./$types').RequestHandler} */
+ export const GET = async () => {
+ 	const { env } = serverEnv();
+-	const key = env.STRIPE_PUBLISHABLE_KEY;
++	// Crossover control (2026-12-05): only a publishable key whose mode
++	// pairs with this environment's declared mode is ever served.
++	const key = publishableKeyForMode(env);
+ 	if (!key) {
+ 		return json({ key: null }, { status: 503 });
+ 	}
+diff --git a/src/routes/api/webhooks/stripe-connect/+server.js b/src/routes/api/webhooks/stripe-connect/+server.js
+index e6b5039..75e634c 100644
+--- a/src/routes/api/webhooks/stripe-connect/+server.js
++++ b/src/routes/api/webhooks/stripe-connect/+server.js
+@@ -30,6 +30,7 @@
+ //     transaction) and is best-effort: a failed send never rolls back money.
+ import { json } from '@sveltejs/kit';
+ import Stripe from 'stripe';
++import { getStripe, assertEventMode } from '$lib/stripeMode.js';
+ import { serverEnv } from '$lib/serverEnv.js';
+ import { getAdminClient } from '$lib/supabaseAdmin.js';
+ import { getProjectInvoice, countReleasableFiles } from '$lib/invoices.js';
+@@ -64,7 +65,7 @@ export const POST = async ({ request }) => {
+ 		return json({ error: 'Connect webhook is not configured yet.' }, { status: 500 });
+ 	}
+ 
+-	const stripe = new Stripe(env.STRIPE_SECRET_KEY);
++	const stripe = getStripe();
+ 	let event;
+ 	try {
+ 		const body = await request.text();
+@@ -78,6 +79,12 @@ export const POST = async ({ request }) => {
+ 		return json({ error: 'Webhook verification error' }, { status: 500 });
+ 	}
+ 
++	// Crossover gate (2026-12-05): see the main webhook handler.
++	if (!assertEventMode(env, event)) {
++		console.error('Connect webhook mode crossover refused: event livemode does not match the declared mode for this environment.');
++		return json({ received: true, dropped: 'mode_crossover' });
++	}
++
+ 	let admin;
+ 	try {
+ 		admin = getAdminClient();
+diff --git a/src/routes/api/webhooks/stripe/+server.js b/src/routes/api/webhooks/stripe/+server.js
+index c2d3269..69e52e9 100644
+--- a/src/routes/api/webhooks/stripe/+server.js
++++ b/src/routes/api/webhooks/stripe/+server.js
+@@ -1,5 +1,6 @@
+ import { json } from '@sveltejs/kit';
+ import Stripe from 'stripe';
++import { getStripe, assertEventMode, declaredStripeMode } from '$lib/stripeMode.js';
+ import { serverEnv } from '$lib/serverEnv.js';
+ import { getAdminClient } from '$lib/supabaseAdmin.js';
+ import { claimStripeEvent } from '$lib/stripeWebhook.js';
+@@ -9,6 +10,139 @@ import { ROLE_ADMIN } from '$lib/roles.js';
+ import { isFeatureEnabled, FLAG_MISE_PARTNERS } from '$lib/features.js';
+ import { normalizeRefCode, recordAttributionForFirstPayment, clawbackAttribution } from '$lib/affiliates.js';
+ import { recordDunningEvent, dunningRowFromInvoiceEvent, dunningRowFromDisputeEvent } from '$lib/dunningLedger.js';
++import { applyBoundCheckoutGrant } from '$lib/entitlement.js';
++
++// ---------------------------------------------------------------
++// Cancellation ordering guard (Finding F-1/F-2, 2026-12-16;
++// guard v2, 2026-12-17 — GPT isolated-test findings GPT-1..GPT-6).
++//
++// Stripe does not guarantee delivery order. The subscription sync
++// branches below key the users row by stripe_customer_id, so a
++// stale subscription.updated / invoice.payment_failed created
++// BEFORE a cancellation but delivered AFTER
++// customer.subscription.deleted used to resurrect paid access:
++// the row flipped back to active (or past_due with a fresh grace
++// clock) even though the subscription was gone.
++//
++// Migration 065 gives the row the two facts ordering needs:
++// canceled_at (stamped by the deleted branch from the event's own
++// created timestamp) and stripe_subscription_id (the subscription
++// the row's state belongs to). The decision for an incoming event
++// also depends on its KIND: 'checkout' (a bound
++// checkout.session.completed — the only event allowed to REPLACE
++// the recorded subscription) or 'sync' (subscription.updated /
++// invoice.payment_failed — state reports about a subscription).
++//
++//   'stale'       acknowledge (200) WITHOUT syncing. Decided when:
++//                 - the row is canceled and the event carries NO
++//                   subscription identity (GPT-4: an identity-less
++//                   event cannot be proven to belong to a
++//                   post-cancellation subscription — fail closed);
++//                 - the row is canceled and the event names a
++//                   DIFFERENT subscription but was created at or
++//                   before the cancellation (GPT-1: an older event
++//                   for another subscription is not a
++//                   resubscription);
++//                 - the row is canceled and the event is a 'sync'
++//                   event naming a DIFFERENT subscription, at ANY
++//                   age (GPT2-9: only a bound checkout can
++//                   establish a new subscription — an old
++//                   subscription can generate new events
++//                   indefinitely, so a post-cancellation timestamp
++//                   on a sync event is not proof of creation);
++//                 - the row is canceled and the event belongs to
++//                   the canceled subscription and was created at
++//                   or before the cancellation (the original F-1 /
++//                   F-2 out-of-order case);
++//                 - there is no cancellation on record, but the
++//                   row records a current subscription and a
++//                   'sync' event names a DIFFERENT one (GPT-2: a
++//                   late event for a superseded subscription must
++//                   not sync over the live one).
++//   'resubscribe' the row is canceled and the event is a bound
++//                 CHECKOUT (kind 'checkout' — the only kind that
++//                 can return this) naming a DIFFERENT subscription
++//                 created strictly AFTER the cancellation — a
++//                 genuine new subscription: clear the cancellation
++//                 stamp, adopt the new subscription id, sync
++//                 normally.
++//   'sync'        everything else: no facts on record to order
++//                 against, or a same-subscription event that
++//                 post-dates the cancellation (GPT-3: the canceled
++//                 subscription's own later lifecycle — e.g. a
++//                 Stripe-side reactivation — is real, and Stripe
++//                 is the source of truth for that subscription's
++//                 state; when such an event syncs a non-canceled
++//                 status the branches also clear canceled_at so
++//                 later ordering stays coherent).
++async function readCancellationState(admin, customerId) {
++	const { data, error } = await admin
++		.from('users')
++		.select('id, canceled_at, stripe_subscription_id')
++		.eq('stripe_customer_id', customerId)
++		.maybeSingle();
++	if (error) {
++		// Fail CLOSED (guard v2, GPT-5 — this REVERSES the v1
++		// fail-open choice). A guard that cannot read the ordering
++		// facts must not sync unguarded: throw, the handler returns
++		// 500, and Stripe retries the delivery — no state is written
++		// on a guess. The v1 reasoning ("never worse than pre-fix")
++		// optimized for webhook availability; the guard's whole
++		// purpose is that an unverifiable event does not move money
++		// state, so unverifiable now means not-yet, not anyway.
++		console.error('cancellation guard read failed (failing closed):', error.message);
++		throw new Error(`cancellation guard read failed: ${error.message}`);
++	}
++	return data ?? null;
++}
++
++/**
++ * @param {{ canceled_at?: string | null, stripe_subscription_id?: string | null } | null} row
++ * @param {string | null} eventSubId
++ * @param {number} eventCreated epoch seconds (the event's `created`)
++ * @param {'checkout' | 'sync'} kind
++ * @returns {'stale' | 'resubscribe' | 'sync'}
++ */
++function cancellationDecision(row, eventSubId, eventCreated, kind) {
++	if (!row) return 'sync';
++	const recorded = row.stripe_subscription_id ?? null;
++	if (row.canceled_at) {
++		const canceledTs = Math.floor(new Date(row.canceled_at).getTime() / 1000);
++		if (Number.isNaN(canceledTs)) return 'sync';
++		// GPT-4: no subscription identity while a cancellation is on
++		// record — the event cannot be proven to belong to a
++		// post-cancellation subscription, so it never syncs.
++		if (!eventSubId) return 'stale';
++		if (recorded && eventSubId !== recorded) {
++			// GPT2-9 (tightened): 'resubscribe' is a CHECKOUT-only
++			// classification. A 'sync' event naming a different
++			// subscription is a state report about some OTHER
++			// subscription — an old subscription can generate new
++			// events indefinitely, so a post-cancellation event
++			// timestamp is not proof of new subscription creation,
++			// and the event is 'stale' at any age. Only a bound
++			// checkout establishes a new subscription, and only
++			// when it post-dates the cancellation (GPT-1).
++			if (kind !== 'checkout') return 'stale';
++			return eventCreated > canceledTs ? 'resubscribe' : 'stale';
++		}
++		// The canceled subscription itself (or no recorded identity
++		// to distinguish another): at/before the cancellation it is
++		// out-of-order (F-1/F-2); after it, it is that
++		// subscription's own later lifecycle (GPT-3) and syncs.
++		return eventCreated <= canceledTs ? 'stale' : 'sync';
++	}
++	// GPT-2: no cancellation on record, but the row belongs to a
++	// recorded current subscription. A 'sync' event naming a
++	// different subscription is a late report about a superseded
++	// subscription and must not overwrite the live one's state.
++	// Only a bound checkout (kind 'checkout') may replace the
++	// recorded subscription.
++	if (recorded && eventSubId && eventSubId !== recorded && kind === 'sync') {
++		return 'stale';
++	}
++	return 'sync';
++}
+ 
+ export const POST = async ({ request }) => {
+ 	// Resolved per-request: `$env/dynamic/private` compiles to an empty object
+@@ -39,7 +173,7 @@ export const POST = async ({ request }) => {
+ 		console.error('Stripe webhook: missing STRIPE_SECRET_KEY env var');
+ 		return json({ error: 'Billing is not configured yet.' }, { status: 500 });
+ 	}
+-	const stripe = new Stripe(env.STRIPE_SECRET_KEY);
++	const stripe = getStripe();
+ 
+ 	let event;
+ 	try {
+@@ -60,6 +194,15 @@ export const POST = async ({ request }) => {
+ 		return json({ error: 'Webhook verification error' }, { status: 500 });
+ 	}
+ 
++	// Crossover gate (2026-12-05): a verified event whose livemode
++	// disagrees with this environment's declared mode is dropped before
++	// ANY processing or write. 200 so the sender does not retry a
++	// permanently misdirected delivery.
++	if (!assertEventMode(env, event)) {
++		console.error('Stripe webhook mode crossover refused: event livemode does not match the declared mode for this environment.');
++		return json({ received: true, dropped: 'mode_crossover' });
++	}
++
+ 	try {
+ 		let handled = true;
+ 		switch (event.type) {
+@@ -76,6 +219,22 @@ export const POST = async ({ request }) => {
+ 					handled = false;
+ 					break;
+ 				}
++				// Crossover gate at the grant boundary (2026-12-05): a
++				// session stamped by an environment whose declared mode
++				// disagrees with this one never grants here. Unstamped
++				// sessions (Payment Links, older checkouts) keep today's
++				// behavior — the event-mode assertion above already
++				// binds them to this deployment's mode.
++				if (
++					session.metadata?.environment &&
++					session.metadata.environment !== declaredStripeMode(env)
++				) {
++					console.error(
++						'checkout.session.completed: mode crossover refused — session environment stamp does not match this environment.'
++					);
++					handled = true;
++					break;
++				}
+ 				const customerId = typeof session.customer === 'string' ? session.customer : session.customer?.id;
+ 				// Lowercased to match users.email, which the handle_new_user
+ 				// trigger stores from the auth record and signup already
+@@ -124,19 +283,128 @@ export const POST = async ({ request }) => {
+ 				}
+ 
+ 				if (email && customerId) {
+-					// LINKAGE CONTAINMENT (2026-11-15): an anonymous completed
+-					// checkout is UNTRUSTED PURCHASE EVIDENCE ONLY. It must not
+-					// establish or replace account linkage, change entitlements,
+-					// park a consumable grant, or create account-attributed
+-					// consent — email equality is not ownership verification.
+-					// The Stripe-side records and the handled-event claim below
+-					// preserve the evidence; bindings form only through the
+-					// documented admin verification process. NO writes to users,
+-					// pending_agency_grants, or terms_acceptances happen here.
+-					console.log(
+-						'checkout.session.completed: containment — evidence only, no account writes',
+-						JSON.stringify({ event: event.id, session: session.id, customer: customerId, email, plan: planKey })
+-					);
++					const boundUserId = session.metadata?.user_id || null;
++					if (boundUserId) {
++						// BOUND CHECKOUT (the permanent entitlement correction,
++						// $lib/entitlement.js): the signup action stamped the
++						// authenticated buyer's user id into the session
++						// metadata server-side, so this purchase is bound to
++						// that account — apply the entitlement directly to
++						// their row. The subscription's real status is read
++						// from Stripe; if it cannot be read, this throws and
++						// Stripe retries rather than recording a guessed
++						// state. Sessions without a bound user id fall
++						// through to the containment path below.
++						const subId = session.subscription
++							? typeof session.subscription === 'string'
++								? session.subscription
++								: session.subscription.id
++							: null;
++						if (!subId) {
++							throw new Error(`bound checkout completed without a subscription: ${session.id}`);
++						}
++						const boundSub = await stripe.subscriptions.retrieve(subId);
++						// Cancellation ordering guard (F-3 leg): a late
++						// REDELIVERY of the original checkout, arriving
++						// after that subscription was canceled, must not
++						// re-apply the grant (it restored the plan field
++						// on the canceled row). A checkout created AFTER
++						// the cancellation — or one carrying a different
++						// subscription — is a genuine new purchase: the
++						// grant proceeds and the stamp clears after it
++						// (GPT2-8, below). A missing row falls through
++						// to the grant, which throws its own loud
++						// no-row error.
++						const { data: boundRow, error: boundRowError } = await admin
++							.from('users')
++							.select('id, canceled_at, stripe_subscription_id')
++							.eq('id', boundUserId)
++							.maybeSingle();
++						if (boundRowError) {
++							// This read feeds the ordering guard, so it
++							// fails closed like every guard read (GPT-5):
++							// throw, Stripe retries, no unguarded grant.
++							throw new Error(`cancellation guard read failed: ${boundRowError.message}`);
++						}
++						const checkoutDecision = cancellationDecision(boundRow ?? null, subId, event.created, 'checkout');
++						if (checkoutDecision === 'stale') {
++							console.log(
++								'checkout.session.completed: stale pre-cancellation checkout ignored (ordering guard)',
++								JSON.stringify({ event: event.id, session: session.id, user: boundUserId, subscription: subId, canceled_at: boundRow?.canceled_at })
++							);
++							break;
++						}
++						const result = await applyBoundCheckoutGrant(admin, {
++							userId: boundUserId,
++							email,
++							planKey,
++							customerId,
++							subscriptionStatus: boundSub.status,
++							consent: {
++								tos_version: session.metadata?.tos_version,
++								privacy_version: session.metadata?.privacy_version,
++								consent_ip: session.metadata?.consent_ip,
++								consent_ua: session.metadata?.consent_ua,
++								consent_at: session.metadata?.consent_at
++							}
++						});
++						console.log(
++							'checkout.session.completed: bound grant processed',
++							JSON.stringify({ event: event.id, session: session.id, user: boundUserId, ...result })
++						);
++						if (boundRow?.canceled_at) {
++							// Stamp clearing is the FINAL write of this
++							// leg, after the grant has succeeded (GPT2-8).
++							// It previously ran BEFORE the grant: a grant
++							// failure then left the row unstamped but
++							// ungranted — the cancellation evidence
++							// destroyed and nothing granted in exchange.
++							// Now a failed grant (the throw above) leaves
++							// the pre-existing cancellation fully intact,
++							// and the redelivery re-runs the whole leg.
++							// The clear is conditional on the stamp
++							// exactly as read (GPT2-7 pattern): a NEWER
++							// cancellation landing concurrently since the
++							// guard read is never erased by this older
++							// checkout's clear — the clear then matches
++							// zero rows, which after a landed grant is
++							// the correct end state, so it is logged,
++							// not fatal.
++							const { data: cleared, error: clearError } = await admin
++								.from('users')
++								.update({ canceled_at: null, stripe_subscription_id: subId })
++								.eq('id', boundUserId)
++								.eq('canceled_at', boundRow.canceled_at)
++								.select('id');
++							if (clearError) {
++								throw new Error(`cancellation stamp clear failed: ${clearError.message}`);
++							}
++							if (!cleared || cleared.length === 0) {
++								console.log(
++									'checkout.session.completed: cancellation stamp already changed since the guard read; leaving the newer state in place',
++									JSON.stringify({ event: event.id, session: session.id, user: boundUserId, subscription: subId })
++								);
++							}
++						}
++					} else {
++						// LINKAGE CONTAINMENT (2026-11-15), retained for
++						// UNBOUND sessions (Payment Link purchases, legacy
++						// sessions): an anonymous completed checkout is
++						// UNTRUSTED PURCHASE EVIDENCE ONLY. It must not
++						// establish or replace account linkage, change
++						// entitlements, park a consumable grant, or create
++						// account-attributed consent — email equality is not
++						// ownership verification. The Stripe-side records and
++						// the handled-event claim below preserve the evidence;
++						// bindings form only through the documented admin
++						// verification process. NO writes to users,
++						// pending_agency_grants, or terms_acceptances happen
++						// here.
++						console.log(
++							'checkout.session.completed: containment — evidence only, no account writes',
++							JSON.stringify({ event: event.id, session: session.id, customer: customerId, email, plan: planKey })
++						);
++					}
+ 				} else {
+ 					console.error('checkout.session.completed: missing email or customer', event.id);
+ 				}
+@@ -147,6 +415,72 @@ export const POST = async ({ request }) => {
+ 				const invoice = event.data.object;
+ 				const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
+ 				if (customerId) {
++					// Cancellation ordering guard (F-2): a stale failure
++					// event for the canceled subscription, delivered
++					// after the deletion, must not flip the row back to
++					// past_due (which would stamp a fresh grace clock,
++					// restore access inside the window, and re-enter the
++					// studio in the dunning population). The whole
++					// branch is skipped — no flip, no notice, no ledger
++					// row for an event that predates the cancellation.
++					// The invoice's subscription identity is read the
++					// same way the payment_succeeded branch reads it;
++					// older payloads may carry none. Guard v2 (GPT-4):
++					// with a cancellation on record an identity-less
++					// event is decided 'stale' — it cannot be proven
++					// to belong to a post-cancellation subscription;
++					// with no stamp on record it syncs as it always
++					// has.
++					const invoiceSubRef = (/** @type {any} */ (invoice)).parent?.subscription_details?.subscription
++						?? (/** @type {any} */ (invoice)).subscription;
++					const invoiceSubId = invoiceSubRef
++						? typeof invoiceSubRef === 'string' ? invoiceSubRef : invoiceSubRef.id ?? null
++						: null;
++					const cancelState = await readCancellationState(admin, customerId);
++					const decision = cancellationDecision(cancelState, invoiceSubId, event.created, 'sync');
++					if (decision === 'stale') {
++						console.log(
++							'invoice.payment_failed: stale pre-cancellation event ignored (ordering guard)',
++							JSON.stringify({ event: event.id, invoice: invoice.id, created: event.created, canceled_at: cancelState?.canceled_at })
++						);
++						break;
++					}
++					// (No 'resubscribe' handling exists in this branch
++					// since GPT2-9: that classification is checkout-only,
++					// so a sync-kind event can no longer return it —
++					// the clear-and-adopt block that served it here was
++					// removed rather than left as dead code asserting a
++					// revoked rule.)
++					if (decision === 'sync' && cancelState?.canceled_at) {
++						// GPT-3 on this leg: the decision reached 'sync'
++						// with a stamp on record only for a
++						// same-subscription failure event that
++						// post-dates the cancellation (identity-less
++						// and different-subscription events are
++						// decided above). The flip below syncs the row
++						// to past_due — a non-canceled status — so the
++						// subscription is billing again and the stamp
++						// clears, with the same fail-hard semantics,
++						// before the flip. The clear is conditional on
++						// the stamp exactly as read (GPT2-7 optimistic
++						// concurrency): if the row changed since the
++						// guard read, the clear matches zero rows and
++						// the webhook fails, so Stripe retries against
++						// fresh state instead of clearing a stamp this
++						// event never saw.
++						const { data: cleared, error: clearError } = await admin
++							.from('users')
++							.update({ canceled_at: null })
++							.eq('stripe_customer_id', customerId)
++							.eq('canceled_at', cancelState.canceled_at)
++							.select('id');
++						if (clearError) {
++							throw new Error(`cancellation stamp clear failed: ${clearError.message}`);
++						}
++						if (!cleared || cleared.length === 0) {
++							throw new Error('cancellation stamp clear superseded: the row changed since the guard read');
++						}
++					}
+ 					// Set status AND grace timestamp in one update when this
+ 					// event is the one that flips the account. The .neq()
+ 					// guard cannot distinguish "already past_due with a
+@@ -154,6 +488,16 @@ export const POST = async ({ request }) => {
+ 					// (customer.subscription.updated arrived first) — the
+ 					// clock-initialization update below closes that second
+ 					// case without ever resetting an existing timestamp.
++					// The .is('canceled_at', null) condition is the
++					// GPT2-7 pattern applied to this branch's money
++					// write: on every path reaching the flip the stamp
++					// is null (never set, or cleared above), and the
++					// condition makes the flip itself conditional on
++					// that fact — a cancellation landing concurrently
++					// between the guard read and the flip can no longer
++					// be overwritten back to past_due; the flip simply
++					// matches zero rows and the clock-init / notice
++					// legs below no-op against the canceled row.
+ 					const { data: flipped, error } = await admin
+ 						.from('users')
+ 						.update({
+@@ -161,6 +505,7 @@ export const POST = async ({ request }) => {
+ 							subscription_past_due_since: new Date(event.created * 1000).toISOString()
+ 						})
+ 						.eq('stripe_customer_id', customerId)
++						.is('canceled_at', null)
+ 						.neq('subscription_status', 'past_due')
+ 						.select('id, email, studio_name, plan, subscription_past_due_since');
+ 					if (error) {
+@@ -292,6 +637,41 @@ export const POST = async ({ request }) => {
+ 				const invoice = event.data.object;
+ 				const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
+ 				if (customerId) {
++					// Cancellation ordering guard (GPT2-6): this branch
++					// previously flipped the row by CUSTOMER alone, with
++					// no binding to the subscription the payment belongs
++					// to. A recovery success for a SUPERSEDED
++					// subscription (an old subscription's final retry
++					// succeeding late) would flip the row to active even
++					// though the CURRENT subscription is still past_due;
++					// and against a canceled row the event is not ours
++					// to act on at all. The event now goes through the
++					// same decision as the other sync branches — the
++					// invoice's subscription identity is read the same
++					// way payment_failed reads it, identity-less events
++					// against a canceled row are stale (GPT-4) — and a
++					// 'stale' decision skips the WHOLE branch: no flip,
++					// no recovery email, no ledger row, no attribution.
++					// (This corrects the F-1/F-2 fix note that left
++					// this branch untouched on the reasoning that its
++					// past_due-guarded flip makes a CANCELED row
++					// unreachable: true, but a LIVE row belonging to a
++					// different subscription was reachable, and was
++					// the actual exposure.)
++					const succeededSubRef = (/** @type {any} */ (invoice)).parent?.subscription_details?.subscription
++						?? (/** @type {any} */ (invoice)).subscription;
++					const succeededSubId = succeededSubRef
++						? typeof succeededSubRef === 'string' ? succeededSubRef : succeededSubRef.id ?? null
++						: null;
++					const cancelState = await readCancellationState(admin, customerId);
++					const decision = cancellationDecision(cancelState, succeededSubId, event.created, 'sync');
++					if (decision === 'stale') {
++						console.log(
++							'invoice.payment_succeeded: stale event for a superseded or canceled subscription ignored (ordering guard)',
++							JSON.stringify({ event: event.id, invoice: invoice.id, subscription: succeededSubId, recorded_subscription: cancelState?.stripe_subscription_id ?? null, canceled_at: cancelState?.canceled_at ?? null })
++						);
++						break;
++					}
+ 					const { data: recovered, error } = await admin
+ 						.from('users')
+ 						.update({ subscription_status: 'active' })
+@@ -441,8 +821,44 @@ export const POST = async ({ request }) => {
+ 				const subscription = event.data.object;
+ 				const customerId = typeof subscription.customer === 'string' ? subscription.customer : subscription.customer?.id;
+ 				if (customerId) {
+-					/** @type {{ subscription_status: string; plan?: string | null; subscription_past_due_since?: string | null }} */
++					// Cancellation ordering guard (F-1): a stale update for
++					// the canceled subscription, delivered after the
++					// deletion, must not resurrect the account. A
++					// different subscription id is NOT an establishment
++					// signal here: since GPT2-9 a sync event can never
++					// establish a subscription (only a bound checkout
++					// can), so a different-subscription sync against a
++					// canceled row is stale at any age; the only
++					// adoption this branch performs is the recorded
++					// subscription's own events, and the GPT-3
++					// same-subscription post-cancellation clear below.
++					const cancelState = await readCancellationState(admin, customerId);
++					const decision = cancellationDecision(cancelState, subscription.id ?? null, event.created, 'sync');
++					if (decision === 'stale') {
++						console.log(
++							'customer.subscription.updated: stale pre-cancellation event ignored (ordering guard)',
++							JSON.stringify({ event: event.id, subscription: subscription.id, created: event.created, canceled_at: cancelState?.canceled_at })
++						);
++						break;
++					}
++					/** @type {{ subscription_status: string; plan?: string | null; subscription_past_due_since?: string | null; stripe_subscription_id?: string | null; canceled_at?: string | null }} */
+ 					const updates = { subscription_status: subscription.status };
++					// Maintain the row's subscription identity on every
++					// sync — it is the guard's ordering key.
++					updates.stripe_subscription_id = subscription.id ?? null;
++					// GPT-3: a 'sync' decision with a stamp on record is
++					// a same-subscription event post-dating the
++					// cancellation. When it syncs a NON-CANCELED status
++					// the subscription has been reactivated (Stripe is
++					// the source of truth for its own lifecycle), so
++					// the stamp clears in the same update and later
++					// ordering stays coherent. A 'canceled' final
++					// status report syncs with the stamp retained.
++					// ('resubscribe' cannot reach this branch since
++					// GPT2-9 — it is checkout-only — so the
++					// different-subscription clear that used to sit
++					// here was removed.)
++					if (cancelState?.canceled_at && subscription.status !== 'canceled') updates.canceled_at = null;
+ 					const pendingPlan = subscription.metadata?.pending_plan || null;
+ 					// The active price is the source of truth. metadata.plan goes
+ 					// stale on out-of-band changes (Dashboard edits, coupons), so
+@@ -451,10 +867,37 @@ export const POST = async ({ request }) => {
+ 					if (planKey) updates.plan = planKey;
+ 					// Leaving past_due clears the grace clock.
+ 					if (subscription.status !== 'past_due') updates.subscription_past_due_since = null;
+-					const { error } = await admin.from('users').update(updates).eq('stripe_customer_id', customerId);
++					// Optimistic concurrency (GPT2-7): the sync write is
++					// conditional on the ordering facts exactly as the
++					// guard read them. A concurrent event that changed
++					// canceled_at or the recorded subscription between
++					// the read and this write makes the update match
++					// zero rows; the event is then SUPERSEDED — logged
++					// and dropped without touching the row, skipping
++					// the clock-init and metadata legs below — instead
++					// of overwriting the fresher state with this
++					// event's stale view.
++					let syncWrite = admin.from('users').update(updates).eq('stripe_customer_id', customerId);
++					if (cancelState) {
++						syncWrite = cancelState.canceled_at
++							? syncWrite.eq('canceled_at', cancelState.canceled_at)
++							: syncWrite.is('canceled_at', null);
++						const recordedAtRead = cancelState.stripe_subscription_id ?? null;
++						syncWrite = recordedAtRead
++							? syncWrite.eq('stripe_subscription_id', recordedAtRead)
++							: syncWrite.is('stripe_subscription_id', null);
++					}
++					const { data: syncedRows, error } = await syncWrite.select('id');
+ 					if (error) {
+ 						throw new Error(`subscription sync failed: ${error.message}`);
+ 					}
++					if (cancelState && (!syncedRows || syncedRows.length === 0)) {
++						console.log(
++							'customer.subscription.updated: sync superseded — the row changed since the guard read; dropping this event without writing',
++							JSON.stringify({ event: event.id, subscription: subscription.id, created: event.created })
++						);
++						break;
++					}
+ 
+ 					// ORDER-INDEPENDENCE (ENG-12): entering (or already
+ 					// sitting in) past_due with no grace clock gets one
+@@ -503,16 +946,85 @@ export const POST = async ({ request }) => {
+ 				const subscription = event.data.object;
+ 				const customerId = typeof subscription.customer === 'string' ? subscription.customer : subscription.customer?.id;
+ 				if (customerId) {
+-					const { error } = await admin
++					// Authority check (guard v2, GPT-6): a deletion is
++					// only authoritative for the subscription the row
++					// currently belongs to. A late deletion of a
++					// SUPERSEDED subscription (the customer canceled
++					// sub A, subscribed again as sub B, and sub A's
++					// deletion is delivered now) must not cancel the
++					// live subscription; and a deletion older than a
++					// cancellation already on record must not move
++					// the stamp backward. The guard read fails closed
++					// (GPT-5) like every other guard read.
++					const cancelState = await readCancellationState(admin, customerId);
++					if (cancelState) {
++						const recordedSub = cancelState.stripe_subscription_id ?? null;
++						const deletedSubId = subscription.id ?? null;
++						if (recordedSub && deletedSubId && deletedSubId !== recordedSub) {
++							console.log(
++								'customer.subscription.deleted: deletion for a superseded subscription ignored (ordering guard)',
++								JSON.stringify({ event: event.id, subscription: deletedSubId, current_subscription: recordedSub })
++							);
++							break;
++						}
++						if (cancelState.canceled_at) {
++							const canceledTs = Math.floor(new Date(cancelState.canceled_at).getTime() / 1000);
++							if (!Number.isNaN(canceledTs) && event.created < canceledTs) {
++								console.log(
++									'customer.subscription.deleted: older deletion ignored — the cancellation stamp never moves backward (ordering guard)',
++									JSON.stringify({ event: event.id, subscription: deletedSubId, created: event.created, canceled_at: cancelState.canceled_at })
++								);
++								break;
++							}
++						}
++					}
++					// Stamp the cancellation facts (migration 065) in the
++					// same update: WHICH subscription ended and WHEN the
++					// deletion event was created. The ordering guard
++					// above orders every later sync event against these
++					// two values, so a stale pre-deletion event delivered
++					// after this one cannot resurrect the account.
++					// Optimistic concurrency (GPT2-7): when the
++					// authority read returned a row, the cancellation
++					// write is conditional on the ordering facts
++					// exactly as read. If the row changed between the
++					// read and this write, the update matches zero
++					// rows and the webhook FAILS — this branch's
++					// standing contract is that a cancellation that
++					// did not land must not return 200; Stripe retries,
++					// the retry re-reads authority, and it either lands
++					// against fresh state or is legitimately ignored
++					// (the GPT-6 path) when a newer cancellation has
++					// already landed.
++					let deletionWrite = admin
+ 						.from('users')
+-						.update({ subscription_status: 'canceled', plan: 'none', subscription_past_due_since: null })
++						.update({
++							subscription_status: 'canceled',
++							plan: 'none',
++							subscription_past_due_since: null,
++							canceled_at: new Date(event.created * 1000).toISOString(),
++							stripe_subscription_id: subscription.id ?? null
++						})
+ 						.eq('stripe_customer_id', customerId);
++					if (cancelState) {
++						deletionWrite = cancelState.canceled_at
++							? deletionWrite.eq('canceled_at', cancelState.canceled_at)
++							: deletionWrite.is('canceled_at', null);
++						const recordedAtRead = cancelState.stripe_subscription_id ?? null;
++						deletionWrite = recordedAtRead
++							? deletionWrite.eq('stripe_subscription_id', recordedAtRead)
++							: deletionWrite.is('stripe_subscription_id', null);
++					}
++					const { data: deletedRows, error } = await deletionWrite.select('id');
+ 					if (error) {
+ 						// Fail the webhook so Stripe retries. A failed
+ 						// cancellation that returns 200 leaves paid access
+ 						// enabled with no delivery retry.
+ 						throw new Error(`canceled update failed: ${error.message}`);
+ 					}
++					if (cancelState && (!deletedRows || deletedRows.length === 0)) {
++						throw new Error('canceled update superseded: the row changed since the authority read');
++					}
+ 				}
+ 				break;
+ 			}
+diff --git a/src/routes/dashboard/+page.server.js b/src/routes/dashboard/+page.server.js
+index dd8a5bd..fe8cc09 100644
+--- a/src/routes/dashboard/+page.server.js
++++ b/src/routes/dashboard/+page.server.js
+@@ -1,5 +1,6 @@
+ import { redirect, error, fail } from '@sveltejs/kit';
+ import Stripe from 'stripe';
++import { getStripe } from '$lib/stripeMode.js';
+ import { serverEnv } from '$lib/serverEnv.js';
+ import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
+ import { getAdminClient } from '$lib/supabaseAdmin.js';
+@@ -452,7 +453,7 @@ export const actions = {
+                 console.error('Dashboard: missing STRIPE_SECRET_KEY env var');
+                 return fail(500, { error: 'Billing is not configured yet.' });
+             }
+-            const stripe = new Stripe(env.STRIPE_SECRET_KEY);
++            const stripe = getStripe();
+ 
+             let customerId = null;
+ 
+diff --git a/src/routes/dashboard/grants.js b/src/routes/dashboard/grants.js
+deleted file mode 100644
+index 3e294a6..0000000
+--- a/src/routes/dashboard/grants.js
++++ /dev/null
+@@ -1,61 +0,0 @@
+-// Applies pending agency grants created by the Stripe webhook.
+-// A brand-new agency pays on /signup before their public.users row exists
+-// (it is created by the handle_new_user trigger on first login), so the
+-// webhook parks their grant in pending_agency_grants and this applies it
+-// on their first authenticated page load.
+-// MUST run with the service-role client. Since migrations/003_rls_hardening.sql,
+-// `authenticated` holds column-level UPDATE on public.users for only
+-// (email, stripe_customer_id) — the table-level grant that 002 failed to
+-// override has been revoked and the column grant re-applied, so a normal
+-// client cannot write `role` at all. RLS alone would not be enough, since
+-// `own user update` only checks row identity.
+-/** @param {any} admin @param {{ id?: string, email?: string } | null | undefined} user */
+-export async function applyPendingGrants(admin, user) {
+-	if (!user?.id || !user?.email) return null;
+-	// Grants are parked with a lowercased email (see the Stripe webhook), and
+-	// lookup must match on the same form or a mixed-case auth email misses.
+-	const email = user.email.trim().toLowerCase();
+-	try {
+-		const { data: grant, error: grantError } = await admin
+-			.from('pending_agency_grants')
+-			.select('*')
+-			.eq('email', email)
+-			.single();
+-		if (grantError || !grant) return null;
+-
+-		const { data: row } = await admin.from('users').select('role').eq('id', user.id).single();
+-		// Users row not created yet (handle_new_user runs on first login):
+-		// keep the grant so a later page load retries the promotion.
+-		// Deleting it here would destroy proof of payment with no promotion.
+-		if (!row) {
+-			console.warn(`applyPendingGrants: no users row for ${user.id} yet; keeping grant for retry`);
+-			return null;
+-		}
+-		// Never demote an admin. The grant has served its purpose — an
+-		// admin outranks it — so it can be cleared.
+-		if (row.role === 'admin') {
+-			await admin.from('pending_agency_grants').delete().eq('email', email);
+-			return null;
+-		}
+-		const { error: promoteErr } = await admin
+-			.from('users')
+-			.update({
+-				role: 'agency',
+-				plan: grant.plan,
+-				subscription_status: 'active',
+-				stripe_customer_id: grant.stripe_customer_id
+-			})
+-			.eq('id', user.id);
+-		if (promoteErr) {
+-			// Promotion failed: keep the grant so the next page load
+-			// retries instead of losing the paid plan.
+-			console.error('applyPendingGrants promotion failed:', promoteErr);
+-			return null;
+-		}
+-		await admin.from('pending_agency_grants').delete().eq('email', email);
+-		return grant.plan;
+-	} catch (err) {
+-		console.error('applyPendingGrants failed:', err);
+-		return null;
+-	}
+-}
+diff --git a/src/routes/settings/+page.server.js b/src/routes/settings/+page.server.js
+index 4c0c84e..02392bf 100644
+--- a/src/routes/settings/+page.server.js
++++ b/src/routes/settings/+page.server.js
+@@ -1,5 +1,6 @@
+ import { fail, redirect, error } from '@sveltejs/kit';
+ import Stripe from 'stripe';
++import { getStripe } from '$lib/stripeMode.js';
+ import { serverEnv } from '$lib/serverEnv.js';
+ import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
+ import { resolveSubscriptionPlan, subscriptionComped } from '$lib/stripePlans.js';
+@@ -202,7 +203,7 @@ export const load = async ({ locals, platform }) => {
+ 		// leave `subscription` null rather than failing the whole settings page.
+ 		if (userRecord?.stripe_customer_id && env.STRIPE_SECRET_KEY) {
+ 			try {
+-				const stripe = new Stripe(env.STRIPE_SECRET_KEY);
++				const stripe = getStripe();
+ 				const subs = await stripe.subscriptions.list({
+ 					customer: userRecord.stripe_customer_id,
+ 					limit: 10,
+@@ -250,7 +251,7 @@ export const load = async ({ locals, platform }) => {
+ 	const billingDocsTask = (async () => {
+ 		if (userRecord?.stripe_customer_id && env.STRIPE_SECRET_KEY) {
+ 			try {
+-				const stripe = new Stripe(env.STRIPE_SECRET_KEY);
++				const stripe = getStripe();
+ 				const [invRes, custRes] = await Promise.allSettled([
+ 					stripe.invoices.list({ customer: userRecord.stripe_customer_id, limit: 5 }),
+ 					stripe.customers.retrieve(userRecord.stripe_customer_id)
+@@ -572,7 +573,7 @@ async function getPlanChangeContext(locals, requestedPlan) {
+ 		console.error('planChange: missing STRIPE_SECRET_KEY env var');
+ 		return { ok: false, response: fail(500, { error: 'Billing is not configured yet.', planChange: true }) };
+ 	}
+-	const stripe = new Stripe(env.STRIPE_SECRET_KEY);
++	const stripe = getStripe();
+ 
+ 	/** @type {any} */ let subscription = null;
+ 	try {
+@@ -855,7 +856,7 @@ export const actions = {
+ 			console.error('Subscribe: missing STRIPE_SECRET_KEY env var');
+ 			return fail(500, { error: 'Billing is not configured yet.' });
+ 		}
+-		const stripe = new Stripe(env.STRIPE_SECRET_KEY);
++		const stripe = getStripe();
+ 
+ 		try {
+ 			const { data: userRecord } = await locals.supabase
+@@ -914,7 +915,7 @@ export const actions = {
+ 			console.error('Portal: missing STRIPE_SECRET_KEY env var');
+ 			return fail(500, { error: 'Billing is not configured yet.' });
+ 		}
+-		const stripe = new Stripe(env.STRIPE_SECRET_KEY);
++		const stripe = getStripe();
+ 
+ 		try {
+ 			const { data: userRecord } = await locals.supabase
+diff --git a/src/routes/settings/client/+page.server.js b/src/routes/settings/client/+page.server.js
+index f722265..d29e0aa 100644
+--- a/src/routes/settings/client/+page.server.js
++++ b/src/routes/settings/client/+page.server.js
+@@ -9,6 +9,7 @@
+ // lands there is redirected here; an agency/admin who lands here is sent back.
+ import { fail, redirect, error } from '@sveltejs/kit';
+ import Stripe from 'stripe';
++import { getStripe } from '$lib/stripeMode.js';
+ import { serverEnv } from '$lib/serverEnv.js';
+ import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
+ import { getAdminClient } from '$lib/supabaseAdmin.js';
+@@ -18,9 +19,7 @@ import { loadClientPayments } from '$lib/clientPayments.js';
+ const AVATAR_BUCKET = 'avatars';
+ 
+ function clientStripe() {
+- const key = serverEnv().env.STRIPE_SECRET_KEY;
+- if (!key) throw error(503, 'Payments are not configured.');
+- return new Stripe(key);
++ return getStripe();
+ }
+ 
+ /** @type {import('./$types').PageServerLoad} */
+diff --git a/src/routes/signup/+page.server.js b/src/routes/signup/+page.server.js
+index 42c95ea..1ed9f79 100644
+--- a/src/routes/signup/+page.server.js
++++ b/src/routes/signup/+page.server.js
+@@ -1,14 +1,20 @@
+-// Agency signup: pick a plan -> Stripe Checkout. The webhook promotes the
+-// buyer to role='agency' on payment (immediately, or via a pending grant
+-// applied on first login for brand-new users).
++// Agency signup: create the account first, then pick a plan -> Stripe
++// Checkout. The checkout is BOUND to the authenticated account (its user
++// id is stamped into the session metadata server-side) and the webhook
++// applies the entitlement directly to that account's row on payment
++// ($lib/entitlement.js). The old email-keyed pending-grant flow is frozen
++// permanently — see $lib/grants.js.
+ import { fail, redirect } from '@sveltejs/kit';
+ import Stripe from 'stripe';
++import { getStripe, declaredStripeMode } from '$lib/stripeMode.js';
+ import { serverEnv } from '$lib/serverEnv.js';
++import { assertEnvironmentConsistency, EnvConsistencyError } from '$lib/envConsistency.js';
+ import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
+ import { isFeatureEnabled, FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH, FLAG_NO_CARD_TRIAL } from '$lib/features.js';
+ import { TRIAL_INTENT_COOKIE, TRIAL_PLAN } from '$lib/noCardTrial.js';
+ import { normalizeRefCode, findAffiliateByCode, REF_COOKIE_NAME } from '$lib/affiliates.js';
+ import { getAdminClient } from '$lib/supabaseAdmin.js';
++import { resolveSignupBinding } from '$lib/entitlement.js';
+ 
+ // Preventive containment of the paid signup action (owner Executive Ruling
+ // 2026-12-03 21:30 HST). While true, the signup action refuses before any
+@@ -76,7 +82,7 @@ export const actions = {
+ 		throw redirect(303, '/login');
+ 	},
+ 
+-	signup: async ({ request, url }) => {
++	signup: async ({ request, url, locals }) => {
+ 		const { env } = serverEnv();
+ 		const formData = await request.formData();
+ 		const email = (formData.get('email') || '').toString().trim().toLowerCase();
+@@ -98,6 +104,46 @@ export const actions = {
+ 			});
+ 		}
+ 
++		try {
++			assertEnvironmentConsistency(env);
++		} catch (e) {
++			if (e instanceof EnvConsistencyError) {
++				return fail(503, {
++					error:
++						'Signups are unavailable while this environment is being verified. Nothing was charged or created.'
++				});
++			}
++			throw e;
++		}
++
++		// ACCOUNT BINDING (the permanent entitlement correction,
++		// $lib/entitlement.js): a paid checkout is created only for an
++		// authenticated account, and the account's user id — taken from
++		// the server-side session, never from form data — is stamped into
++		// the checkout metadata so the webhook can apply the entitlement
++		// to exactly that account. This check sits BELOW the containment
++		// gate on purpose: while containment stands, behavior is unchanged.
++		// The environment-consistency assert above sits between the two:
++		// containment answers first (owner gate), then environment
++		// identity, then account binding.
++		const binding = resolveSignupBinding(locals.user, email);
++		if (!binding.ok) {
++			if (binding.reason === 'unauthenticated') {
++				return fail(401, {
++					email,
++					plan: planKey,
++					error:
++						'Create your account or sign in first, then come back to this page to complete your plan signup — your account is what your plan, billing, and workspace attach to.'
++				});
++			}
++			return fail(400, {
++				email,
++				plan: planKey,
++				error:
++					'You are signed in with a different email address. Use the email on your account here, or sign in with the email you entered.'
++			});
++		}
++
+ 		if (!email) {
+ 			return fail(400, { email, plan: planKey, error: 'Email is required.' });
+ 		}
+@@ -145,7 +191,7 @@ export const actions = {
+ 			// Constructed inside the action (not at module scope) so a missing
+ 			// or invalid key fails here with a friendly message instead of
+ 			// crashing the whole route at import time.
+-			const stripe = new Stripe(env.STRIPE_SECRET_KEY);
++			const stripe = getStripe();
+ 			const customer = await stripe.customers.create({ email });
+ 			// Mise Partners referee incentive: 20% off the first year for
+ 			// referred signups. The coupon is created once in the Stripe
+@@ -174,18 +220,25 @@ export const actions = {
+ 				origin_context: 'web',
+ 				line_items: [{ price: priceId, quantity: 1 }],
+ 				...(discounts.length > 0 ? { discounts } : {}),
+-				// Land on /dashboard, not /login. The dashboard load runs
+-				// applyPendingGrants(), which is what promotes a brand-new buyer
+-				// to role='agency'. Landing on /login stranded them there: that
+-				// route has no load, never calls applyPendingGrants, and the
+-				// ?welcome=agency param was read by nothing. A returning user with
+-				// an active session is redirected to /login by hooks.server.js and
+-				// ends up back here, so the grant still applies.
++				// Land on /dashboard, not /login. The entitlement itself is
++				// applied by the Stripe webhook against the bound user id;
++				// the dashboard is simply where the buyer lands to see it.
++				// A returning user with an active session is redirected to
++				// /login by hooks.server.js and ends up back here.
+ 				success_url: `${url.origin}/dashboard?welcome=agency`,
+ 				cancel_url: `${url.origin}/signup?plan=${planKey}`,
+ 				metadata: {
+ 					plan: planKey,
+ 					email,
++					// Crossover control (2026-12-05): the creating
++					// environment stamps its declared mode on the
++					// session; the entitlement path refuses a grant
++					// whose stamp disagrees with its own mode.
++					environment: declaredStripeMode(serverEnv().env) || 'undeclared',
++					// Entitlement binding (Finding 3): the bound account's
++					// user id, from the server-side session. The webhook
++					// applies the grant to exactly this account.
++					user_id: binding.userId,
+ 					...(refCode ? { ref_code: refCode } : {}),
+ 					tos_version: '2026-10-05',
+ 					privacy_version: '2026-09-30',
+@@ -195,7 +248,7 @@ export const actions = {
+ 				},
+ 				subscription_data: {
+ 					trial_period_days: 7,
+-					metadata: { plan: planKey, email, ...(refCode ? { ref_code: refCode } : {}) }
++					metadata: { plan: planKey, email, user_id: binding.userId, ...(refCode ? { ref_code: refCode } : {}) }
+ 				}
+ 			});
+ 			throw redirect(303, /** @type {string} */ (session.url));
+diff --git a/tests/cancellation-journey.test.mjs b/tests/cancellation-journey.test.mjs
+new file mode 100644
+index 0000000..3879918
+--- /dev/null
++++ b/tests/cancellation-journey.test.mjs
+@@ -0,0 +1,857 @@
++// Cancellation BEHAVIORAL journey test (pre-merge verification set
++// item (f), scoped 2026-12-16 in the acceptance-adjacent findings).
++//
++// The pre-existing coverage of customer.subscription.deleted
++// (tests/stripe-grace-and-idempotency.test.mjs, A12) is a
++// STATE-RECORDING test: double delivery leaves the users row
++// canceled / plan 'none' / clock null. This file tests the JOURNEY
++// behaviors around that state, driving the REAL webhook POST
++// handler and the REAL entitlement path (studioWriteAccess /
++// requireStudioWriteAccess, src/lib/subscription.js — the single
++// access policy every studio write gate calls) against the same
++// in-memory admin rig:
++//   1. Access ends through the entitlement path, not only in the row.
++//   2. Ordering: late events delivered AFTER deletion do not
++//      resurrect plan or access (subscription.updated leg +
++//      checkout.session.completed leg).
++//   3. Unknown-customer deletion: 200, zero user writes, no throw.
++//   4. Failure semantics: a failing users update returns non-200
++//      (Stripe retries); a successful redelivery lands the canceled
++//      state exactly once.
++//   5. Sweep hygiene: the platform-dunning selection (the admin
++//      dunning page's role+status predicate composed with the real
++//      buildDunningQueue) no longer picks up the canceled user.
++//
++// Shape notes (stated, not silently skipped — the same convention
++// as the grace file's dispute.closed note):
++//   - The BOUND checkout leg of behavior 2 (checkout.session.completed
++//     carrying metadata.user_id) resolves its subscription through a
++//     live Stripe retrieve, which this rig cannot serve; it remains
++//     a code-reviewed claim. Review result (2026-12-16): the handler
++//     reads the subscription's live status and applyBoundCheckoutGrant
++//     writes plan + that live status — for the deleted subscription
++//     the status written is 'canceled', so ACCESS is not resurrected
++//     (the access policy is status-driven), but the plan FIELD is
++//     restored to the purchased plan on a late redelivery of the
++//     original checkout event. Recorded as a finding in the
++//     workstream record; not asserted here.
++//     UPDATE (guard v3, 2026-12-17): the bound leg IS now driven,
++//     for the establishment and stamp-ordering behaviors only
++//     (2d re-based, GPT-2 re-based, GPT2-8), through module-boundary
++//     doubles: $lib/stripeMode.js is faked so getStripe() returns a
++//     hybrid client (the REAL SDK instance for signature
++//     verification, with subscriptions.retrieve/update stubbed
++//     against a per-test registry), and $lib/entitlement.js's
++//     applyBoundCheckoutGrant is faked with a mode switch
++//     ('ok' performs the real grant's users-row write through the
++//     admin fake; 'fail' throws before any write, mirroring the
++//     real grant's fail-hard single-update contract). The pure
++//     stripeMode functions in the fake are copied verbatim from
++//     src/lib/stripeMode.js. What remains NOT asserted here: the
++//     real grant's internals (covered by
++//     tests/entitlement-correction.test.mjs against the real
++//     module) and the F-3 late-redelivery plan-field behavior
++//     above, which still rides the real grant.
++//   - Behavior 5 exercises the selection predicate + queue builder
++//     composition the admin dunning page performs; the page's own
++//     load function (auth, PLANS name mapping) is not importable in
++//     this rig.
++import { describe, it } from 'node:test';
++import assert from 'node:assert/strict';
++import { register } from 'node:module';
++import Stripe from 'stripe';
++
++process.env.STRIPE_WEBHOOK_SECRET = 'whsec_repro_secret';
++process.env.STRIPE_SECRET_KEY = 'sk_test_repro_fake';
++
++const fakeEmailModule = `
++export function portalBaseUrl() { return 'https://miseportal.com'; }
++export async function sendEmail() {}
++export function buildInvoiceEmail() { return {}; }
++export async function sendInvoiceEmail() {}
++export async function notifyStudioPaymentFailed() { globalThis.__cancelEmails = globalThis.__cancelEmails || { failed: 0, recovered: 0 }; globalThis.__cancelEmails.failed += 1; }
++export async function notifyStudioPaymentRecovered() { globalThis.__cancelEmails = globalThis.__cancelEmails || { failed: 0, recovered: 0 }; globalThis.__cancelEmails.recovered += 1; }
++`;
++const fakeAdminModule = `
++export function getAdminClient() { return globalThis.__cancelAdmin; }
++`;
++// Guard-v3 doubles (see the header note). The stripeMode fake keeps
++// the module's PURE functions verbatim from src/lib/stripeMode.js and
++// replaces only getStripe(), which returns the hybrid client the
++// test installs on globalThis.__cancelStripe. The entitlement fake
++// replaces applyBoundCheckoutGrant with a mode-switched double.
++const fakeStripeModeModule = `
++export function declaredStripeMode(env) {
++	const mode = String((env && env.STRIPE_MODE) || '').trim().toLowerCase();
++	return mode === 'live' || mode === 'test' ? mode : null;
++}
++export function keyMode(secretKey) {
++	if (typeof secretKey !== 'string') return null;
++	if (secretKey.startsWith('sk_live_') || secretKey.startsWith('rk_live_')) return 'live';
++	if (secretKey.startsWith('sk_test_') || secretKey.startsWith('rk_test_')) return 'test';
++	return null;
++}
++export function assertKeyMatchesMode(env, secretKey) {
++	const declared = declaredStripeMode(env);
++	if (!declared) {
++		throw new Error('Stripe mode is not declared for this environment (STRIPE_MODE). Billing is refused.');
++	}
++	const actual = keyMode(secretKey);
++	if (!actual) {
++		throw new Error('Stripe secret key has no recognizable mode prefix. Billing is refused.');
++	}
++	if (actual !== declared) {
++		throw new Error('Stripe mode crossover refused: this environment declares "' + declared + '" but the configured key is a "' + actual + '" key.');
++	}
++	return declared;
++}
++export function getStripe() { return globalThis.__cancelStripe; }
++export function assertEventMode(env, event) {
++	const declared = declaredStripeMode(env);
++	if (!declared) return false;
++	const eventMode = event && event.livemode ? 'live' : 'test';
++	return eventMode === declared;
++}
++export function publishableKeyForMode(env) {
++	const declared = declaredStripeMode(env);
++	const key = (env && env.STRIPE_PUBLISHABLE_KEY) || '';
++	if (!declared || !key) return null;
++	if (declared === 'live' && key.startsWith('pk_live_')) return key;
++	if (declared === 'test' && key.startsWith('pk_test_')) return key;
++	return null;
++}
++`;
++const fakeEntitlementModule = `
++export async function applyBoundCheckoutGrant(admin, grant) {
++	const mode = globalThis.__cancelGrantMode || 'ok';
++	globalThis.__cancelGrants = globalThis.__cancelGrants || [];
++	globalThis.__cancelGrants.push({ userId: grant.userId, planKey: grant.planKey, mode });
++	if (mode === 'fail') {
++		throw new Error('synthetic bound-grant failure');
++	}
++	// Mirror the real grant's users-row write (plan, live subscription
++	// status, customer, role promotion) so row state after a
++	// successful grant is faithful. The terms-acceptance insert is an
++	// audit side table outside this journey's scope.
++	const { error } = await admin
++		.from('users')
++		.update({ plan: grant.planKey, subscription_status: grant.subscriptionStatus, stripe_customer_id: grant.customerId, role: 'agency' })
++		.eq('id', grant.userId);
++	if (error) throw new Error('synthetic bound-grant write failed: ' + error.message);
++	return { applied: true, plan: grant.planKey };
++}
++`;
++const hooks = `
++const fakes = {
++	'$lib/supabaseAdmin.js': ${JSON.stringify('data:text/javascript,' + encodeURIComponent(fakeAdminModule))},
++	'$lib/email.js': ${JSON.stringify('data:text/javascript,' + encodeURIComponent(fakeEmailModule))},
++	'$lib/stripeMode.js': ${JSON.stringify('data:text/javascript,' + encodeURIComponent(fakeStripeModeModule))},
++	'$lib/entitlement.js': ${JSON.stringify('data:text/javascript,' + encodeURIComponent(fakeEntitlementModule))}
++};
++export async function resolve(specifier, context, nextResolve) {
++	if (Object.prototype.hasOwnProperty.call(fakes, specifier)) return { url: fakes[specifier], shortCircuit: true };
++	return nextResolve(specifier, context);
++}
++`;
++register('data:text/javascript,' + encodeURIComponent(hooks));
++
++// In-memory PostgREST-ish fake — the grace file's rig, plus two
++// additions: failNextUsersUpdates injects update errors on the users
++// table so behavior 4 can observe the handler's throw-and-retry
++// contract, and failNextUsersSelects injects read errors on the
++// users table so GPT-5 can observe the guard's fail-closed read
++// contract. Both default to 0; the eight original cases never arm
++// the select injector.
++function makeAdmin() {
++	const tables = { users: [], processed_stripe_events: [], platform_dunning_events: [], app_features: [] };
++	const state = { failNextUsersUpdates: 0, failNextUsersSelects: 0 };
++	function builder(table) {
++		const filters = [];
++		let mode = 'select', updateObj = null, insertRow = null, upsertOpts = null;
++		const run = () => {
++			const rows = tables[table] ?? (tables[table] = []);
++			if (mode === 'insert') {
++				if (table === 'processed_stripe_events' && rows.some((r) => r.event_id === insertRow.event_id)) {
++					return { data: null, error: { code: '23505', message: 'duplicate key' } };
++				}
++				rows.push({ ...insertRow });
++				return { data: null, error: null };
++			}
++			if (mode === 'upsert') {
++				const key = upsertOpts?.onConflict;
++				if (key && rows.some((r) => r[key] === insertRow[key])) {
++					return { data: null, error: null };
++				}
++				rows.push({ ...insertRow });
++				return { data: null, error: null };
++			}
++			const hit = rows.filter((r) => filters.every((f) => f(r)));
++			if (mode === 'update') {
++				if (table === 'users' && state.failNextUsersUpdates > 0) {
++					state.failNextUsersUpdates -= 1;
++					return { data: null, error: { message: 'synthetic users update failure' } };
++				}
++				for (const r of hit) Object.assign(r, updateObj);
++				return { data: hit.map((r) => ({ ...r })), error: null };
++			}
++			return { data: hit.map((r) => ({ ...r })), error: null };
++		};
++		const b = {
++			select() { return b; },
++			insert(row) { mode = 'insert'; insertRow = row; return Promise.resolve(run()); },
++			upsert(row, opts) { mode = 'upsert'; insertRow = row; upsertOpts = opts; return Promise.resolve(run()); },
++			update(obj) { mode = 'update'; updateObj = obj; return b; },
++			eq(c, v) { filters.push((r) => r[c] === v); return b; },
++			neq(c, v) { filters.push((r) => r[c] !== v); return b; },
++			is(c, v) { filters.push((r) => (r[c] ?? null) === v); return b; },
++			or() { return b; },
++			order() { return b; },
++			limit() { return b; },
++			async maybeSingle() {
++				if (table === 'users' && state.failNextUsersSelects > 0) {
++					state.failNextUsersSelects -= 1;
++					return { data: null, error: { message: 'synthetic users select failure' } };
++				}
++				const { data } = run(); return { data: data[0] ?? null, error: null };
++			},
++			async single() {
++				if (table === 'users' && state.failNextUsersSelects > 0) {
++					state.failNextUsersSelects -= 1;
++					return { data: null, error: { message: 'synthetic users select failure' } };
++				}
++				const { data } = run(); return { data: data[0] ?? null, error: null };
++			},
++			then(res) { res(run()); }
++		};
++		return b;
++	}
++	return { tables, state, from: (t) => builder(t) };
++}
++
++const stripe = new Stripe('sk_test_repro_fake');
++// Hybrid client served by the stripeMode fake's getStripe(): the
++// REAL SDK instance (so constructEventAsync verifies signatures
++// exactly as production) with the subscriptions resource replaced by
++// registry-backed stubs for the bound-checkout leg.
++const hybridStripe = new Stripe('sk_test_repro_fake');
++hybridStripe.subscriptions = {
++	retrieve: async (id) => {
++		const sub = (globalThis.__cancelSubs || {})[id];
++		if (!sub) throw new Error('synthetic stripe: no such subscription ' + id);
++		return sub;
++	},
++	update: async () => ({})
++};
++globalThis.__cancelStripe = hybridStripe;
++const { POST } = await import('../src/routes/api/webhooks/stripe/+server.js');
++const { studioWriteAccess, requireStudioWriteAccess } = await import('../src/lib/subscription.js');
++const { buildDunningQueue } = await import('../src/lib/dunning.js');
++
++async function deliver(event) {
++	const payload = JSON.stringify(event);
++	const header = stripe.webhooks.generateTestHeaderString({ payload, secret: 'whsec_repro_secret' });
++	const request = new Request('https://miseportal.com/api/webhooks/stripe', {
++		method: 'POST', headers: { 'stripe-signature': header }, body: payload
++	});
++	return POST({ request });
++}
++const DAY = 86400;
++const now = Math.floor(Date.now() / 1000);
++const iso = (ts) => new Date(ts * 1000).toISOString();
++function freshUser(overrides = {}) {
++	return {
++		id: 'u1', email: 'studio@example.com', studio_name: 'Repro Studio', plan: 'studio', role: 'agency',
++		stripe_customer_id: 'cus_repro', subscription_status: 'active', subscription_past_due_since: null,
++		...overrides
++	};
++}
++function setup(users = [freshUser()]) {
++	globalThis.__cancelAdmin = makeAdmin();
++	for (const u of users) globalThis.__cancelAdmin.tables.users.push(u);
++	globalThis.__cancelEmails = { failed: 0, recovered: 0 };
++	globalThis.__cancelSubs = {};
++	globalThis.__cancelGrants = [];
++	globalThis.__cancelGrantMode = 'ok';
++	return globalThis.__cancelAdmin;
++}
++const deletedEvent = (id, created = now, customer = 'cus_repro') => ({
++	id, type: 'customer.subscription.deleted', created,
++	data: { object: { id: 'sub_repro', customer, status: 'canceled', metadata: {} } }
++});
++const subUpdated = (id, status, created = now) => ({
++	id, type: 'customer.subscription.updated', created,
++	data: { object: { id: 'sub_repro', customer: 'cus_repro', status, metadata: {}, items: { data: [{ price: { id: 'price_unknown' } }] } } }
++});
++// Guard-v2 helpers: an updated event for an ARBITRARY subscription,
++// and a payment_failed event with an OPTIONAL subscription identity
++// (absent entirely when subId is null — the legacy-payload shape).
++const subUpdatedFor = (id, subId, status, created) => ({
++	id, type: 'customer.subscription.updated', created,
++	data: { object: { id: subId, customer: 'cus_repro', status, metadata: {}, items: { data: [{ price: { id: 'price_unknown' } }] } } }
++});
++const paymentFailed = (id, created, subId = null) => ({
++	id, type: 'invoice.payment_failed', created,
++	data: {
++		object: {
++			id: 'in_' + id, customer: 'cus_repro', amount_due: 4900, attempt_count: 1,
++			next_payment_attempt: null, last_finalization_error: null,
++			...(subId ? { subscription: subId } : {})
++		}
++	}
++});
++// Guard-v3 helpers: a payment_succeeded event with an OPTIONAL
++// subscription identity, a subscription record for the hybrid
++// client's retrieve stub, a bound checkout event (metadata.user_id
++// set — the F-3 leg), and the establishment driver that takes a
++// canceled row through the ONLY establishment path guard v3 leaves:
++// the bound checkout.
++const paymentSucceeded = (id, created, subId = undefined) => ({
++	id, type: 'invoice.payment_succeeded', created,
++	data: {
++		object: {
++			id: 'in_' + id, customer: 'cus_repro', amount_paid: 4900, attempt_count: 2,
++			...(subId !== undefined ? { subscription: subId } : {})
++		}
++	}
++});
++function stubSubscription(id, over = {}) {
++	(globalThis.__cancelSubs ??= {})[id] = {
++		id, status: 'active', metadata: { plan: 'studio' },
++		items: { data: [{ price: { id: 'price_unknown' } }] },
++		...over
++	};
++}
++const boundCheckout = (id, created, subId = 'sub_new') => ({
++	id, type: 'checkout.session.completed', created,
++	data: {
++		object: {
++			id: 'cs_' + id, customer: 'cus_repro', subscription: subId,
++			metadata: { user_id: 'u1', email: 'studio@example.com', plan: 'studio' },
++			customer_details: { email: 'studio@example.com' }
++		}
++	}
++});
++async function establishResubscription(created = now + 120) {
++	stubSubscription('sub_new', { status: 'active' });
++	globalThis.__cancelGrantMode = 'ok';
++	const res = await deliver(boundCheckout('evt_resub_' + created, created));
++	assert.equal(res.status, 200, 'the bound checkout establishing the resubscription succeeds');
++	return res;
++}
++
++describe('Cancellation journey — behavioral coverage (pre-merge item (f))', () => {
++	it('1. ACCESS ENDS through the entitlement path after deletion', async () => {
++		const admin = setup();
++		assert.equal(studioWriteAccess(admin.tables.users[0]).allowed, true, 'precondition: active studio has write access');
++		const res = await deliver(deletedEvent('evt_c1'));
++		assert.equal(res.status, 200);
++		const row = admin.tables.users[0];
++		assert.equal(row.subscription_status, 'canceled');
++		assert.equal(row.plan, 'none');
++		assert.equal(row.subscription_past_due_since, null);
++		const access = studioWriteAccess(row);
++		assert.equal(access.allowed, false, 'the access policy itself denies the canceled studio');
++		assert.equal(access.status, 'canceled');
++		const gate = requireStudioWriteAccess(row, (status, data) => ({ status, data }));
++		assert.equal(gate?.status, 403, 'the write-action gate the routes call returns 403');
++	});
++
++	it('2a. ORDERING: a late subscription.updated (created before deletion, delivered after) does not resurrect plan or access', async () => {
++		const admin = setup();
++		assert.equal((await deliver(deletedEvent('evt_c2a', now))).status, 200);
++		// Stale event: created an hour BEFORE the deletion, delivered after it.
++		const res = await deliver(subUpdated('evt_c2b', 'active', now - 3600));
++		assert.equal(res.status, 200);
++		const row = admin.tables.users[0];
++		assert.equal(row.subscription_status, 'canceled', 'canceled state survives the stale update');
++		assert.equal(row.plan, 'none', 'plan is not resurrected');
++		assert.equal(studioWriteAccess(row).allowed, false, 'write access is not resurrected');
++	});
++
++	it('2b. ORDERING: a late UNBOUND checkout.session.completed after deletion writes nothing and resurrects nothing', async () => {
++		const admin = setup();
++		assert.equal((await deliver(deletedEvent('evt_c3a'))).status, 200);
++		const before = JSON.stringify(admin.tables.users);
++		const ev = {
++			id: 'evt_c3b', type: 'checkout.session.completed', created: now,
++			data: { object: { id: 'cs_late', customer: 'cus_repro', subscription: null, metadata: { email: 'studio@example.com', plan: 'studio' }, customer_details: { email: 'studio@example.com' } } }
++		};
++		assert.equal((await deliver(ev)).status, 200);
++		assert.equal(JSON.stringify(admin.tables.users), before, 'containment path: zero user writes');
++		const row = admin.tables.users[0];
++		assert.equal(row.subscription_status, 'canceled');
++		assert.equal(row.plan, 'none');
++		assert.equal(studioWriteAccess(row).allowed, false);
++	});
++
++	it('3. UNKNOWN CUSTOMER: deletion for an unresolvable customer returns 200 with zero user writes and no throw', async () => {
++		const admin = setup();
++		const before = JSON.stringify(admin.tables.users);
++		const res = await deliver(deletedEvent('evt_c4', now, 'cus_ghost'));
++		assert.equal(res.status, 200, 'no throw, no 500 — the delivery is acknowledged');
++		assert.equal(JSON.stringify(admin.tables.users), before, 'no user row created or modified');
++		assert.equal(admin.tables.users.length, 1);
++		assert.equal(admin.tables.platform_dunning_events.length, 0, 'no ledger writes');
++		// The processed-event claim is the handler's own bookkeeping
++		// (claim-after idempotency), not a user write: exactly one row
++		// proves the delivery was processed, not dropped.
++		assert.equal(admin.tables.processed_stripe_events.filter((r) => r.event_id === 'evt_c4').length, 1);
++	});
++
++	it('4. FAILURE SEMANTICS: a failing users update returns non-200; the redelivery lands canceled exactly once', async () => {
++		const admin = setup();
++		admin.state.failNextUsersUpdates = 1;
++		const ev = deletedEvent('evt_c5');
++		const failed = await deliver(ev);
++		assert.notEqual(failed.status, 200, 'the handler fails the webhook so Stripe retries');
++		assert.equal(failed.status, 500);
++		const rowAfterFailure = admin.tables.users[0];
++		assert.equal(rowAfterFailure.subscription_status, 'active', 'no partial cancellation was recorded');
++		assert.equal(rowAfterFailure.plan, 'studio');
++		assert.equal(
++			admin.tables.processed_stripe_events.filter((r) => r.event_id === 'evt_c5').length, 0,
++			'the failed delivery was never claimed (claim-after), so the retry is not swallowed'
++		);
++		const retried = await deliver(ev);
++		assert.equal(retried.status, 200);
++		const landed = JSON.stringify(admin.tables.users[0]);
++		assert.equal(admin.tables.users[0].subscription_status, 'canceled');
++		assert.equal(admin.tables.users[0].plan, 'none');
++		const third = await deliver(ev);
++		assert.equal(third.status, 200);
++		assert.equal(JSON.stringify(admin.tables.users[0]), landed, 'a further redelivery changes nothing');
++		assert.equal(
++			admin.tables.processed_stripe_events.filter((r) => r.event_id === 'evt_c5').length, 1,
++			'the event is claimed exactly once across all deliveries'
++		);
++	});
++
++	it('5. SWEEP HYGIENE: the dunning selection no longer picks up the canceled user', async () => {
++		const stillPastDue = freshUser({
++			id: 'u2', email: 'other@example.com', studio_name: 'Other Studio', plan: 'solo',
++			stripe_customer_id: 'cus_other', subscription_status: 'past_due', subscription_past_due_since: iso(now - 2 * DAY)
++		});
++		const admin = setup([
++			freshUser({ subscription_status: 'past_due', subscription_past_due_since: iso(now - 3 * DAY) }),
++			stillPastDue
++		]);
++		// The selection the admin dunning page performs (role + status
++		// predicate), composed with the real queue builder.
++		const selectQueue = async () => {
++			const { data: pastDue } = await admin
++				.from('users')
++				.select('id, email, studio_name, plan, subscription_past_due_since')
++				.eq('role', 'agency')
++				.eq('subscription_status', 'past_due');
++			return buildDunningQueue(
++				(pastDue || []).map((u) => ({ id: u.id, name: u.studio_name || u.email, email: u.email, plan: u.plan, pastDueSince: u.subscription_past_due_since })),
++				admin.tables.platform_dunning_events
++			);
++		};
++		assert.deepEqual((await selectQueue()).map((q) => q.id).sort(), ['u1', 'u2'], 'precondition: both past-due studios are in the queue');
++		assert.equal((await deliver(deletedEvent('evt_c6'))).status, 200);
++		const queue = await selectQueue();
++		assert.deepEqual(queue.map((q) => q.id), ['u2'], 'the canceled studio is gone from the dunning queue; the genuinely past-due studio remains');
++	});
++});
++
++describe('RE-SUBSCRIPTION (the ordering guard must not over-block)', () => {
++	it('2d. a genuine re-subscription — established by bound checkout, the only establishment path — restores access legitimately', async () => {
++		const admin = setup();
++		assert.equal((await deliver(deletedEvent('evt_c8a', now))).status, 200);
++		const canceled = admin.tables.users[0];
++		assert.equal(canceled.subscription_status, 'canceled');
++		assert.equal(canceled.canceled_at, iso(now), 'the deletion stamps the cancellation time (migration 065)');
++		assert.equal(canceled.stripe_subscription_id, 'sub_repro', 'the deletion records which subscription ended');
++		assert.equal(studioWriteAccess(canceled).allowed, false, 'precondition: canceled studio has no write access');
++		// The customer subscribes again. CONSTRUCTION RE-BASED under
++		// guard v3 (GPT2-9): this case previously established the new
++		// subscription by delivering a subscription.updated for
++		// sub_new — the exact mechanism GPT2-9 revoked (a sync event
++		// can no longer establish a subscription; GPT2-9's case
++		// proves that same event is now stale). Establishment is the
++		// bound checkout, driven here through the rig's Stripe /
++		// entitlement doubles: the grant lands, then the stamp
++		// clears (GPT2-8 ordering). The case's subject is preserved:
++		// the guard must not over-block a genuine re-subscription —
++		// a naive "skip when canceled" guard would strand this
++		// studio.
++		await establishResubscription(now + 120);
++		const row = admin.tables.users[0];
++		assert.equal(row.subscription_status, 'active', 'the bound grant applied the live subscription status');
++		assert.equal(row.plan, 'studio', 'the bound grant applied the purchased plan');
++		assert.equal(row.canceled_at, null, 'the cancellation stamp is cleared by the genuine re-subscription');
++		assert.equal(row.stripe_subscription_id, 'sub_new', 'the row now belongs to the new subscription');
++		assert.equal(studioWriteAccess(row).allowed, true, 'write access is legitimately restored');
++		// And the established subscription's own lifecycle events
++		// sync normally from here — the guard does not over-block
++		// the subscription the checkout established:
++		assert.equal((await deliver(subUpdatedFor('evt_c8c', 'sub_new', 'past_due', now + 180))).status, 200);
++		const after = admin.tables.users[0];
++		assert.equal(after.subscription_status, 'past_due', "the established subscription's own events sync");
++		assert.equal(after.stripe_subscription_id, 'sub_new');
++	});
++});
++
++describe('ADJACENT (same root-cause family, recorded as evidence for the finding)', () => {
++	it('2c. a late invoice.payment_failed (created before deletion, delivered after) does not resurrect the canceled user into the dunning population', async () => {
++		const admin = setup();
++		assert.equal((await deliver(deletedEvent('evt_c7a', now))).status, 200);
++		const failedEv = {
++			id: 'evt_c7b', type: 'invoice.payment_failed', created: now - 3600,
++			data: { object: { id: 'in_late', customer: 'cus_repro', amount_due: 4900, attempt_count: 1, next_payment_attempt: null, last_finalization_error: null } }
++		};
++		assert.equal((await deliver(failedEv)).status, 200);
++		const row = admin.tables.users[0];
++		assert.equal(row.subscription_status, 'canceled', 'canceled state survives the stale failure event');
++		assert.equal(row.subscription_past_due_since, null, 'no new grace clock is stamped');
++		assert.equal(studioWriteAccess(row).allowed, false, 'write access is not resurrected via the past_due grace window');
++	});
++});
++
++// ----------------------------------------------------------------
++// GUARD V2 — the six event-ordering weaknesses GPT's isolated tests
++// of the v1 guard exposed (2026-12-17), one case per parent ruling.
++// The eight cases above are unchanged; these pin the new rules:
++//   GPT-1 different-subscription event OLDER than the cancellation
++//         is stale, never a resubscription.
++//   GPT-2 after a resubscription, late events for the OLD
++//         subscription never sync over the live one.
++//   GPT-3 a LATER event for the canceled subscription itself
++//         syncs (Stripe-side reactivation is real); syncing a
++//         non-canceled status clears canceled_at.
++//   GPT-4 an identity-less event while canceled_at is set is
++//         stale at any age; with no stamp it syncs as before.
++//   GPT-5 a guard-read failure fails CLOSED: non-200, zero state
++//         change, redelivery succeeds once reads recover.
++//   GPT-6 subscription.deleted checks authority: a deletion for a
++//         superseded subscription is ignored, and an older
++//         deletion never moves the stamp backward.
++describe('GUARD V2 — GPT event-ordering cases (2026-12-17)', () => {
++	it('GPT-1. an OLDER event for a DIFFERENT subscription is stale, not a resubscription', async () => {
++		const admin = setup();
++		assert.equal((await deliver(deletedEvent('evt_g1a', now))).status, 200);
++		const canceledRow = JSON.stringify(admin.tables.users[0]);
++		// A different subscription's update, created an hour BEFORE
++		// the cancellation: v1 decided 'resubscribe' on identity
++		// alone and would have cleared the stamp and synced.
++		const res = await deliver(subUpdatedFor('evt_g1b', 'sub_other', 'active', now - 3600));
++		assert.equal(res.status, 200);
++		assert.equal(JSON.stringify(admin.tables.users[0]), canceledRow, 'the stale different-subscription update changed nothing');
++		// Same for a different subscription's payment failure.
++		const res2 = await deliver(paymentFailed('evt_g1c', now - 3600, 'sub_other'));
++		assert.equal(res2.status, 200);
++		const row = admin.tables.users[0];
++		assert.equal(JSON.stringify(row), canceledRow, 'the stale different-subscription failure changed nothing');
++		assert.equal(row.subscription_status, 'canceled');
++		assert.equal(row.canceled_at, iso(now), 'the cancellation stamp is untouched');
++		assert.equal(row.stripe_subscription_id, 'sub_repro', 'the row still belongs to the canceled subscription');
++		assert.equal(globalThis.__cancelEmails.failed, 0, 'no dunning notice fired');
++		assert.equal(studioWriteAccess(row).allowed, false);
++	});
++
++	it('GPT-2. after a resubscription, late events for the OLD subscription do not sync over the live one', async () => {
++		const admin = setup();
++		assert.equal((await deliver(deletedEvent('evt_g2a', now))).status, 200);
++		// Genuine resubscription, established the only way guard v3
++		// leaves (GPT2-9): the bound checkout — the grant lands and
++		// the stamp clears. (This case previously established via a
++		// subscription.updated for sub_new; that classification is
++		// exactly what GPT2-9 revoked, so the setup now uses the
++		// establishment path. The case's subject and assertions are
++		// unchanged.)
++		await establishResubscription(now + 120);
++		const live = admin.tables.users[0];
++		assert.equal(live.subscription_status, 'active');
++		assert.equal(live.stripe_subscription_id, 'sub_new');
++		assert.equal(live.canceled_at, null);
++		// NOW a late event for the OLD subscription arrives, created
++		// between the cancellation and the resubscription. There is
++		// no cancellation stamp anymore, so v1 synced it — flipping
++		// the row to past_due and re-pointing it at the dead sub.
++		const res = await deliver(subUpdatedFor('evt_g2c', 'sub_repro', 'past_due', now + 60));
++		assert.equal(res.status, 200);
++		const row = admin.tables.users[0];
++		assert.equal(row.subscription_status, 'active', 'the live subscription state is not overwritten by the old one');
++		assert.equal(row.stripe_subscription_id, 'sub_new', 'the row still belongs to the live subscription');
++		assert.equal(row.subscription_past_due_since, null, 'no grace clock from the old subscription');
++		assert.equal(studioWriteAccess(row).allowed, true, 'write access survives');
++		// And a late payment failure for the old subscription:
++		// no flip, no notice, no dunning ledger row.
++		const res2 = await deliver(paymentFailed('evt_g2d', now + 60, 'sub_repro'));
++		assert.equal(res2.status, 200);
++		assert.equal(admin.tables.users[0].subscription_status, 'active');
++		assert.equal(admin.tables.users[0].subscription_past_due_since, null);
++		assert.equal(globalThis.__cancelEmails.failed, 0, 'no dunning notice for the superseded subscription');
++		assert.equal(admin.tables.platform_dunning_events.length, 0, 'no dunning ledger rows for the superseded subscription');
++	});
++
++	it('GPT-3. a LATER event for the canceled subscription itself syncs; a non-canceled status clears the stamp', async () => {
++		const admin = setup();
++		assert.equal((await deliver(deletedEvent('evt_g3a', now))).status, 200);
++		assert.equal(studioWriteAccess(admin.tables.users[0]).allowed, false, 'precondition: canceled studio has no write access');
++		// The deleted subscription's own final status report, created
++		// after the deletion: syncs (it agrees with the row) and the
++		// stamp is RETAINED — nothing was reactivated.
++		assert.equal((await deliver(subUpdated('evt_g3b', 'canceled', now + 60))).status, 200);
++		let row = admin.tables.users[0];
++		assert.equal(row.subscription_status, 'canceled');
++		assert.equal(row.canceled_at, iso(now), 'a canceled final report leaves the stamp in place');
++		// A Stripe-side reactivation of the SAME subscription: a
++		// later update reporting it active again. Stripe is the
++		// source of truth for this subscription's lifecycle, so the
++		// event syncs — and the stamp clears so ordering against
++		// this subscription stays coherent from here on.
++		assert.equal((await deliver(subUpdated('evt_g3c', 'active', now + 120))).status, 200);
++		row = admin.tables.users[0];
++		assert.equal(row.subscription_status, 'active', 'the reactivation syncs');
++		assert.equal(row.canceled_at, null, 'syncing a non-canceled status clears the cancellation stamp');
++		assert.equal(row.stripe_subscription_id, 'sub_repro', 'still the same subscription');
++		assert.equal(studioWriteAccess(row).allowed, true, 'write access follows the reactivated subscription');
++	});
++
++	it('GPT-4. an identity-less event while canceled_at is set is stale at any age; with no stamp it syncs as before', async () => {
++		const admin = setup();
++		// No stamp yet: an identity-less payment failure syncs
++		// exactly as it always has (the legacy-payload path).
++		assert.equal((await deliver(paymentFailed('evt_g4a', now - 100))).status, 200);
++		let row = admin.tables.users[0];
++		assert.equal(row.subscription_status, 'past_due', 'identity-less failure syncs on a live row');
++		assert.equal(globalThis.__cancelEmails.failed, 1, 'the dunning notice fired for the live episode');
++		// Cancel, then deliver an identity-less failure created
++		// AFTER the cancellation. It cannot be proven to belong to
++		// a post-cancellation subscription, so v2 fails closed:
++		// stale — no flip, no clock, no second notice.
++		assert.equal((await deliver(deletedEvent('evt_g4b', now))).status, 200);
++		assert.equal((await deliver(paymentFailed('evt_g4c', now + 120))).status, 200);
++		row = admin.tables.users[0];
++		assert.equal(row.subscription_status, 'canceled', 'the identity-less event did not resurrect the row');
++		assert.equal(row.subscription_past_due_since, null, 'no new grace clock');
++		assert.equal(globalThis.__cancelEmails.failed, 1, 'no second dunning notice');
++		assert.equal(studioWriteAccess(row).allowed, false);
++	});
++
++	it('GPT-5. a guard-read failure fails CLOSED: non-200, zero state change, redelivery lands once reads recover', async () => {
++		const admin = setup();
++		const before = JSON.stringify(admin.tables.users);
++		admin.state.failNextUsersSelects = 1;
++		const failed = await deliver(subUpdated('evt_g5a', 'past_due', now));
++		assert.equal(failed.status, 500, 'the handler fails the webhook so Stripe retries — no unguarded sync');
++		assert.equal(JSON.stringify(admin.tables.users), before, 'zero state change on the failed delivery');
++		assert.equal(
++			admin.tables.processed_stripe_events.filter((r) => r.event_id === 'evt_g5a').length, 0,
++			'the failed delivery was never claimed'
++		);
++		const retried = await deliver(subUpdated('evt_g5a', 'past_due', now));
++		assert.equal(retried.status, 200, 'the redelivery succeeds once reads recover');
++		const row = admin.tables.users[0];
++		assert.equal(row.subscription_status, 'past_due', 'the retried event syncs normally');
++		assert.ok(row.subscription_past_due_since, 'the grace clock is stamped by the retried event');
++	});
++
++	it('GPT-6. subscription.deleted checks authority: superseded-subscription deletions are ignored and the stamp never moves backward', async () => {
++		// Phase A: the row belongs to a live NEW subscription; a
++		// late deletion of the OLD subscription must not cancel it.
++		const adminA = setup([freshUser({ stripe_subscription_id: 'sub_new' })]);
++		const resA = await deliver(deletedEvent('evt_g6a', now));
++		assert.equal(resA.status, 200, 'the delivery is acknowledged');
++		const rowA = adminA.tables.users[0];
++		assert.equal(rowA.subscription_status, 'active', 'the live subscription is not canceled by the old one\u2019s deletion');
++		assert.equal(rowA.plan, 'studio');
++		assert.equal(rowA.canceled_at ?? null, null, 'no cancellation stamp from a superseded deletion');
++		assert.equal(rowA.stripe_subscription_id, 'sub_new');
++		assert.equal(studioWriteAccess(rowA).allowed, true);
++		// Phase B: a cancellation is on record at T+3600; a deletion
++		// for the same subscription created EARLIER (T) arrives late
++		// and must not move the stamp backward.
++		const admin = setup();
++		assert.equal((await deliver(deletedEvent('evt_g6b', now + 3600))).status, 200);
++		assert.equal(admin.tables.users[0].canceled_at, iso(now + 3600));
++		assert.equal((await deliver(deletedEvent('evt_g6c', now))).status, 200);
++		const row = admin.tables.users[0];
++		assert.equal(row.canceled_at, iso(now + 3600), 'the stamp never moves backward');
++		assert.equal(row.subscription_status, 'canceled');
++		assert.equal(studioWriteAccess(row).allowed, false);
++	});
++});
++
++// ---------------------------------------------------------------------------
++// GUARD V3 — GPT residual findings, items 6–9 (2026-12-17). GPT2-9
++// tightens the resubscribe classification (checkout-only), GPT2-6
++// brings invoice.payment_succeeded under the guard, GPT2-7 makes the
++// sync/cancellation writes conditional on the guard-read state, and
++// GPT2-8 reorders the bound-checkout stamp clear after the grant.
++// Cases 2d and GPT-2 above were re-based onto the bound-checkout
++// establishment path (see their in-case notes); GPT-1 needed no
++// change (its different-subscription events predate the cancellation
++// and are stale under both the v2 and v3 rules).
++// ---------------------------------------------------------------------------
++
++// Wraps the admin fake so the FIRST users read (the guard/authority
++// read in both branches under test) returns its snapshot and THEN a
++// concurrent write lands on the row — the read/check/write interleave
++// GPT2-7 hardens against. The fake maps read rows to copies, so the
++// handler keeps deciding from the pre-mutation snapshot while its
++// conditional write is evaluated against the mutated row.
++function armInterleave(admin, mutate) {
++	const origFrom = admin.from.bind(admin);
++	let armed = true;
++	admin.from = (t) => {
++		const b = origFrom(t);
++		if (t === 'users' && armed) {
++			const ms = b.maybeSingle.bind(b);
++			b.maybeSingle = async () => {
++				const r = await ms();
++				if (armed && r && !r.error && r.data) {
++					armed = false;
++					mutate(admin.tables.users[0]);
++				}
++				return r;
++			};
++		}
++		return b;
++	};
++}
++
++describe('GUARD V3 — GPT residual findings (2026-12-17)', () => {
++	it('GPT2-9. a different-subscription SYNC event created AFTER the cancellation is stale — sync events never establish subscriptions', async () => {
++		const admin = setup();
++		assert.equal((await deliver(deletedEvent('evt_h9a', now))).status, 200);
++		const before = JSON.stringify(admin.tables.users[0]);
++		// A different subscription's updated, created an hour AFTER
++		// the cancellation: under the pre-tightening rule this was a
++		// 'resubscribe' — it cleared the stamp and synced. An old
++		// subscription can generate new events indefinitely, so the
++		// timestamp proves nothing; only a bound checkout (GPT2-8 /
++		// 2d) establishes.
++		assert.equal((await deliver(subUpdatedFor('evt_h9b', 'sub_other', 'active', now + 3600))).status, 200);
++		assert.equal(JSON.stringify(admin.tables.users[0]), before, 'a post-cancellation sync event for another subscription changes nothing');
++		// Same for a different subscription's payment failure created
++		// after the cancellation: no flip, no notice, no ledger row.
++		assert.equal((await deliver(paymentFailed('evt_h9c', now + 3600, 'sub_other'))).status, 200);
++		const row = admin.tables.users[0];
++		assert.equal(JSON.stringify(row), before);
++		assert.equal(row.canceled_at, iso(now), 'the stamp is intact');
++		assert.equal(globalThis.__cancelEmails.failed, 0, 'no dunning notice fired');
++		assert.equal(admin.tables.platform_dunning_events.length, 0, 'no dunning ledger rows');
++		assert.equal(studioWriteAccess(row).allowed, false, 'access stays ended');
++	});
++
++	it('GPT2-6. invoice.payment_succeeded is bound to the recorded subscription — superseded and identity-less events cannot flip state', async () => {
++		// (a) A recovery success for a SUPERSEDED subscription must
++		// not flip the row: the CURRENT subscription (sub_new) is
++		// still past_due, and the old one's late success says
++		// nothing about it.
++		const adminA = setup([freshUser({ subscription_status: 'past_due', subscription_past_due_since: iso(now - DAY), stripe_subscription_id: 'sub_new' })]);
++		assert.equal((await deliver(paymentSucceeded('evt_h6a', now, 'sub_repro'))).status, 200);
++		const rowA = adminA.tables.users[0];
++		assert.equal(rowA.subscription_status, 'past_due', 'the superseded subscription’s success does not flip the row');
++		assert.equal(rowA.subscription_past_due_since, iso(now - DAY), 'the grace clock is untouched');
++		assert.equal(globalThis.__cancelEmails.recovered, 0, 'no recovery email for a payment on another subscription');
++		assert.equal(adminA.tables.platform_dunning_events.length, 0, 'no dunning ledger row');
++		// (b) The legitimate current subscription's success still
++		// recovers exactly as before: flip, clock clear, one
++		// recovery email, one ledger row.
++		const adminB = setup([freshUser({ subscription_status: 'past_due', subscription_past_due_since: iso(now - DAY), stripe_subscription_id: 'sub_new' })]);
++		assert.equal((await deliver(paymentSucceeded('evt_h6b', now, 'sub_new'))).status, 200);
++		const rowB = adminB.tables.users[0];
++		assert.equal(rowB.subscription_status, 'active', 'the current subscription’s success flips the row');
++		assert.equal(rowB.subscription_past_due_since, null, 'the grace clock clears');
++		assert.equal(globalThis.__cancelEmails.recovered, 1, 'the recovery email fires once');
++		assert.equal(adminB.tables.platform_dunning_events.length, 1, 'the recovery is recorded in the dunning ledger');
++		// (c) An identity-less success against a CANCELED row is
++		// stale (the GPT-4 rule, extended to this branch): nothing
++		// flips, nothing is recorded, nothing is sent.
++		const adminC = setup();
++		assert.equal((await deliver(deletedEvent('evt_h6c0', now))).status, 200);
++		const beforeC = JSON.stringify(adminC.tables.users[0]);
++		assert.equal((await deliver(paymentSucceeded('evt_h6c', now + 60))).status, 200);
++		assert.equal(JSON.stringify(adminC.tables.users[0]), beforeC, 'the canceled row is untouched');
++		assert.equal(globalThis.__cancelEmails.recovered, 0);
++		assert.equal(adminC.tables.platform_dunning_events.length, 0);
++	});
++
++	it('GPT2-7. sync and cancellation writes are conditional on the guard-read state — a concurrent change supersedes instead of being overwritten', async () => {
++		// (a) subscription.updated: the guard read sees a live row;
++		// a concurrent deletion lands before the sync write. The
++		// conditional update matches zero rows and the event is
++		// dropped (200) WITHOUT overwriting the cancellation.
++		const adminA = setup([freshUser({ stripe_subscription_id: 'sub_repro' })]);
++		armInterleave(adminA, (row) => {
++			row.subscription_status = 'canceled';
++			row.plan = 'none';
++			row.subscription_past_due_since = null;
++			row.canceled_at = iso(now + 10);
++			row.stripe_subscription_id = 'sub_repro';
++		});
++		const resA = await deliver(subUpdated('evt_h7a', 'past_due', now));
++		assert.equal(resA.status, 200, 'a superseded sync is dropped, not failed');
++		const rowA = adminA.tables.users[0];
++		assert.equal(rowA.subscription_status, 'canceled', 'the concurrent cancellation was not overwritten by the stale sync');
++		assert.equal(rowA.plan, 'none');
++		assert.equal(rowA.canceled_at, iso(now + 10), 'the concurrent stamp stands');
++		assert.equal(studioWriteAccess(rowA).allowed, false);
++		// (b) subscription.deleted: the authority read sees a live
++		// row; a NEWER deletion lands first. This (older) deletion's
++		// conditional write matches zero rows and the webhook FAILS
++		// (this branch's contract: a cancellation that did not land
++		// must not return 200). On redelivery, the authority check
++		// sees the newer stamp and ignores the event — the stamp
++		// never moves backward.
++		const adminB = setup([freshUser({ stripe_subscription_id: 'sub_repro' })]);
++		armInterleave(adminB, (row) => {
++			row.subscription_status = 'canceled';
++			row.plan = 'none';
++			row.subscription_past_due_since = null;
++			row.canceled_at = iso(now + 3600);
++			row.stripe_subscription_id = 'sub_repro';
++		});
++		const ev = deletedEvent('evt_h7b', now);
++		assert.equal((await deliver(ev)).status, 500, 'the superseded cancellation write fails the webhook so Stripe retries');
++		assert.equal(adminB.tables.users[0].canceled_at, iso(now + 3600), 'the newer stamp was not moved backward by the superseded write');
++		assert.equal((await deliver(ev)).status, 200, 'the redelivery is acknowledged');
++		const rowB = adminB.tables.users[0];
++		assert.equal(rowB.canceled_at, iso(now + 3600), 'authority check: the older deletion is ignored on redelivery');
++		assert.equal(rowB.subscription_status, 'canceled');
++		assert.equal(studioWriteAccess(rowB).allowed, false);
++	});
++
++	it('GPT2-8. the bound-checkout stamp clears only AFTER the grant succeeds — a failed grant leaves the cancellation intact', async () => {
++		// Success path: grant lands, then the stamp clears and the
++		// new subscription is adopted.
++		const adminA = setup();
++		assert.equal((await deliver(deletedEvent('evt_h8a', now))).status, 200);
++		stubSubscription('sub_new', { status: 'active' });
++		assert.equal((await deliver(boundCheckout('evt_h8b', now + 120))).status, 200);
++		assert.equal(globalThis.__cancelGrants.length, 1, 'the grant ran');
++		const rowA = adminA.tables.users[0];
++		assert.equal(rowA.plan, 'studio', 'the grant applied the purchased plan');
++		assert.equal(rowA.subscription_status, 'active');
++		assert.equal(rowA.canceled_at, null, 'the stamp cleared after the successful grant');
++		assert.equal(rowA.stripe_subscription_id, 'sub_new', 'the new subscription is adopted');
++		assert.equal(studioWriteAccess(rowA).allowed, true, 'access is restored by the granted checkout');
++		// Failure path: the grant throws. Under the old ordering the
++		// stamp was already cleared at this point — the row was left
++		// unstamped but ungranted. Now the cancellation state is
++		// byte-identical to its pre-checkout state, and the
++		// redelivery (grant healthy) completes the leg.
++		const adminB = setup();
++		assert.equal((await deliver(deletedEvent('evt_h8c', now))).status, 200);
++		stubSubscription('sub_new', { status: 'active' });
++		globalThis.__cancelGrantMode = 'fail';
++		const beforeB = JSON.stringify(adminB.tables.users[0]);
++		assert.equal((await deliver(boundCheckout('evt_h8d', now + 120))).status, 500, 'a failed grant fails the webhook');
++		const rowB = adminB.tables.users[0];
++		assert.equal(JSON.stringify(rowB), beforeB, 'the failed grant leaves the cancellation state intact');
++		assert.equal(rowB.canceled_at, iso(now), 'the stamp survives the failed grant');
++		assert.equal(rowB.stripe_subscription_id, 'sub_repro', 'the old subscription id survives');
++		assert.equal(studioWriteAccess(rowB).allowed, false, 'no access from a failed grant');
++		globalThis.__cancelGrantMode = 'ok';
++		assert.equal((await deliver(boundCheckout('evt_h8d', now + 120))).status, 200, 'the redelivery completes once the grant succeeds');
++		const rowB2 = adminB.tables.users[0];
++		assert.equal(rowB2.canceled_at, null);
++		assert.equal(rowB2.stripe_subscription_id, 'sub_new');
++		assert.equal(rowB2.plan, 'studio');
++		assert.equal(studioWriteAccess(rowB2).allowed, true);
++	});
++});
+diff --git a/tests/entitlement-correction.test.mjs b/tests/entitlement-correction.test.mjs
+new file mode 100644
+index 0000000..8a506f4
+--- /dev/null
++++ b/tests/entitlement-correction.test.mjs
+@@ -0,0 +1,155 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readFile } from 'node:fs/promises';
++import { existsSync } from 'node:fs';
++import { applyBoundCheckoutGrant, resolveSignupBinding } from '../src/lib/entitlement.js';
++
++// In-memory stand-in for the service-role client, with the exact chain
++// shapes $lib/entitlement.js uses. Records every write for assertions.
++function fakeAdmin({ users = [], failUpdate = false } = {}) {
++	const state = {
++		users: new Map(users.map((u) => [u.id, { ...u }])),
++		terms: [],
++		updates: []
++	};
++	const admin = {
++		from(table) {
++			if (table === 'users') {
++				return {
++					select: () => ({
++						eq: (col, val) => ({
++							single: async () => {
++								const row = state.users.get(val);
++								return row ? { data: { ...row }, error: null } : { data: null, error: { message: 'not found' } };
++							}
++						})
++					}),
++					update: (obj) => ({
++						eq: async (col, val) => {
++							if (failUpdate) return { error: { message: 'update failed' } };
++							const row = state.users.get(val);
++							if (row) Object.assign(row, obj);
++							state.updates.push({ id: val, obj });
++							return { error: null };
++						}
++					})
++				};
++			}
++			if (table === 'terms_acceptances') {
++				return {
++					select: () => ({
++						eq: (c1, v1) => ({
++							eq: (c2, v2) => ({
++								maybeSingle: async () => ({
++									data: state.terms.find((t) => t[c1] === v1 && t[c2] === v2) || null
++								})
++							})
++						})
++					}),
++					insert: async (row) => {
++						state.terms.push(row);
++						return { error: null };
++					}
++				};
++			}
++			throw new Error(`unexpected table ${table}`);
++		}
++	};
++	return { admin, state };
++}
++
++const CONSENT = {
++	tos_version: '2026-10-05',
++	privacy_version: '2026-09-30',
++	consent_ip: '203.0.113.9',
++	consent_ua: 'test-agent',
++	consent_at: '2026-12-04T00:00:00.000Z'
++};
++const GRANT = {
++	userId: 'user-1',
++	email: 'buyer@studio.test',
++	planKey: 'studio',
++	customerId: 'cus_bound',
++	subscriptionStatus: 'trialing',
++	consent: CONSENT
++};
++
++test('bound grant applies entitlement + terms to the bound user only', async () => {
++	const { admin, state } = fakeAdmin({ users: [{ id: 'user-1', email: 'buyer@studio.test', role: 'client' }] });
++	const result = await applyBoundCheckoutGrant(admin, GRANT);
++	assert.equal(result.applied, true);
++	const row = state.users.get('user-1');
++	assert.equal(row.role, 'agency');
++	assert.equal(row.plan, 'studio');
++	assert.equal(row.subscription_status, 'trialing');
++	assert.equal(row.stripe_customer_id, 'cus_bound');
++	assert.equal(state.terms.length, 1);
++	assert.equal(state.terms[0].user_id, 'user-1');
++	assert.equal(state.terms[0].tos_version, '2026-10-05');
++	assert.equal(state.terms[0].accepted_at, CONSENT.consent_at);
++});
++
++test('redelivery is idempotent: no duplicate terms row, values unchanged', async () => {
++	const { admin, state } = fakeAdmin({ users: [{ id: 'user-1', email: 'buyer@studio.test', role: 'client' }] });
++	await applyBoundCheckoutGrant(admin, GRANT);
++	const again = await applyBoundCheckoutGrant(admin, GRANT);
++	assert.equal(again.applied, true);
++	assert.equal(state.terms.length, 1);
++	assert.equal(state.users.get('user-1').stripe_customer_id, 'cus_bound');
++});
++
++test('email mismatch between binding and users row: refused, no writes', async () => {
++	const { admin, state } = fakeAdmin({ users: [{ id: 'user-1', email: 'other@studio.test', role: 'client' }] });
++	const result = await applyBoundCheckoutGrant(admin, GRANT);
++	assert.equal(result.applied, false);
++	assert.equal(result.reason, 'email_mismatch');
++	assert.equal(state.updates.length, 0);
++	assert.equal(state.terms.length, 0);
++	assert.equal(state.users.get('user-1').role, 'client');
++});
++
++test('missing users row: throws so the webhook fails and Stripe retries', async () => {
++	const { admin } = fakeAdmin();
++	await assert.rejects(() => applyBoundCheckoutGrant(admin, GRANT), /no users row/);
++});
++
++test('admin is never demoted; plan, status, and customer still apply', async () => {
++	const { admin, state } = fakeAdmin({ users: [{ id: 'user-1', email: 'buyer@studio.test', role: 'admin' }] });
++	const result = await applyBoundCheckoutGrant(admin, GRANT);
++	assert.equal(result.applied, true);
++	assert.equal(state.users.get('user-1').role, 'admin');
++	assert.equal(state.users.get('user-1').plan, 'studio');
++});
++
++test('users update failure throws (webhook must fail, not swallow a purchase)', async () => {
++	const { admin } = fakeAdmin({ users: [{ id: 'user-1', email: 'buyer@studio.test', role: 'client' }], failUpdate: true });
++	await assert.rejects(() => applyBoundCheckoutGrant(admin, GRANT), /users update failed/);
++});
++
++test('resolveSignupBinding: unauthenticated, mismatch, and the bound case', () => {
++	assert.deepEqual(resolveSignupBinding(null, 'a@b.test'), { ok: false, reason: 'unauthenticated' });
++	assert.deepEqual(resolveSignupBinding({ id: 'u1', email: 'a@b.test' }, 'c@d.test'), { ok: false, reason: 'email_mismatch' });
++	assert.deepEqual(resolveSignupBinding({ id: 'u1', email: 'A@b.test' }, 'a@b.test'), { ok: true, userId: 'u1' });
++});
++
++test('wiring: webhook gates the grant on metadata.user_id; signup stamps it from the binding', async () => {
++	const webhook = await readFile(new URL('../src/routes/api/webhooks/stripe/+server.js', import.meta.url), 'utf8');
++	assert.match(webhook, /session\.metadata\?\.user_id/);
++	assert.match(webhook, /applyBoundCheckoutGrant/);
++	// The unbound path remains evidence-only containment.
++	assert.match(webhook, /containment — evidence only, no account writes/);
++	const signup = await readFile(new URL('../src/routes/signup/+page.server.js', import.meta.url), 'utf8');
++	assert.match(signup, /user_id: binding\.userId/);
++	assert.match(signup, /resolveSignupBinding\(locals\.user, email\)/);
++	// The binding check sits below the containment gate, so contained
++	// behavior is unchanged until the gate is lifted by a later release.
++	assert.ok(signup.indexOf('if (PAID_SIGNUP_CONTAINED)') < signup.indexOf('resolveSignupBinding(locals.user'));
++	assert.ok(signup.includes('const PAID_SIGNUP_CONTAINED = true;'));
++});
++
++test('the dead email-keyed grant modules are removed', () => {
++	assert.equal(existsSync(new URL('../src/routes/admin/grants.js', import.meta.url)), false);
++	assert.equal(existsSync(new URL('../src/routes/dashboard/grants.js', import.meta.url)), false);
++	// The frozen library copy remains, untouched, as the preserved record.
++	assert.equal(existsSync(new URL('../src/lib/grants.js', import.meta.url)), true);
++});
+diff --git a/tests/env-consistency.test.mjs b/tests/env-consistency.test.mjs
+new file mode 100644
+index 0000000..a603a51
+--- /dev/null
++++ b/tests/env-consistency.test.mjs
+@@ -0,0 +1,62 @@
++// Step 2(e) environment-consistency assertion — fixture set mirrors
++// env_preflight.py so the runtime gate and the placement gate cannot drift.
++import { describe, it } from 'node:test';
++import assert from 'node:assert/strict';
++import {
++	declaredEnvironment,
++	measuredSupabaseRef,
++	environmentViolations,
++	assertEnvironmentConsistency,
++	EnvConsistencyError
++} from '../src/lib/envConsistency.js';
++
++const prod = {
++	ENVIRONMENT_NAME: 'production',
++	PUBLIC_SUPABASE_URL: 'https://zhfpvkiqumzemknpfitp.supabase.co',
++	STRIPE_MODE: 'live',
++	STRIPE_SECRET_KEY: 'sk_live_example'
++};
++const staging = {
++	ENVIRONMENT_NAME: 'staging',
++	PUBLIC_SUPABASE_URL: 'https://zglgvfnhsrhobhimudrm.supabase.co',
++	STRIPE_MODE: 'test',
++	STRIPE_SECRET_KEY: 'sk_test_example'
++};
++const mut = (b, kw) => ({ ...b, ...kw });
++
++describe('environment consistency assertion (Step 2e)', () => {
++	it('accepts the measured production and staging identities', () => {
++		assert.deepEqual(environmentViolations(prod), []);
++		assert.deepEqual(environmentViolations(staging), []);
++		assert.equal(assertEnvironmentConsistency(prod), 'production');
++	});
++	it('fails closed when the environment is not declared (QA-N2 class)', () => {
++		assert.equal(declaredEnvironment({}), null);
++		assert.ok(environmentViolations(mut(staging, { ENVIRONMENT_NAME: undefined })).length >= 1);
++		assert.ok(environmentViolations(mut(prod, { ENVIRONMENT_NAME: 'preview' })).length >= 1);
++	});
++	it('refuses a staging identity pointed at the production database', () => {
++		assert.ok(environmentViolations(mut(staging, { PUBLIC_SUPABASE_URL: prod.PUBLIC_SUPABASE_URL })).length >= 1);
++	});
++	it('refuses a live key or live mode on staging, a test key on production', () => {
++		assert.ok(environmentViolations(mut(staging, { STRIPE_SECRET_KEY: 'sk_live_x' })).length >= 1);
++		assert.ok(environmentViolations(mut(staging, { STRIPE_MODE: 'live' })).length >= 1);
++		assert.ok(environmentViolations(mut(prod, { STRIPE_SECRET_KEY: 'sk_test_x' })).length >= 1);
++	});
++	it('refuses an absent key on a guarded path (UNKNOWN fails closed)', () => {
++		assert.ok(environmentViolations(mut(staging, { STRIPE_SECRET_KEY: undefined })).length >= 1);
++	});
++	it('throws a 503-shaped error', () => {
++		try {
++			assertEnvironmentConsistency(mut(staging, { ENVIRONMENT_NAME: 'preview' }));
++			assert.fail('should have thrown');
++		} catch (e) {
++			assert.ok(e instanceof EnvConsistencyError);
++			assert.equal(e.status, 503);
++		}
++	});
++	it('parses the Supabase ref from the URL and rejects non-Supabase hosts', () => {
++		assert.equal(measuredSupabaseRef(prod), 'zhfpvkiqumzemknpfitp');
++		assert.equal(measuredSupabaseRef({ PUBLIC_SUPABASE_URL: 'https://example.com' }), null);
++	});
++});
+diff --git a/tests/founding-interest-hardening.test.mjs b/tests/founding-interest-hardening.test.mjs
+new file mode 100644
+index 0000000..50503b7
+--- /dev/null
++++ b/tests/founding-interest-hardening.test.mjs
+@@ -0,0 +1,125 @@
++// tests/founding-interest-hardening.test.mjs
++//
++// M-3 hardening for POST /api/founding-interest (the landing page's
++// founding-interest / Leak Check capture). Before this candidate the
++// handler persisted to Supabase and did nothing else: no owner
++// notification, no spam control, no dedupe. These tests drive the REAL
++// handler (house route-test pattern, per tests/zapier-routes.test.mjs):
++// PostgREST is stubbed at fetch, email rides the $lib/email.js test
++// double (globalThis.__sentEmails).
++//
++// Pinned behavior:
++//  - a clean submission inserts once and notifies the owner once
++//    (reply_to = the lead's own address, per the codebase convention);
++//  - a filled honeypot answers success and touches nothing at all;
++//  - a duplicate (email, challenge) inside 24h answers success, inserts
++//    nothing, sends nothing; a different challenge is a new capture;
++//  - five captures inside an hour rate-suppress further ones silently;
++//  - the pre-existing validation behavior is unchanged.
++
++import { test, beforeEach, afterEach } from 'node:test';
++import assert from 'node:assert/strict';
++
++import { POST } from '../src/routes/api/founding-interest/+server.js';
++
++const originalFetch = globalThis.fetch;
++let rows, writes, fetchCalls;
++
++const response = (data, status = 200) =>
++	new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
++
++beforeEach(() => {
++	rows = [];
++	writes = [];
++	fetchCalls = 0;
++	globalThis.__sentEmails = [];
++	process.env.PUBLIC_SUPABASE_URL = 'https://founding.example.test';
++	process.env.PUBLIC_SUPABASE_ANON_KEY = 'synthetic-anon';
++	process.env.SUPABASE_SERVICE_ROLE_KEY = 'synthetic-key';
++	process.env.FOUNDING_NOTIFY_EMAIL = 'owner@example.test';
++	globalThis.fetch = async (input, init = {}) => {
++		fetchCalls += 1;
++		const url = new URL(String(input));
++		const method = init.method || 'GET';
++		if (!url.pathname.endsWith('/founding_interest')) throw new Error(`Unexpected request ${url}`);
++		if (method === 'GET') return response(rows);
++		writes.push({ method, body: init.body });
++		return response(null, 201);
++	};
++});
++
++afterEach(() => {
++	globalThis.fetch = originalFetch;
++	for (const k of ['PUBLIC_SUPABASE_URL', 'PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'FOUNDING_NOTIFY_EMAIL'])
++		delete process.env[k];
++});
++
++const req = (body) =>
++	new Request('https://example.test/api/founding-interest', {
++		method: 'POST',
++		headers: { 'Content-Type': 'application/json' },
++		body: JSON.stringify(body)
++	});
++
++const ago = (ms) => new Date(Date.now() - ms).toISOString();
++const HOUR = 3600 * 1000;
++
++test('clean submission inserts once and notifies the owner once', async () => {
++	const res = await POST({ request: req({ name: 'Fixture', email: 'lead@example.test', challenge: 'tools' }) });
++	assert.equal(res.status, 200);
++	assert.deepEqual(await res.json(), { ok: true });
++	assert.equal(writes.length, 1);
++	assert.equal(globalThis.__sentEmails.length, 1);
++	const mail = globalThis.__sentEmails[0];
++	assert.equal(mail.to, 'owner@example.test');
++	assert.equal(mail.replyTo, 'lead@example.test');
++	assert.match(mail.subject, /Fixture/);
++});
++
++test('honeypot filled: success response, no database traffic, no email', async () => {
++	const res = await POST({
++		request: req({ name: 'Bot', email: 'bot@example.test', challenge: 'tools', website: 'http://spam.example' })
++	});
++	assert.equal(res.status, 200);
++	assert.deepEqual(await res.json(), { ok: true });
++	assert.equal(fetchCalls, 0);
++	assert.equal(globalThis.__sentEmails.length, 0);
++});
++
++test('duplicate (email, challenge) within 24h is silently suppressed', async () => {
++	rows = [{ challenge: 'tools', created_at: ago(2 * HOUR) }];
++	const res = await POST({ request: req({ name: 'Fixture', email: 'lead@example.test', challenge: 'tools' }) });
++	assert.equal(res.status, 200);
++	assert.equal(writes.length, 0);
++	assert.equal(globalThis.__sentEmails.length, 0);
++});
++
++test('same email with a different challenge is a new capture', async () => {
++	rows = [{ challenge: 'tools', created_at: ago(2 * HOUR) }];
++	const res = await POST({ request: req({ name: 'Fixture', email: 'lead@example.test', challenge: 'approvals' }) });
++	assert.equal(res.status, 200);
++	assert.equal(writes.length, 1);
++	assert.equal(globalThis.__sentEmails.length, 1);
++});
++
++test('five captures inside an hour rate-suppress the next one silently', async () => {
++	rows = Array.from({ length: 5 }, (_, i) => ({ challenge: ['organized', 'approvals', 'paid-first', 'tools', null][i], created_at: ago(10 * 60 * 1000) }));
++	const res = await POST({ request: req({ name: 'Fixture', email: 'lead@example.test', challenge: 'organized' }) });
++	assert.equal(res.status, 200);
++	assert.equal(writes.length, 0);
++	assert.equal(globalThis.__sentEmails.length, 0);
++});
++
++test('validation is unchanged: a bad email still earns a 400 and writes nothing', async () => {
++	const res = await POST({ request: req({ name: 'Fixture', email: 'not-an-email', challenge: 'tools' }) });
++	assert.equal(res.status, 400);
++	assert.equal(writes.length, 0);
++	assert.equal(globalThis.__sentEmails.length, 0);
++});
++
++test('source: the landing form carries the honeypot field in its payload', async () => {
++	const { readFile } = await import('node:fs/promises');
++	const page = await readFile(new URL('../src/routes/+page.svelte', import.meta.url), 'utf8');
++	assert.match(page, /name="website"/);
++	assert.match(page, /website: hpWebsite/);
++});
+diff --git a/tests/helpers/register-alias.mjs b/tests/helpers/register-alias.mjs
+index 38cf16e..0f154db 100644
+--- a/tests/helpers/register-alias.mjs
++++ b/tests/helpers/register-alias.mjs
+@@ -7,3 +7,16 @@
+ import { register } from 'node:module';
+ 
+ register(new URL('./lib-alias-hooks.mjs', import.meta.url));
++
++// Crossover control (2026-12-05): the suite runs in Stripe TEST mode and
++// now says so explicitly — the app refuses to construct a client or
++// process a webhook event in an environment that has not declared its
++// mode. Test keys used across the suite are sk_test_ fakes.
++process.env.STRIPE_MODE ??= 'test';
++
++// Step 2(e) preparation (2026-12-13): the same declaration discipline one
++// level up — the suite's simulated environment is the staging identity
++// (test mode, staging project), and the runtime consistency assertion
++// refuses undeclared environments. Tests that override these keep theirs.
++process.env.ENVIRONMENT_NAME ??= 'staging';
++process.env.PUBLIC_SUPABASE_URL ??= 'https://zglgvfnhsrhobhimudrm.supabase.co';
+diff --git a/tests/stripe-mode-crossover.test.mjs b/tests/stripe-mode-crossover.test.mjs
+new file mode 100644
+index 0000000..07ffc61
+--- /dev/null
++++ b/tests/stripe-mode-crossover.test.mjs
+@@ -0,0 +1,68 @@
++// Crossover enforcement (standing control, 2026-12-05).
++// The gate is fail-closed and runs BEFORE any payment-side effect:
++// construction refuses on a mode mismatch, webhook events whose
++// livemode disagrees are dropped, the publishable key is only served
++// when paired, and no Stripe client may be constructed outside
++// $lib/stripeMode.js (the census leg below is the permanent guard).
++import { describe, it } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync, readdirSync, statSync } from 'node:fs';
++import { join } from 'node:path';
++import {
++	declaredStripeMode,
++	keyMode,
++	assertKeyMatchesMode,
++	assertEventMode,
++	publishableKeyForMode
++} from '../src/lib/stripeMode.js';
++
++describe('stripe mode crossover gate', () => {
++	it('declares modes only from an explicit STRIPE_MODE', () => {
++		assert.equal(declaredStripeMode({ STRIPE_MODE: 'live' }), 'live');
++		assert.equal(declaredStripeMode({ STRIPE_MODE: 'test' }), 'test');
++		assert.equal(declaredStripeMode({}), null);
++		assert.equal(declaredStripeMode({ STRIPE_MODE: 'banana' }), null);
++	});
++	it('reads key modes from prefixes, including restricted keys', () => {
++		assert.equal(keyMode('sk_live_x'), 'live');
++		assert.equal(keyMode('sk_test_x'), 'test');
++		assert.equal(keyMode('rk_test_x'), 'test');
++		assert.equal(keyMode('whsec_x'), null);
++		assert.equal(keyMode(undefined), null);
++	});
++	it('allows matching pairs and refuses every mismatch', () => {
++		assert.equal(assertKeyMatchesMode({ STRIPE_MODE: 'live' }, 'sk_live_x'), 'live');
++		assert.equal(assertKeyMatchesMode({ STRIPE_MODE: 'test' }, 'sk_test_x'), 'test');
++		assert.throws(() => assertKeyMatchesMode({ STRIPE_MODE: 'test' }, 'sk_live_x'), /crossover refused/);
++		assert.throws(() => assertKeyMatchesMode({ STRIPE_MODE: 'live' }, 'sk_test_x'), /crossover refused/);
++		assert.throws(() => assertKeyMatchesMode({}, 'sk_test_x'), /not declared/);
++		assert.throws(() => assertKeyMatchesMode({ STRIPE_MODE: 'test' }, 'whsec_x'), /no recognizable mode/);
++	});
++	it('drops webhook events whose livemode disagrees with the declared mode', () => {
++		assert.equal(assertEventMode({ STRIPE_MODE: 'test' }, { livemode: false }), true);
++		assert.equal(assertEventMode({ STRIPE_MODE: 'test' }, { livemode: true }), false);
++		assert.equal(assertEventMode({ STRIPE_MODE: 'live' }, { livemode: true }), true);
++		assert.equal(assertEventMode({}, { livemode: true }), false);
++	});
++	it('serves only a mode-paired publishable key', () => {
++		assert.equal(publishableKeyForMode({ STRIPE_MODE: 'test', STRIPE_PUBLISHABLE_KEY: 'pk_test_x' }), 'pk_test_x');
++		assert.equal(publishableKeyForMode({ STRIPE_MODE: 'test', STRIPE_PUBLISHABLE_KEY: 'pk_live_x' }), null);
++		assert.equal(publishableKeyForMode({ STRIPE_MODE: 'live', STRIPE_PUBLISHABLE_KEY: 'pk_live_x' }), 'pk_live_x');
++		assert.equal(publishableKeyForMode({ STRIPE_PUBLISHABLE_KEY: 'pk_test_x' }), null);
++	});
++	it('census: no Stripe client is constructed outside stripeMode.js', () => {
++		const offenders = [];
++		const walk = (dir) => {
++			for (const name of readdirSync(dir)) {
++				const p = join(dir, name);
++				if (statSync(p).isDirectory()) walk(p);
++				else if (/\.(js|svelte)$/.test(name)) {
++					const text = readFileSync(p, 'utf8');
++					if (text.includes('new Stripe(') && !p.endsWith('src/lib/stripeMode.js')) offenders.push(p);
++				}
++			}
++		};
++		walk('src');
++		assert.deepEqual(offenders, []);
++	});
++});
+diff --git a/tests/stripe-webhook-shapes.test.mjs b/tests/stripe-webhook-shapes.test.mjs
+index 182304a..b643d60 100644
+--- a/tests/stripe-webhook-shapes.test.mjs
++++ b/tests/stripe-webhook-shapes.test.mjs
+@@ -27,10 +27,11 @@ async function deliver(type, object, lookupFails = false) {
+  }
+  const dependencies = {
+   ...plans, Stripe, json: (body, init) => new Response(JSON.stringify(body), init),
+-  serverEnv: () => ({ env: { STRIPE_SECRET_KEY: 'synthetic', STRIPE_WEBHOOK_SECRET: 'synthetic', STRIPE_PRICE_STUDIO_ANNUAL: 'annual_studio' } }),
++  serverEnv: () => ({ env: { STRIPE_SECRET_KEY: 'sk_test_synthetic', STRIPE_MODE: 'test', STRIPE_WEBHOOK_SECRET: 'synthetic', STRIPE_PRICE_STUDIO_ANNUAL: 'annual_studio' } }),
+   getAdminClient: () => ({ from: () => query }), claimStripeEvent: async () => true,
+   isFeatureEnabled: async () => true, FLAG_MISE_PARTNERS: 'mise_partners', ROLE_ADMIN: 'admin',
+   normalizeRefCode: () => null, notifyStudioPaymentFailed: async () => {}, notifyStudioPaymentRecovered: async () => {},
++  getStripe: () => new Stripe(), assertEventMode: () => true,
+   recordAttributionForFirstPayment: async (_, row) => { attributions.push(row); return null; },
+   clawbackAttribution: async (_, customer) => { clawbacks.push(customer); return true; }
+  };
+diff --git a/tests/webhook-guard-census.test.mjs b/tests/webhook-guard-census.test.mjs
+new file mode 100644
+index 0000000..66ac884
+--- /dev/null
++++ b/tests/webhook-guard-census.test.mjs
+@@ -0,0 +1,174 @@
++import { describe, it } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++
++// SIBLING-BRANCH GUARD CENSUS (preventive control, 2026-12-17).
++//
++// Failure pattern it exists to prevent: a cancellation-ordering guard
++// lands on SOME Stripe webhook branches while sibling branches that
++// write the same money state stay unguarded. GPT's residual review
++// (items 6–9, 2026-12-17) found exactly this three times over after
++// the F-1/F-2 fix: invoice.payment_succeeded flipped rows by customer
++// with no guard at all (item 6), the sync branches' writes were not
++// conditional on the guard read (item 7), and the checkout leg cleared
++// the cancellation stamp before its grant completed (item 8). Each was
++// caught by an external reviewer AFTER the fix was declared complete,
++// because the original fix enumerated the branches it knew about
++// instead of censusing the handler.
++//
++// This test removes the enumeration from human memory: it splits the
++// webhook handler's `switch (event.type)` into arms FROM THE SOURCE,
++// detects which arms write subscription/plan/access state on the
++// users row, and asserts every such arm passes through
++// cancellationDecision() — or is named below with its reason. A new
++// branch, or a guard call deleted from an existing one, fails the
++// suite. (Proven against the original defect: with the item-6 guard
++// call removed from invoice.payment_succeeded in a scratch copy, this
++// census fails naming that branch — see RECORD.md, Workstream B.)
++
++const source = readFileSync(
++	new URL('../src/routes/api/webhooks/stripe/+server.js', import.meta.url),
++	'utf8'
++);
++
++// Helpers whose call IS a users-row state write even though the fluent
++// .from('users').update(...) chain lives in the helper's own module.
++// Any future helper that writes users state from a webhook branch
++// must be added here — and its branch still needs the guard.
++const WRITE_HELPERS = [
++	{
++		name: 'applyBoundCheckoutGrant',
++		why: "applies the purchased plan/role entitlement directly to the buyer's users row ($lib/entitlement.js)"
++	}
++];
++
++// Arms that write users state WITHOUT calling cancellationDecision,
++// each with the reason the guard does not apply. An exemption is a
++// finding, not a loophole: it must name a real arm, the arm must
++// actually write users state, and it must actually lack the guard
++// call — all three are asserted below, so a stale or padded exemption
++// fails the suite too.
++const EXEMPTIONS = {
++	'customer.subscription.deleted':
++		'This branch IS the cancellation authority: it creates the canceled_at stamp the guard orders against, and performs its own guard read (readCancellationState) plus the GPT-6 ordering checks (superseded-subscription and stamp-never-backward) inline. cancellationDecision orders later events against an existing stamp; it has no deletion semantics to apply here.'
++};
++
++/**
++ * Split the handler's switch into arms. Case labels sit at a fixed
++ * indentation in this file; the split is deliberately fail-closed —
++ * if the file is reshaped so no arms are found, the census fails
++ * loudly instead of passing vacuously.
++ * @returns {{ arms: Map<string, string>, defaultArm: string }}
++ */
++function splitArms(src) {
++	const lines = src.split('\n');
++	const switchIdx = lines.findIndex((l) => l.includes('switch (event.type)'));
++	assert.ok(switchIdx >= 0, 'census: no `switch (event.type)` found in the webhook handler — the census cannot run');
++	const arms = new Map();
++	let current = null;
++	let buf = [];
++	const flush = () => {
++		if (current !== null) arms.set(current, buf.join('\n'));
++	};
++	for (let i = switchIdx + 1; i < lines.length; i++) {
++		const line = lines[i];
++		const caseMatch = line.match(/^\t\t\tcase '([^']+)':/);
++		const isDefault = /^\t\t\tdefault:/.test(line);
++		if (caseMatch || isDefault) {
++			flush();
++			current = caseMatch ? caseMatch[1] : '<default>';
++			buf = [line];
++			continue;
++		}
++		if (/^\t\t\}/.test(line)) {
++			// The switch's closing brace.
++			flush();
++			current = null;
++			break;
++		}
++		if (current !== null) buf.push(line);
++	}
++	assert.ok(arms.size > 0, 'census: switch found but zero arms extracted — the census cannot run');
++	return arms;
++}
++
++/**
++ * Detect users-row state writes in one arm's source: a fluent
++ * .from('users') chain that reaches a mutation method, or a call to
++ * a registered write helper.
++ * @param {string} armText
++ * @returns {string[]} human-readable write descriptions
++ */
++function usersStateWrites(armText) {
++	const writes = [];
++	const fromRe = /\.from\(\s*'users'\s*\)/g;
++	let m;
++	while ((m = fromRe.exec(armText)) !== null) {
++		// Look ahead to the end of this fluent chain: the next
++		// .from( starts a different query; a mutation method before
++		// it belongs to this chain. The window is generous because
++		// chains here span many lines (update payloads, .eq filters,
++		// .select read-backs).
++		const rest = armText.slice(m.index, m.index + 1200);
++		const nextFrom = rest.indexOf(".from(", 1);
++		const window = nextFrom >= 0 ? rest.slice(0, nextFrom) : rest;
++		const mut = window.match(/\.(update|insert|upsert|delete)\s*\(/);
++		if (mut) writes.push(`.from('users')…${mut[0]}`);
++	}
++	for (const helper of WRITE_HELPERS) {
++		if (new RegExp(`\\b${helper.name}\\s*\\(`).test(armText)) {
++			writes.push(`${helper.name}(…) — ${helper.why}`);
++		}
++	}
++	return writes;
++}
++
++const arms = splitArms(source);
++const classified = new Map();
++for (const [type, text] of arms) {
++	const writes = usersStateWrites(text);
++	const guarded = /\bcancellationDecision\s*\(/.test(text);
++	classified.set(type, { writes, guarded });
++}
++
++describe('webhook guard census — every users-state-writing branch passes the cancellation guard', () => {
++	it('enumerates the switch arms from source (fail-closed if the shape changes)', () => {
++		assert.ok(arms.size >= 5, `expected the census to find the handler's arms, found ${arms.size}`);
++		const guardedCount = [...classified.values()].filter((c) => c.guarded).length;
++		assert.ok(guardedCount >= 1, 'census found no guarded arm at all — it is not reading the handler it claims to census');
++	});
++
++	it('classifies every arm: guarded, exempt, or no users-state write', () => {
++		const summary = [...classified.entries()]
++			.map(([type, c]) => `${type}: ${c.writes.length ? `writes [${c.writes.join('; ')}]` : 'no users-state write'}${c.guarded ? ' + guard' : ''}`)
++			.join('\n');
++		// The classification itself is the deliverable; surface it in
++		// the test output so a reader never has to re-derive it.
++		console.log(`\nwebhook guard census:\n${summary}\n`);
++		assert.equal(classified.size, arms.size);
++	});
++
++	it('every arm that writes users state calls cancellationDecision or holds a named exemption', () => {
++		const offenders = [];
++		for (const [type, c] of classified) {
++			if (c.writes.length === 0) continue;
++			if (c.guarded) continue;
++			if (Object.hasOwn(EXEMPTIONS, type)) continue;
++			offenders.push(`${type} writes users state [${c.writes.join('; ')}] with no cancellationDecision call and no exemption`);
++		}
++		assert.deepEqual(
++			offenders,
++			[],
++			`unguarded users-state writes in the Stripe webhook handler:\n${offenders.join('\n')}\nRoute the branch through cancellationDecision, or record a reasoned exemption in webhook-guard-census.test.mjs.`
++		);
++	});
++
++	it('exemptions are real: each names an existing arm that writes users state without the guard', () => {
++		for (const type of Object.keys(EXEMPTIONS)) {
++			const c = classified.get(type);
++			assert.ok(c, `exemption names '${type}', which is not an arm in the handler — stale exemption`);
++			assert.ok(c.writes.length > 0, `exemption for '${type}' but the arm writes no users state — the exemption is padding; remove it`);
++			assert.ok(!c.guarded, `exemption for '${type}' but the arm calls cancellationDecision — the exemption is stale; remove it`);
++		}
++	});
++});
+diff --git a/wrangler.toml b/wrangler.toml
+index 66f6953..8b63270 100644
+--- a/wrangler.toml
++++ b/wrangler.toml
+@@ -37,6 +37,8 @@ queue = "portal-events-queue"
+ # SvelteKit surfaces these at runtime via `$env/dynamic/public`.
+ # SUPABASE_SERVICE_ROLE_KEY is a secret (server-only) — set via `wrangler secret put SUPABASE_SERVICE_ROLE_KEY`.
+ [vars]
++STRIPE_MODE = "live"
++ENVIRONMENT_NAME = "production"
+ PUBLIC_SUPABASE_URL = "https://zhfpvkiqumzemknpfitp.supabase.co"
+ PUBLIC_SITE_URL = "https://miseportal.com"
+ PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpoZnB2a2lxdW16ZW1rbnBmaXRwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk3NjQxNTcsImV4cCI6MjEwNTM0MDE1N30.382c44lFxaUPZ7u_g7Kfg1ZXgtxzXRHZU-QH_Qpcd7g"
+@@ -75,6 +77,8 @@ binding = "PORTAL_EVENTS_QUEUE"
+ queue = "portal-events-staging"
+ 
+ [env.staging.vars]
++STRIPE_MODE = "test"
++ENVIRONMENT_NAME = "staging"
+ PUBLIC_SUPABASE_URL = "https://zglgvfnhsrhobhimudrm.supabase.co"
+ PUBLIC_SITE_URL = "https://mise-portal-staging.j-ortiz1148.workers.dev"
+ PUBLIC_SUPABASE_ANON_KEY = "sb_publishable_TnVXmirxpWtSbt3jXNFbFQ_zKEzwHSP"
