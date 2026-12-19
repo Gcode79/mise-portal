@@ -1,5 +1,6 @@
 import { fail, redirect, error } from '@sveltejs/kit';
 import Stripe from 'stripe';
+import { getStripe } from '$lib/stripeMode.js';
 import { serverEnv } from '$lib/serverEnv.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { resolveSubscriptionPlan, subscriptionComped } from '$lib/stripePlans.js';
@@ -202,7 +203,7 @@ export const load = async ({ locals, platform }) => {
 		// leave `subscription` null rather than failing the whole settings page.
 		if (userRecord?.stripe_customer_id && env.STRIPE_SECRET_KEY) {
 			try {
-				const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+				const stripe = getStripe();
 				const subs = await stripe.subscriptions.list({
 					customer: userRecord.stripe_customer_id,
 					limit: 10,
@@ -250,7 +251,7 @@ export const load = async ({ locals, platform }) => {
 	const billingDocsTask = (async () => {
 		if (userRecord?.stripe_customer_id && env.STRIPE_SECRET_KEY) {
 			try {
-				const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+				const stripe = getStripe();
 				const [invRes, custRes] = await Promise.allSettled([
 					stripe.invoices.list({ customer: userRecord.stripe_customer_id, limit: 5 }),
 					stripe.customers.retrieve(userRecord.stripe_customer_id)
@@ -572,7 +573,7 @@ async function getPlanChangeContext(locals, requestedPlan) {
 		console.error('planChange: missing STRIPE_SECRET_KEY env var');
 		return { ok: false, response: fail(500, { error: 'Billing is not configured yet.', planChange: true }) };
 	}
-	const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+	const stripe = getStripe();
 
 	/** @type {any} */ let subscription = null;
 	try {
@@ -855,7 +856,7 @@ export const actions = {
 			console.error('Subscribe: missing STRIPE_SECRET_KEY env var');
 			return fail(500, { error: 'Billing is not configured yet.' });
 		}
-		const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+		const stripe = getStripe();
 
 		try {
 			const { data: userRecord } = await locals.supabase
@@ -914,7 +915,7 @@ export const actions = {
 			console.error('Portal: missing STRIPE_SECRET_KEY env var');
 			return fail(500, { error: 'Billing is not configured yet.' });
 		}
-		const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+		const stripe = getStripe();
 
 		try {
 			const { data: userRecord } = await locals.supabase

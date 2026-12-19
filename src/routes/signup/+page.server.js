@@ -1,14 +1,20 @@
-// Agency signup: pick a plan -> Stripe Checkout. The webhook promotes the
-// buyer to role='agency' on payment (immediately, or via a pending grant
-// applied on first login for brand-new users).
+// Agency signup: create the account first, then pick a plan -> Stripe
+// Checkout. The checkout is BOUND to the authenticated account (its user
+// id is stamped into the session metadata server-side) and the webhook
+// applies the entitlement directly to that account's row on payment
+// ($lib/entitlement.js). The old email-keyed pending-grant flow is frozen
+// permanently — see $lib/grants.js.
 import { fail, redirect } from '@sveltejs/kit';
 import Stripe from 'stripe';
+import { getStripe, declaredStripeMode } from '$lib/stripeMode.js';
 import { serverEnv } from '$lib/serverEnv.js';
+import { assertEnvironmentConsistency, EnvConsistencyError } from '$lib/envConsistency.js';
 import { PLANS, PLAN_ORDER, PLAN_PRICE_ENV } from '$lib/pricing.js';
 import { isFeatureEnabled, FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH, FLAG_NO_CARD_TRIAL } from '$lib/features.js';
 import { TRIAL_INTENT_COOKIE, TRIAL_PLAN } from '$lib/noCardTrial.js';
 import { normalizeRefCode, findAffiliateByCode, REF_COOKIE_NAME } from '$lib/affiliates.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
+import { resolveSignupBinding } from '$lib/entitlement.js';
 
 // Preventive containment of the paid signup action (owner Executive Ruling
 // 2026-12-03 21:30 HST). While true, the signup action refuses before any
@@ -76,7 +82,7 @@ export const actions = {
 		throw redirect(303, '/login');
 	},
 
-	signup: async ({ request, url }) => {
+	signup: async ({ request, url, locals }) => {
 		const { env } = serverEnv();
 		const formData = await request.formData();
 		const email = (formData.get('email') || '').toString().trim().toLowerCase();
@@ -95,6 +101,46 @@ export const actions = {
 				plan: planKey,
 				error:
 					'Paid signups are paused while we complete a billing upgrade. Nothing was charged. Join the waitlist at hello@miseportal.com and we will reach out the moment signups reopen.'
+			});
+		}
+
+		try {
+			assertEnvironmentConsistency(env);
+		} catch (e) {
+			if (e instanceof EnvConsistencyError) {
+				return fail(503, {
+					error:
+						'Signups are unavailable while this environment is being verified. Nothing was charged or created.'
+				});
+			}
+			throw e;
+		}
+
+		// ACCOUNT BINDING (the permanent entitlement correction,
+		// $lib/entitlement.js): a paid checkout is created only for an
+		// authenticated account, and the account's user id — taken from
+		// the server-side session, never from form data — is stamped into
+		// the checkout metadata so the webhook can apply the entitlement
+		// to exactly that account. This check sits BELOW the containment
+		// gate on purpose: while containment stands, behavior is unchanged.
+		// The environment-consistency assert above sits between the two:
+		// containment answers first (owner gate), then environment
+		// identity, then account binding.
+		const binding = resolveSignupBinding(locals.user, email);
+		if (!binding.ok) {
+			if (binding.reason === 'unauthenticated') {
+				return fail(401, {
+					email,
+					plan: planKey,
+					error:
+						'Create your account or sign in first, then come back to this page to complete your plan signup — your account is what your plan, billing, and workspace attach to.'
+				});
+			}
+			return fail(400, {
+				email,
+				plan: planKey,
+				error:
+					'You are signed in with a different email address. Use the email on your account here, or sign in with the email you entered.'
 			});
 		}
 
@@ -145,7 +191,7 @@ export const actions = {
 			// Constructed inside the action (not at module scope) so a missing
 			// or invalid key fails here with a friendly message instead of
 			// crashing the whole route at import time.
-			const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+			const stripe = getStripe();
 			const customer = await stripe.customers.create({ email });
 			// Mise Partners referee incentive: 20% off the first year for
 			// referred signups. The coupon is created once in the Stripe
@@ -174,18 +220,25 @@ export const actions = {
 				origin_context: 'web',
 				line_items: [{ price: priceId, quantity: 1 }],
 				...(discounts.length > 0 ? { discounts } : {}),
-				// Land on /dashboard, not /login. The dashboard load runs
-				// applyPendingGrants(), which is what promotes a brand-new buyer
-				// to role='agency'. Landing on /login stranded them there: that
-				// route has no load, never calls applyPendingGrants, and the
-				// ?welcome=agency param was read by nothing. A returning user with
-				// an active session is redirected to /login by hooks.server.js and
-				// ends up back here, so the grant still applies.
+				// Land on /dashboard, not /login. The entitlement itself is
+				// applied by the Stripe webhook against the bound user id;
+				// the dashboard is simply where the buyer lands to see it.
+				// A returning user with an active session is redirected to
+				// /login by hooks.server.js and ends up back here.
 				success_url: `${url.origin}/dashboard?welcome=agency`,
 				cancel_url: `${url.origin}/signup?plan=${planKey}`,
 				metadata: {
 					plan: planKey,
 					email,
+					// Crossover control (2026-12-05): the creating
+					// environment stamps its declared mode on the
+					// session; the entitlement path refuses a grant
+					// whose stamp disagrees with its own mode.
+					environment: declaredStripeMode(serverEnv().env) || 'undeclared',
+					// Entitlement binding (Finding 3): the bound account's
+					// user id, from the server-side session. The webhook
+					// applies the grant to exactly this account.
+					user_id: binding.userId,
 					...(refCode ? { ref_code: refCode } : {}),
 					tos_version: '2026-10-05',
 					privacy_version: '2026-09-30',
@@ -195,7 +248,7 @@ export const actions = {
 				},
 				subscription_data: {
 					trial_period_days: 7,
-					metadata: { plan: planKey, email, ...(refCode ? { ref_code: refCode } : {}) }
+					metadata: { plan: planKey, email, user_id: binding.userId, ...(refCode ? { ref_code: refCode } : {}) }
 				}
 			});
 			throw redirect(303, /** @type {string} */ (session.url));
