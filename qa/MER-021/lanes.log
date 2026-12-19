@@ -1,0 +1,41 @@
+▶ staging isolation (spec section 5)
+  ✔ no production identifier appears in the staging block, Lane A, or the seed (1.060388ms)
+  ✔ staging binds its OWN queue, never the production queue (0.293419ms)
+  ✔ staging has no custom domains (production routes are not inherited) (0.202072ms)
+  ✔ the seed refuses the production database by ref, and synthetic values only (1.3955ms)
+✔ staging isolation (spec section 5) (4.224788ms)
+▶ production integrity (spec section 6)
+  ✔ the account_id pin appears exactly once in the whole file (0.211246ms)
+  ✔ the production block keeps its worker, routes, bindings, and values (0.155683ms)
+✔ production integrity (spec section 6) (0.539768ms)
+▶ the mechanical chain (spec sections 3 + 7)
+  ✔ CI is reusable and both lanes gate on it (0.221672ms)
+  ✔ Lane B: migrate needs test, deploy needs migrate, one concurrency group (0.304516ms)
+  ✔ Lane C: dispatch offers migrate-status (read-only) and redeploy (0.14668ms)
+  ✔ Lane A: PR trigger, staging-database migrate, staging deploy, URL comment (0.274411ms)
+  ✔ no workflow prints a secret value (names only) (0.14743ms)
+✔ the mechanical chain (spec sections 3 + 7) (1.498814ms)
+▶ migration 000 — the chain bootstraps itself (Lane A finding, 2026-10-31)
+  ✔ creates the six pre-chain tables, each IF NOT EXISTS (0.150405ms)
+  ✔ carries NO data statements — the production no-op is by construction, not by promise (0.231187ms)
+  ✔ carries the two columns 001 reads before the timestamp file can add them (0.071888ms)
+  ✔ parses as version 000 and sorts FIRST in the real chain (2.433825ms)
+✔ migration 000 — the chain bootstraps itself (Lane A finding, 2026-10-31) (3.25849ms)
+▶ migration 0 — the base function layer is its own file (Lane A finding #3, 2026-10-31)
+  ✔ is NOT recorded where 000 already is — the regression pin for the dead-letter failure (0.622872ms)
+  ✔ creates the pair only behind existence guards — never CREATE OR REPLACE (0.390685ms)
+✔ migration 0 — the base function layer is its own file (Lane A finding #3, 2026-10-31) (1.125286ms)
+▶ migration 00 — production-fidelity alignment for handle_new_user (main cross-check, 2026-10-31)
+  ✔ is its own ledger key — unrecorded where 000 and 0 already are (1.254939ms)
+  ✔ reads the live definition back and keys on the reconstruction fingerprint (0.077095ms)
+  ✔ the aligned body is production verbatim — explicit role, email as-is, no conflict swallow (0.105287ms)
+  ✔ the replace is conditional — no unconditional CREATE OR REPLACE, nothing drops, no data statements (0.191156ms)
+✔ migration 00 — production-fidelity alignment for handle_new_user (main cross-check, 2026-10-31) (1.755268ms)
+ℹ tests 21
+ℹ suites 6
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 168.667026

@@ -1,0 +1,28 @@
+diff --git a/.github/workflows/staging.yml b/.github/workflows/staging.yml
+index c0c10e8..62d5944 100644
+--- a/.github/workflows/staging.yml
++++ b/.github/workflows/staging.yml
+@@ -17,7 +17,7 @@ name: Staging
+ 
+ on:
+   pull_request:
+-    types: [opened, synchronize, reopened]
++    types: [opened, synchronize, reopened, ready_for_review]
+ 
+ concurrency:
+   group: staging
+@@ -28,7 +28,14 @@ permissions:
+   pull-requests: write
+ 
+ jobs:
++  # Draft PRs do not touch the staging environment: the whole chain
++  # skips (needs cascade) until the PR is marked ready for review,
++  # which refires this workflow via the ready_for_review type above.
++  # Mise CI still runs on drafts independently, so test signal is
++  # never lost — only the environment legs (and their failure mail)
++  # wait for a candidate that is actually up for staging verification.
+   test:
++    if: github.event.pull_request.draft == false
+     uses: ./.github/workflows/ci.yml
+ 
+   migrate-staging:
