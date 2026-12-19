@@ -1,0 +1,27 @@
+feature flag lookup failed for mise_partners: Missing PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY
+customer.subscription.updated: sync superseded — the row changed since the guard read; dropping this event without writing {"event":"evt_u","subscription":"sub_repro","created":1797654706}
+Stripe webhook handler error: Error: canceled update superseded: the row changed since the authority read
+    at POST (file:///workspace/work/mise-clock-ind/src/routes/api/webhooks/stripe/+server.js:1010:13)
+    at async TestContext.<anonymous> (file:///workspace/work/mise-clock-ind/tests/cancellation-journey.test.mjs:913:13)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+✔ owner QA failed absent=false (12.013749ms)
+✔ owner QA failed absent=true (1.449818ms)
+✔ owner QA succeeded absent=false (56.831907ms)
+✔ owner QA succeeded absent=true (9.733231ms)
+✔ owner QA updated absent=false (2.224994ms)
+✔ owner QA updated absent=true (4.196865ms)
+✔ owner QA deleted absent=false (1.957298ms)
+✔ owner QA deleted absent=true (0.990482ms)
+✔ clock QA id (1.768592ms)
+✔ clock QA canceled_at (1.328034ms)
+✔ clock QA stripe_subscription_id (0.880986ms)
+✔ clock QA none (0.838031ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 891.760241
