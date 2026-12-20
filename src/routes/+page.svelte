@@ -649,7 +649,7 @@
 				<a class="btn hero-cta-pri" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>Get started</a>
 				<a class="btn hero-cta-sec" href="#product">Explore the workflow</a>
 			</div>
-			<p class="hero-micro enter enter-s" style="animation-delay:.25s">7-day free trial · Card required upfront · Cancel anytime</p>
+			<p class="hero-micro enter enter-s" style="animation-delay:.25s">{#if !data.stagingSignup}Signup paused · {/if}7-day free trial · Card required upfront · Cancel anytime</p>
 		</div>
 
 		<div class="hero-vault-demo"><VaultPreview /></div>
@@ -870,7 +870,7 @@
 				<div class="mq-verdict" id="mq-r-verdict"></div>
 				<p class="mq-lede" id="mq-r-body"></p>
 				<div class="mq-cta-row">
-					<a class="mq-cta primary" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>Start the 7-day free trial &mdash; card required, cancel anytime</a>
+					<a class="mq-cta primary" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>{#if data.stagingSignup}Start the 7-day free trial &mdash; card required, cancel anytime{:else}Check availability{/if}</a>
 					<a class="mq-cta secondary" href="#pricing">See plans first</a>
 				</div>
 				<button class="mq-back" id="mq-restart-btn" style="display:block">&#8635; Start over</button>
@@ -899,7 +899,7 @@
 			<p class="kicker">Pricing · Monthly subscriptions</p>
 			<h2>Choose a plan for your <em>studio.</em></h2>
 		</div>
-		<p class="plan-context">7-day free trial with a card. Monthly billing begins after the trial unless you cancel. Stripe processing fees are separate.</p>
+		<p class="plan-context">{#if !data.stagingSignup}New paid signups are paused. When signups reopen, plans include a {/if}7-day free trial with a card. Monthly billing begins after the trial unless you cancel. Stripe processing fees are separate.</p>
 		<div class="plans" use:reveal={{ delay: 120 }}>
 			<div class="plan">
 				<h3>Solo</h3>
@@ -1060,7 +1060,7 @@
 	<div class="wrap" use:reveal>
 		<div class="final-copy">
 			<h2>You’re not buying software. You’re buying the end of chasing payments.</h2>
-			<p class="lede">Start the 7-day free trial — card required, cancel anytime.</p>
+			<p class="lede">{#if data.stagingSignup}Start the 7-day free trial — card required, cancel anytime.{:else}Join the access list while paid signup is paused.{/if}</p>
 		</div>
 		<a class="btn btn-pri" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>Get started</a>
 	</div>

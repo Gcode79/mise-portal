@@ -86,3 +86,10 @@ describe('landing — critical-path hero geometry (Register 24 load-state ticket
 		assert.ok(head.includes('grid-template-columns: minmax(0, 1fr); padding: 108px 24px 56px'));
 	});
 });
+
+it('keeps trial invitations and checkout out of the paused journey', () => {
+	assert.equal(home.split('{#if data.stagingSignup}Start the 7-day free trial').length - 1, 2);
+	assert.ok(home.includes('{:else}Join the access list while paid signup is paused.{/if}'));
+	const dialog = home.slice(home.indexOf('aria-label="Start your studio portal"'), home.indexOf("cardView === 'founding'"));
+	assert.match(dialog, /\{#if !data.stagingSignup\}[^]*Join the access list<\/button>[^]*\{:else\}[^]*action="\/signup\?\/signup"/);
+});
