@@ -73,6 +73,7 @@ export function environmentViolations(env) {
 	return v;
 }
 
+export const STAGING_PAID_SIGNUP_TEST_FLAG = 'PAID_SIGNUP_STAGING_TEST';
 /**
  * Staging-only paid-signup test opt-in. Paid signup containment stays intact
  * everywhere else: the opt-in flag alone proves nothing unless the runtime
@@ -82,7 +83,6 @@ export function environmentViolations(env) {
  * @param {Record<string, any>} env
  * @returns {boolean}
  */
-export const STAGING_PAID_SIGNUP_TEST_FLAG = 'PAID_SIGNUP_STAGING_TEST';
 export function isStagingPaidSignupTestAuthorized(env) {
 	const flag = String((env && env[STAGING_PAID_SIGNUP_TEST_FLAG]) || '').trim();
 	if (flag !== 'enabled') return false;
