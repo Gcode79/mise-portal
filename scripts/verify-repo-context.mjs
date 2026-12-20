@@ -2,18 +2,20 @@
 // verify-repo-context.mjs — refuses dependency installs and builds from a
 // directory that is not this repository's worktree root.
 //
-// Prevents recurrence of the 2026-12-19 dependency incident, where a
-// mistargeted `npm ci` (omitted working directory) ran against the main
-// tree's node_modules and partially deleted it while orphaned dev servers
-// held locks on native bindings. See docs/engineering-controls.md.
+// Expected identity is read from scripts/repo-context.json next to this
+// script: { "packageName": "...", "remoteContains": "..." }. Missing or
+// unreadable config fails closed. See docs/engineering-controls.md
+// (cross-venture adoption) for porting the kit to another repository.
 //
 // Scope, stated honestly: this guard verifies project IDENTITY and logs the
 // resolved root. It cannot detect "right project, wrong intent" — always
-// pass an explicit working directory to npm/build commands and confirm the
-// logged cwd. Wired as the `preinstall` and `prebuild` hooks in package.json.
+// pass an explicit working directory and confirm the logged cwd.
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 const fail = (message) => {
 	console.error(`[repo-context] FAIL: ${message}`);
@@ -21,6 +23,21 @@ const fail = (message) => {
 	console.error('[repo-context] Refusing to continue. Pass an explicit working directory (the repo or worktree root) to the npm/build command.');
 	process.exit(1);
 };
+
+// Expected identity: required config, fail closed (no silent defaults).
+const configPath = join(here, 'repo-context.json');
+if (!existsSync(configPath)) {
+	fail(`${configPath} is missing — create it with {"packageName": "...", "remoteContains": "..."} (see docs/engineering-controls.md, cross-venture adoption)`);
+}
+let config;
+try {
+	config = JSON.parse(readFileSync(configPath, 'utf8'));
+} catch {
+	fail(`${configPath} is unreadable`);
+}
+if (!config.packageName || !config.remoteContains) {
+	fail(`${configPath} must declare packageName and remoteContains`);
+}
 
 // Walk up like npm does: find the nearest package.json ancestor.
 let dir = process.cwd();
@@ -43,11 +60,11 @@ try {
 } catch {
 	fail(`package.json at ${pkgPath} is unreadable`);
 }
-if (pkg.name !== 'mise') {
-	fail(`package.json at ${pkgPath} is "${pkg.name ?? '<unnamed>'}", expected "mise" — wrong project directory`);
+if (pkg.name !== config.packageName) {
+	fail(`package.json at ${pkgPath} is "${pkg.name ?? '<unnamed>'}", expected "${config.packageName}" — wrong project directory`);
 }
 
-// Repo identity: the worktree root's git origin must be Gcode79/mise-portal.
+// Repo identity: the worktree root's git origin must match.
 const root = dirname(pkgPath);
 let remote = '';
 try {
@@ -59,8 +76,8 @@ try {
 } catch {
 	// git unavailable or origin unset — handled by the check below.
 }
-if (!remote.includes('mise-portal')) {
-	fail(`git origin at ${root} is "${remote || '<none>'}", expected a Gcode79/mise-portal URL`);
+if (!remote.includes(config.remoteContains)) {
+	fail(`git origin at ${root} is "${remote || '<none>'}", expected a URL containing "${config.remoteContains}"`);
 }
 
 console.log(`[repo-context] OK: ${pkg.name} root=${root} cwd=${process.cwd()} origin=${remote}`);
