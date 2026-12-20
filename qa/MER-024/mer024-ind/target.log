@@ -1,0 +1,236 @@
+customer.subscription.updated: stale pre-cancellation event ignored (ordering guard) {"event":"evt_c2b","subscription":"sub_repro","created":1797741722,"canceled_at":"2026-12-20T05:42:02.000Z"}
+checkout.session.completed: containment — evidence only, no account writes {"event":"evt_c3b","session":"cs_late","customer":"cus_repro","email":"studio@example.com","plan":"studio"}
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_c4' }
+Stripe webhook handler error: Error: canceled update failed: synthetic users update failure
+    at POST (file:///workspace/work/mise-validation/src/routes/api/webhooks/stripe/+server.js:1027:13)
+    at async TestContext.<anonymous> (file:///workspace/work/mise-validation/tests/cancellation-journey.test.mjs:372:18)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7)
+checkout.session.completed: bound grant processed {"event":"evt_resub_1797745442","session":"cs_evt_resub_1797745442","user":"u1","applied":true,"plan":"studio"}
+invoice.payment_failed: stale pre-cancellation event ignored (ordering guard) {"event":"evt_c7b","invoice":"in_late","created":1797741722,"canceled_at":"2026-12-20T05:42:02.000Z"}
+customer.subscription.updated: stale pre-cancellation event ignored (ordering guard) {"event":"evt_g1b","subscription":"sub_other","created":1797741722,"canceled_at":"2026-12-20T05:42:02.000Z"}
+invoice.payment_failed: stale pre-cancellation event ignored (ordering guard) {"event":"evt_g1c","invoice":"in_evt_g1c","created":1797741722,"canceled_at":"2026-12-20T05:42:02.000Z"}
+checkout.session.completed: bound grant processed {"event":"evt_resub_1797745442","session":"cs_evt_resub_1797745442","user":"u1","applied":true,"plan":"studio"}
+customer.subscription.updated: stale pre-cancellation event ignored (ordering guard) {"event":"evt_g2c","subscription":"sub_repro","created":1797745382,"canceled_at":null}
+invoice.payment_failed: stale pre-cancellation event ignored (ordering guard) {"event":"evt_g2d","invoice":"in_evt_g2d","created":1797745382,"canceled_at":null}
+invoice.payment_failed: stale pre-cancellation event ignored (ordering guard) {"event":"evt_g4c","invoice":"in_evt_g4c","created":1797745442,"canceled_at":"2026-12-20T05:42:02.000Z"}
+cancellation guard read failed (failing closed): synthetic users select failure
+Stripe webhook handler error: Error: cancellation guard read failed: synthetic users select failure
+    at readCancellationState (file:///workspace/work/mise-validation/src/routes/api/webhooks/stripe/+server.js:98:9)
+    at async POST (file:///workspace/work/mise-validation/src/routes/api/webhooks/stripe/+server.js:824:26)
+    at async TestContext.<anonymous> (file:///workspace/work/mise-validation/tests/cancellation-journey.test.mjs:605:18)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7)
+customer.subscription.deleted: deletion for a superseded subscription ignored (ordering guard) {"event":"evt_g6a","subscription":"sub_repro","current_subscription":"sub_new"}
+customer.subscription.deleted: older deletion ignored — the cancellation stamp never moves backward (ordering guard) {"event":"evt_g6c","subscription":"sub_repro","created":1797745322,"canceled_at":"2026-12-20T06:42:02.000Z"}
+customer.subscription.updated: stale pre-cancellation event ignored (ordering guard) {"event":"evt_h9b","subscription":"sub_other","created":1797748922,"canceled_at":"2026-12-20T05:42:02.000Z"}
+invoice.payment_failed: stale pre-cancellation event ignored (ordering guard) {"event":"evt_h9c","invoice":"in_evt_h9c","created":1797748922,"canceled_at":"2026-12-20T05:42:02.000Z"}
+invoice.payment_succeeded: stale event for a superseded or canceled subscription ignored (ordering guard) {"event":"evt_h6a","invoice":"in_evt_h6a","subscription":"sub_repro","recorded_subscription":"sub_new","canceled_at":null}
+feature flag lookup failed for mise_partners: Missing PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY
+invoice.payment_succeeded: stale event for a superseded or canceled subscription ignored (ordering guard) {"event":"evt_h6c","invoice":"in_evt_h6c","subscription":null,"recorded_subscription":"sub_repro","canceled_at":"2026-12-20T05:42:02.000Z"}
+customer.subscription.updated: sync superseded — the row changed since the guard read; dropping this event without writing {"event":"evt_h7a","subscription":"sub_repro","created":1797745322}
+Stripe webhook handler error: Error: canceled update superseded: the row changed since the authority read
+    at POST (file:///workspace/work/mise-validation/src/routes/api/webhooks/stripe/+server.js:1030:13)
+    at async TestContext.<anonymous> (file:///workspace/work/mise-validation/tests/cancellation-journey.test.mjs:777:17)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7)
+customer.subscription.deleted: older deletion ignored — the cancellation stamp never moves backward (ordering guard) {"event":"evt_h7b","subscription":"sub_repro","created":1797745322,"canceled_at":"2026-12-20T06:42:02.000Z"}
+checkout.session.completed: bound grant processed {"event":"evt_h8b","session":"cs_evt_h8b","user":"u1","applied":true,"plan":"studio"}
+Stripe webhook handler error: Error: synthetic bound-grant failure
+    at applyBoundCheckoutGrant (data:text/javascript,%0Aexport%20async%20function%20applyBoundCheckoutGrant(admin%2C%20grant)%20%7B%0A%09const%20mode%20%3D%20globalThis.__cancelGrantMode%20%7C%7C%20'ok'%3B%0A%09globalThis.__cancelGrants%20%3D%20globalThis.__cancelGrants%20%7C%7C%20%5B%5D%3B%0A%09globalThis.__cancelGrants.push(%7B%20userId%3A%20grant.userId%2C%20planKey%3A%20grant.planKey%2C%20mode%20%7D)%3B%0A%09if%20(mode%20%3D%3D%3D%20'fail')%20%7B%0A%09%09throw%20new%20Error('synthetic%20bound-grant%20failure')%3B%0A%09%7D%0A%09return%20globalThis.__realGrant(admin%2C%20grant)%3B%0A%7D%0A:7:9)
+    at POST (file:///workspace/work/mise-validation/src/routes/api/webhooks/stripe/+server.js:353:28)
+    at async TestContext.<anonymous> (file:///workspace/work/mise-validation/tests/cancellation-journey.test.mjs:810:17)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7)
+checkout.session.completed: bound grant processed {"event":"evt_h8d","session":"cs_evt_h8d","user":"u1","applied":true,"plan":"studio"}
+bound grant: email mismatch for bound user u1
+checkout.session.completed: bound grant processed {"event":"evt_reject","session":"cs_evt_reject","user":"u1","applied":false,"reason":"email_mismatch"}
+Stripe webhook handler error: Error: bound grant: account changed during checkout, retry required
+    at applyBoundCheckoutGrant (file:///workspace/work/mise-validation/src/lib/entitlement.js:115:9)
+    at async POST (file:///workspace/work/mise-validation/src/routes/api/webhooks/stripe/+server.js:353:22)
+    at async TestContext.<anonymous> (file:///workspace/work/mise-validation/tests/cancellation-journey.test.mjs:842:20)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7)
+checkout.session.completed: stale pre-cancellation checkout ignored (ordering guard) {"event":"evt_race","session":"cs_evt_race","user":"u1","subscription":"sub_repro","canceled_at":"2026-12-20T05:42:03.000Z"}
+checkout.session.completed: bound grant processed {"event":"evt_first","session":"cs_evt_first","user":"u1","applied":true,"plan":"studio"}
+checkout.session.completed: stale pre-cancellation checkout ignored (ordering guard) {"event":"evt_old","session":"cs_evt_old","user":"u1","subscription":"sub_repro","canceled_at":"2026-12-20T05:42:03.000Z"}
+failed 200 sub_new active { failed: 0, recovered: 0 }
+feature flag lookup failed for mise_partners: Missing PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY
+succeeded 200 sub_new past_due { failed: 0, recovered: 0 }
+checkout.session.completed: bound grant processed {"event":"evt_newer","session":"cs_evt_newer","user":"u1","applied":true,"plan":"studio"}
+billing_reconciliation { reason: 'overlapping_checkout', event: 'evt_older' }
+Stripe webhook handler error: Error: bound checkout conflicts with current subscription
+    at POST (file:///workspace/work/mise-validation/src/routes/api/webhooks/stripe/+server.js:351:14)
+    at async TestContext.<anonymous> (file:///workspace/work/mise-validation/tests/cancellation-journey.test.mjs:881:2)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+Stripe webhook handler error: Error: bound grant: no users row for bound user u1
+    at applyBoundCheckoutGrant (file:///workspace/work/mise-validation/src/lib/entitlement.js:77:9)
+checkout.session.completed: bound grant processed {"event":"evt_missing","session":"cs_evt_missing","user":"u1","applied":true,"plan":"studio"}
+billing_reconciliation { reason: 'overlapping_checkout', event: 'evt_next' }
+Stripe webhook handler error: Error: bound checkout conflicts with current subscription
+    at POST (file:///workspace/work/mise-validation/src/routes/api/webhooks/stripe/+server.js:351:14)
+    at async TestContext.<anonymous> (file:///workspace/work/mise-validation/tests/cancellation-journey.test.mjs:892:16)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+checkout.session.completed: bound grant processed {"event":"evt_next","session":"cs_evt_next","user":"u1","applied":true,"plan":"studio"}
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_f' }
+observed failed 200 active null { failed: 0, recovered: 0 }
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_u' }
+observed updated 200 active sub_new { failed: 0, recovered: 0 }
+observed deleted 200 active sub_new { failed: 0, recovered: 0 }
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_d' }
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_unlinked_delete' }
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_unlinked_delete' }
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_unlinked_update' }
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_unlinked_update' }
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_unlinked_failed' }
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_unlinked_failed' }
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_unlinked_paid' }
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_unlinked_paid' }
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_restore_link' }
+Stripe webhook handler error: { code: 'unavailable' }
+billing_reconciliation { reason: 'unknown_customer', event: 'evt_restore_link' }
+Stripe webhook handler error: Error: bound checkout conflicts with current subscription
+    at POST (file:///workspace/work/mise-validation/src/routes/api/webhooks/stripe/+server.js:351:14)
+    at async TestContext.<anonymous> (file:///workspace/work/mise-validation/tests/cancellation-journey.test.mjs:945:20)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7)
+▶ Cancellation journey — behavioral coverage (pre-merge item (f))
+  ✔ 1. ACCESS ENDS through the entitlement path after deletion (848.868311ms)
+  ✔ 2a. ORDERING: a late subscription.updated (created before deletion, delivered after) does not resurrect plan or access (132.415878ms)
+  ✔ 2b. ORDERING: a late UNBOUND checkout.session.completed after deletion writes nothing and resurrects nothing (188.362514ms)
+  ✔ 3. UNKNOWN CUSTOMER: deletion for an unresolvable customer returns 200 with zero user writes and no throw (24.728302ms)
+  ✔ 4. FAILURE SEMANTICS: a failing users update returns non-200; the redelivery lands canceled exactly once (76.082124ms)
+  ✔ 5. SWEEP HYGIENE: the dunning selection no longer picks up the canceled user (180.583731ms)
+✔ Cancellation journey — behavioral coverage (pre-merge item (f)) (1608.594942ms)
+▶ RE-SUBSCRIPTION (the ordering guard must not over-block)
+  ✔ 2d. a genuine re-subscription — established by bound checkout, the only establishment path — restores access legitimately (445.75105ms)
+✔ RE-SUBSCRIPTION (the ordering guard must not over-block) (449.674583ms)
+▶ ADJACENT (same root-cause family, recorded as evidence for the finding)
+  ✔ 2c. a late invoice.payment_failed (created before deletion, delivered after) does not resurrect the canceled user into the dunning population (79.557004ms)
+✔ ADJACENT (same root-cause family, recorded as evidence for the finding) (87.146623ms)
+▶ GUARD V2 — GPT event-ordering cases (2026-12-17)
+  ✔ GPT-1. an OLDER event for a DIFFERENT subscription is stale, not a resubscription (393.253745ms)
+  ✔ GPT-2. after a resubscription, late events for the OLD subscription do not sync over the live one (307.694786ms)
+  ✔ GPT-3. a LATER event for the canceled subscription itself syncs; a non-canceled status clears the stamp (83.951425ms)
+  ✔ GPT-4. an identity-less event while canceled_at is set is stale at any age; with no stamp it syncs as before (56.787695ms)
+  ✔ GPT-5. a guard-read failure fails CLOSED: non-200, zero state change, redelivery lands once reads recover (55.92574ms)
+  ✔ GPT-6. subscription.deleted checks authority: superseded-subscription deletions are ignored and the stamp never moves backward (171.504168ms)
+✔ GUARD V2 — GPT event-ordering cases (2026-12-17) (1078.161103ms)
+▶ GUARD V3 — GPT residual findings (2026-12-17)
+  ✔ GPT2-9. a different-subscription SYNC event created AFTER the cancellation is stale — sync events never establish subscriptions (102.691983ms)
+  ✔ GPT2-6. invoice.payment_succeeded is bound to the recorded subscription — superseded and identity-less events cannot flip state (4691.738062ms)
+  ✔ GPT2-7. sync and cancellation writes are conditional on the guard-read state — a concurrent change supersedes instead of being overwritten (212.640195ms)
+  ✔ GPT2-8. the bound-checkout stamp clears only AFTER the grant succeeds — a failed grant leaves the cancellation intact (247.781416ms)
+✔ GUARD V3 — GPT residual findings (2026-12-17) (5281.473321ms)
+▶ F-3 bound checkout with real entitlement writer
+  ✔ preserves the cancellation when the bound email differs (138.972506ms)
+  ✔ never grants over a cancellation committed after the guard read (63.315069ms)
+  ✔ ignores a terminal checkout from a superseded subscription (40.672851ms)
+  ✔ records the subscription on first checkout and ignores its stale replay after cancellation (113.484874ms)
+✔ F-3 bound checkout with real entitlement writer (357.761386ms)
+✔ QA failed (74.365497ms)
+✔ QA succeeded (21.242055ms)
+✔ QA delayed checkout (6.601154ms)
+✔ extra missing bound (66.760915ms)
+✔ extra replacement (125.824217ms)
+✔ extra absent race failed (73.88813ms)
+✔ extra absent race updated (3.704574ms)
+✔ extra absent race deleted (2.064731ms)
+✔ grace race (6.355336ms)
+▶ MER-024 operator reconciliation
+  ✔ keeps one unmatched claim per event, even on duplicate delivery, without customer data (72.395948ms)
+  ✔ retries a failed unmatched record and applies cancellation only after the link is restored (36.362216ms)
+  ✔ does not claim, change accounts or expose customer data on overlapping checkout (14.623234ms)
+✔ MER-024 operator reconciliation (123.912336ms)
+▶ staging isolation (spec section 5)
+  ✔ no production identifier appears in the staging block, Lane A, or the seed (30.100321ms)
+  ✔ staging binds its OWN queue, never the production queue (53.714943ms)
+  ✔ staging has no custom domains (production routes are not inherited) (1.232751ms)
+  ✔ the seed refuses the production database by ref, and synthetic values only (0.367001ms)
+✔ staging isolation (spec section 5) (114.061805ms)
+▶ production integrity (spec section 6)
+  ✔ the account_id pin appears exactly once in the whole file (95.474372ms)
+  ✔ the production block keeps its worker, routes, bindings, and values (55.393744ms)
+✔ production integrity (spec section 6) (190.257186ms)
+▶ the mechanical chain (spec sections 3 + 7)
+  ✔ CI is reusable and both lanes gate on it (60.423927ms)
+  ✔ Lane B: migrate needs test, deploy needs migrate, one concurrency group (106.802614ms)
+  ✔ Lane C: dispatch offers migrate-status (read-only) and redeploy (120.180734ms)
+  ✔ Lane A: PR trigger, staging-database migrate, staging deploy, URL comment (28.946178ms)
+  ✔ no workflow prints a secret value (names only) (86.191502ms)
+✔ the mechanical chain (spec sections 3 + 7) (594.513082ms)
+▶ migration 000 — the chain bootstraps itself (Lane A finding, 2026-10-31)
+  ✔ creates the six pre-chain tables, each IF NOT EXISTS (0.45269ms)
+  ✔ carries NO data statements — the production no-op is by construction, not by promise (0.707162ms)
+  ✔ carries the two columns 001 reads before the timestamp file can add them (200.636683ms)
+  ✔ parses as version 000 and sorts FIRST in the real chain (303.751464ms)
+✔ migration 000 — the chain bootstraps itself (Lane A finding, 2026-10-31) (607.934732ms)
+▶ migration 0 — the base function layer is its own file (Lane A finding #3, 2026-10-31)
+  ✔ is NOT recorded where 000 already is — the regression pin for the dead-letter failure (25.03228ms)
+  ✔ creates the pair only behind existence guards — never CREATE OR REPLACE (20.644942ms)
+✔ migration 0 — the base function layer is its own file (Lane A finding #3, 2026-10-31) (45.993999ms)
+▶ migration 00 — production-fidelity alignment for handle_new_user (main cross-check, 2026-10-31)
+  ✔ is its own ledger key — unrecorded where 000 and 0 already are (5.588442ms)
+  ✔ reads the live definition back and keys on the reconstruction fingerprint (0.276305ms)
+  ✔ the aligned body is production verbatim — explicit role, email as-is, no conflict swallow (0.225519ms)
+  ✔ the replace is conditional — no unconditional CREATE OR REPLACE, nothing drops, no data statements (0.315533ms)
+✔ migration 00 — production-fidelity alignment for handle_new_user (main cross-check, 2026-10-31) (6.699831ms)
+bound grant: email mismatch for bound user user-1
+✔ bound grant applies entitlement + terms to the bound user only (8.862339ms)
+✔ redelivery is idempotent: no duplicate terms row, values unchanged (19.362806ms)
+✔ email mismatch between binding and users row: refused, no writes (87.436022ms)
+✔ missing users row: throws so the webhook fails and Stripe retries (22.421075ms)
+✔ admin is never demoted; plan, status, and customer still apply (44.06513ms)
+✔ users update failure throws (webhook must fail, not swallow a purchase) (0.483626ms)
+✔ resolveSignupBinding: unauthenticated, mismatch, and the bound case (1.144468ms)
+✔ wiring: webhook gates the grant on metadata.user_id; signup stamps it from the binding (215.989579ms)
+✔ the dead email-keyed grant modules are removed (0.553881ms)
+▶ environment consistency assertion (Step 2e)
+  ✔ accepts the measured production and staging identities (25.136027ms)
+  ✔ fails closed when the environment is not declared (QA-N2 class) (0.288062ms)
+  ✔ refuses a staging identity pointed at the production database (0.162244ms)
+  ✔ refuses a live key or live mode on staging, a test key on production (0.157066ms)
+  ✔ refuses an absent key on a guarded path (UNKNOWN fails closed) (0.149705ms)
+  ✔ throws a 503-shaped error (0.257587ms)
+  ✔ parses the Supabase ref from the URL and rejects non-Supabase hosts (0.123435ms)
+  ✔ staging paid-signup test opt-in requires explicit flag AND verified staging identity (55.299229ms)
+✔ environment consistency assertion (Step 2e) (123.416298ms)
+✔ containment gate exists and precedes every Stripe write in the signup action (342.376069ms)
+✔ behavioral: signup action returns 503 containment and creates no Stripe objects (16736.702224ms)
+✔ startTrial keeps its own flag gate (containment did not touch it) (3.400886ms)
+✔ boundary preserved: invoice checkout and settings subscribe carry no containment gate (0.534002ms)
+▶ stripe mode crossover gate
+  ✔ declares modes only from an explicit STRIPE_MODE (48.104008ms)
+  ✔ reads key modes from prefixes, including restricted keys (6.980733ms)
+  ✔ allows matching pairs and refuses every mismatch (18.307793ms)
+  ✔ drops webhook events whose livemode disagrees with the declared mode (23.132598ms)
+  ✔ serves only a mode-paired publishable key (0.546651ms)
+  ✔ census: no Stripe client is constructed outside stripeMode.js (1547.423053ms)
+✔ stripe mode crossover gate (1656.260273ms)
+dunning ledger (payment_succeeded) failed: recordDunningEvent is not defined
+dunning ledger (payment_succeeded) failed: recordDunningEvent is not defined
+dunning ledger (payment_succeeded) failed: recordDunningEvent is not defined
+affiliate attribution clawed back for customer cus_payer
+dunning ledger (dispute) failed: recordDunningEvent is not defined
+Stripe webhook handler error: Error: temporary Stripe failure
+    at Object.retrieve (file:///workspace/work/mise-validation/tests/stripe-webhook-shapes.test.mjs:24:45)
+    at POST (eval at deliver (file:///workspace/work/mise-validation/tests/stripe-webhook-shapes.test.mjs:38:15), <anonymous>:745:30)
+    at async deliver (file:///workspace/work/mise-validation/tests/stripe-webhook-shapes.test.mjs:39:19)
+    at async TestContext.<anonymous> (file:///workspace/work/mise-validation/tests/stripe-webhook-shapes.test.mjs:64:17)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+✔ paid invoice supports subscription reference {"parent":{"subscription_details":{"subscription":"sub_current"}}} (681.268882ms)
+✔ paid invoice supports subscription reference {"parent":{"subscription_details":{"subscription":{"id":"sub_current"}}}} (99.668157ms)
+✔ paid invoice supports subscription reference {"subscription":"sub_current"} (5.088084ms)
+✔ dispute resolves the charge customer before clawing back attribution (7.210459ms)
+✔ dispute charge lookup failure returns 500 for redelivery (19.706712ms)
+ℹ tests 87
+ℹ suites 15
+ℹ pass 87
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 117372.944777
