@@ -1,0 +1,22 @@
+▶ environment consistency assertion (Step 2e)
+  ✔ accepts the measured production and staging identities (97.146167ms)
+  ✔ fails closed when the environment is not declared (QA-N2 class) (27.691956ms)
+  ✔ refuses a staging identity pointed at the production database (0.672818ms)
+  ✔ refuses a live key or live mode on staging, a test key on production (0.559286ms)
+  ✔ refuses an absent key on a guarded path (UNKNOWN fails closed) (17.965376ms)
+  ✔ throws a 503-shaped error (0.454588ms)
+  ✔ parses the Supabase ref from the URL and rejects non-Supabase hosts (0.583303ms)
+  ✔ staging paid-signup test opt-in requires explicit flag AND verified staging identity (27.724044ms)
+✔ environment consistency assertion (Step 2e) (380.56916ms)
+✔ containment gate exists and precedes every Stripe write in the signup action (293.630722ms)
+✔ behavioral: signup action returns 503 containment and creates no Stripe objects (25216.296531ms)
+✔ startTrial keeps its own flag gate (containment did not touch it) (108.458392ms)
+✔ boundary preserved: invoice checkout and settings subscribe carry no containment gate (76.30691ms)
+ℹ tests 12
+ℹ suites 1
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 71335.298362

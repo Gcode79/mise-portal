@@ -1,0 +1,15 @@
+[repo-context] OK: mise root=/workspace/work/mise-controls cwd=/workspace/work/mise-controls HEAD=28fc7cb892d72e7674a1cc25578372fe166d8b38
+
+> mise@0.0.1 preinstall
+> node scripts/verify-repo-context.mjs
+
+[repo-context] OK: mise root=/workspace/work/mise-controls cwd=/workspace/work/mise-controls HEAD=3c0351d4cc83ab3a9be2bb8ab49f9029bdbbd685
+
+> mise@0.0.1 prepare
+> svelte-kit sync || echo ''
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+
+added 130 packages in 4m

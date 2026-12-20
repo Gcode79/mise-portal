@@ -1,0 +1,111 @@
+Repository mise-premium
+worktree /workspace/work/mise-portal
+HEAD 6010fb217046f8e5c55bee8b9488dd0966b69fbe
+branch refs/heads/main
+clean
+worktree /workspace/work/mise-before
+HEAD 1a376294c2daf30275e139dd2a53c84092c42327
+detached
+clean
+worktree /workspace/work/mise-claims
+HEAD 3c01508e67a320f11c296e17f1d4ca392dc8520e
+branch refs/heads/codex/mer-100-101-claims
+?? render-claims.mjs
+worktree /workspace/work/mise-controls
+HEAD 28fc7cb892d72e7674a1cc25578372fe166d8b38
+branch refs/heads/codex/mer-context-ci
+M .github/workflows/ci.yml
+ M docs/engineering-controls.md
+ M scripts/repo-context.json
+ M scripts/safe-npm.mjs
+ M scripts/verify-repo-context.mjs
+ M tests/ci-security.test.mjs
+?? tests/repo-context.test.mjs
+worktree /workspace/work/mise-current-qa
+HEAD 9f9d19d915b3a23acca589e9ee4f49934c2cfa65
+branch refs/heads/codex/mer-027-rendered-review
+clean
+worktree /workspace/work/mise-diff
+HEAD 6010fb217046f8e5c55bee8b9488dd0966b69fbe
+detached
+MM .github/workflows/staging.yml
+A  migrations/065_users_cancellation_guard.sql
+M  src/lib/connect.js
+AM src/lib/entitlement.js
+A  src/lib/envConsistency.js
+M  src/lib/observatoryBilling.js
+A  src/lib/stripeMode.js
+M  src/routes/+page.svelte
+D  src/routes/admin/grants.js
+M  src/routes/api/founding-interest/+server.js
+M  src/routes/api/stripe/publishable-key/+server.js
+M  src/routes/api/webhooks/stripe-connect/+server.js
+MM src/routes/api/webhooks/stripe/+server.js
+M  src/routes/dashboard/+page.server.js
+D  src/routes/dashboard/grants.js
+M  src/routes/settings/+page.server.js
+M  src/routes/settings/client/+page.server.js
+M  src/routes/signup/+page.server.js
+AM tests/cancellation-journey.test.mjs
+A  tests/entitlement-correction.test.mjs
+A  tests/env-consistency.test.mjs
+A  tests/founding-interest-hardening.test.mjs
+M  tests/helpers/register-alias.mjs
+A  tests/stripe-mode-crossover.test.mjs
+M  tests/stripe-webhook-shapes.test.mjs
+A  tests/webhook-guard-census.test.mjs
+M  wrangler.toml
+?? src/routes/admin/grants.js
+?? src/routes/dashboard/grants.js
+worktree /workspace/work/mise-premium
+HEAD 8e0b48c0c6c65ddc7aff01e49a3e41645f7b806d
+branch refs/heads/codex/mer-027-commercial-v2
+clean
+worktree /workspace/work/mise-qa
+HEAD acaece669f943380728d7ab108685612e92e27a9
+branch refs/heads/codex/mer-021-qa-evidence
+clean
+worktree /workspace/work/mise-release
+HEAD e21953b43227e2050fed6b2f212d65cb192fb5a1
+branch refs/heads/codex/mer-021-reviewed
+clean
+worktree /workspace/work/mise-replay
+HEAD 1514cd54a5ae7d1a4ebc028d6aad256bf831f1ba
+detached
+M src/lib/connect.js
+ M src/lib/observatoryBilling.js
+ M src/routes/+page.svelte
+ D src/routes/admin/grants.js
+ M src/routes/api/founding-interest/+server.js
+ M src/routes/api/stripe/publishable-key/+server.js
+ M src/routes/api/webhooks/stripe-connect/+server.js
+ M src/routes/api/webhooks/stripe/+server.js
+ M src/routes/dashboard/+page.server.js
+ D src/routes/dashboard/grants.js
+ M src/routes/settings/+page.server.js
+ M src/routes/settings/client/+page.server.js
+ M src/routes/signup/+page.server.js
+ M tests/helpers/register-alias.mjs
+ M tests/stripe-webhook-shapes.test.mjs
+ M wrangler.toml
+?? migrations/065_users_cancellation_guard.sql
+?? src/lib/entitlement.js
+?? src/lib/envConsistency.js
+?? src/lib/stripeMode.js
+?? tests/cancellation-journey.test.mjs
+?? tests/entitlement-correction.test.mjs
+?? tests/env-consistency.test.mjs
+?? tests/founding-interest-hardening.test.mjs
+?? tests/stripe-mode-crossover.test.mjs
+?? tests/webhook-guard-census.test.mjs
+worktree /workspace/work/mise-stage
+HEAD 316b39e4cde6c484c23a4a035cecbcc26e5a9dd2
+branch refs/heads/codex/mer024-preflight
+M src/routes/api/webhooks/stripe/+server.js
+ M tests/cancellation-journey.test.mjs
+ M wrangler.toml
+worktree /workspace/work/mise-validation
+HEAD f0a87f7fc53cd15d6fd77b4d4c20378308717e45
+branch refs/heads/codex/mer024-reconciled
+clean
+remote heads 166

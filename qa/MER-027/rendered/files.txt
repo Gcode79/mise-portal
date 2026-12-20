@@ -1,0 +1,13 @@
+M	src/lib/theme.css
+M	src/routes/+page.server.js
+M	src/routes/+page.svelte
+A	src/routes/VaultPreview.svelte
+A	static/images/solstice-series.svg
+M	tests/fab-placement.test.mjs
+M	tests/feeling-standard.test.mjs
+M	tests/landing-l1.test.mjs
+M	tests/landing-l2.test.mjs
+M	tests/landing-l4.test.mjs
+M	tests/landing-l5.test.mjs
+M	tests/narrow-width-hardening.test.mjs
+M	tests/whitelabel-gate.test.mjs

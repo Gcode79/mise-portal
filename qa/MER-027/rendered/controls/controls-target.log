@@ -1,0 +1,20 @@
+▶ CI security job — secret scanning (2026-10-31)
+  ✔ ci.yml carries a security job the lanes inherit via workflow_call (2.118141ms)
+  ✔ checks out the FULL history for the scan (50.699677ms)
+  ✔ pins gitleaks by exact version AND checksum — no floating tags (221.964239ms)
+  ✔ scans git history with redaction, before dependencies are installed (1.742689ms)
+  ✔ scopes the scan to this change’s history (HEAD), never sibling branches (2026-10-31) (74.516398ms)
+  ✔ a repo-tracked pre-commit hook runs the same pinned scanner on staged content (2026-10-31) (125.218828ms)
+  ✔ npm audit is report-only: captured under || true, counts surfaced, never a failure (4906.09283ms)
+  ✔ the allowlist file extends the default ruleset and dates every exception (55.372593ms)
+  ✔ the anon-key allowlist binds the full payload span (ref + role + iat + exp), regex-only (QC narrowing, 2026-10-31) (18.022114ms)
+✔ CI security job — secret scanning (2026-10-31) (5516.17394ms)
+✔ guard binds the script to one worktree, exact GitHub slug and optional SHA (35158.998244ms)
+ℹ tests 10
+ℹ suites 1
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 47055.818123

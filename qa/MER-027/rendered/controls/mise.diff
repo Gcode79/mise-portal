@@ -1,0 +1,299 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 2da2059..f119062 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -26,7 +26,9 @@ jobs:
+           cache: npm
+ 
+       - name: Install dependencies
+-        run: npm ci
++        run: node scripts/safe-npm.mjs ci
++        env:
++          MISE_EXPECTED_SHA: ${{ github.sha }}
+ 
+       - name: Verify Cloudflare account_id pin
+         run: |
+@@ -44,7 +46,9 @@ jobs:
+         run: npm test
+ 
+       - name: Verify build
+-        run: npm run build
++        run: node scripts/safe-npm.mjs run build
++        env:
++          MISE_EXPECTED_SHA: ${{ github.sha }}
+ 
+   # Secret scanning + dependency audit (2026-10-31). Because the deploy
+   # lanes gate on this workflow through workflow_call, a finding here
+@@ -88,7 +92,9 @@ jobs:
+           cache: npm
+ 
+       - name: Install dependencies (for the audit)
+-        run: npm ci
++        run: node scripts/safe-npm.mjs ci
++        env:
++          MISE_EXPECTED_SHA: ${{ github.sha }}
+ 
+       # REPORT-ONLY by design (2026-10-31): the counts are surfaced in
+       # the job output; this step can never fail the build. The
+diff --git a/docs/engineering-controls.md b/docs/engineering-controls.md
+index b59f6b0..41c9916 100644
+--- a/docs/engineering-controls.md
++++ b/docs/engineering-controls.md
+@@ -25,7 +25,7 @@ Before any dependency installation, build operation, or filesystem mutation:
+ 2. **Validate repo identity.** `scripts/verify-repo-context.mjs` resolves the
+    nearest `package.json` ancestor (walk-up, like npm), requires the package
+    name and git origin to match `scripts/repo-context.json`
+-   (`packageName`, `remoteContains`), and logs root, cwd, and origin. Missing
++   (`packageName`, `githubRepository`), and logs root, cwd, and HEAD. Missing
+    or unreadable config fails closed — no silent defaults.
+ 3. **Enforcement layers** (all verified in-worktree on 2026-12-19):
+    - `scripts/safe-npm.mjs` — validates BEFORE npm starts, then execs npm
+@@ -48,7 +48,27 @@ wrong tree. That case is covered only by discipline rule 1 and by reviewing
+ the logged `cwd=` line. No in-repo tool substitutes for passing the explicit
+ directory.
+ 
+-## Bypass matrix (completed 2026-12-19, npm 12.0.2, Node 26.15.0, Windows)
++## 2026-12-20 correction to the historical matrix below
++
++The earlier prefix test used an empty destination. A target with a valid
++lockfile can still receive an unintended install. Bare preinstall can also
++run after npm has begun mutating dependencies. Use the absolute path to
++the intended worktree's wrapper from that tree or a subdirectory. The
++guard now checks that exact root and GitHub owner/repository, omits URLs
++from logs, and checks MISE_EXPECTED_SHA when provided. A relative script
++run in the wrong valid tree still cannot detect intent.
++
++The supported wrapper paths are ci, install, run, test and --version.
++Use --no-audit, --no-fund, --offline, --prefer-offline, --dry-run,
++--foreground-scripts or --silent as needed. Target overrides, abbreviated
++flags and arbitrary options are deliberately unsupported. User prefix
++environment settings are stripped in the child. Disabled lifecycle hooks
++are refused. The two CI installs and verification build pin github.sha.
++The separate staging and production workflows retain their existing
++checkout and rollback behavior. Rehearse those lanes before adoption.
++Run `node --test tests/repo-context.test.mjs tests/ci-security.test.mjs`.
++
++## Historical bypass matrix (completed 2026-12-19, npm 12.0.2, Node 26.15.0, Windows)
+ 
+ Tested in an isolated worktree of this branch; the main tree was never a
+ test target.
+@@ -167,14 +187,14 @@ The control kit is repository-portable. To adopt in another venture repo
+ 
+ 1. Copy `scripts/verify-repo-context.mjs`, `scripts/safe-npm.mjs`,
+    `scripts/repo-context.json`, and this document (adapted).
+-2. Set `repo-context.json` to that repo's `packageName` and a substring of
+-   its git origin URL. Fail-closed: a repo without the config refuses
++2. Set `repo-context.json` to that repo's `packageName` and the exact
++   GitHub owner/repository slug. Fail-closed: a repo without the config refuses
+    guarded operations until configured.
+ 3. Wire the `preinstall`/`prebuild` hooks in that repo's `package.json`
+    (verify npm fires them there — same npm, same behavior expected).
+ 4. Re-run the verification matrix against that repo's realities: its dev
+    servers/long-running processes (Control 3 landscape), its CI scripts
+-   (must use bare `npm ci` so hooks fire), and its dependency install-script
++   (use `node scripts/safe-npm.mjs ci` before builds), and its dependency install-script
+    needs (the `--ignore-scripts` refusal assumes scripts are required — if a
+    repo genuinely needs `--ignore-scripts`, document the exception).
+ 5. Do not modify another repo's governance files from a session scoped to a
+diff --git a/scripts/repo-context.json b/scripts/repo-context.json
+index e4c91c7..d0f3234 100644
+--- a/scripts/repo-context.json
++++ b/scripts/repo-context.json
+@@ -1,4 +1 @@
+-{
+-	"packageName": "mise",
+-	"remoteContains": "mise-portal"
+-}
++{"packageName": "mise", "githubRepository": "Gcode79/mise-portal"}
+diff --git a/scripts/safe-npm.mjs b/scripts/safe-npm.mjs
+index a56547d..2ef9093 100644
+--- a/scripts/safe-npm.mjs
++++ b/scripts/safe-npm.mjs
+@@ -29,11 +29,34 @@ if (args.length === 0) {
+ 	console.error('[safe-npm] usage: node scripts/safe-npm.mjs <npm args...> (e.g. ci | install | run build)');
+ 	process.exit(2);
+ }
+-if (args.includes('--ignore-scripts')) {
+-	console.error('[safe-npm] FAIL: --ignore-scripts is refused — it bypasses the repo-context guard and leaves dependency install scripts (esbuild, workerd) unrun. Remove the flag.');
+-	console.error(`[safe-npm] cwd: ${process.cwd()}`);
++// Permit documented operations only. npm accepts abbreviated, assigned
++// and environment options, so a spelling blacklist cannot bind its target.
++const [command, ...options] = args;
++const supported = ['ci', 'install', 'run', 'test', '--version'].includes(command);
++const validOption = (arg) => /^--(?:no-audit|no-fund|offline|prefer-offline|dry-run|foreground-scripts|silent)$/.test(arg);
++const validArgument = (arg) => /^[a-z0-9@][\w@./:-]*$/i.test(arg) || validOption(arg);
++if (!supported || !options.every(validArgument) ||
++	(command === 'ci' && !options.every(validOption)) ||
++	(command === '--version' && options.length)) {
++	console.error('[safe-npm] unsupported command or option. Prefix, workspace, global and script overrides are refused.');
+ 	process.exit(1);
+ }
++for (const [name, value] of Object.entries(process.env)) {
++	if (/^npm_config_prefix$/i.test(name)) { delete process.env[name]; continue; }
++	if (/^npm_config_(global|location|workspace[s]?|ignore[_-]scripts)$/i.test(name) &&
++		value && !/^(false|0)$/i.test(value)) {
++		console.error('[safe-npm] conflicting npm environment option');
++		process.exit(1);
++	}
++}
+ 
+-const res = spawnSync('npm', args, { stdio: 'inherit', shell: process.platform === 'win32' });
++// Anchor npm at the verified root even from subdirectories. Check effective
++// script policy first so a user or project .npmrc cannot disable hooks.
++const opts = { cwd: dirname(here), shell: process.platform === 'win32' };
++const policy = spawnSync('npm', ['config', 'get', 'ignore-scripts'], { ...opts, encoding: 'utf8' });
++if (policy.status !== 0 || policy.stdout.trim() !== 'false') {
++	console.error('[safe-npm] npm scripts disabled or policy unavailable');
++	process.exit(1);
++}
++const res = spawnSync('npm', ['--no-global', '--workspaces=false', ...args], { ...opts, stdio: 'inherit' });
+ process.exit(res.status ?? 1);
+diff --git a/scripts/verify-repo-context.mjs b/scripts/verify-repo-context.mjs
+index cef22f9..b56c461 100644
+--- a/scripts/verify-repo-context.mjs
++++ b/scripts/verify-repo-context.mjs
+@@ -3,14 +3,14 @@
+ // directory that is not this repository's worktree root.
+ //
+ // Expected identity is read from scripts/repo-context.json next to this
+-// script: { "packageName": "...", "remoteContains": "..." }. Missing or
++// script: { "packageName": "...", "githubRepository": "..." }. Missing or
+ // unreadable config fails closed. See docs/engineering-controls.md
+ // (cross-venture adoption) for porting the kit to another repository.
+ //
+ // Scope, stated honestly: this guard verifies project IDENTITY and logs the
+ // resolved root. It cannot detect "right project, wrong intent" — always
+ // pass an explicit working directory and confirm the logged cwd.
+-import { existsSync, readFileSync } from 'node:fs';
++import { existsSync, readFileSync, realpathSync } from 'node:fs';
+ import { execFileSync } from 'node:child_process';
+ import { resolve, dirname, join } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+@@ -27,7 +27,7 @@ const fail = (message) => {
+ // Expected identity: required config, fail closed (no silent defaults).
+ const configPath = join(here, 'repo-context.json');
+ if (!existsSync(configPath)) {
+-	fail(`${configPath} is missing — create it with {"packageName": "...", "remoteContains": "..."} (see docs/engineering-controls.md, cross-venture adoption)`);
++	fail(`${configPath} is missing — create it with {"packageName": "...", "githubRepository": "..."} (see docs/engineering-controls.md, cross-venture adoption)`);
+ }
+ let config;
+ try {
+@@ -35,10 +35,29 @@ try {
+ } catch {
+ 	fail(`${configPath} is unreadable`);
+ }
+-if (!config.packageName || !config.remoteContains) {
+-	fail(`${configPath} must declare packageName and remoteContains`);
++if (typeof config?.packageName !== 'string' || !config.packageName.trim() ||
++	typeof config.githubRepository !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(config.githubRepository)) {
++	fail('config must declare packageName and githubRepository (owner/name)');
+ }
+ 
++const root = realpathSync(join(here, '..'));
++const git = (...args) => execFileSync('git', args, {
++	cwd: process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']
++}).trim();
++
++let remote, head;
++try {
++	if (realpathSync(git('rev-parse', '--show-toplevel')) !== root) fail('different Git worktree');
++	remote = git('remote', 'get-url', 'origin');
++	head = git('rev-parse', '--verify', 'HEAD');
++} catch {
++	fail('Git worktree, commit or origin unavailable');
++}
++// Credentials can occur in HTTPS URLs. Never print the raw value.
++const match = /^(?:https:\/\/(?:[^/?#@]+@)?github\.com(?::443)?\/|git@github\.com:|ssh:\/\/git@github\.com(?::22)?\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(remote);
++if (match?.[1].toLowerCase() !== config.githubRepository.toLowerCase()) fail('unexpected Git origin');
++if (process.env.MISE_EXPECTED_SHA && process.env.MISE_EXPECTED_SHA !== head) fail('candidate SHA mismatch');
++
+ // Walk up like npm does: find the nearest package.json ancestor.
+ let dir = process.cwd();
+ let pkgPath = null;
+@@ -54,6 +73,9 @@ for (let i = 0; i < 12 && pkgPath === null; i += 1) {
+ }
+ if (pkgPath === null) fail('no package.json found in cwd or any ancestor directory');
+ 
++if (realpathSync(dirname(pkgPath)) !== root) fail('nested or different package root');
++if (realpathSync(pkgPath) !== join(root, 'package.json')) fail('external package manifest');
++
+ let pkg;
+ try {
+ 	pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+@@ -64,20 +86,4 @@ if (pkg.name !== config.packageName) {
+ 	fail(`package.json at ${pkgPath} is "${pkg.name ?? '<unnamed>'}", expected "${config.packageName}" — wrong project directory`);
+ }
+ 
+-// Repo identity: the worktree root's git origin must match.
+-const root = dirname(pkgPath);
+-let remote = '';
+-try {
+-	remote = execFileSync('git', ['remote', 'get-url', 'origin'], {
+-		cwd: root,
+-		encoding: 'utf8',
+-		stdio: ['ignore', 'pipe', 'ignore'],
+-	}).trim();
+-} catch {
+-	// git unavailable or origin unset — handled by the check below.
+-}
+-if (!remote.includes(config.remoteContains)) {
+-	fail(`git origin at ${root} is "${remote || '<none>'}", expected a URL containing "${config.remoteContains}"`);
+-}
+-
+-console.log(`[repo-context] OK: ${pkg.name} root=${root} cwd=${process.cwd()} origin=${remote}`);
++console.log(`[repo-context] OK: ${config.packageName} root=${root} cwd=${process.cwd()} HEAD=${head}`);
+diff --git a/tests/ci-security.test.mjs b/tests/ci-security.test.mjs
+index 2c9623b..b0f21ca 100644
+--- a/tests/ci-security.test.mjs
++++ b/tests/ci-security.test.mjs
+@@ -40,7 +40,7 @@ describe('CI security job — secret scanning (2026-10-31)', () => {
+ 
+ 	it('scans git history with redaction, before dependencies are installed', () => {
+ 		assert.match(security, /gitleaks git --redact/);
+-		assert.ok(security.indexOf('gitleaks git') < security.indexOf('npm ci'),
++		assert.ok(security.indexOf('gitleaks git') < security.indexOf('node scripts/safe-npm.mjs ci'),
+ 			'the scan runs on the clean checkout — node_modules never enters it');
+ 	});
+ 
+diff --git a/tests/repo-context.test.mjs b/tests/repo-context.test.mjs
+new file mode 100644
+index 0000000..8ef6ead
+--- /dev/null
++++ b/tests/repo-context.test.mjs
+@@ -0,0 +1,36 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { spawnSync, execFileSync } from 'node:child_process';
++import { mkdtempSync, cpSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++
++test('guard binds the script to one worktree, exact GitHub slug and optional SHA', (t) => {
++	const tmp = mkdtempSync(join(tmpdir(), 'mise-context-'));
++	t.after(() => rmSync(tmp, { recursive: true, force: true }));
++	const env = { ...process.env };
++	for (const name of Object.keys(env)) if (/^(GIT_|MISE_EXPECTED_SHA)/.test(name)) delete env[name];
++	const git = (...args) => execFileSync('git', args, {cwd:tmp, env, stdio:'pipe'});
++	git('init');
++	git('-c', 'user.name=QA', '-c', 'user.email=qa@example.invalid', 'commit', '--allow-empty', '-m', 'fixture');
++	git('remote', 'add', 'origin', 'git@github.com:Gcode79/mise-portal.git');
++	mkdirSync(join(tmp, 'nested'));
++	writeFileSync(join(tmp, 'package.json'), '{"name":"mise"}');
++	for (const f of ['repo-context.json', 'verify-repo-context.mjs', 'safe-npm.mjs']) {
++		cpSync(join('scripts', f), join(tmp, 'scripts', f));
++	}
++	const run = (cwd, name, args = [], extra = {}) => spawnSync(process.execPath,
++		[join(tmp, 'scripts', name + '.mjs'), ...args], { cwd, encoding:'utf8', env:{ ...env, ...extra } });
++	assert.equal(run(join(tmp, 'nested'), 'verify-repo-context').status, 0);
++	assert.equal(run(process.cwd(), 'verify-repo-context').status, 1);
++	assert.equal(run(tmp, 'verify-repo-context', [], { MISE_EXPECTED_SHA: 'mismatch' }).status, 1);
++	for (const arg of ['--prefix=..', '--pref=..', '--ignore-scripts=true', '-g', '--workspace=other']) {
++		const result = run(tmp, 'safe-npm', ['ci', arg]);
++		assert.match(result.stderr, /unsupported command or option/);
++	}
++	assert.match(run(tmp, 'safe-npm', ['ci'], {npm_config_ignore_scripts:'true'}).stderr, /conflicting npm/);
++	git('remote', 'set-url', 'origin', 'https://fixture-value@github.com/other/mise-portal.git');
++	const refused = run(tmp, 'verify-repo-context');
++	assert.equal(refused.status, 1);
++	assert.doesNotMatch(refused.stdout + refused.stderr, /fixture-value/);
++});

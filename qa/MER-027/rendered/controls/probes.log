@@ -1,0 +1,27 @@
++ cd work/ii-current/qa/MER-043/keyboard
++ sha256sum -c SHA256SUMS
+README.md: OK
+focus.patch: OK
+keyboard.py: OK
+verify.py: OK
++ python3 verify.py ../../../../ii-recovery --hash-only
+PASS input and patched byte identity
++ echo valid=0
+valid=0
++ python3 verify.py ../../.. --hash-only
+Unrecognized offline capture. Stop and reconcile index.html
++ echo stale=1
+stale=1
++ cd ../../../../mise-controls
++ MISE_EXPECTED_SHA=3c0351d4cc83ab3a9be2bb8ab49f9029bdbbd685
++ node scripts/verify-repo-context.mjs
+[repo-context] OK: mise root=/workspace/work/mise-controls cwd=/workspace/work/mise-controls HEAD=3c0351d4cc83ab3a9be2bb8ab49f9029bdbbd685
++ echo valid=0
+valid=0
++ MISE_EXPECTED_SHA=28fc7cb
++ node scripts/verify-repo-context.mjs
+[repo-context] FAIL: candidate SHA mismatch
+[repo-context] cwd: /workspace/work/mise-controls
+[repo-context] Refusing to continue. Pass an explicit working directory (the repo or worktree root) to the npm/build command.
++ echo stale=1
+stale=1

@@ -1,0 +1,54 @@
+node:internal/modules/package_json_reader:331
+  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+        ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package '$lib' imported from /workspace/work/mise-premium/src/lib/envConsistency.js
+    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:331:9)
+    at packageResolve (node:internal/modules/esm/resolve:784:25)
+    at moduleResolve (node:internal/modules/esm/resolve:873:18)
+    at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+    at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
+    at #resolve (node:internal/modules/esm/loader:687:17)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
+    at ModuleJob.syncLink (node:internal/modules/esm/module_job:276:33) {
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+
+Node.js v24.22.3
+✖ tests/env-consistency.test.mjs (2176.406089ms)
+✔ containment gate exists and precedes every Stripe write in the signup action (8.17701ms)
+✖ behavioral: signup action returns 503 containment and creates no Stripe objects (8758.23269ms)
+✔ startTrial keeps its own flag gate (containment did not touch it) (1.024187ms)
+✔ boundary preserved: invoice checkout and settings subscribe carry no containment gate (37.507632ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 3
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14624.682689
+
+✖ failing tests:
+
+test at tests/env-consistency.test.mjs:1:1
+✖ tests/env-consistency.test.mjs (2176.406089ms)
+  'test failed'
+
+test at tests/paid-signup-containment.test.mjs:37:1
+✖ behavioral: signup action returns 503 containment and creates no Stripe objects (8758.23269ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find package '$lib' imported from /workspace/work/mise-premium/src/routes/signup/+page.server.js
+      at Object.getPackageJSONURL (node:internal/modules/package_json_reader:331:9)
+      at packageResolve (node:internal/modules/esm/resolve:784:25)
+      at moduleResolve (node:internal/modules/esm/resolve:873:18)
+      at defaultResolve (node:internal/modules/esm/resolve:1006:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:705:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:725:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:763:56)
+      at #resolve (node:internal/modules/esm/loader:687:17)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:607:35)
+      at ModuleJob.syncLink (node:internal/modules/esm/module_job:276:33) {
+    code: 'ERR_MODULE_NOT_FOUND'
+  }

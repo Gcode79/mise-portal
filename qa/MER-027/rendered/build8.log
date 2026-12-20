@@ -1,0 +1,372 @@
+
+> mise@0.0.1 build
+> vite build
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+vite v8.3.0 building ssr environment for production...
+transforming...
+✓ 386 modules transformed.
+rendering chunks...
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+vite v8.3.0 building client environment for production...
+transforming...
+✓ 289 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/client/_app/version.json                                 0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/.vite/manifest.json                              18.61 kB │ gzip:  2.20 kB
+.svelte-kit/output/client/_app/immutable/assets/24.DmoxSkuC.css             0.80 kB │ gzip:  0.35 kB
+.svelte-kit/output/client/_app/immutable/assets/5.-irvQUoP.css              0.87 kB │ gzip:  0.42 kB
+.svelte-kit/output/client/_app/immutable/assets/StatusPill.B9kQGLpz.css     0.90 kB │ gzip:  0.34 kB
+.svelte-kit/output/client/_app/immutable/assets/7.5bcFRqr3.css              1.03 kB │ gzip:  0.47 kB
+.svelte-kit/output/client/_app/immutable/assets/6.urxjnXmZ.css              1.08 kB │ gzip:  0.42 kB
+.svelte-kit/output/client/_app/immutable/assets/PublicHeader.BnC72zcx.css   1.11 kB │ gzip:  0.50 kB
+.svelte-kit/output/client/_app/immutable/assets/1.Cgn6jSrV.css              1.23 kB │ gzip:  0.49 kB
+.svelte-kit/output/client/_app/immutable/assets/26.DztqI1kV.css             2.09 kB │ gzip:  0.70 kB
+.svelte-kit/output/client/_app/immutable/assets/19.DVgXfn9W.css             2.12 kB │ gzip:  0.70 kB
+.svelte-kit/output/client/_app/immutable/assets/15.MtwbFq6r.css             2.35 kB │ gzip:  0.77 kB
+.svelte-kit/output/client/_app/immutable/assets/17.Cy79Ydqr.css             2.66 kB │ gzip:  0.81 kB
+.svelte-kit/output/client/_app/immutable/assets/ActivityRail.M6_C3i7W.css   2.80 kB │ gzip:  0.95 kB
+.svelte-kit/output/client/_app/immutable/assets/8.DEpJK50q.css              2.85 kB │ gzip:  0.74 kB
+.svelte-kit/output/client/_app/immutable/assets/10.DKFc1oUR.css             2.90 kB │ gzip:  0.75 kB
+.svelte-kit/output/client/_app/immutable/assets/29.DqrffbnS.css             3.00 kB │ gzip:  0.83 kB
+.svelte-kit/output/client/_app/immutable/assets/4.DqdGtrjC.css              3.02 kB │ gzip:  0.79 kB
+.svelte-kit/output/client/_app/immutable/assets/18.DO5DkfXT.css             3.07 kB │ gzip:  0.79 kB
+.svelte-kit/output/client/_app/immutable/assets/27.DNoMcpp7.css             3.23 kB │ gzip:  0.89 kB
+.svelte-kit/output/client/_app/immutable/assets/21.qUD33f0l.css             3.24 kB │ gzip:  0.86 kB
+.svelte-kit/output/client/_app/immutable/assets/13.BH68l43S.css             3.47 kB │ gzip:  0.85 kB
+.svelte-kit/output/client/_app/immutable/assets/14.BE1mll7N.css             3.83 kB │ gzip:  1.09 kB
+.svelte-kit/output/client/_app/immutable/assets/NavBar.CFkPWIFA.css         4.26 kB │ gzip:  1.22 kB
+.svelte-kit/output/client/_app/immutable/assets/16.iJ1Oa_lv.css             4.31 kB │ gzip:  1.03 kB
+.svelte-kit/output/client/_app/immutable/assets/9.5ywyDVI0.css              4.83 kB │ gzip:  1.09 kB
+.svelte-kit/output/client/_app/immutable/assets/28.D6bDxEdl.css             4.94 kB │ gzip:  1.23 kB
+.svelte-kit/output/client/_app/immutable/assets/25.C9JWJny9.css             5.01 kB │ gzip:  1.30 kB
+.svelte-kit/output/client/_app/immutable/assets/AppSidebar.CWu_dJyR.css     5.55 kB │ gzip:  1.40 kB
+.svelte-kit/output/client/_app/immutable/assets/23.mZ8LqP5N.css             5.60 kB │ gzip:  1.31 kB
+.svelte-kit/output/client/_app/immutable/assets/3.DB9wrkFY.css              9.49 kB │ gzip:  2.06 kB
+.svelte-kit/output/client/_app/immutable/assets/0.CtGWt-pu.css              9.85 kB │ gzip:  2.95 kB
+.svelte-kit/output/client/_app/immutable/assets/22.D37JM_mt.css            22.85 kB │ gzip:  4.02 kB
+.svelte-kit/output/client/_app/immutable/assets/11.DFymaGtW.css            26.39 kB │ gzip:  4.57 kB
+.svelte-kit/output/client/_app/immutable/assets/20.BbdK_c30.css            39.41 kB │ gzip:  6.48 kB
+.svelte-kit/output/client/_app/immutable/assets/2.YWmXRN-s.css             58.63 kB │ gzip: 10.21 kB
+.svelte-kit/output/client/_app/immutable/chunks/CwrpUibu.js                 0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/rZtA1A8d.js                 0.02 kB │ gzip:  0.04 kB
+.svelte-kit/output/client/_app/immutable/chunks/wt3v0Dix.js                 0.03 kB │ gzip:  0.05 kB
+.svelte-kit/output/client/_app/immutable/chunks/xihTtKlq.js                 0.06 kB │ gzip:  0.08 kB
+.svelte-kit/output/client/_app/immutable/entry/start.DPJJsuXc.js            0.08 kB │ gzip:  0.09 kB
+.svelte-kit/output/client/_app/immutable/chunks/BL4hMDfQ.js                 0.17 kB │ gzip:  0.16 kB
+.svelte-kit/output/client/_app/immutable/chunks/CwbJj0FE.js                 0.29 kB │ gzip:  0.23 kB
+.svelte-kit/output/client/_app/immutable/chunks/XHeIsPbX.js                 0.32 kB │ gzip:  0.24 kB
+.svelte-kit/output/client/_app/immutable/chunks/s1Fn6d8i.js                 0.36 kB │ gzip:  0.23 kB
+.svelte-kit/output/client/_app/immutable/chunks/Csvmp49z.js                 0.40 kB │ gzip:  0.25 kB
+.svelte-kit/output/client/_app/immutable/chunks/BWNNXBqX.js                 0.63 kB │ gzip:  0.26 kB
+.svelte-kit/output/client/_app/immutable/chunks/C_ux63PK.js                 0.70 kB │ gzip:  0.36 kB
+.svelte-kit/output/client/_app/immutable/chunks/BFrUFF2Q.js                 0.94 kB │ gzip:  0.44 kB
+.svelte-kit/output/client/_app/immutable/chunks/gZR1TiIx.js                 1.36 kB │ gzip:  0.73 kB
+.svelte-kit/output/client/_app/immutable/chunks/Bjy-W4x2.js                 1.36 kB │ gzip:  0.65 kB
+.svelte-kit/output/client/_app/immutable/nodes/5.BISu9ZfM.js                1.48 kB │ gzip:  0.80 kB
+.svelte-kit/output/client/_app/immutable/nodes/1.COOf7lMx.js                1.64 kB │ gzip:  0.87 kB
+.svelte-kit/output/client/_app/immutable/chunks/UBU0Dhln.js                 1.76 kB │ gzip:  0.86 kB
+.svelte-kit/output/client/_app/immutable/chunks/DP8tzUH6.js                 2.12 kB │ gzip:  0.99 kB
+.svelte-kit/output/client/_app/immutable/nodes/24.Cf4Vj_nA.js               2.22 kB │ gzip:  1.14 kB
+.svelte-kit/output/client/_app/immutable/nodes/15.CsJ5nGSW.js               2.23 kB │ gzip:  1.08 kB
+.svelte-kit/output/client/_app/immutable/chunks/Vb4qIrR1.js                 2.44 kB │ gzip:  1.07 kB
+.svelte-kit/output/client/_app/immutable/nodes/7.CCjYiYKN.js                2.78 kB │ gzip:  1.27 kB
+.svelte-kit/output/client/_app/immutable/nodes/27.DcS_dlrE.js               3.06 kB │ gzip:  1.39 kB
+.svelte-kit/output/client/_app/immutable/nodes/14.Q7rgfVND.js               3.30 kB │ gzip:  1.40 kB
+.svelte-kit/output/client/_app/immutable/nodes/0.CvV9fQ9N.js                3.59 kB │ gzip:  1.69 kB
+.svelte-kit/output/client/_app/immutable/nodes/6.BAM0Wi-I.js                3.67 kB │ gzip:  1.41 kB
+.svelte-kit/output/client/_app/immutable/nodes/16.CEwxOL9J.js               4.28 kB │ gzip:  1.89 kB
+.svelte-kit/output/client/_app/immutable/nodes/29.CEakcLIK.js               4.54 kB │ gzip:  1.38 kB
+.svelte-kit/output/client/_app/immutable/chunks/GbRwg5A-.js                 4.56 kB │ gzip:  1.88 kB
+.svelte-kit/output/client/_app/immutable/nodes/21.CAzBwl9K.js               5.02 kB │ gzip:  1.86 kB
+.svelte-kit/output/client/_app/immutable/nodes/13.C39cUEem.js               5.06 kB │ gzip:  1.95 kB
+.svelte-kit/output/client/_app/immutable/nodes/19.DAvmNiYr.js               5.40 kB │ gzip:  1.99 kB
+.svelte-kit/output/client/_app/immutable/chunks/jXabsvux.js                 5.52 kB │ gzip:  2.40 kB
+.svelte-kit/output/client/_app/immutable/nodes/8.wyJKdI1e.js                5.64 kB │ gzip:  1.92 kB
+.svelte-kit/output/client/_app/immutable/nodes/25.DyCaoRS5.js               5.93 kB │ gzip:  2.09 kB
+.svelte-kit/output/client/_app/immutable/nodes/10.SwT5eemU.js               6.35 kB │ gzip:  2.19 kB
+.svelte-kit/output/client/_app/immutable/nodes/18.DJdiOySd.js               6.68 kB │ gzip:  2.41 kB
+.svelte-kit/output/client/_app/immutable/nodes/17.ZtGLIJVD.js               6.84 kB │ gzip:  2.75 kB
+.svelte-kit/output/client/_app/immutable/nodes/4.BtmGQU31.js                7.57 kB │ gzip:  2.44 kB
+.svelte-kit/output/client/_app/immutable/nodes/26.BA-zaQ65.js               7.89 kB │ gzip:  3.00 kB
+.svelte-kit/output/client/_app/immutable/chunks/JLMpJ_MH.js                 8.76 kB │ gzip:  3.37 kB
+.svelte-kit/output/client/_app/immutable/entry/app.Dv3Mhw_N.js              9.40 kB │ gzip:  3.42 kB
+.svelte-kit/output/client/_app/immutable/nodes/23.DoVtKmtb.js              10.84 kB │ gzip:  3.81 kB
+.svelte-kit/output/client/_app/immutable/nodes/28.BC1ExZL2.js              10.86 kB │ gzip:  4.22 kB
+.svelte-kit/output/client/_app/immutable/nodes/9.oAuPynE2.js               12.03 kB │ gzip:  3.68 kB
+.svelte-kit/output/client/_app/immutable/nodes/3.BhGxhr4Y.js               18.49 kB │ gzip:  5.68 kB
+.svelte-kit/output/client/_app/immutable/nodes/12.B_pM2pHs.js              31.67 kB │ gzip: 10.24 kB
+.svelte-kit/output/client/_app/immutable/chunks/bed0ZnVb.js                34.89 kB │ gzip: 13.06 kB
+.svelte-kit/output/client/_app/immutable/nodes/11.BBA-YVnT.js              35.53 kB │ gzip: 11.18 kB
+.svelte-kit/output/client/_app/immutable/nodes/22.iA1TWmq_.js              53.81 kB │ gzip: 15.45 kB
+.svelte-kit/output/client/_app/immutable/chunks/cBuaBAH5.js                54.99 kB │ gzip: 21.08 kB
+.svelte-kit/output/client/_app/immutable/nodes/2.BP7hI-tH.js               75.68 kB │ gzip: 20.51 kB
+.svelte-kit/output/client/_app/immutable/nodes/20.wdN4I6CQ.js              94.46 kB │ gzip: 25.56 kB
+
+✓ built in 13.91s
+[33m[PLUGIN_TIMINGS] [0mPlugin hooks ran for 13.3s of this 13.8s build (97%).
+The slowest hooks, timed inside each callback (the wait before a callback starts is excluded, the time it awaits is included):
+  - vite-plugin-svelte:compile transform (87%, 12.0s, 42 calls)
+Additional hook time came from the hooks below and from hooks under 1s.
+1 hook is listed without a time. Its calls overlapped, so the time inside one call includes work from other calls. To find its cost, profile the build with `node --cpu-prof`:
+  - vite-plugin-sveltekit-guard resolveId (1000 calls)
+See https://rolldown.rs/reference/InputOptions.checks#plugintimings for more details.
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+computing gzip size...
+.svelte-kit/output/server/.vite/manifest.json                                                                 56.72 kB │ gzip:  5.24 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DmoxSkuC.css                                             0.80 kB │ gzip:  0.35 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.-irvQUoP.css                                             0.87 kB │ gzip:  0.42 kB
+.svelte-kit/output/server/_app/immutable/assets/StatusPill.B9kQGLpz.css                                        0.90 kB │ gzip:  0.34 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.5bcFRqr3.css                                             1.03 kB │ gzip:  0.47 kB
+.svelte-kit/output/server/_app/immutable/assets/PublicHeader.a7N5x38O.css                                      1.08 kB │ gzip:  0.49 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.urxjnXmZ.css                                             1.08 kB │ gzip:  0.42 kB
+.svelte-kit/output/server/_app/immutable/assets/_error.Cgn6jSrV.css                                            1.23 kB │ gzip:  0.49 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DztqI1kV.css                                             2.09 kB │ gzip:  0.70 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DVgXfn9W.css                                             2.12 kB │ gzip:  0.70 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.MtwbFq6r.css                                             2.35 kB │ gzip:  0.77 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.Cy79Ydqr.css                                             2.66 kB │ gzip:  0.81 kB
+.svelte-kit/output/server/_app/immutable/assets/ActivityRail.M6_C3i7W.css                                      2.80 kB │ gzip:  0.95 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DEpJK50q.css                                             2.85 kB │ gzip:  0.74 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DKFc1oUR.css                                             2.90 kB │ gzip:  0.75 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DqrffbnS.css                                             3.00 kB │ gzip:  0.83 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DqdGtrjC.css                                             3.02 kB │ gzip:  0.79 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DO5DkfXT.css                                             3.07 kB │ gzip:  0.79 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DNoMcpp7.css                                             3.23 kB │ gzip:  0.89 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.qUD33f0l.css                                             3.24 kB │ gzip:  0.86 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.BH68l43S.css                                             3.47 kB │ gzip:  0.85 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.BE1mll7N.css                                             3.83 kB │ gzip:  1.09 kB
+.svelte-kit/output/server/_app/immutable/assets/NavBar.CFkPWIFA.css                                            4.26 kB │ gzip:  1.22 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.iJ1Oa_lv.css                                             4.31 kB │ gzip:  1.03 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.5ywyDVI0.css                                             4.83 kB │ gzip:  1.09 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.D6bDxEdl.css                                             4.94 kB │ gzip:  1.23 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.C9JWJny9.css                                             5.01 kB │ gzip:  1.30 kB
+.svelte-kit/output/server/_app/immutable/assets/AppSidebar.CWu_dJyR.css                                        5.55 kB │ gzip:  1.40 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.mZ8LqP5N.css                                             5.60 kB │ gzip:  1.31 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DB9wrkFY.css                                             9.49 kB │ gzip:  2.06 kB
+.svelte-kit/output/server/_app/immutable/assets/_layout.BzPgE3PV.css                                           9.76 kB │ gzip:  2.94 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.3H8sfidS.css                                            22.82 kB │ gzip:  4.01 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.DUXX4wN9.css                                            26.31 kB │ gzip:  4.54 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.Cbpcv8Fn.css                                            39.29 kB │ gzip:  6.47 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.YWmXRN-s.css                                            58.63 kB │ gzip: 10.21 kB
+.svelte-kit/output/server/entries/pages/_page.ts.js                                                            0.01 kB │ gzip:  0.03 kB
+.svelte-kit/output/server/chunks/index-server2.js                                                              0.03 kB │ gzip:  0.05 kB
+.svelte-kit/output/server/chunks/navigation.js                                                                 0.03 kB │ gzip:  0.05 kB
+.svelte-kit/output/server/chunks/forms.js                                                                      0.05 kB │ gzip:  0.06 kB
+.svelte-kit/output/server/chunks/serverEnv2.js                                                                 0.07 kB │ gzip:  0.07 kB
+.svelte-kit/output/server/chunks/supabaseAdmin.js                                                              0.08 kB │ gzip:  0.08 kB
+.svelte-kit/output/server/chunks/studioDomains2.js                                                             0.10 kB │ gzip:  0.09 kB
+.svelte-kit/output/server/chunks/gmail.js                                                                      0.11 kB │ gzip:  0.09 kB
+.svelte-kit/output/server/chunks/brandDefaults.js                                                              0.12 kB │ gzip:  0.11 kB
+.svelte-kit/output/server/chunks/paths.js                                                                      0.12 kB │ gzip:  0.09 kB
+.svelte-kit/output/server/chunks/features.js                                                                   0.12 kB │ gzip:  0.10 kB
+.svelte-kit/output/server/chunks/googleDrive.js                                                                0.15 kB │ gzip:  0.12 kB
+.svelte-kit/output/server/remote-entry.js                                                                      0.16 kB │ gzip:  0.12 kB
+.svelte-kit/output/server/entries/pages/_layout.server.js                                                      0.19 kB │ gzip:  0.17 kB
+.svelte-kit/output/server/env.js                                                                               0.22 kB │ gzip:  0.14 kB
+.svelte-kit/output/server/chunks/env.js                                                                        0.28 kB │ gzip:  0.17 kB
+.svelte-kit/output/server/chunks/grants.js                                                                     0.38 kB │ gzip:  0.26 kB
+.svelte-kit/output/server/chunks/theme.js                                                                      0.38 kB │ gzip:  0.24 kB
+.svelte-kit/output/server/entries/pages/partners/_page.server.js                                               0.39 kB │ gzip:  0.29 kB
+.svelte-kit/output/server/internal.js                                                                          0.40 kB │ gzip:  0.19 kB
+.svelte-kit/output/server/chunks/StatusPill.js                                                                 0.50 kB │ gzip:  0.33 kB
+.svelte-kit/output/server/entries/endpoints/api/stripe/publishable-key/_server.js                              0.50 kB │ gzip:  0.30 kB
+.svelte-kit/output/server/chunks/supabaseAdmin2.js                                                             0.53 kB │ gzip:  0.32 kB
+.svelte-kit/output/server/chunks/adminAudit.js                                                                 0.61 kB │ gzip:  0.34 kB
+.svelte-kit/output/server/chunks/vaultCaps.js                                                                  0.63 kB │ gzip:  0.45 kB
+.svelte-kit/output/server/chunks/avatar.js                                                                     0.67 kB │ gzip:  0.42 kB
+.svelte-kit/output/server/chunks/contrast.js                                                                   0.70 kB │ gzip:  0.44 kB
+.svelte-kit/output/server/chunks/brandColor.js                                                                 0.73 kB │ gzip:  0.41 kB
+.svelte-kit/output/server/chunks/internal.js                                                                   0.87 kB │ gzip:  0.38 kB
+.svelte-kit/output/server/chunks/projectDeletion.js                                                            0.87 kB │ gzip:  0.49 kB
+.svelte-kit/output/server/entries/endpoints/api/cron/storage-cleanup/_server.js                                0.90 kB │ gzip:  0.40 kB
+.svelte-kit/output/server/chunks/stripeWebhook.js                                                              0.91 kB │ gzip:  0.55 kB
+.svelte-kit/output/server/entries/endpoints/api/cron/retainer-invoices/_server.js                              0.94 kB │ gzip:  0.44 kB
+.svelte-kit/output/server/entries/endpoints/api/zapier/disconnect/_server.js                                   1.01 kB │ gzip:  0.50 kB
+.svelte-kit/output/server/chunks/cron.js                                                                       1.03 kB │ gzip:  0.53 kB
+.svelte-kit/output/server/chunks/roles.js                                                                      1.06 kB │ gzip:  0.58 kB
+.svelte-kit/output/server/entries/endpoints/api/connect/return/_server.js                                      1.10 kB │ gzip:  0.54 kB
+.svelte-kit/output/server/entries/endpoints/api/partners/click/_server.js                                      1.14 kB │ gzip:  0.57 kB
+.svelte-kit/output/server/entries/endpoints/api/projects/_id_/invites/_inviteId_/_server.js                    1.15 kB │ gzip:  0.54 kB
+.svelte-kit/output/server/entries/endpoints/api/drive/disconnect/_server.js                                    1.20 kB │ gzip:  0.60 kB
+.svelte-kit/output/server/entries/endpoints/api/connect/refresh/_server.js                                     1.20 kB │ gzip:  0.58 kB
+.svelte-kit/output/server/entries/endpoints/api/gmail/disconnect/_server.js                                    1.22 kB │ gzip:  0.61 kB
+.svelte-kit/output/server/entries/endpoints/api/connect/onboard/_server.js                                     1.23 kB │ gzip:  0.61 kB
+.svelte-kit/output/server/chunks/pricing.js                                                                    1.28 kB │ gzip:  0.53 kB
+.svelte-kit/output/server/chunks/supabaseClient.js                                                             1.29 kB │ gzip:  0.69 kB
+.svelte-kit/output/server/entries/endpoints/api/projects/_id_/members/_userId_/_server.js                      1.30 kB │ gzip:  0.59 kB
+.svelte-kit/output/server/chunks/observatoryBilling.js                                                         1.37 kB │ gzip:  0.67 kB
+.svelte-kit/output/server/entries/pages/project/_id_/certificate/_contractId_/_page.server.js                  1.49 kB │ gzip:  0.69 kB
+.svelte-kit/output/server/entries/endpoints/api/projects/_id_/messages/read/_server.js                         1.51 kB │ gzip:  0.67 kB
+.svelte-kit/output/server/entries/endpoints/api/zapier/triggers/new-project/_server.js                         1.54 kB │ gzip:  0.77 kB
+.svelte-kit/output/server/entries/endpoints/project/_id_/intake/_fileId_/_server.js                            1.59 kB │ gzip:  0.77 kB
+.svelte-kit/output/server/entries/endpoints/api/drive/connect/_server.js                                       1.63 kB │ gzip:  0.80 kB
+.svelte-kit/output/server/entries/endpoints/api/quickbooks/connect/_server.js                                  1.65 kB │ gzip:  0.80 kB
+.svelte-kit/output/server/entries/endpoints/api/gmail/connect/_server.js                                       1.68 kB │ gzip:  0.83 kB
+.svelte-kit/output/server/entries/endpoints/api/projects/_id_/transcript/_server.js                            1.70 kB │ gzip:  0.79 kB
+.svelte-kit/output/server/entries/pages/_page.server.js                                                        1.72 kB │ gzip:  0.84 kB
+.svelte-kit/output/server/entries/endpoints/api/zapier/triggers/invoice-paid/_server.js                        1.73 kB │ gzip:  0.84 kB
+.svelte-kit/output/server/entries/endpoints/api/zapier/triggers/vault-released/_server.js                      1.73 kB │ gzip:  0.84 kB
+.svelte-kit/output/server/entries/endpoints/api/quickbooks/disconnect/_server.js                               1.75 kB │ gzip:  0.78 kB
+.svelte-kit/output/server/entries/pages/admin/flags/_page.svelte.js                                            1.76 kB │ gzip:  0.80 kB
+.svelte-kit/output/server/chunks/studioMoney.js                                                                1.78 kB │ gzip:  0.78 kB
+.svelte-kit/output/server/chunks/activityTone.js                                                               1.79 kB │ gzip:  0.74 kB
+.svelte-kit/output/server/entries/endpoints/vault/_projectId_/f/_fileId_/_server.js                            1.79 kB │ gzip:  0.82 kB
+.svelte-kit/output/server/chunks/features2.js                                                                  1.79 kB │ gzip:  0.83 kB
+.svelte-kit/output/server/entries/endpoints/api/projects/_id_/sign/_server.js                                  1.84 kB │ gzip:  0.80 kB
+.svelte-kit/output/server/chunks/fileIntake.js                                                                 1.84 kB │ gzip:  0.89 kB
+.svelte-kit/output/server/entries/pages/_error.svelte.js                                                       1.86 kB │ gzip:  0.80 kB
+.svelte-kit/output/server/entries/endpoints/api/projects/_projectId_/contracts/_contractId_/void/_server.js    1.88 kB │ gzip:  0.79 kB
+.svelte-kit/output/server/entries/pages/admin/metrics/_page.server.js                                          1.90 kB │ gzip:  0.88 kB
+.svelte-kit/output/server/entries/endpoints/api/zapier/authorize/_server.js                                    2.09 kB │ gzip:  0.90 kB
+.svelte-kit/output/server/entries/endpoints/api/quickbooks/sync/_server.js                                     2.10 kB │ gzip:  0.91 kB
+.svelte-kit/output/server/entries/pages/payouts/_page.server.js                                                2.15 kB │ gzip:  0.94 kB
+.svelte-kit/output/server/chunks/projectGuards.js                                                              2.16 kB │ gzip:  0.96 kB
+.svelte-kit/output/server/chunks/metrics.js                                                                    2.22 kB │ gzip:  1.03 kB
+.svelte-kit/output/server/entries/endpoints/api/partners/signup/_server.js                                     2.23 kB │ gzip:  0.95 kB
+.svelte-kit/output/server/entries/endpoints/api/gmail/test/_server.js                                          2.31 kB │ gzip:  1.00 kB
+.svelte-kit/output/server/entries/endpoints/api/drive/callback/_server.js                                      2.33 kB │ gzip:  1.03 kB
+.svelte-kit/output/server/entries/endpoints/api/projects/_projectId_/contracts/_server.js                      2.35 kB │ gzip:  0.93 kB
+.svelte-kit/output/server/entries/pages/_layout.svelte.js                                                      2.36 kB │ gzip:  0.75 kB
+.svelte-kit/output/server/chunks/PublicHeader.js                                                               2.37 kB │ gzip:  0.91 kB
+.svelte-kit/output/server/entries/pages/invite/_token_/_page.server.js                                         2.37 kB │ gzip:  0.91 kB
+.svelte-kit/output/server/entries/endpoints/api/gmail/callback/_server.js                                      2.41 kB │ gzip:  1.07 kB
+.svelte-kit/output/server/entries/endpoints/api/zapier/token/_server.js                                        2.42 kB │ gzip:  1.04 kB
+.svelte-kit/output/server/chunks/state.js                                                                      2.43 kB │ gzip:  1.03 kB
+.svelte-kit/output/server/chunks/serverEnv.js                                                                  2.44 kB │ gzip:  1.09 kB
+.svelte-kit/output/server/chunks/storageCleanup.js                                                             2.50 kB │ gzip:  1.00 kB
+.svelte-kit/output/server/entries/pages/invite/_token_/_page.svelte.js                                         2.51 kB │ gzip:  1.03 kB
+.svelte-kit/output/server/entries/endpoints/auth/callback/_server.js                                           2.54 kB │ gzip:  1.33 kB
+.svelte-kit/output/server/entries/endpoints/api/invoices/_id_/checkout/_server.js                              2.58 kB │ gzip:  1.07 kB
+.svelte-kit/output/server/entries/endpoints/api/projects/_projectId_/contracts/_contractId_/sign/_server.js    2.58 kB │ gzip:  1.01 kB
+.svelte-kit/output/server/entries/endpoints/api/projects/_projectId_/contracts/_contractId_/send/_server.js    2.63 kB │ gzip:  0.98 kB
+.svelte-kit/output/server/entries/pages/admin/webhooks/_page.server.js                                         2.65 kB │ gzip:  1.07 kB
+.svelte-kit/output/server/entries/endpoints/api/projects/_id_/messages/_server.js                              2.68 kB │ gzip:  0.94 kB
+.svelte-kit/output/server/entries/pages/settings/zapier/authorize/_page.svelte.js                              2.68 kB │ gzip:  1.11 kB
+.svelte-kit/output/server/entries/pages/admin/partners/_page.server.js                                         2.85 kB │ gzip:  1.07 kB
+.svelte-kit/output/server/entries/endpoints/api/drive/list/_server.js                                          2.89 kB │ gzip:  1.29 kB
+.svelte-kit/output/server/entries/endpoints/api/quickbooks/callback/_server.js                                 2.95 kB │ gzip:  1.20 kB
+.svelte-kit/output/server/entries/pages/admin/flags/_page.server.js                                            3.05 kB │ gzip:  1.37 kB
+.svelte-kit/output/server/entries/endpoints/vault/_projectId_/preview/_fileId_/_server.js                      3.06 kB │ gzip:  1.25 kB
+.svelte-kit/output/server/entries/pages/unpaid/_page.svelte.js                                                 3.09 kB │ gzip:  1.30 kB
+.svelte-kit/output/server/entries/endpoints/api/projects/_id_/invites/_server.js                               3.11 kB │ gzip:  1.19 kB
+.svelte-kit/output/server/entries/pages/admin/partners/_page.svelte.js                                         3.27 kB │ gzip:  1.19 kB
+.svelte-kit/output/server/entries/pages/dashboard/new/_page.svelte.js                                          3.27 kB │ gzip:  1.13 kB
+.svelte-kit/output/server/chunks/payouts.js                                                                    3.29 kB │ gzip:  1.26 kB
+.svelte-kit/output/server/entries/endpoints/api/founding-interest/_server.js                                   3.33 kB │ gzip:  1.34 kB
+.svelte-kit/output/server/chunks/invoiceLabels.js                                                              3.39 kB │ gzip:  1.27 kB
+.svelte-kit/output/server/entries/pages/admin/metrics/_page.svelte.js                                          3.46 kB │ gzip:  1.11 kB
+.svelte-kit/output/server/chunks/subscription.js                                                               3.47 kB │ gzip:  1.24 kB
+.svelte-kit/output/server/chunks/client.js                                                                     3.52 kB │ gzip:  1.51 kB
+.svelte-kit/output/server/chunks/NavBar.js                                                                     3.53 kB │ gzip:  1.29 kB
+.svelte-kit/output/server/chunks/slideover.svelte.js                                                           3.58 kB │ gzip:  1.39 kB
+.svelte-kit/output/server/entries/endpoints/api/zapier/actions/create-invoice/_server.js                       3.61 kB │ gzip:  1.34 kB
+.svelte-kit/output/server/chunks/noCardTrial.js                                                                3.70 kB │ gzip:  1.41 kB
+.svelte-kit/output/server/entries/pages/dashboard/_id_/settings/_page.svelte.js                                3.76 kB │ gzip:  1.30 kB
+.svelte-kit/output/server/entries/endpoints/api/zapier/actions/create-project/_server.js                       3.77 kB │ gzip:  1.41 kB
+.svelte-kit/output/server/chunks/entitlement.js                                                                3.93 kB │ gzip:  1.46 kB
+.svelte-kit/output/server/entries/pages/settings/zapier/authorize/_page.server.js                              4.01 kB │ gzip:  1.29 kB
+.svelte-kit/output/server/chunks/gmail2.js                                                                     4.07 kB │ gzip:  1.84 kB
+.svelte-kit/output/server/entries/pages/dashboard/_id_/settings/_page.server.js                                4.10 kB │ gzip:  1.41 kB
+.svelte-kit/output/server/entries/endpoints/api/projects/_projectId_/payment-status/_server.js                 4.16 kB │ gzip:  1.45 kB
+.svelte-kit/output/server/entries/pages/login/_page.svelte.js                                                  4.29 kB │ gzip:  1.63 kB
+.svelte-kit/output/server/chunks/connect.js                                                                    4.32 kB │ gzip:  1.68 kB
+.svelte-kit/output/server/entries/pages/dashboard/new/_page.server.js                                          4.40 kB │ gzip:  1.60 kB
+.svelte-kit/output/server/chunks/accountDeletion.js                                                            4.53 kB │ gzip:  1.56 kB
+.svelte-kit/output/server/entries/pages/vs-wetransfer/_page.svelte.js                                          4.67 kB │ gzip:  1.39 kB
+.svelte-kit/output/server/entries/hooks.server.js                                                              4.69 kB │ gzip:  1.58 kB
+.svelte-kit/output/server/chunks/index-server.js                                                               4.84 kB │ gzip:  1.78 kB
+.svelte-kit/output/server/chunks/stripePlans.js                                                                4.95 kB │ gzip:  1.78 kB
+.svelte-kit/output/server/chunks/affiliates.js                                                                 5.03 kB │ gzip:  1.89 kB
+.svelte-kit/output/server/entries/pages/project/_id_/certificate/_contractId_/_page.svelte.js                  5.29 kB │ gzip:  1.57 kB
+.svelte-kit/output/server/chunks/exports.js                                                                    5.46 kB │ gzip:  1.73 kB
+.svelte-kit/output/server/entries/pages/privacy/_page.svelte.js                                                5.53 kB │ gzip:  1.98 kB
+.svelte-kit/output/server/chunks/zapier.js                                                                     5.54 kB │ gzip:  2.18 kB
+.svelte-kit/output/server/entries/endpoints/api/cron/message-digest/_server.js                                 5.59 kB │ gzip:  1.89 kB
+.svelte-kit/output/server/entries/endpoints/api/whitelabel/domains/_server.js                                  5.74 kB │ gzip:  1.88 kB
+.svelte-kit/output/server/entries/pages/admin/pulse/_page.svelte.js                                            5.83 kB │ gzip:  1.66 kB
+.svelte-kit/output/server/chunks/routing.js                                                                    5.88 kB │ gzip:  2.11 kB
+.svelte-kit/output/server/entries/pages/admin/pulse/_page.server.js                                            5.92 kB │ gzip:  2.13 kB
+.svelte-kit/output/server/entries/pages/vault/_projectId_/_page.svelte.js                                      6.00 kB │ gzip:  1.93 kB
+.svelte-kit/output/server/chunks/stripeMode.js                                                                 6.08 kB │ gzip:  2.03 kB
+.svelte-kit/output/server/entries/pages/partners/_page.svelte.js                                               6.31 kB │ gzip:  1.88 kB
+.svelte-kit/output/server/chunks/billing.js                                                                    6.32 kB │ gzip:  2.62 kB
+.svelte-kit/output/server/entries/endpoints/api/tax-export/_server.js                                          6.33 kB │ gzip:  2.70 kB
+.svelte-kit/output/server/entries/pages/signup/_page.svelte.js                                                 6.39 kB │ gzip:  1.78 kB
+.svelte-kit/output/server/chunks/studioDomains.js                                                              6.57 kB │ gzip:  2.22 kB
+.svelte-kit/output/server/entries/pages/admin/webhooks/_page.svelte.js                                         6.60 kB │ gzip:  1.99 kB
+.svelte-kit/output/server/entries/endpoints/project/_id_/certificate/_contractId_/pdf/_server.js               6.71 kB │ gzip:  2.47 kB
+.svelte-kit/output/server/entries/pages/admin/dunning/_page.server.js                                          6.86 kB │ gzip:  2.30 kB
+.svelte-kit/output/server/entries/pages/payouts/_page.svelte.js                                                7.34 kB │ gzip:  2.19 kB
+.svelte-kit/output/server/chunks/invites.js                                                                    7.48 kB │ gzip:  2.45 kB
+.svelte-kit/output/server/chunks/messages.js                                                                   7.51 kB │ gzip:  2.59 kB
+.svelte-kit/output/server/entries/pages/vault/_projectId_/_page.server.js                                      7.57 kB │ gzip:  2.46 kB
+.svelte-kit/output/server/entries/pages/login/_page.server.js                                                  7.58 kB │ gzip:  2.48 kB
+.svelte-kit/output/server/entries/pages/signup/_page.server.js                                                 7.79 kB │ gzip:  2.75 kB
+.svelte-kit/output/server/chunks/AppSidebar.js                                                                 7.80 kB │ gzip:  2.33 kB
+.svelte-kit/output/server/entries/pages/terms/_page.svelte.js                                                  7.88 kB │ gzip:  2.90 kB
+.svelte-kit/output/server/entries/endpoints/api/drive/import/_server.js                                        7.94 kB │ gzip:  3.00 kB
+.svelte-kit/output/server/chunks/ActivityRail.js                                                               8.03 kB │ gzip:  2.96 kB
+.svelte-kit/output/server/chunks/quickbooks.js                                                                 8.26 kB │ gzip:  2.55 kB
+.svelte-kit/output/server/entries/pages/admin/dunning/_page.svelte.js                                          8.30 kB │ gzip:  2.11 kB
+.svelte-kit/output/server/entries/pages/settings/client/_page.svelte.js                                        8.62 kB │ gzip:  2.29 kB
+.svelte-kit/output/server/entries/pages/settings/client/_page.server.js                                        9.25 kB │ gzip:  2.77 kB
+.svelte-kit/output/server/entries/endpoints/api/cron/invoice-reminders/_server.js                              9.49 kB │ gzip:  2.92 kB
+.svelte-kit/output/server/chunks/qboSync.js                                                                   10.40 kB │ gzip:  3.69 kB
+.svelte-kit/output/server/chunks/planChange.js                                                                10.56 kB │ gzip:  3.61 kB
+.svelte-kit/output/server/chunks/shared.js                                                                    10.59 kB │ gzip:  3.39 kB
+.svelte-kit/output/server/chunks/retainers.js                                                                 10.91 kB │ gzip:  3.31 kB
+.svelte-kit/output/server/chunks/googleDrive2.js                                                              11.21 kB │ gzip:  3.56 kB
+.svelte-kit/output/server/entries/pages/admin/studios/_id_/_page.svelte.js                                    11.57 kB │ gzip:  2.70 kB
+.svelte-kit/output/server/entries/pages/dashboard/_page.server.js                                             13.33 kB │ gzip:  3.69 kB
+.svelte-kit/output/server/chunks/contracts.js                                                                 14.25 kB │ gzip:  3.64 kB
+.svelte-kit/output/server/entries/pages/admin/studios/_id_/_page.server.js                                    14.98 kB │ gzip:  4.19 kB
+.svelte-kit/output/server/entries/pages/admin/_page.server.js                                                 15.45 kB │ gzip:  3.99 kB
+.svelte-kit/output/server/chunks/email.js                                                                     16.20 kB │ gzip:  4.71 kB
+.svelte-kit/output/server/chunks/invoices.js                                                                  18.17 kB │ gzip:  5.55 kB
+.svelte-kit/output/server/entries/pages/admin/_page.svelte.js                                                 18.32 kB │ gzip:  4.28 kB
+.svelte-kit/output/server/chunks/vault.js                                                                     19.60 kB │ gzip:  6.21 kB
+.svelte-kit/output/server/entries/pages/dashboard/_page.svelte.js                                             26.75 kB │ gzip:  6.30 kB
+.svelte-kit/output/server/entries/endpoints/api/webhooks/stripe/_server.js                                    28.52 kB │ gzip:  6.09 kB
+.svelte-kit/output/server/chunks/vaultRelease.js                                                              28.53 kB │ gzip:  6.28 kB
+.svelte-kit/output/server/entries/pages/dashboard/_id_/_page.svelte.js                                        28.68 kB │ gzip:  6.67 kB
+.svelte-kit/output/server/entries/endpoints/api/webhooks/stripe-connect/_server.js                            29.98 kB │ gzip:  5.91 kB
+.svelte-kit/output/server/entries/pages/dashboard/_id_/_page.server.js                                        31.25 kB │ gzip:  6.39 kB
+.svelte-kit/output/server/chunks/utils.js                                                                     31.76 kB │ gzip:  9.35 kB
+.svelte-kit/output/server/chunks/internal2.js                                                                 36.22 kB │ gzip: 10.49 kB
+.svelte-kit/output/server/entries/pages/settings/_page.server.js                                              38.16 kB │ gzip:  9.41 kB
+.svelte-kit/output/server/entries/pages/settings/_page.svelte.js                                              42.27 kB │ gzip:  9.04 kB
+.svelte-kit/output/server/entries/pages/_page.svelte.js                                                       44.30 kB │ gzip: 10.30 kB
+.svelte-kit/output/server/chunks/remote.js                                                                    54.49 kB │ gzip: 12.03 kB
+.svelte-kit/output/server/entries/pages/project/_id_/_page.svelte.js                                          78.65 kB │ gzip: 15.41 kB
+.svelte-kit/output/server/entries/pages/project/_id_/_page.server.js                                          90.25 kB │ gzip: 17.21 kB
+.svelte-kit/output/server/chunks/server.js                                                                   121.11 kB │ gzip: 31.66 kB
+.svelte-kit/output/server/index.js                                                                           124.17 kB │ gzip: 31.48 kB
+
+✓ built in 1m
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-cloudflare
+  ✔ done
+[33m[PLUGIN_TIMINGS] [0mPlugin hooks ran for 59.1s of this 60.1s build (98%).
+The slowest hooks, timed inside each callback (the wait before a callback starts is excluded, the time it awaits is included):
+  - vite-plugin-sveltekit-compile writeBundle (82%, 49.3s, 1 call)
+  - vite-plugin-svelte:compile transform (9%, 5.6s, 42 calls)
+Additional hook time came from the hooks below and from hooks under 1s.
+1 hook is listed without a time. Its calls overlapped, so the time inside one call includes work from other calls. To find its cost, profile the build with `node --cpu-prof`:
+  - vite-plugin-sveltekit-guard resolveId (1447 calls)
+See https://rolldown.rs/reference/InputOptions.checks#plugintimings for more details.
+
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
