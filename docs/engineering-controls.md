@@ -130,6 +130,36 @@ main tree — retained 2026-12-19; cleanup eligibility not yet established.
 (Incident #2's damage was overwritten by the subsequent clean reinstall; the
 retained directory records incident #1.)
 
+## Control 5 — candidate identity freeze + one owner per mutable worktree
+
+Added 2026-12-19 (founder directive "Commercial Execution, Ownership
+Consolidation and Release Readiness" §2). Applies across ventures via the
+reuse kit.
+
+1. **Freeze exact candidate identities before QA and promotion.** Record the
+   frozen SHA per workstream in the registry (venture evidence branch). QA
+   grades the exact frozen bytes; promotion re-verifies the live tip and
+   re-grades if the tip moved. No commits land on a graded/frozen candidate —
+   compatible concurrent work goes on a separate branch.
+2. **One accountable implementation owner per mutable worktree.** Before work
+   begins (or before consolidation), establish: session ID, shell-activity
+   evidence (`.local/share/opencode/shell/<dir>` mtimes), worktree path,
+   branch. Concurrent writers to one worktree are a conflict risk even when
+   every push is non-force.
+3. **Ownership-picture evidence (read-only):** shell-directory mtimes map
+   session activity; `git reflog` + `git ls-remote` establish branch/worktree
+   state; `Get-CimInstance Win32_Process` establishes what actually runs.
+   Never terminate a process without Control 3 ownership evidence AND a
+   verified safe handoff.
+4. **Registry location:** frozen identities + the ownership picture live in
+   each venture's evidence infrastructure; the central registry (Astro)
+   aggregates. Cross-venture: copy this section with the kit.
+5. **Observed application (2026-12-19):** the Sofrito MER-001 clone had two
+   potential executors (an older coordinator session + the dedicated session);
+   the freeze + one-owner rule + a stand-down prompt were applied; no
+   processes were terminated; no work overwritten. Frozen identities recorded
+   in the mise registry addendum 2.
+
 ## Cross-venture adoption (reuse kit)
 
 The control kit is repository-portable. To adopt in another venture repo
