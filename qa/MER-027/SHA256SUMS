@@ -1,0 +1,9 @@
+# Pins the QA-tracked files of candidate codex/mer-027-mise-v2-premium @ 1a37629.
+# Verify from a checkout of 1a37629 (repo root): sha256sum -c qa/MER-027/SHA256SUMS
+# (run from the evidence branch; the paths refer to the candidate tree, not this branch)
+b9db0a6c8d8171b97c85f6af422126a70eefefd17f057d3fc6f170e7d9d1e289  src/routes/api/webhooks/stripe/+server.js
+1772c5eecac5c5833d6504c29f33b5ed1658d2dc59d0313c902737844502068e  src/lib/entitlement.js
+6777ce26a188b1feebd256f896251bb8510b835f396f8a529d6bdf2955201d1e  tests/cancellation-journey.test.mjs
+97fee4e0be93707f2d89dabcd5cf5858b404546ea97a72aa372c23de0062900f  tests/entitlement-correction.test.mjs
+ccbe40aae3409922abbe0e6d347d3805736226033e73c95df1187c6b488b8e79  tests/stripe-webhook-shapes.test.mjs
+6b9d020243655851b536bd8ea8646b0ffa2d5ed822b394c2d249d3e9af48fe1b  migrations/065_users_cancellation_guard.sql
