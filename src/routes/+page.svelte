@@ -671,7 +671,7 @@
 		</div>
 
 		<div class="hero-vault-demo enter enter-s" style="animation-delay:.7s" class:playing={heroFxPlaying} aria-hidden="true">
-			<div class="vault-fx">
+			<div class="vault-fx" class:playing={heroFxPlaying}>
 				<div class="vault-glow"></div>
 				<div class="vault-card">
 					<div class="vc-row">
