@@ -32,15 +32,19 @@ as a difference; results agree).
    suites). Re-run after the node_modules repair described below; identical
    result to the pre-incident run.
 3. `npm run check` (svelte-kit sync + svelte-check) → **0 errors, 0 warnings**.
-4. `npm run build` → **exit 0**; `.svelte-kit/cloudflare/_worker.js`
-   present (verified with Test-Path; wrangler.toml `main` points there).
-   Run in an isolated temporary worktree of `1a37629` (fresh `npm ci` +
-   build), because the main working tree's build hit EPERM in `closeBundle`
-   cleanup: running vite dev servers held locks on `.svelte-kit` and the
-   rolldown native binding. Environmental, not a candidate defect.
-   Anomaly, stated plainly: the first worktree run's artifact scan came up
-   empty; a re-run produced the artifacts with exit 0. The gate command
-   (`npm run build` exit 0) passed on both runs.
+4. `npm run build` → **exit 0**; 384 SSR + 287 client modules transformed;
+   `.svelte-kit/cloudflare/_worker.js` present (verified with Test-Path;
+   wrangler.toml `main` points there). The verified run happened in the
+   MAIN working tree at `1a37629`, after the four orphaned vite dev servers
+   were terminated — they had held the locks that caused the earlier
+   main-tree build failure (EPERM in `closeBundle` cleanup on
+   `.svelte-kit\cloudflare` and the rolldown native binding). Environmental,
+   not a candidate defect.
+   Provenance correction (same day, second pass): an isolated temporary
+   worktree of `1a37629` with a fresh `npm ci` was prepared so the build
+   could run away from the dev-server locks, but the verified exit-0 build
+   ran in the main tree; the worktree copy was removed without building.
+   Full build log retained as untracked `build-log.txt` in the main tree.
 
 ## SHA-256 pins at 1a37629 (QA-tracked files)
 
