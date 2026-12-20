@@ -26,7 +26,9 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: node scripts/safe-npm.mjs ci
+        env:
+          MISE_EXPECTED_SHA: ${{ github.sha }}
 
       - name: Verify Cloudflare account_id pin
         run: |
@@ -44,7 +46,9 @@ jobs:
         run: npm test
 
       - name: Verify build
-        run: npm run build
+        run: node scripts/safe-npm.mjs run build
+        env:
+          MISE_EXPECTED_SHA: ${{ github.sha }}
 
   # Secret scanning + dependency audit (2026-10-31). Because the deploy
   # lanes gate on this workflow through workflow_call, a finding here
@@ -88,7 +92,9 @@ jobs:
           cache: npm
 
       - name: Install dependencies (for the audit)
-        run: npm ci
+        run: node scripts/safe-npm.mjs ci
+        env:
+          MISE_EXPECTED_SHA: ${{ github.sha }}
 
       # REPORT-ONLY by design (2026-10-31): the counts are surfaced in
       # the job output; this step can never fail the build. The

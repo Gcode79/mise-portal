@@ -1,4 +1,1 @@
-{
-	"packageName": "mise",
-	"remoteContains": "mise-portal"
-}
+{"packageName": "mise", "githubRepository": "Gcode79/mise-portal"}

@@ -25,7 +25,7 @@ Before any dependency installation, build operation, or filesystem mutation:
 2. **Validate repo identity.** `scripts/verify-repo-context.mjs` resolves the
    nearest `package.json` ancestor (walk-up, like npm), requires the package
    name and git origin to match `scripts/repo-context.json`
-   (`packageName`, `remoteContains`), and logs root, cwd, and origin. Missing
+   (`packageName`, `githubRepository`), and logs root, cwd, and HEAD. Missing
    or unreadable config fails closed — no silent defaults.
 3. **Enforcement layers** (all verified in-worktree on 2026-12-19):
    - `scripts/safe-npm.mjs` — validates BEFORE npm starts, then execs npm
@@ -48,7 +48,27 @@ wrong tree. That case is covered only by discipline rule 1 and by reviewing
 the logged `cwd=` line. No in-repo tool substitutes for passing the explicit
 directory.
 
-## Bypass matrix (completed 2026-12-19, npm 12.0.2, Node 26.15.0, Windows)
+## 2026-12-20 correction to the historical matrix below
+
+The earlier prefix test used an empty destination. A target with a valid
+lockfile can still receive an unintended install. Bare preinstall can also
+run after npm has begun mutating dependencies. Use the absolute path to
+the intended worktree's wrapper from that tree or a subdirectory. The
+guard now checks that exact root and GitHub owner/repository, omits URLs
+from logs, and checks MISE_EXPECTED_SHA when provided. A relative script
+run in the wrong valid tree still cannot detect intent.
+
+The supported wrapper paths are ci, install, run, test and --version.
+Use --no-audit, --no-fund, --offline, --prefer-offline, --dry-run,
+--foreground-scripts or --silent as needed. Target overrides, abbreviated
+flags and arbitrary options are deliberately unsupported. User prefix
+environment settings are stripped in the child. Disabled lifecycle hooks
+are refused. The two CI installs and verification build pin github.sha.
+The separate staging and production workflows retain their existing
+checkout and rollback behavior. Rehearse those lanes before adoption.
+Run `node --test tests/repo-context.test.mjs tests/ci-security.test.mjs`.
+
+## Historical bypass matrix (completed 2026-12-19, npm 12.0.2, Node 26.15.0, Windows)
 
 Tested in an isolated worktree of this branch; the main tree was never a
 test target.
@@ -167,14 +187,14 @@ The control kit is repository-portable. To adopt in another venture repo
 
 1. Copy `scripts/verify-repo-context.mjs`, `scripts/safe-npm.mjs`,
    `scripts/repo-context.json`, and this document (adapted).
-2. Set `repo-context.json` to that repo's `packageName` and a substring of
-   its git origin URL. Fail-closed: a repo without the config refuses
+2. Set `repo-context.json` to that repo's `packageName` and the exact
+   GitHub owner/repository slug. Fail-closed: a repo without the config refuses
    guarded operations until configured.
 3. Wire the `preinstall`/`prebuild` hooks in that repo's `package.json`
    (verify npm fires them there — same npm, same behavior expected).
 4. Re-run the verification matrix against that repo's realities: its dev
    servers/long-running processes (Control 3 landscape), its CI scripts
-   (must use bare `npm ci` so hooks fire), and its dependency install-script
+   (use `node scripts/safe-npm.mjs ci` before builds), and its dependency install-script
    needs (the `--ignore-scripts` refusal assumes scripts are required — if a
    repo genuinely needs `--ignore-scripts`, document the exception).
 5. Do not modify another repo's governance files from a session scoped to a

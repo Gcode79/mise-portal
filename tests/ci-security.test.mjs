@@ -40,7 +40,7 @@ describe('CI security job — secret scanning (2026-10-31)', () => {
 
 	it('scans git history with redaction, before dependencies are installed', () => {
 		assert.match(security, /gitleaks git --redact/);
-		assert.ok(security.indexOf('gitleaks git') < security.indexOf('npm ci'),
+		assert.ok(security.indexOf('gitleaks git') < security.indexOf('node scripts/safe-npm.mjs ci'),
 			'the scan runs on the clean checkout — node_modules never enters it');
 	});
 

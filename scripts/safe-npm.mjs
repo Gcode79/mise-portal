@@ -29,11 +29,34 @@ if (args.length === 0) {
 	console.error('[safe-npm] usage: node scripts/safe-npm.mjs <npm args...> (e.g. ci | install | run build)');
 	process.exit(2);
 }
-if (args.includes('--ignore-scripts')) {
-	console.error('[safe-npm] FAIL: --ignore-scripts is refused — it bypasses the repo-context guard and leaves dependency install scripts (esbuild, workerd) unrun. Remove the flag.');
-	console.error(`[safe-npm] cwd: ${process.cwd()}`);
+// Permit documented operations only. npm accepts abbreviated, assigned
+// and environment options, so a spelling blacklist cannot bind its target.
+const [command, ...options] = args;
+const supported = ['ci', 'install', 'run', 'test', '--version'].includes(command);
+const validOption = (arg) => /^--(?:no-audit|no-fund|offline|prefer-offline|dry-run|foreground-scripts|silent)$/.test(arg);
+const validArgument = (arg) => /^[a-z0-9@][\w@./:-]*$/i.test(arg) || validOption(arg);
+if (!supported || !options.every(validArgument) ||
+	(command === 'ci' && !options.every(validOption)) ||
+	(command === '--version' && options.length)) {
+	console.error('[safe-npm] unsupported command or option. Prefix, workspace, global and script overrides are refused.');
 	process.exit(1);
 }
+for (const [name, value] of Object.entries(process.env)) {
+	if (/^npm_config_prefix$/i.test(name)) { delete process.env[name]; continue; }
+	if (/^npm_config_(global|location|workspace[s]?|ignore[_-]scripts)$/i.test(name) &&
+		value && !/^(false|0)$/i.test(value)) {
+		console.error('[safe-npm] conflicting npm environment option');
+		process.exit(1);
+	}
+}
 
-const res = spawnSync('npm', args, { stdio: 'inherit', shell: process.platform === 'win32' });
+// Anchor npm at the verified root even from subdirectories. Check effective
+// script policy first so a user or project .npmrc cannot disable hooks.
+const opts = { cwd: dirname(here), shell: process.platform === 'win32' };
+const policy = spawnSync('npm', ['config', 'get', 'ignore-scripts'], { ...opts, encoding: 'utf8' });
+if (policy.status !== 0 || policy.stdout.trim() !== 'false') {
+	console.error('[safe-npm] npm scripts disabled or policy unavailable');
+	process.exit(1);
+}
+const res = spawnSync('npm', ['--no-global', '--workspaces=false', ...args], { ...opts, stdio: 'inherit' });
 process.exit(res.status ?? 1);

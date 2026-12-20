@@ -3,14 +3,14 @@
 // directory that is not this repository's worktree root.
 //
 // Expected identity is read from scripts/repo-context.json next to this
-// script: { "packageName": "...", "remoteContains": "..." }. Missing or
+// script: { "packageName": "...", "githubRepository": "..." }. Missing or
 // unreadable config fails closed. See docs/engineering-controls.md
 // (cross-venture adoption) for porting the kit to another repository.
 //
 // Scope, stated honestly: this guard verifies project IDENTITY and logs the
 // resolved root. It cannot detect "right project, wrong intent" — always
 // pass an explicit working directory and confirm the logged cwd.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,7 @@ const fail = (message) => {
 // Expected identity: required config, fail closed (no silent defaults).
 const configPath = join(here, 'repo-context.json');
 if (!existsSync(configPath)) {
-	fail(`${configPath} is missing — create it with {"packageName": "...", "remoteContains": "..."} (see docs/engineering-controls.md, cross-venture adoption)`);
+	fail(`${configPath} is missing — create it with {"packageName": "...", "githubRepository": "..."} (see docs/engineering-controls.md, cross-venture adoption)`);
 }
 let config;
 try {
@@ -35,9 +35,28 @@ try {
 } catch {
 	fail(`${configPath} is unreadable`);
 }
-if (!config.packageName || !config.remoteContains) {
-	fail(`${configPath} must declare packageName and remoteContains`);
+if (typeof config?.packageName !== 'string' || !config.packageName.trim() ||
+	typeof config.githubRepository !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(config.githubRepository)) {
+	fail('config must declare packageName and githubRepository (owner/name)');
 }
+
+const root = realpathSync(join(here, '..'));
+const git = (...args) => execFileSync('git', args, {
+	cwd: process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']
+}).trim();
+
+let remote, head;
+try {
+	if (realpathSync(git('rev-parse', '--show-toplevel')) !== root) fail('different Git worktree');
+	remote = git('remote', 'get-url', 'origin');
+	head = git('rev-parse', '--verify', 'HEAD');
+} catch {
+	fail('Git worktree, commit or origin unavailable');
+}
+// Credentials can occur in HTTPS URLs. Never print the raw value.
+const match = /^(?:https:\/\/(?:[^/?#@]+@)?github\.com(?::443)?\/|git@github\.com:|ssh:\/\/git@github\.com(?::22)?\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(remote);
+if (match?.[1].toLowerCase() !== config.githubRepository.toLowerCase()) fail('unexpected Git origin');
+if (process.env.MISE_EXPECTED_SHA && process.env.MISE_EXPECTED_SHA !== head) fail('candidate SHA mismatch');
 
 // Walk up like npm does: find the nearest package.json ancestor.
 let dir = process.cwd();
@@ -54,6 +73,9 @@ for (let i = 0; i < 12 && pkgPath === null; i += 1) {
 }
 if (pkgPath === null) fail('no package.json found in cwd or any ancestor directory');
 
+if (realpathSync(dirname(pkgPath)) !== root) fail('nested or different package root');
+if (realpathSync(pkgPath) !== join(root, 'package.json')) fail('external package manifest');
+
 let pkg;
 try {
 	pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
@@ -64,20 +86,4 @@ if (pkg.name !== config.packageName) {
 	fail(`package.json at ${pkgPath} is "${pkg.name ?? '<unnamed>'}", expected "${config.packageName}" — wrong project directory`);
 }
 
-// Repo identity: the worktree root's git origin must match.
-const root = dirname(pkgPath);
-let remote = '';
-try {
-	remote = execFileSync('git', ['remote', 'get-url', 'origin'], {
-		cwd: root,
-		encoding: 'utf8',
-		stdio: ['ignore', 'pipe', 'ignore'],
-	}).trim();
-} catch {
-	// git unavailable or origin unset — handled by the check below.
-}
-if (!remote.includes(config.remoteContains)) {
-	fail(`git origin at ${root} is "${remote || '<none>'}", expected a URL containing "${config.remoteContains}"`);
-}
-
-console.log(`[repo-context] OK: ${pkg.name} root=${root} cwd=${process.cwd()} origin=${remote}`);
+console.log(`[repo-context] OK: ${config.packageName} root=${root} cwd=${process.cwd()} HEAD=${head}`);
