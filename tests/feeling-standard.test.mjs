@@ -27,11 +27,11 @@ describe('feeling standard · motion system', () => {
 		assert.match(page, /class="enter enter-h" style="animation-delay:\.18s">The client portal creative studios deserve\./);
 	});
 
-	it('ambient vault sequence overlays the hero, gated by hero visibility', () => {
-		assert.match(page, /class="vault-fx" class:playing=\{heroFxPlaying\}/);
-		assert.match(page, /FINAL_Gallery_042\.jpg/);
-		assert.match(page, /\.vault-fx\.playing \.vault-card \{ animation: card-settle 12s var\(--ease-cinema\) infinite; \}/);
-		assert.match(page, /\.vault-fx \{[^}]*pointer-events: none;/);
+	it('uses an interactive, labeled example instead of the ambient overlay', () => {
+		const demo = readFileSync(path.join(root, '..', 'src', 'routes', 'VaultPreview.svelte'), 'utf8');
+		assert.equal(page.split('<VaultPreview />').length, 2);
+		assert.ok(!page.includes('class="vault-fx"'));
+		for (const label of ['Sample project','Simulate payment','Reset demo','aria-live="polite"','Final files available','Final files locked']) assert.ok(demo.includes(label));
 	});
 
 	it('the payment simulator demonstrates itself on idle-in-view', () => {
@@ -64,7 +64,7 @@ describe('feeling standard · pop-out cards (destinations find the user)', () =>
 	it('G1 triple close: scrim click, global Esc, close control', () => {
 		assert.match(page, /<div class="card-scrim" onclick=\{closeCard\} aria-hidden="true"><\/div>/);
 		assert.match(page, /<svelte:window onkeydown=\{onCardKeydown\} \/>/);
-		assert.match(page, /if \(e\.key === 'Escape' && cardView\) closeCard\(\);/);
+		assert.match(page, /if \(!cardView\) return;\s+if \(e\.key === 'Escape'\) closeCard\(\);/);
 		assert.equal((page.match(/class="card-x" onclick=\{closeCard\}/g) ?? []).length, 3);
 	});
 
@@ -88,6 +88,6 @@ describe('feeling standard · pop-out cards (destinations find the user)', () =>
 
 	it('reduced motion forces final states for every new layer', () => {
 		assert.match(page, /\.enter \{ opacity: 1 !important;[^}]*animation: none !important; \}/);
-		assert.match(page, /\.vault-card \{ animation: none !important; opacity: 1 !important;/);
+		assert.ok(page.includes('@media(prefers-reduced-motion:reduce){.hero .hero-bg{visibility:hidden}'));
 	});
 });

@@ -43,7 +43,7 @@ describe('landing L2 — consolidation', () => {
 		assert.ok(stage.includes('You set the terms. The vault enforces them.'));
 	});
 	it('client actions are the shipped ones: Approve / Request Revision / Pay now / Download', () => {
-		for (const label of ['>Approve<', '>Request Revision<', '>Pay now<', '>Download finals<']) {
+		for (const label of ['>Approve<', "'Undo request' : 'Request revision'", '>Pay now<', '>Download finals<']) {
 			assert.ok(stage.includes(label), label);
 		}
 	});

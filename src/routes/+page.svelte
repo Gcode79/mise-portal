@@ -1,5 +1,6 @@
 <script>
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import VaultPreview from './VaultPreview.svelte';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { theme, initTheme, toggleTheme } from '$lib/theme.js';
@@ -93,6 +94,7 @@
 		if (plan) cardPlan = /** @type {'solo' | 'studio' | 'whitelabel'} */ (plan);
 		cardView = view;
 		document.body.classList.add('card-open');
+		tick().then(() => (/** @type {HTMLElement|null} */ (document.querySelector('.pop-card .card-x')))?.focus());
 	}
 	function closeCard() {
 		cardView = null;
@@ -113,7 +115,17 @@
 		openCard(view, plan);
 	}
 	function onCardKeydown(/** @type {KeyboardEvent} */ e) {
-		if (e.key === 'Escape' && cardView) closeCard();
+		if (!cardView) return;
+		if (e.key === 'Escape') closeCard();
+		if (e.key !== 'Tab') return;
+		const items = /** @type {HTMLElement[]} */ (Array.from(document.querySelectorAll(
+			'.pop-card :is(a[href],button,input,select,textarea):not(:disabled)'
+		))).filter((el) => el.getClientRects().length);
+		const first = items[0], last = items[items.length - 1];
+		if (first && document.activeElement === (e.shiftKey ? first : last)) {
+			e.preventDefault();
+			(e.shiftKey ? last : first).focus();
+		}
 	}
 
 	// Sign-in card: the /login actions driven in place (same actions, same
@@ -155,25 +167,13 @@
 
 	// Ambient vault sequence play state (hero visible) + the simulator's
 	// self-demonstration on idle-in-view (Feeling Standard Part 7).
-	let heroFxPlaying = $state(false);
+	let revisionRequested = $state(false);
 	onMount(() => {
 		// NOTE: the spaceless query string is deliberate — the hero-hardening
 		// pin forbids the spaced literal page-wide to keep the VIDEO driver
 		// ungated (Joshua, 2026-10-15). This gate covers only the optional
 		// self-demonstration; the video driver below stays ungated.
 		const reduced = window.matchMedia('(prefers-reduced-motion:reduce)').matches;
-		const heroEl = document.querySelector('header.hero');
-		/** @type {IntersectionObserver | null} */
-		let fxObs = null;
-		if (heroEl && typeof IntersectionObserver !== 'undefined') {
-			fxObs = new IntersectionObserver(
-				([e]) => (heroFxPlaying = e.isIntersecting),
-				{ threshold: 0.25 }
-			);
-			fxObs.observe(heroEl);
-		} else {
-			heroFxPlaying = true;
-		}
 		/** @type {ReturnType<typeof setTimeout> | null} */
 		let idleTimer = null;
 		/** @type {IntersectionObserver | null} */
@@ -207,7 +207,7 @@
 			}
 		}
 		return () => {
-			fxObs?.disconnect();
+
 			simObs?.disconnect();
 			if (idleTimer) clearTimeout(idleTimer);
 		};
@@ -492,32 +492,14 @@
 		.btn { display: inline-flex; align-items: center; justify-content: center; font-size: 0.95rem; padding: 0.8rem 1.7rem; }
 		.btn-sm { padding: 0.55rem 1.2rem; font-size: 0.88rem; }
 		.theme-toggle { display: inline-flex; width: 2.1rem; height: 2.1rem; flex-shrink: 0; }
-		.hero { position: relative; height: 96vh; min-height: 760px; overflow: hidden; background: #111111; line-height: 1.6; }
-		.hero .wrap { max-width: none; padding: 0; }
+		.hero { position: relative; min-height: 760px; overflow: hidden; }
 		.hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.22) translateX(11%); }
 		.hero-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(17, 17, 17, 0.78) 0, rgba(17, 17, 17, 0.42) 52px, rgba(17, 17, 17, 0) 118px), linear-gradient(90deg, rgba(17, 17, 17, 0.78) 0%, rgba(17, 17, 17, 0.55) 34%, rgba(17, 17, 17, 0) 62%); }
-		.hero-wrap { position: relative; z-index: 2; height: 100%; }
-		.hero-copy { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); max-width: 620px; }
-		.hero-vault-demo { position: absolute; right: 40px; top: 50%; transform: translateY(-50%); }
-		.hero-vault-demo .vault-fx { position: relative; }
-		.hero-vault-demo .vault-fx .vault-glow { position: absolute; inset: -20px; z-index: -1; }
-		.hero-vault-demo .vault-fx .vault-card { position: relative; opacity: 1; transform: none; width: 290px; background: rgba(23, 21, 18, 0.88); border: 1px solid rgba(200, 166, 106, 0.45); border-radius: 16px; padding: 1rem 1.1rem; }
-		.hero-copy .eyebrow { display: inline-block; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.28em; margin-bottom: 1.5rem; }
-		.hero-copy h1 { font-family: 'Cormorant Garamond', serif; font-size: clamp(2.75rem, 5vw, 4rem); line-height: 1.08; letter-spacing: -0.025em; font-weight: 500; }
-		.hero-sub { font-size: 1.1875rem; line-height: 1.55; margin-top: 1.5rem; max-width: 520px; }
-		.hero-copy .cta-row { display: flex; gap: 1rem; flex-wrap: wrap; margin: 2rem 0 0; }
-		.hero-cta-pri, .hero-cta-sec { padding: 0.875rem 1.75rem; font-size: 1.03rem; }
-		.hero-micro { font-size: 0.875rem; margin-top: 1.25rem; }
-		@media (max-width: 1024px) {
-			.hero-vault-demo { position: relative; left: auto; right: auto; top: auto; transform: none; margin: 3rem 1rem 0; width: 290px; }
-		}
-		@media (max-width: 860px) {
+		.hero .hero-wrap { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); padding: 126px 5vw 76px; gap: 6vw; align-items: center; }
+		.hero-copy, .hero-vault-demo { min-width: 0; }
+		@media (max-width: 900px) {
+			.hero .hero-wrap { grid-template-columns: minmax(0, 1fr); padding: 108px 24px 56px; gap: 36px; }
 			nav.topnav .wrap { padding: 0 1rem; }
-			.hero-copy { left: 1rem; right: 1rem; }
-		}
-		@media (max-width: 389px) {
-			.hero-copy { top: 0; bottom: 0; transform: none; display: flex; flex-direction: column; justify-content: center; justify-content: safe center; padding-top: 5rem; }
-			.hero-copy h1 { font-size: clamp(1.375rem, 11.3vw, 2.75rem); }
 		}
 	</style>
 	<script type="application/ld+json">
@@ -562,7 +544,7 @@
 	      "name": "Is Mise live?",
 	      "acceptedAnswer": {
 	        "@type": "Answer",
-	        "text": "Yes — studios are running client work through Mise today. Fees apply only when a client pays."
+	        "text": "Existing studios can sign in. New paid signups are paused during a billing upgrade. Join the access list for updates."
 	      }
 	    },
 	    {
@@ -660,69 +642,24 @@
 
 	<div class="wrap hero-wrap">
 		<div class="hero-copy">
-			<span class="eyebrow enter enter-s" style="animation-delay:.05s">BUILT FOR CREATIVE STUDIOS</span>
+			<span class="eyebrow enter enter-s" style="animation-delay:.05s">Contracts &nbsp; / &nbsp; Payments &nbsp; / &nbsp; Delivery</span>
 			<h1 class="enter enter-h" style="animation-delay:.18s">The client portal creative studios deserve.</h1>
-			<p class="hero-sub enter enter-s" style="animation-delay:.55s">Bookings, contracts, payments, and client files — one calm workspace, from first hello to final delivery.</p>
-			<div class="cta-row enter enter-s" style="animation-delay:.85s">
+			<p class="hero-sub enter enter-s" style="animation-delay:.15s">Share one link for the contract, invoice, and files. Clients can preview the work right away. Final files unlock when payment clears.</p>
+			<div class="cta-row enter enter-s" style="animation-delay:.2s">
 				<a class="btn hero-cta-pri" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>Get started</a>
-				<a class="btn hero-cta-sec" href="#product">See how it works</a>
+				<a class="btn hero-cta-sec" href="#product">Explore the workflow</a>
 			</div>
-			<p class="hero-micro enter enter-s" style="animation-delay:1.1s">7-day free trial · Card required upfront · Cancel anytime</p>
+			<p class="hero-micro enter enter-s" style="animation-delay:.25s">7-day free trial · Card required upfront · Cancel anytime</p>
 		</div>
 
-		<div class="hero-vault-demo enter enter-s" style="animation-delay:.7s" class:playing={heroFxPlaying} aria-hidden="true">
-			<div class="vault-fx" class:playing={heroFxPlaying}>
-				<div class="vault-glow"></div>
-				<div class="vault-card">
-					<div class="vc-row">
-						<div>
-							<div class="vc-file">FINAL_Gallery_042.jpg</div>
-							<div class="vc-meta">Delivered to your client portal</div>
-						</div>
-						<span class="paid-stamp">PAID</span>
-					</div>
-				</div>
-			</div>
-		</div>
+		<div class="hero-vault-demo"><VaultPreview /></div>
 	</div>
 </header>
-
-<section class="leakcheck" id="leak-check" aria-labelledby="leak-check-h">
-	<div class="mq-wrap">
-		<p class="mq-eyebrow">The Leak Check &middot; 60 seconds</p>
-		<h2 id="leak-check-h">Where does your studio leak time?</h2>
-		<div class="mq-card">
-			<div class="mq-progress" id="mq-progress"></div>
-			<div class="mq-screen active" id="mq-intro">
-				<p class="mq-lede">Answer for how things actually run today &mdash; not how they are supposed to. Five questions &rarr; your score &rarr; the one fix that buys back the most hours. No email required to take the check.</p>
-				<button class="mq-start" id="mq-start-btn">Start the check</button>
-			</div>
-			<div class="mq-screen" id="mq-q">
-				<div class="mq-kicker" id="mq-kicker"></div>
-				<div class="mq-h" id="mq-text"></div>
-				<div class="mq-answers" id="mq-answers"></div>
-				<div class="mq-insight" id="mq-insight"></div>
-				<button class="mq-next" id="mq-next-btn">Next question</button>
-				<button class="mq-back" id="mq-back-btn">&larr; Back</button>
-			</div>
-			<div class="mq-screen" id="mq-result">
-				<div class="mq-score" id="mq-r-score"></div>
-				<div class="mq-verdict" id="mq-r-verdict"></div>
-				<p class="mq-lede" id="mq-r-body"></p>
-				<div class="mq-cta-row">
-					<a class="mq-cta primary" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>Start the 7-day free trial &mdash; card required, cancel anytime</a>
-					<a class="mq-cta secondary" href="#pricing">See plans first</a>
-				</div>
-				<button class="mq-back" id="mq-restart-btn" style="display:block">&#8635; Start over</button>
-			</div>
-		</div>
-	</div>
-</section>
 
 <section class="fx-persp">
 	<div class="wrap" use:reveal>
 		<p class="fx-kick">One portal, two points of view</p>
-		<h2 class="fx-h">The same project, seen from each side of the table.</h2>
+		<h2 class="fx-h">What you send. What your client sees.</h2>
 		<div class="fx-switch" role="group" aria-label="Point of view">
 			<button type="button" class:on={fxView === 'studio'} aria-pressed={fxView === 'studio'} onclick={() => (fxView = 'studio')}>Studio side</button>
 			<button type="button" class:on={fxView === 'client'} aria-pressed={fxView === 'client'} onclick={() => (fxView = 'client')}>Client side</button>
@@ -730,22 +667,22 @@
 		<div class="fx-panel">
 			{#if fxView === 'studio'}
 				<div>
-					<h3>Your side: send it and stop chasing.</h3>
+					<h3>Send a single project link.</h3>
 					<p>Upload the finals, send one link, and get on with the next job. The portal holds the files until the invoice clears — then it lets go on its own.</p>
 				</div>
 				<div class="fx-rows">
 					<div><span>Invoice INV-2026-089</span><b>$1,200.00</b></div>
 					<div><span>Final files</span><b>Locked</b></div>
 					<div><span>Client link</span><b>Sent</b></div>
-					<div><span>Your next step</span><b>None</b></div>
+					<div><span>Delivery</span><b>On payment</b></div>
 				</div>
 			{:else}
 				<div>
-					<h3>Their side: one link, no accounts, no digging.</h3>
+					<h3>Review, sign, and pay in one place.</h3>
 					<p>Your client opens the link, sees the previews, signs, and pays in one sitting. The finals unlock the moment the payment lands — nothing to install, nothing to hunt for.</p>
 				</div>
 				<div class="fx-rows">
-					<div><span>Project</span><b>Koto Studio</b></div>
+					<div><span>Project</span><b>Solstice Studio</b></div>
 					<div><span>Previews</span><b>Ready to view</b></div>
 					<div><span>Invoice due</span><b>$1,200.00</b></div>
 					<div><span>Final files</span><b>Unlock on payment</b></div>
@@ -765,7 +702,7 @@
 			<div class="fx-step"><p class="fx-sn">Step 03</p><h3>Files unlock on their own</h3><p>The moment payment lands, the portal releases the files. No follow-up email. No “just checking in.”</p></div>
 		</div>
 		<div class="fx-console" use:reveal>
-			<div class="fx-chead"><span>Client portal — Koto Studio</span><b>{fxPaid ? 'Paid — files released' : 'Awaiting payment'}</b></div>
+			<div class="fx-chead"><span>Sample project — Solstice Studio</span><b>{fxPaid ? 'Paid — files released' : 'Awaiting payment'}</b></div>
 			<div class="fx-frow">
 				<div class="fx-thumb"><img src="/images/mise-vault-paid-first.webp" alt="" /><span>JPG</span></div>
 				<div class="fx-fmeta"><b>FINAL_Gallery_042.jpg</b><span>Full-resolution deliverable · 24.1 MB</span></div>
@@ -782,13 +719,13 @@
 				<div class="fx-badge" class:open={fxPaid}>{fxPaid ? 'Released' : 'Locked'}</div>
 			</div>
 			<div class="fx-simrow">
-				<button type="button" class="fx-sim" class:done={fxPaid} onclick={() => (fxPaid = true)}>{fxPaid ? 'Payment received' : 'Simulate client payment'}</button>
+				<button type="button" class="fx-sim" class:done={fxPaid} onclick={() => (fxPaid = !fxPaid)}>{fxPaid ? 'Reset simulation' : 'Simulate client payment'}</button>
 				<p class="fx-simnote">{fxPaid ? 'That is the whole trick: the files let go by themselves, the moment the money lands.' : 'Watch the locks. Nothing here moves until the invoice clears.'}</p>
 			</div>
 			<div class="fx-settle">
 				<div><span>Invoice</span><b>$1,200.00</b></div>
 				<div><span>Mise fee · 3%</span><b>− $36.00</b></div>
-				<div class="net"><span>You receive</span><b>$1,164.00</b></div>
+				<div class="net"><span>After Mise fee, before Stripe fees</span><b>$1,164.00</b></div>
 			</div>
 		</div>
 	</div>
@@ -797,23 +734,23 @@
 <section class="receipts" aria-label="The receipts">
 	<div class="wrap receipts-row">
 		<p class="receipt">Final files release only when the invoice is paid.</p>
-		<p class="receipt">Mise's 3% is charged only when a client pays — never before.</p>
-		<p class="receipt">The full money loop — checkout to paid invoice — runs on real Stripe payments today.</p>
+		<p class="receipt">The Mise transaction fee is 3% on Solo and Studio, 2% on White-Label.</p>
+		<p class="receipt">Stripe processing fees and your monthly subscription are separate.</p>
 	</div>
 </section>
 
 <section class="notfor" id="notfor">
 	<div class="wrap" use:reveal>
-		<p class="kicker">WHO IT'S NOT FOR</p>
-		<h2>If you <em>like</em> the chaos, keep it.</h2>
-		<p class="lede">Mise isn't a chat app, an inbox, or another bloated project manager. It's the opposite of a Slack channel where finals go to die, an email thread nobody can search, and a Monday board your clients will never open. If your clients already pay on time and never lose a file — you genuinely don't need us. On Net-30 or POs? Set the terms; the vault holds finals until the invoice clears, on your schedule.</p>
+		<p class="kicker">Where Mise fits</p>
+		<h2>Keep your tools. <em>Simplify the handoff.</em></h2>
+		<p class="lede">Use your existing calendar for bookings and your own tools for production. Give clients one place to approve the contract, pay, and collect the finished work.</p>
 	</div>
 </section>
 
 <section class="stage" id="product">
 	<div class="wrap">
-		<p class="kicker" use:reveal>HOW IT WORKS</p>
-		<h2 use:reveal={{ delay: 100 }}>Convenient for creator and client.</h2>
+		<p class="kicker" use:reveal>Interactive example · No charge</p>
+		<h2 use:reveal={{ delay: 100 }}>Walk through a client handoff.</h2>
 		<div class="stage-bar" use:reveal>
 			<div class="stepper" role="tablist" aria-label="The workflow, step by step">
 				<button type="button" class="stage-tab" class:active={stageStep === 1} role="tab" aria-selected={stageStep === 1} onclick={() => (stageStep = 1)}>1. Approve Contract</button>
@@ -837,8 +774,9 @@
 					</div>
 					<div class="action-bar">
 						{#if stageView === 'client'}
-							<button type="button" class="btn btn-pri btn-sm" onclick={() => (stageStep = 2)}>Approve</button>
-							<button type="button" class="btn btn-ghost btn-sm">Request Revision</button>
+							<button type="button" class="btn btn-pri btn-sm" onclick={() => {revisionRequested = false; stageStep = 2;}}>Approve</button>
+							<button type="button" class="btn btn-ghost btn-sm" onclick={() => (revisionRequested = !revisionRequested)}>{revisionRequested ? 'Undo request' : 'Request revision'}</button>
+							{#if revisionRequested}<span role="status">Revision requested in this example.</span>{/if}
 						{:else}
 							<span class="bar-note">Sent to your client — they approve or ask for changes right here.</span>
 						{/if}
@@ -893,7 +831,7 @@
 							</div>
 						</div>
 						{#if stageView === 'client' && invoicePaid}
-							<div class="action-bar"><button type="button" class="btn btn-pri btn-sm">Download finals</button><span class="bar-note">Released to you — download any time.</span></div>
+							<div class="action-bar"><a class="btn btn-pri btn-sm" href="/images/solstice-series.svg" download="sample-artwork.svg">Download finals</a><span class="bar-note">Example only — download the sample artwork.</span></div>
 						{/if}
 						<p class="vault-note">Vault locking is live now.</p>
 					</div>
@@ -909,14 +847,46 @@
 
 
 
+<section class="leakcheck" id="leak-check" aria-labelledby="leak-check-h">
+	<div class="mq-wrap">
+		<p class="mq-eyebrow">The Leak Check &middot; 60 seconds</p>
+		<h2 id="leak-check-h">Where does your studio leak time?</h2>
+		<div class="mq-card">
+			<div class="mq-progress" id="mq-progress"></div>
+			<div class="mq-screen active" id="mq-intro">
+				<p class="mq-lede">Answer for how things actually run today &mdash; not how they are supposed to. Five questions &rarr; your score &rarr; the one fix that buys back the most hours. No email required to take the check.</p>
+				<button class="mq-start" id="mq-start-btn">Start the check</button>
+			</div>
+			<div class="mq-screen" id="mq-q">
+				<div class="mq-kicker" id="mq-kicker"></div>
+				<div class="mq-h" id="mq-text"></div>
+				<div class="mq-answers" id="mq-answers"></div>
+				<div class="mq-insight" id="mq-insight"></div>
+				<button class="mq-next" id="mq-next-btn">Next question</button>
+				<button class="mq-back" id="mq-back-btn">&larr; Back</button>
+			</div>
+			<div class="mq-screen" id="mq-result">
+				<div class="mq-score" id="mq-r-score"></div>
+				<div class="mq-verdict" id="mq-r-verdict"></div>
+				<p class="mq-lede" id="mq-r-body"></p>
+				<div class="mq-cta-row">
+					<a class="mq-cta primary" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>Start the 7-day free trial &mdash; card required, cancel anytime</a>
+					<a class="mq-cta secondary" href="#pricing">See plans first</a>
+				</div>
+				<button class="mq-back" id="mq-restart-btn" style="display:block">&#8635; Start over</button>
+			</div>
+		</div>
+	</div>
+</section>
+
 <section class="founding" id="founding">
 	<div class="wrap founding-band" use:reveal>
 		<div class="band-copy">
 			<p class="kicker">FOUNDING STUDIOS</p>
-			<h2>Fees apply only when a client pays.</h2>
+			<h2>Pay a transaction fee when a client pays.</h2>
 			<p class="band-sub">Solo and Studio run at 3%. White-Label runs at 2%.</p>
 		</div>
-		<p class="band-sub">Portal live in a day — we set it up with you. · Direct line to the roadmap. · Founding badge in your studio settings.</p>
+		<p class="band-sub">If your studio qualifies, look for the Founding badge in your studio settings.</p>
 		<a class="btn btn-pri" href="#founding-watch" onclick={(e) => cardTrigger(e, 'founding')}>Get founding access</a>
 	</div>
 </section>
@@ -926,9 +896,10 @@
 		<div class="closing-grid">
 			<div class="pricing">
 		<div class="head" use:reveal>
-			<p class="kicker">PRICING</p>
-			<h2>Simple plans, <em>serious</em> value.</h2>
+			<p class="kicker">Pricing · Monthly subscriptions</p>
+			<h2>Choose a plan for your <em>studio.</em></h2>
 		</div>
+		<p class="plan-context">7-day free trial with a card. Monthly billing begins after the trial unless you cancel. Stripe processing fees are separate.</p>
 		<div class="plans" use:reveal={{ delay: 120 }}>
 			<div class="plan">
 				<h3>Solo</h3>
@@ -990,7 +961,7 @@
 					</select>
 				</div>
 				<div class="fx-out"><span>Mise fee</span><b>− {usd(calcFee)}</b></div>
-				<div class="fx-out net"><span>You receive</span><b>{usd(calcNet)}</b></div>
+				<div class="fx-out net"><span>After Mise fee, before Stripe fees</span><b>{usd(calcNet)}</b></div>
 			</div>
 			<div class="fee-math" class:open={feeMathOpen}>
 			<button type="button" class="fm-toggle" aria-expanded={feeMathOpen} onclick={() => (feeMathOpen = !feeMathOpen)}><h3>About the 3%.</h3><span class="fm-chev" aria-hidden="true">+</span></button>
@@ -1022,7 +993,7 @@
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-live'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-live'} onclick={() => (openQa = openQa === 'qa-live' ? null : 'qa-live')}>Is Mise live?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
-					{#if openQa === 'qa-live'}<div class="qa-a"><p>Yes — studios are running client work through Mise today. Fees apply only when a client pays.</p></div>{/if}
+					{#if openQa === 'qa-live'}<div class="qa-a"><p>Existing studios can sign in. New paid signups are paused during a billing upgrade. Join the access list for updates.</p></div>{/if}
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-cover'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-cover'} onclick={() => (openQa = openQa === 'qa-cover' ? null : 'qa-cover')}>What does the 3% cover?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
@@ -1212,7 +1183,12 @@
 			<div class="pop-card" role="dialog" aria-modal="true" aria-label="Start your studio portal">
 				<button type="button" class="card-x" onclick={closeCard} aria-label="Close">✕</button>
 				<h2 class="card-title">Start your studio portal</h2>
-				<p class="card-sub">Pick a plan, enter your work email, and check out securely with Stripe.</p>
+				{#if !data.stagingSignup}
+				<p class="card-sub">Paid signup is paused during a billing upgrade. Join the access list or compare plans.</p>
+				<button type="button" class="btn btn-pri" onclick={() => openCard('founding')}>Join the access list</button>
+				<a class="btn btn-ghost" href="#pricing" onclick={closeCard}>Compare plans</a>
+				{:else}
+				<p class="card-sub">The 7-day trial requires a card and renews monthly unless you cancel.</p>
 				<form method="POST" action="/signup?/signup" class="card-form">
 					<div class="card-plans" role="radiogroup" aria-label="Plan">
 						<label class="card-plan" class:sel={cardPlan === 'solo'}>
@@ -1245,6 +1221,7 @@
 					<button type="submit" class="card-cta" disabled={!cardAgreed}>Continue to secure checkout</button>
 				</form>
 				<p class="card-micro">7-day free trial · Card required upfront · Cancel anytime</p>
+				{/if}
 			</div>
 		{:else if cardView === 'founding'}
 			<div class="pop-card" role="dialog" aria-modal="true" aria-label="Get founding access">
@@ -1365,12 +1342,12 @@
 	.btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 	/* Hero */
-	.hero { position: relative; background: var(--coal); height: 96vh; min-height: 760px; overflow: hidden; }
+	.hero { position: relative; background: var(--coal); min-height: 760px; overflow: hidden; }
 	.hero .wrap { max-width: none; padding: 0; }
 	.hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.22) translateX(11%); }
 	.hero-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(var(--scrim), 0.78) 0, rgba(var(--scrim), 0.42) 52px, rgba(var(--scrim), 0) 118px), linear-gradient(90deg, rgba(var(--scrim), 0.78) 0%, rgba(var(--scrim), 0.55) 34%, rgba(var(--scrim), 0) 62%); }
-	.hero-wrap { position: relative; z-index: 2; height: 100%; }
-	.hero-copy { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); max-width: 620px; }
+	.hero-wrap { position: relative; z-index: 2; }
+	.hero-copy { min-width: 0; max-width: 620px; }
 	.hero-sub { font-size: 1.1875rem; line-height: 1.55; color: rgba(245, 242, 236, 0.88); max-width: 520px; margin-top: 1.5rem; }
 	.hero-micro { font-size: 0.875rem; color: rgba(245, 242, 236, 0.66); margin-top: 1.25rem; }
 	.hero-cta-pri { background: var(--cream); color: var(--coal); border-radius: 999px; padding: 0.875rem 1.75rem; font-size: 1.03rem; }
@@ -1401,23 +1378,6 @@
 	@keyframes blur-rise { from { opacity: 0; transform: translateY(38px); filter: blur(10px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
 	@keyframes rise-soft { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
 
-	/* Ambient vault sequence (G2: ambient beside the CTA, never blocking;
-	   G3: transform/opacity only). Seams warm, then the delivered-finals
-	   card with its PAID stamp settles in, rests, and the loop repeats —
-	   only while the hero is on screen (.playing from the hero observer). */
-	.vault-fx { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-	.vault-glow { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse 55% 62% at 50% 46%, rgba(200, 166, 106, 0.34) 0%, rgba(200, 166, 106, 0.10) 45%, transparent 70%); }
-	.vault-card { position: absolute; right: 6%; bottom: 16%; width: 290px; max-width: 72vw; background: rgba(23, 21, 18, 0.88); border: 1px solid rgba(200, 166, 106, 0.45); border-radius: 16px; padding: 1rem 1.1rem; opacity: 0; transform: translateY(24px) scale(0.97); }
-	.vault-card .vc-file { font-size: 0.86rem; font-weight: 600; color: var(--ink); }
-	.vault-card .vc-meta { font-size: 0.76rem; color: var(--muted); margin-top: 0.15rem; }
-	.vault-card .vc-row { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; }
-	.paid-stamp { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em; color: var(--ok); background: var(--ok-quiet); box-shadow: inset 0 0 0 1px var(--ok-line); padding: 0.28rem 0.55rem; border-radius: 6px; transform: rotate(-4deg); }
-	.vault-fx.playing .vault-glow { animation: seam-warm 12s var(--ease-cinema) infinite; }
-	.vault-fx.playing .vault-card { animation: card-settle 12s var(--ease-cinema) infinite; }
-	@keyframes seam-warm { 0%, 100% { opacity: 0; } 14%, 58% { opacity: 1; } 74% { opacity: 0.25; } }
-	@keyframes card-settle { 0%, 26% { opacity: 0; transform: translateY(24px) scale(0.97); } 38%, 82% { opacity: 1; transform: translateY(0) scale(1); } 94%, 100% { opacity: 0; transform: translateY(10px) scale(0.99); } }
-	@media (max-width: 640px) { .vault-card { right: 4%; bottom: 8%; } }
-
 	@keyframes arrow-nudge {
 		0%, 100% { transform: scale(1); opacity: 0.7; }
 		30% { transform: scale(1.35); opacity: 1; }
@@ -1444,8 +1404,6 @@
 	.btn:hover { transform: translateY(-1px); filter: brightness(1.07); }@media (prefers-reduced-motion: reduce) {
 		:global(.rv), :global(.rv-in) { opacity: 1 !important; transform: none !important; transition: none !important; }
 		.enter { opacity: 1 !important; transform: none !important; filter: none !important; animation: none !important; }
-		.vault-glow { animation: none !important; opacity: 0 !important; }
-		.vault-card { animation: none !important; opacity: 1 !important; transform: none !important; }
 		.pop-card, .card-scrim { animation: none !important; }
 		.qa-a, .fm-body { transition: none !important; }
 		.stage .vstate { opacity: 1 !important; }
@@ -1582,7 +1540,7 @@
 	/* Switching */
 
 	/* Meet the vault */
-	
+
 	.vault-note { font-style: italic; font-size: 0.92rem !important; color: var(--champ-hi) !important; }
 	.vault-image { width: 100%; max-width: 480px; height: auto; border-radius: 16px; box-shadow: 0 20px 48px rgba(0, 0, 0, 0.2); object-fit: cover; }
 
@@ -1699,7 +1657,7 @@
 		.hero-scrim { background: linear-gradient(180deg, rgba(var(--scrim), 0.78) 0, rgba(var(--scrim), 0.42) 52px, rgba(var(--scrim), 0) 118px), linear-gradient(90deg, rgba(var(--scrim), 0.88) 0%, rgba(var(--scrim), 0.72) 45%, rgba(var(--scrim), 0.38) 85%); }
 		nav.topnav .wrap { padding: 0 1rem; }
 		.hero .wrap { padding: 0; }
-		.hero-copy { left: 1rem; right: 1rem; }
+
 		.hero-copy .cta-row { justify-content: flex-start; }
 		/* Stacked on phone: copy first, image below it — undo the desktop order.
 		   ADD-1: aspect-ratio pins the box to its playing shape (16/9) from
@@ -1752,7 +1710,7 @@
 		   title itself scales with the viewport: 11.3vw meets the old
 		   44px exactly at ~390px and floors at 22px for legibility. */
 		@media (max-width: 389px) {
-			.hero-copy { top: 0; bottom: 0; transform: none; display: flex; flex-direction: column; justify-content: center; justify-content: safe center; padding-top: 5rem; }
+
 			.hero-copy h1 { font-size: clamp(1.375rem, 11.3vw, 2.75rem); }
 		}
 		/* Deploy #24 — the CTA pills go fluid too (<=389px only; >=390px
@@ -1919,4 +1877,68 @@
 	.leakcheck .mq-cta { display: block; text-align: center; font-family: 'Montserrat', sans-serif; font-size: 16px; font-weight: 700; padding: 15px; border-radius: 12px; text-decoration: none; }
 	.leakcheck .mq-cta.primary { background: var(--mq-gold); color: var(--mq-bg); }
 	.leakcheck .mq-cta.secondary { border: 1.5px solid var(--mq-line); color: var(--mq-ink); }
+	/* The first paint grid lives in svelte:head. Both columns stay in flow. */
+	nav.topnav .nav-in, .hero .hero-wrap { width:100%;max-width:1440px;margin-inline:auto;padding-inline:clamp(24px,6vw,90px) }
+	nav.topnav .nav-in { min-height:84px;border-bottom:1px solid var(--cover-rule) }
+	nav.topnav .brand span { font-size:1.8rem;letter-spacing:-.04em }
+	nav.topnav .links { gap:clamp(12px,2vw,32px) }
+	nav.topnav .links .btn,.hero .hero-cta-pri { color:var(--cover-button-text);background:var(--cover-button);box-shadow:none }
+	nav.topnav .links .btn:hover,.hero .hero-cta-pri:hover { background:var(--cover-hover) }
+	.hero { background:var(--cover-surface);min-height:0 }
+	.hero .hero-wrap { min-height:clamp(760px,93svh,990px);padding-block:140px 78px;gap:clamp(44px,6vw,98px);grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) }
+	.hero .hero-bg { opacity:.63;transform:scale(1.2) translateX(5%);object-position:center }
+	.hero .hero-scrim { background:linear-gradient(90deg,var(--cover-shade-edge),var(--cover-shade-side) 31%,var(--cover-shade-right) 73%,var(--cover-shade-end)),linear-gradient(var(--cover-shade-top),transparent 30%,var(--cover-shade-base)) }
+	.hero .hero-copy .eyebrow { color:var(--cover-kicker);font-size:.7rem;letter-spacing:.18em;margin:0 0 1.45rem;font-weight:600 }
+	.hero .hero-copy h1 { font-size:clamp(3.35rem,5.9vw,5.65rem);letter-spacing:-.046em;line-height:.985;text-wrap:balance;font-weight:500 }
+	.hero .hero-sub { max-width:46ch;line-height:1.65;font-size:clamp(1rem,1.28vw,1.14rem);color:var(--cover-sub) }
+	.hero .hero-micro { font-size:.8rem;color:var(--cover-micro);line-height:1.65 }
+	.hero .hero-copy .cta-row { gap:12px;align-items:center;margin-top:1.75rem }
+	.hero .cta-row .btn { min-height:50px;padding:.8rem 1.35rem;font-size:.92rem }
+	.hero .hero-cta-sec:hover { color:white;background:var(--cover-veil) }
+	.hero .enter { animation-duration:.52s }
+	.hero-vault-demo { width:100%;min-width:0;max-width:540px;justify-self:end }
+	.plan-context { text-align:center;max-width:62ch;margin:0 auto 32px;font-size:1rem;color:var(--ink) }
+	.fx-persp .fx-h, .fx-how .fx-h, .stage h2, .closing .head h2,.notfor h2 { font-family:'Cormorant Garamond',serif;font-weight:500;letter-spacing:-.038em;font-size:clamp(2.45rem,4.3vw,4.2rem);line-height:1.05;text-wrap:balance }
+	.fx-persp .fx-rows div,.fx-settle>div {gap:12px;flex-wrap:wrap}
+	.fx-persp .fx-panel {border-radius:20px}
+	.fx-how .fx-step {border-radius:16px}
+	.fx-how .fx-sn,.fx-persp .fx-kick,.fx-how .fx-kick {letter-spacing:.16em}
+	.stage .stage-bar {gap:18px;flex-wrap:wrap}
+	.stage .stage-surface {border-radius:18px}
+	.closing .plan {border-radius:18px;min-width:0}
+	.closing .fx-out {gap:8px;flex-wrap:wrap}
+	.fx-how .fx-fmeta {min-width:0;overflow-wrap:anywhere}
+	.closing .fx-out b {white-space:nowrap}
+	:where(.hero,.topnav,.stage,.fx-persp,.fx-how,.closing,.pop-card) :is(button,a,input,select):focus-visible {outline:3px solid var(--cover-focus);outline-offset:4px}
+	@media(max-width:900px){
+		.hero .hero-wrap {grid-template-columns:minmax(0,1fr);justify-items:center;gap:40px;min-height:0;padding-block:122px 70px}
+		.hero .hero-copy {text-align:center;max-width:610px}
+		.hero .hero-copy h1 {font-size:clamp(2.75rem,8.8vw,4.5rem)}
+		.hero .hero-copy .cta-row {justify-content:center}
+		.hero .hero-sub {margin-inline:auto}
+		.hero .hero-scrim {background:linear-gradient(180deg,var(--cover-shade-mobile),var(--cover-shade-middle) 40%,var(--cover-shade-art) 76%,var(--cover-shade-bottom))}
+		.hero-vault-demo {justify-self:center}
+	}
+	@media(max-width:600px){
+		nav.topnav .nav-in {padding-inline:16px;min-height:68px}
+		nav.topnav .links {gap:10px}
+		nav.topnav .brand {gap:6px}
+		nav.topnav .brand span {font-size:1.4rem}
+		nav.topnav .brand img {width:27px;height:27px}
+		nav.topnav .links .btn {padding:7px 12px;font-size:.76rem}
+		nav.topnav .links .signin-link {font-size:.78rem}
+		.hero .hero-wrap {padding:103px 21px 48px;gap:32px}
+		.hero .hero-copy .eyebrow {font-size:.59rem;letter-spacing:.11em;margin-bottom:16px}
+		.hero .hero-copy h1 {font-size:clamp(2.28rem,11.6vw,3.6rem);line-height:1}
+		.hero .hero-sub {font-size:.93rem;margin-top:16px;line-height:1.55}
+		.hero .hero-copy .cta-row {margin-top:20px;gap:8px}
+		.hero .cta-row .btn {min-height:46px;font-size:.81rem;padding:.65rem .92rem}
+		.hero .hero-micro {font-size:.73rem;margin-top:14px}
+		.fx-persp,.fx-how,.stage,.closing,.notfor {padding-block:54px}
+		.fx-how .fx-settle{grid-template-columns:1fr}
+		.stage .stepper {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+		.stage .stage-tab {white-space:normal;min-width:0;padding:10px 3px;line-height:1.35;font-size:.76rem}
+	}
+	@media(max-width:359px){nav.topnav .brand span{display:none}.hero .hero-wrap{padding-inline:14px}}
+	@media(prefers-reduced-motion:reduce){.hero .hero-bg{visibility:hidden}.hero .enter{animation:none;opacity:1;transform:none}}
 </style>

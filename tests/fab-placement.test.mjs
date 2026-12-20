@@ -44,8 +44,8 @@ describe('FAB placement — P3 receipts strip (add-on only)', () => {
 	it('the strip exists and carries the three facts verbatim', () => {
 		assert.ok(strip.length > 0, 'receipts section is present');
 		assert.ok(strip.includes('Final files release only when the invoice is paid.'));
-		assert.ok(strip.includes("Mise's 3% is charged only when a client pays — never before."));
-		assert.ok(strip.includes('The full money loop — checkout to paid invoice — runs on real Stripe payments today.'));
+		assert.ok(strip.includes("The Mise transaction fee is 3% on Solo and Studio, 2% on White-Label."));
+		assert.ok(strip.includes('Stripe processing fees and your monthly subscription are separate.'));
 	});
 	it('the strip sits below the facelift sections, before the notfor section', () => {
 		// Facelift ruling (2026-10-21): the perspective switcher is the

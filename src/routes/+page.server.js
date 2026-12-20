@@ -1,3 +1,5 @@
+import { serverEnv } from '$lib/serverEnv.js';
+import { isStagingPaidSignupTestAuthorized } from '$lib/envConsistency.js';
 import { redirect } from '@sveltejs/kit';
 import { isFeatureEnabled, FLAG_MISE_PARTNERS, FLAG_WHITELABEL_LAUNCH } from '$lib/features.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
@@ -35,7 +37,7 @@ export const load = async ({ url, cookies }) => {
 			console.error('ref cookie handling failed:', /** @type {any} */ (e)?.message);
 		}
 	}
-	return { whitelabelLive, partnersEnabled };
+	return { whitelabelLive, partnersEnabled, stagingSignup: isStagingPaidSignupTestAuthorized(serverEnv().env) };
 };
 
 /** @type {import('./$types').Actions} */

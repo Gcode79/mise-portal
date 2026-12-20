@@ -19,7 +19,7 @@ describe('landing L1 — structure', () => {
 	it('.notfor is a slim band: reduced padding + two-column grid at desktop', () => {
 		assert.match(style, /\.notfor \{ padding: 1\.75rem 0;/);
 		assert.match(style, /\.notfor \.wrap \{ display: grid; grid-template-columns: 0\.85fr 1\.15fr;/);
-		assert.ok(home.includes("If you <em>like</em> the chaos, keep it."), 'notfor copy verbatim');
+		assert.ok(home.includes("Keep your tools. <em>Simplify the handoff.</em>"), 'notfor copy verbatim');
 	});
 	it('.final compresses to a row at desktop, stacked below', () => {
 		// Facelift ruling (2026-10-21): .final is now the preview close —
@@ -76,13 +76,13 @@ describe('landing — critical-path hero geometry (Register 24 load-state ticket
 	// component styles. Without it, a slow first paint sets the eyebrow
 	// inside the nav band (measured y=88 mid-load vs y=237 settled).
 	const head = home.slice(home.indexOf('<svelte:head>'), home.indexOf('</svelte:head>'));
-	it('the head carries the critical geometry block', () => {
-		assert.match(head, /<style>/);
-		assert.match(head, /nav\.topnav \{ position: absolute; top: 0; left: 0; right: 0; z-index: 50;/);
-		assert.match(head, /\.hero \{ position: relative; height: 96vh; min-height: 760px; overflow: hidden;/);
-		assert.match(head, /\.hero-copy \{ position: absolute; left: 40px; top: 50%; transform: translateY\(-50%\); max-width: 620px; \}/);
+	it('the head ships an in-flow two-column layout before hydration', () => {
+		assert.ok(head.includes('display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr)'));
+		assert.ok(head.includes('.hero-copy, .hero-vault-demo { min-width: 0; }'));
+		assert.ok(!head.includes('.hero-copy { position: absolute'));
 	});
-	it('the narrow floor rides along: the <=389px copy floor is mirrored', () => {
-		assert.match(head, /@media \(max-width: 389px\) \{\s*\n\s*\.hero-copy \{ top: 0; bottom: 0; transform: none; display: flex; flex-direction: column; justify-content: center; justify-content: safe center; padding-top: 5rem; \}/);
+	it('the compact layout reserves navigation clearance in the head', () => {
+		assert.ok(head.includes('@media (max-width: 900px)'));
+		assert.ok(head.includes('grid-template-columns: minmax(0, 1fr); padding: 108px 24px 56px'));
 	});
 });

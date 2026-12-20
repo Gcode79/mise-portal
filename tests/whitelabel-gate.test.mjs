@@ -57,17 +57,17 @@ test('landing: the whitelabel CTA and price claims render only when the flag is 
 	assert.ok(cta > -1, 'the Choose White-Label CTA exists');
 	const gateIf = page.lastIndexOf('{#if data.whitelabelLive}', cta);
 	assert.ok(gateIf > -1 && gateIf < cta, 'the CTA sits inside the whitelabelLive branch');
-	assert.match(page, /Custom domain — on the roadmap/, 'flag-off branch carries the roadmap wording, not the live claim');
+	assert.ok(!page.includes('Custom domain — on the roadmap'), 'MER-100 removes roadmap features from plan claims');
 });
 
-test('landing: the custom-domain line is roadmap-only in BOTH flag states (landmine pin, 2026-10-27)', () => {
+test('landing: the custom-domain line is excluded in BOTH flag states (landmine pin, 2026-10-27)', () => {
 	const page = read('routes/+page.svelte');
 	// Flag-on render must NOT contain the live custom-domain claim anywhere:
 	// the string is gone from the page source entirely, so no render state
 	// (flag on or off) can produce it. Custom domains are not in this launch.
 	assert.doesNotMatch(page, /Custom domain for your client portal/, 'the live custom-domain claim exists nowhere in the landing source');
-	// The roadmap line renders unconditionally (outside the flag branch).
-	assert.match(page, /<li>Custom domain — on the roadmap<\/li>/, 'the roadmap line is the only domain line');
+	// Neither state should market an unshipped feature.
+	assert.doesNotMatch(page, /<li>Custom domain/i);
 	// Flag-on MUST contain the purchase CTA: the /signup?plan=whitelabel
 	// anchor sits inside the whitelabelLive branch.
 	const href = page.indexOf('href="/signup?plan=whitelabel"');

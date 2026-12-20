@@ -53,17 +53,12 @@ describe('Deploy #23 — hero floor + fluid title (<=389px only)', () => {
 		assert.ok(heroNarrow().includes('.hero-copy h1 { font-size: clamp(1.375rem, 11.3vw, 2.75rem); }'),
 			'fluid clamp: 22px floor, 11.3vw meets 44px at ~390px, 2.75rem (44px) cap');
 	});
-	it('the copy takes a hard top floor taller than the header', () => {
-		const block = heroNarrow();
-		assert.ok(block.includes('padding-top: 5rem;'), '5rem (80px) top pad — the floor, taller than the 40px header');
-		assert.ok(block.includes('display: flex; flex-direction: column;'), 'copy becomes a full-height flex column');
-		assert.ok(block.includes('top: 0; bottom: 0; transform: none;'), 'centering transform retired inside the narrow block');
+	it('reserves space for the 68px navigation above the mobile copy', () => {
+		assert.ok(home.includes('.hero .hero-wrap {padding:103px 21px 48px;gap:32px}'));
 	});
-	it('the base hero rules are unchanged — >=390px renders exactly as before', () => {
-		assert.ok(home.includes('.hero-copy { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); max-width: 620px; }'),
-			'desktop centering untouched');
-		assert.ok(home.includes('.hero-copy h1 { font-size: clamp(2.75rem, 5vw, 4rem);'),
-			'base title clamp untouched (44px at 390, 64px desktop)');
+	it('keeps copy and sample in grid flow at desktop widths', () => {
+		assert.ok(home.includes('grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)'));
+		assert.ok(home.includes('.hero-vault-demo { width:100%;min-width:0;max-width:540px'));
 	});
 });
 

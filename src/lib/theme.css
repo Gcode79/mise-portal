@@ -260,3 +260,47 @@ input, button, select, textarea { font: inherit; }
 :root[data-theme='dark'] .logo-mark-light { display: none; }
 :root[data-theme='light'] .logo-mark-dark { display: none; }
 :root[data-theme='light'] .logo-mark-light { display: inline-block; }
+
+/* Fixed contrast surfaces for the landing film and sample delivery. */
+:root {
+  --sample-shadow: #0007;
+  --sample-overlay: #191915ed;
+  --sample-success: #204e3d;
+  --sample-success-text: #225842;
+  --sample-dark: #25241f;
+  --sample-ink: #28251f;
+  --sample-body: #423b2f;
+  --sample-muted: #645e54;
+  --sample-due: #784413;
+  --sample-focus: #86500c;
+  --sample-sun: #99502c;
+  --sample-mint: #d5eadf;
+  --sample-border: #ded9ce;
+  --sample-dot: #eac991;
+  --sample-paper: #ebe6da;
+  --sample-sand: #f4e4c9;
+  --sample-canvas: #faf8f2;
+  --sample-cream: #fbf3e2;
+  --sample-rim: #ffe8b578;
+  --sample-halo: #fffaeb10;
+  --cover-shade-top: #090b09cf;
+  --cover-shade-middle: #0b0b0bd9;
+  --cover-shade-mobile: #0c0c0cf2;
+  --cover-shade-side: #0c0d0ce6;
+  --cover-shade-edge: #0c0d0cf7;
+  --cover-shade-base: #10100ded;
+  --cover-surface: #111210;
+  --cover-shade-end: #12110f61;
+  --cover-shade-bottom: #12110ff5;
+  --cover-shade-right: #13120e5c;
+  --cover-shade-art: #18150fa6;
+  --cover-button-text: #1b1710;
+  --cover-focus: #c59c4b;
+  --cover-micro: #e2ddd4;
+  --cover-sub: #e2dfd9;
+  --cover-kicker: #edce95;
+  --cover-button: #eed29b;
+  --cover-rule: #f0deb024;
+  --cover-hover: #ffe6b9;
+  --cover-veil: #fff1;
+}
