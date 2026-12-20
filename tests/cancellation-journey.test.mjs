@@ -905,3 +905,48 @@ it('grace race',async()=>{
  a.from=t=>{const b=orig(t);const u=b.update.bind(b);b.update=o=>{if(t==='users'&&o.subscription_past_due_since)Object.assign(a.tables.users[0],{stripe_subscription_id:'sub_new',subscription_status:'past_due',subscription_past_due_since:null});return u(o)};return b};
  const r=await deliver(subUpdated('evt_grace','past_due',now-86400));assert.equal(r.status,200);assert.equal(a.tables.users[0].subscription_past_due_since,null);
 });
+
+describe('MER-024 operator reconciliation', () => {
+	it('keeps one unmatched claim per event, even on duplicate delivery, without customer data', async () => {
+		const admin = setup([]);
+		const events = [
+			deletedEvent('evt_unlinked_delete'), subUpdated('evt_unlinked_update', 'active'),
+			paymentFailed('evt_unlinked_failed', now, 'sub_repro'),
+			paymentSucceeded('evt_unlinked_paid', now, 'sub_repro')
+		];
+		for (const event of events) {
+			assert.equal((await deliver(event)).status, 200);
+			assert.equal((await deliver(event)).status, 200);
+		}
+		assert.deepEqual(admin.tables.processed_stripe_events,
+			events.map(e => ({ event_id: e.id, type: 'unmatched:' + e.type })));
+		assert.deepEqual(admin.tables.users, []);
+		assert.deepEqual(globalThis.__cancelEmails, { failed: 0, recovered: 0 });
+	});
+	it('retries a failed unmatched record and applies cancellation only after the link is restored', async () => {
+		const admin = setup([]);
+		const original = admin.from.bind(admin);
+		admin.from = table => table === 'processed_stripe_events'
+			? { insert: async () => ({ error: { code: 'unavailable' } }) } : original(table);
+		const event = deletedEvent('evt_restore_link');
+		assert.equal((await deliver(event)).status, 500);
+		admin.from = original;
+		assert.equal((await deliver(event)).status, 200);
+		admin.tables.users.push(freshUser({ stripe_subscription_id: 'sub_repro' }));
+		assert.equal((await deliver(event)).status, 200);
+		assert.equal(admin.tables.users[0].subscription_status, 'canceled');
+		assert.equal(admin.tables.processed_stripe_events.length, 1);
+	});
+	it('does not claim, change accounts or expose customer data on overlapping checkout', async t => {
+		const admin = setup([freshUser({ stripe_subscription_id: 'sub_repro' })]);
+		const before = structuredClone(admin.tables.users);
+		stubSubscription('sub_new');
+		const warn = t.mock.method(console, 'warn', () => {});
+		const response = await deliver(boundCheckout('evt_concurrent', now + 60));
+		assert.equal(response.status, 500);
+		assert.deepEqual(admin.tables.processed_stripe_events, []);
+		assert.deepEqual(admin.tables.users, before);
+		assert.deepEqual(warn.mock.calls[0].arguments, ['billing_reconciliation',
+			{ reason: 'overlapping_checkout', event: 'evt_concurrent' }]);
+	});
+});

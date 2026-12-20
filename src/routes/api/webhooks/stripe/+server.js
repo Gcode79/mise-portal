@@ -219,6 +219,9 @@ export const POST = async ({ request }) => {
 
 	try {
 		let handled = true;
+		// Preserve the event ID for Stripe reconciliation without logging
+		// customer identity. The claim records the first observed outcome.
+		let unmatched = false;
 		switch (event.type) {
 			case 'checkout.session.completed': {
 				const session = event.data.object;
@@ -344,6 +347,7 @@ export const POST = async ({ request }) => {
 						// Retry pending cancellation or explicit billing reconciliation.
 						if (boundRow?.stripe_subscription_id && !boundRow.canceled_at &&
 							boundRow.stripe_subscription_id !== subId) {
+							console.warn('billing_reconciliation', { reason: 'overlapping_checkout', event: event.id });
 							throw new Error('bound checkout conflicts with current subscription');
 						}
 						const result = await applyBoundCheckoutGrant(admin, {
@@ -421,7 +425,10 @@ export const POST = async ({ request }) => {
 						: null;
 					const cancelState = await readCancellationState(admin, customerId);
 					// Unmatched customer at lookup. Never target a later link.
-					if (!cancelState?.id) break;
+					if (!cancelState?.id) {
+						unmatched = true;
+						break;
+					}
 					const decision = cancellationDecision(cancelState, invoiceSubId, event.created, 'sync');
 					if (decision === 'stale') {
 						console.log(
@@ -624,7 +631,10 @@ export const POST = async ({ request }) => {
 				const invoice = event.data.object;
 				const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
 				const recoveredState = customerId ? await readCancellationState(admin, customerId) : null;
-				if (!recoveredState?.id) break;
+				if (!recoveredState?.id) {
+					unmatched = true;
+					break;
+				}
 				if (customerId) {
 					// Cancellation ordering guard (GPT2-6): this branch
 					// previously flipped the row by CUSTOMER alone, with
@@ -813,7 +823,10 @@ export const POST = async ({ request }) => {
 					// same-subscription post-cancellation clear below.
 					const cancelState = await readCancellationState(admin, customerId);
 					// Unmatched customer at lookup. Never target a later link.
-					if (!cancelState?.id) break;
+					if (!cancelState?.id) {
+						unmatched = true;
+						break;
+					}
 					const decision = cancellationDecision(cancelState, subscription.id ?? null, event.created, 'sync');
 					if (decision === 'stale') {
 						console.log(
@@ -943,7 +956,10 @@ export const POST = async ({ request }) => {
 					// (GPT-5) like every other guard read.
 					const cancelState = await readCancellationState(admin, customerId);
 					// Unmatched customer at lookup. Never target a later link.
-					if (!cancelState?.id) break;
+					if (!cancelState?.id) {
+						unmatched = true;
+						break;
+					}
 					if (cancelState) {
 						const recordedSub = cancelState.stripe_subscription_id ?? null;
 						const deletedSubId = subscription.id ?? null;
@@ -1033,7 +1049,12 @@ export const POST = async ({ request }) => {
 		// unhandled event (or an invoice payment owned by stripe-connect)
 		// would poison the shared processed_stripe_events dedup table and
 		// cause the owning handler to skip it as a duplicate.
-		if (handled) {
+		if (unmatched) {
+			// Unlike a normal terminal claim, this is the only durable trail of
+			// an unmatched delivery. Retry on storage failure. No user writes.
+			console.warn('billing_reconciliation', { reason: 'unknown_customer', event: event.id });
+			await claimStripeEvent(admin, { id: event.id, type: 'unmatched:' + event.type });
+		} else if (handled) {
 			try {
 				await claimStripeEvent(admin, event);
 			} catch (claimErr) {

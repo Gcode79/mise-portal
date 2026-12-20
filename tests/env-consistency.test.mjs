@@ -62,6 +62,11 @@ describe('environment consistency assertion (Step 2e)', () => {
 	});
 	it('staging paid-signup test opt-in requires explicit flag AND verified staging identity', () => {
 		const flag = { PAID_SIGNUP_STAGING_TEST: 'enabled' };
+		for (const endpoint of [staging.PUBLIC_SUPABASE_URL.replace('https:', 'http:'),
+			staging.PUBLIC_SUPABASE_URL.replace('.supabase.co', '.other.supabase.co'),
+			staging.PUBLIC_SUPABASE_URL + '/other']) {
+			assert.equal(isStagingPaidSignupTestAuthorized(mut(staging, { ...flag, PUBLIC_SUPABASE_URL: endpoint })), false);
+		}
 		assert.equal(isStagingPaidSignupTestAuthorized(mut(staging, flag)), true);
 		assert.equal(isStagingPaidSignupTestAuthorized(staging), false);
 		assert.equal(isStagingPaidSignupTestAuthorized(mut(staging, { PAID_SIGNUP_STAGING_TEST: 'true' })), false);

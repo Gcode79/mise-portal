@@ -87,6 +87,10 @@ export function isStagingPaidSignupTestAuthorized(env) {
 	const flag = String((env && env[STAGING_PAID_SIGNUP_TEST_FLAG]) || '').trim();
 	if (flag !== 'enabled') return false;
 	if (declaredEnvironment(env) !== 'staging') return false;
+	// Require the exact HTTPS destination, not a hostname prefix/suffix match.
+	const url = String(env.PUBLIC_SUPABASE_URL || '');
+	const origin = `https://${STAGING_SUPABASE_REF}.supabase.co`;
+	if (url !== origin && url !== origin + '/') return false;
 	return environmentViolations(env).length === 0;
 }
 
