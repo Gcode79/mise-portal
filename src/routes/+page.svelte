@@ -1445,7 +1445,7 @@
 	.btn:hover { transform: translateY(-1px); filter: brightness(1.07); }@media (prefers-reduced-motion: reduce) {
 		:global(.rv), :global(.rv-in) { opacity: 1 !important; transform: none !important; transition: none !important; }
 		.enter { opacity: 1 !important; transform: none !important; filter: none !important; animation: none !important; }
-		.vault-glow { animation: none !important; opacity: 0 !important; }
+		.vault-glow { opacity: 0 !important; }
 		.vault-card { animation: none !important; opacity: 1 !important; transform: none !important; }
 		.pop-card, .card-scrim { animation: none !important; }
 		.qa-a, .fm-body { transition: none !important; }
