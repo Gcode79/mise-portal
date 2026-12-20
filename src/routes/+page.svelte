@@ -498,12 +498,19 @@
 		.hero-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(17, 17, 17, 0.78) 0, rgba(17, 17, 17, 0.42) 52px, rgba(17, 17, 17, 0) 118px), linear-gradient(90deg, rgba(17, 17, 17, 0.78) 0%, rgba(17, 17, 17, 0.55) 34%, rgba(17, 17, 17, 0) 62%); }
 		.hero-wrap { position: relative; z-index: 2; height: 100%; }
 		.hero-copy { position: absolute; left: 40px; top: 50%; transform: translateY(-50%); max-width: 620px; }
+		.hero-vault-demo { position: absolute; right: 40px; top: 50%; transform: translateY(-50%); }
+		.hero-vault-demo .vault-fx { position: relative; }
+		.hero-vault-demo .vault-fx .vault-glow { position: absolute; inset: -20px; z-index: -1; }
+		.hero-vault-demo .vault-fx .vault-card { position: relative; opacity: 1; transform: none; width: 290px; background: rgba(23, 21, 18, 0.88); border: 1px solid rgba(200, 166, 106, 0.45); border-radius: 16px; padding: 1rem 1.1rem; }
 		.hero-copy .eyebrow { display: inline-block; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.28em; margin-bottom: 1.5rem; }
 		.hero-copy h1 { font-family: 'Cormorant Garamond', serif; font-size: clamp(2.75rem, 5vw, 4rem); line-height: 1.08; letter-spacing: -0.025em; font-weight: 500; }
 		.hero-sub { font-size: 1.1875rem; line-height: 1.55; margin-top: 1.5rem; max-width: 520px; }
 		.hero-copy .cta-row { display: flex; gap: 1rem; flex-wrap: wrap; margin: 2rem 0 0; }
 		.hero-cta-pri, .hero-cta-sec { padding: 0.875rem 1.75rem; font-size: 1.03rem; }
 		.hero-micro { font-size: 0.875rem; margin-top: 1.25rem; }
+		@media (max-width: 1024px) {
+			.hero-vault-demo { position: relative; left: auto; right: auto; top: auto; transform: none; margin: 3rem 1rem 0; width: 290px; }
+		}
 		@media (max-width: 860px) {
 			nav.topnav .wrap { padding: 0 1rem; }
 			.hero-copy { left: 1rem; right: 1rem; }
@@ -646,22 +653,11 @@
 </nav>
 
 <header class="hero">
-	<video class="hero-bg" muted loop playsinline autoplay preload="auto" poster="/images/mise-vault-parted.webp" aria-label="The Mise vault — final files stay sealed until your client pays, then the doors open" data-vault-video>
+	<video class="hero-bg" muted loop playsinline autoplay preload="auto" poster="/images/mise-vault-parted.webp" aria-hidden="true" data-vault-video>
 		<source src="/videos/mise-vault-loop.mp4" type="video/mp4" />
 	</video>
 	<div class="hero-scrim" aria-hidden="true"></div>
-	<div class="vault-fx" class:playing={heroFxPlaying} aria-hidden="true">
-		<div class="vault-glow"></div>
-		<div class="vault-card">
-			<div class="vc-row">
-				<div>
-					<div class="vc-file">FINAL_Gallery_042.jpg</div>
-					<div class="vc-meta">Delivered to your client portal</div>
-				</div>
-				<span class="paid-stamp">PAID</span>
-			</div>
-		</div>
-	</div>
+
 	<div class="wrap hero-wrap">
 		<div class="hero-copy">
 			<span class="eyebrow enter enter-s" style="animation-delay:.05s">BUILT FOR CREATIVE STUDIOS</span>
@@ -672,6 +668,21 @@
 				<a class="btn hero-cta-sec" href="#product">See how it works</a>
 			</div>
 			<p class="hero-micro enter enter-s" style="animation-delay:1.1s">7-day free trial · Card required upfront · Cancel anytime</p>
+		</div>
+
+		<div class="hero-vault-demo enter enter-s" style="animation-delay:.7s" class:playing={heroFxPlaying} aria-hidden="true">
+			<div class="vault-fx">
+				<div class="vault-glow"></div>
+				<div class="vault-card">
+					<div class="vc-row">
+						<div>
+							<div class="vc-file">FINAL_Gallery_042.jpg</div>
+							<div class="vc-meta">Delivered to your client portal</div>
+						</div>
+						<span class="paid-stamp">PAID</span>
+					</div>
+				</div>
+			</div>
 		</div>
 	</div>
 </header>
