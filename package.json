@@ -4,7 +4,9 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
+    "preinstall": "node scripts/verify-repo-context.mjs",
     "dev": "vite dev",
+    "prebuild": "node scripts/verify-repo-context.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",
