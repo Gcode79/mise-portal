@@ -494,6 +494,10 @@
 			--abyss: #F5F0E6;
 			--scrim: 17, 17, 17;
 		}
+		:root[data-theme='light'] {
+			/* Dark gold text for WCAG AA contrast on light cream background (7.82:1). */
+			--champ: #5c462a;
+		}
 		:root[data-theme='dark'] .logo-mark-light { display: none; }
 		:root[data-theme='light'] nav.topnav .logo-mark-dark { display: inline-block; }
 		:root[data-theme='light'] nav.topnav .logo-mark-light { display: none; }
@@ -1165,7 +1169,7 @@
 	.fx-sim.done { background: var(--premium-accent); color: #0b0a08; }
 	.vstate { border-radius: var(--premium-radius-sm); transition: all 0.4s var(--premium-ease); }
 	.fee-math.open .fm-body { grid-template-rows: 1fr; }
-	.vault-image { max-width: 100%; margin: 1.5rem auto 0.5rem; aspect-ratio: 16 / 9; }
+	.vault-image { max-width: 100%; margin: 1.5rem auto 0.5rem; aspect-ratio: 16 / 9; object-fit: cover; }
 	.vrelease i { background: #4ade80; }
 	.receipts { margin: 2rem 0 1rem; }
 	.receipts-row { display: flex; gap: 1.5rem; flex-wrap: wrap; justify-content: center; }
@@ -1180,7 +1184,6 @@
 		.links { gap: 0.5rem; }
 		nav.topnav .brand span { font-size: 1rem; }
 		.foot-grid { grid-template-columns: 1fr; }
-		.foot-col a { overflow-wrap: anywhere; }
 	}
 	@media (max-width: 240px) {
 		nav.topnav .brand span { display: none; }
@@ -1200,7 +1203,23 @@
 	.hero-vault-demo { width:100%;min-width:0;max-width:540px }
 	/* Ensure premium scroll-reveal classes on section heads don't conflict */
 	.premium-scroll-reveal { transition-duration: 0.8s; }
+	/* Reduced-motion: honor user preference globally across all animated surfaces. */
 	@media (prefers-reduced-motion: reduce) {
-		.enter { opacity: 1 !important; animation: none !important; }
+		.enter, .enter-h, .enter-s { opacity: 1 !important; animation: none !important; }
+		.premium-scroll-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+		.btn-pri::after { display: none !important; }
+		.hero-bg { animation: none !important; transition: none !important; transform: none !important; }
+		.mq-answer, .stage-tab, .fx-sim, .vstate { transition: none !important; }
 	}
+	/* Keyboard focus states for all interactive surfaces. */
+	.btn-pri:focus-visible, .btn-ghost:focus-visible, .btn-premium:focus-visible, .btn-premium-ghost:focus-visible,
+	.stage-tab:focus-visible, .fx-sim:focus-visible, .mq-answer:focus-visible, .theme-toggle:focus-visible,
+	.qa-q:focus-visible, .fm-toggle:focus-visible, .card-x:focus-visible,
+	.nav-in a:focus-visible, .hero-cta-row a:focus-visible, .closing .plan a:focus-visible,
+	.founding .btn:focus-visible {
+		outline: none !important;
+		box-shadow: 0 0 0 3px var(--premium-accent), 0 0 0 5px var(--premium-accent-quiet);
+		border-radius: var(--premium-radius-sm);
+	}
+	.qa-q:focus-visible .qa-chev, .fm-toggle:focus-visible .fm-chev { color: inherit; }
 </style>

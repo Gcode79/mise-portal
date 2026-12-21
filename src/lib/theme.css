@@ -358,6 +358,8 @@ input, button, select, textarea { font: inherit; }
     --premium-ink-2: rgba(17, 17, 17, 0.65);
     --premium-ink-3: rgba(17, 17, 17, 0.4);
     --premium-accent: #C8A66A;
+    /* Dark gold text for WCAG AA contrast on light cream background (7.82:1). */
+    --premium-accent-text: #5c462a;
     --premium-accent-quiet: rgba(200, 166, 106, 0.1);
     --premium-gold: #C8A66A;
     --premium-stone: #65604f;
