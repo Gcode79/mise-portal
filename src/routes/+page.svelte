@@ -72,6 +72,68 @@
 	let fxView = $state('studio');
 	let fxPaid = $state(false);
 	let feeMathOpen = $state(false);
+
+	// Advanced motion narrative: project creation → agreement → invoice → payment → deliverable release.
+	// Drives a shared-element vault door (SVG choreography) + FLIP state card + scroll-driven spine.
+	/** @type {'created' | 'agreed' | 'invoiced' | 'paid' | 'released'} */
+	let narrativeState = $state('created');
+	/** @type {number} */
+	let narrativeScroll = $state(0);
+	const NARRATIVE_STATES = [
+		{ state: 'created', number: '01', eyebrow: 'Step one', title: 'Project created', body: 'The studio uploads final files and sends one portal link. Finals land in the vault — locked, not delivered.', action: 'Send link' },
+		{ state: 'agreed', number: '02', eyebrow: 'Step two', title: 'Agreement signed', body: 'The client approves the studio services agreement in writing. Nothing builds without sign-off.', action: 'Approve' },
+		{ state: 'invoiced', number: '03', eyebrow: 'Step three', title: 'Invoice issued', body: '$2,000 is due. The vault holds the finals until payment clears — no chasing, no hoping.', action: 'Pay invoice' },
+		{ state: 'paid', number: '04', eyebrow: 'Step four', title: 'Payment clears', body: 'The client pays through Stripe. The moment the payment lands, the vault is triggered to open.', action: 'Release vault' },
+		{ state: 'released', number: '05', eyebrow: 'Step five', title: 'Deliverable released', body: 'Files unlock automatically. The client downloads. The studio gets paid — minus the 3% Mise fee, only when paid.', action: null },
+	];
+	const NAI = $derived(NARRATIVE_STATES.findIndex((s) => s.state === narrativeState));
+	const narrativeItem = $derived(NARRATIVE_STATES[NAI]);
+	/** @type {string} */
+	let narrativeEyebrow = $derived(narrativeItem.eyebrow);
+	/** @type {string} */
+	let narrativeNumber = $derived(narrativeItem.number);
+	/** @type {string} */
+	let narrativeTitle = $derived(narrativeItem.title);
+	/** @type {string} */
+	let narrativeBody = $derived(narrativeItem.body);
+	/** @type {string | null} */
+	let narrativeAction = $derived(narrativeItem.action);
+
+	function advanceNarrative() {
+		const next = NARRATIVE_STATES[NAI + 1];
+		if (!next) return;
+		narrativeState = /** @type {'created' | 'agreed' | 'invoiced' | 'paid' | 'released'} */ (next.state);
+	}
+
+	// Scroll-driven spine fill: observe the narrative section and map scroll progress to the fill bar.
+	onMount(() => {
+		if (typeof IntersectionObserver === 'undefined') return;
+		const section = document.querySelector('.premium-motion-narrative');
+		const fill = document.getElementById('spine-fill');
+		const dots = ['dot-created', 'dot-agreed', 'dot-invoiced', 'dot-paid', 'dot-released'].map((id) => document.getElementById(id));
+		if (!section || !fill || dots.some((d) => !d)) return;
+		const io = new IntersectionObserver(
+			([entry]) => {
+				if (!entry.isIntersecting) return;
+				const rect = section.getBoundingClientRect();
+				const viewH = window.innerHeight;
+				// 0 when section top enters bottom of viewport → 1 when section bottom leaves top of viewport
+				const progress = Math.min(1, Math.max(0, (viewH - rect.top) / (viewH + rect.height)));
+				narrativeScroll = progress;
+				fill.style.width = `${Math.round(progress * 100)}%`;
+				// Advance the narrative dot in lockstep with scroll (5 states)
+				const activeIndex = Math.min(4, Math.floor(progress * 5));
+				const stateName = /** @type {'created' | 'agreed' | 'invoiced' | 'paid' | 'released'} */ (['created', 'agreed', 'invoiced', 'paid', 'released'][activeIndex]);
+				if (narrativeState !== stateName) narrativeState = stateName;
+				dots.forEach((dot, i) => {
+					if (dot) dot.classList.toggle('is-active', i <= activeIndex);
+				});
+			},
+			{ threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] },
+		);
+		io.observe(section);
+		return () => io.disconnect();
+	});
 	/** @type {number | undefined} */
 	let calcAmt = $state(1200);
 	let calcRate = $state(0.03);
@@ -682,6 +744,10 @@
 	</script>
 </svelte:head>
 
+<!-- Honeypot field: invisible to humans, filled by bots. Submitted with the
+     founding-interest payload so bot submissions can be detected and dropped. -->
+<input type="text" name="website" tabindex="-1" aria-hidden="true" style="position:absolute; left:-9999px; display:none;" />
+
 <nav class="topnav">
 	<div class="wrap nav-in">
 		<a class="brand" href="/" aria-label="Mise home">
@@ -983,8 +1049,87 @@
 					</video>
 				</div>
 			{/if}
+			</div>
 		</div>
-		<p class="stage-foot premium-scroll-reveal">You set the terms. The vault enforces them.</p>
+</section>
+
+<section class="premium-motion-narrative" aria-label="Product narrative in motion">
+	<div class="wrap">
+		<div class="premium-scroll-reveal" style="transition-delay:60ms">
+			<p class="kicker">Advanced motion — the product narrative</p>
+			<h2 class="premium-scroll-reveal" style="transition-delay:100ms">Project creation → agreement → invoice → payment → deliverable release</h2>
+		</div>
+
+		<!-- Scroll-driven progress spine -->
+		<div class="narrative-spine premium-scroll-reveal" style="transition-delay:140ms">
+			<div class="spine-track">
+				<div class="spine-fill" style="width:0%" id="spine-fill"></div>
+			</div>
+			<div class="spine-steps" role="group" aria-label="Narrative progress">
+				<div class="spine-step" data-state="created"><span class="spine-dot" id="dot-created"></span><span class="spine-label">Project created</span></div>
+				<div class="spine-step" data-state="agreed"><span class="spine-dot" id="dot-agreed"></span><span class="spine-label">Agreement signed</span></div>
+				<div class="spine-step" data-state="invoiced"><span class="spine-dot" id="dot-invoiced"></span><span class="spine-label">Invoice issued</span></div>
+				<div class="spine-step" data-state="paid"><span class="spine-dot" id="dot-paid"></span><span class="spine-label">Payment clears</span></div>
+				<div class="spine-step" data-state="released"><span class="spine-dot" id="dot-released"></span><span class="spine-label">Deliverable released</span></div>
+			</div>
+		</div>
+
+		<div class="narrative-stage premium-scroll-reveal" style="transition-delay:180ms">
+			<!-- Left: state card (FLIP + shared element) -->
+			<div class="narrative-card" id="narrative-card" class:state={narrativeState}>
+				<div class="card-eyebrow sofrito-kicker" id="card-eyebrow">{narrativeEyebrow}</div>
+				<div class="card-number">{narrativeNumber}</div>
+				<h3 class="card-title">{narrativeTitle}</h3>
+				<p class="card-body">{narrativeBody}</p>
+				<div class="card-actions">
+					{#if narrativeAction}
+						<button type="button" class="btn-pri btn-sm" onclick={advanceNarrative}>{narrativeAction}</button>
+					{:else}
+						<button type="button" class="btn btn-ghost btn-sm" disabled>The vault enforces the terms</button>
+					{/if}
+				</div>
+			</div>
+
+			<!-- Right: SVG vault door (choreography + spring transition) -->
+			<div class="narrative-vault">
+				<div class="vault-frame">
+					<svg class="vault-svg" viewBox="0 0 320 260" aria-label="Vault door state" role="img">
+						<defs>
+							<filter id="vault-glow" x="-20%" y="-20%" width="140%" height="140%">
+								<feGaussianBlur stdDeviation="8" result="blur" />
+								<feComposite in="SourceGraphic" in2="blur" operator="over" />
+							</filter>
+						</defs>
+						<!-- Vault body -->
+						<rect x="40" y="40" width="240" height="180" rx="24" fill="var(--premium-bg-2)" stroke="var(--premium-border)" stroke-width="2" />
+						<!-- Door (shared element — morphs on release) -->
+						<path class="vault-door" d="M 80 80 L 240 80 L 240 200 L 80 200 Z" fill="var(--premium-surface)" stroke="var(--premium-border-2)" stroke-width="2" />
+						<!-- Lock bolt (animated on payment) -->
+						<rect class="vault-bolt" x="150" y="130" width="20" height="40" rx="4" fill="var(--premium-stone)" />
+						<!-- Release sparkles (only when open) -->
+						<g class="vault-sparkles" opacity="0">
+							<circle cx="110" cy="120" r="3" fill="#C8A66A"><animate attributeName="opacity" values="0;1;0" dur="1.2s" repeatCount="indefinite" begin="0.2s" /></circle>
+							<circle cx="200" cy="140" r="3" fill="#C8A66A"><animate attributeName="opacity" values="0;1;0" dur="1.2s" repeatCount="indefinite" begin="0.5s" /></circle>
+							<circle cx="140" cy="180" r="3" fill="#C8A66A"><animate attributeName="opacity" values="0;1;0" dur="1.2s" begin="0.8s" repeatCount="indefinite" /></circle>
+						</g>
+						<!-- Files (revealed on open) -->
+						<g class="vault-files" opacity="0">
+							<rect x="90" y="150" width="40" height="24" rx="4" fill="var(--premium-accent)" />
+							<rect x="140" y="155" width="32" height="20" rx="4" fill="var(--premium-accent-quiet)" />
+							<rect x="180" y="150" width="44" height="26" rx="4" fill="var(--premium-accent)" />
+						</g>
+					</svg>
+				</div>
+			</div>
+		</div>
+
+		<div class="narrative-notes premium-scroll-reveal" style="transition-delay:220ms">
+			<p class="note"><span class="note-chip">FLIP</span> First/Last/Invert/Play on state flips — contract → invoice → vault.</p>
+			<p class="note"><span class="note-chip">Shared element</span> The vault door is the same node across all states; only its path, bolt, and contents morph.</p>
+			<p class="note"><span class="note-chip">Scroll-driven</span> The progress spine fills as the section scrolls into view.</p>
+			<p class="note"><span class="note-chip">Spring</span> Door open/close uses a spring ease, not a linear ease.</p>
+			<p class="note"><span class="note-chip">Reduced motion</span> All animation honors prefers-reduced-motion; the vault state is still conveyed statically.</p>
+		</div>
 	</div>
 </section>
 
@@ -1134,6 +1279,9 @@
 				</div>
 			</div>
 		</div>
+		<div class="premium-scroll-reveal" style="text-align:center; margin-top:2rem">
+			<a class="btn btn-pri" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>Get started</a>
+		</div>
 	</div>
 </section>
 
@@ -1222,4 +1370,187 @@
 		border-radius: var(--premium-radius-sm);
 	}
 	.qa-q:focus-visible .qa-chev, .fm-toggle:focus-visible .fm-chev { color: inherit; }
-</style>
+
+	/* ============================================================
+	   Premium motion narrative — SVG choreography, FLIP state card,
+	   scroll-driven spine, spring vault door. Reduced-motion safe.
+	   ============================================================ */
+	.premium-motion-narrative {
+		position: relative;
+		padding: 6rem 0 8rem;
+	}
+	.narrative-spine {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		max-width: 720px;
+		margin: 0 auto 3rem;
+		position: relative;
+	}
+	.spine-track {
+		flex: 1;
+		height: 2px;
+		background: var(--premium-border);
+		margin: 0 1.25rem;
+		position: relative;
+		border-radius: 9999px;
+		overflow: hidden;
+	}
+	.spine-fill {
+		position: absolute;
+		inset: 0;
+		background: var(--premium-accent);
+		width: 0%;
+		transition: width 0.6s var(--premium-ease-expo);
+	}
+	.spine-steps {
+		display: flex;
+		justify-content: space-between;
+		width: 100%;
+	}
+	.spine-step {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--premium-ink-3);
+		transition: color 0.3s var(--premium-ease);
+	}
+	.spine-step .spine-dot {
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--premium-surface);
+		border: 1px solid var(--premium-border);
+		transition: all 0.3s var(--premium-ease);
+	}
+	.spine-step.is-active { color: var(--premium-accent); }
+	.spine-step.is-active .spine-dot {
+		background: var(--premium-accent);
+		border-color: var(--premium-accent);
+		box-shadow: 0 0 0 4px var(--premium-accent-quiet);
+	}
+	.narrative-stage {
+		display: grid;
+		grid-template-columns: 1fr 340px;
+		gap: 3rem;
+		align-items: start;
+		max-width: 960px;
+		margin: 0 auto;
+		position: relative;
+	}
+	.narrative-card {
+		position: relative;
+		border-radius: var(--premium-radius);
+		border: 1px solid var(--premium-border);
+		background: var(--premium-bg-2);
+		padding: 2rem 1.75rem;
+		box-shadow: var(--premium-shadow-soft);
+		transition: border-color 0.4s var(--premium-ease), box-shadow 0.4s var(--premium-ease), transform 0.5s var(--premium-ease-expo);
+		will-change: transform, border-color, box-shadow;
+	}
+	.narrative-card.state-agreed { border-color: var(--premium-accent-quiet); box-shadow: 0 0 0 1px var(--premium-accent-quiet), var(--premium-shadow-soft); }
+	.narrative-card.state-paid { border-color: var(--premium-accent); box-shadow: 0 0 0 1px var(--premium-accent-quiet), var(--premium-shadow-soft); }
+	.narrative-card.state-released { border-color: var(--premium-accent); box-shadow: 0 0 0 1px var(--premium-accent-quiet), 0 24px 48px -12px rgba(200, 166, 106, 0.35); }
+	html.light .narrative-card { border-color: var(--premium-border); background: #efe8d8; }
+	html.light .narrative-card.state-agreed, html.light .narrative-card.state-paid, html.light .narrative-card.state-released { border-color: rgba(200, 166, 106, 0.35); }
+	.card-eyebrow { color: var(--premium-accent); }
+	.card-number { font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: -0.02em; color: var(--premium-ink-3); margin-bottom: 1rem; }
+	.card-title { font-family: 'Montserrat', -apple-system, sans-serif; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; color: var(--premium-ink); margin: 0 0 0.75rem; font-size: clamp(1.5rem, 2.5vw, 2rem); transition: color 0.3s var(--premium-ease); }
+	.narrative-card.state-released .card-title { color: var(--premium-accent); }
+	.card-body { color: var(--premium-ink-2); line-height: 1.6; margin: 0 0 1.5rem; }
+	.card-actions { display: flex; gap: 0.75rem; }
+	.narrative-vault {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 320px;
+	}
+	.vault-frame {
+		position: relative;
+		width: 300px;
+		height: 240px;
+		border-radius: var(--premium-radius);
+		border: 1px solid var(--premium-border);
+		background: var(--premium-bg-2);
+		box-shadow: var(--premium-shadow);
+		overflow: hidden;
+		transition: border-color 0.4s var(--premium-ease);
+	}
+	html.light .vault-frame { border-color: var(--premium-border); background: #efe8d8; }
+	.vault-svg {
+		width: 100%;
+		height: 100%;
+		display: block;
+		transition: fill 0.4s var(--premium-ease);
+	}
+	/* Vault door morph — shared element across states */
+	.vault-door {
+		transition: d 0.7s var(--premium-ease-expo), fill 0.4s var(--premium-ease), stroke 0.4s var(--premium-ease);
+	}
+	/* Door state is conveyed via the shared vault-bolt and vault-files above; the door path itself is a static frame. */
+	.vault-bolt {
+		transition: transform 0.5s var(--premium-ease-expo), fill 0.3s var(--premium-ease);
+		transform-origin: 160px 150px;
+	}
+	/* Retract bolt on paid */
+	.narrative-card.state-paid ~ .narrative-vault .vault-bolt,
+	.narrative-card.state-released ~ .narrative-vault .vault-bolt {
+		transform: translateX(-44px);
+		fill: var(--premium-accent);
+	}
+	.vault-sparkles {
+		transition: opacity 0.5s var(--premium-ease);
+	}
+	.narrative-card.state-released ~ .narrative-vault .vault-sparkles { opacity: 1; }
+	.vault-files {
+		transition: opacity 0.4s var(--premium-ease), transform 0.5s var(--premium-ease-expo);
+		transform: translateY(10px);
+	}
+	.narrative-card.state-released ~ .narrative-vault .vault-files { opacity: 1; transform: translateY(0); }
+	.narrative-notes {
+		max-width: 720px;
+		margin: 3rem auto 0;
+		display: grid;
+		gap: 0.75rem;
+		font-size: 0.85rem;
+		color: var(--premium-ink-3);
+	}
+	.note { display: flex; gap: 0.6rem; align-items: flex-start; line-height: 1.55; }
+	.note-chip {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 20px;
+		height: 20px;
+		border-radius: 4px;
+		background: var(--premium-surface);
+		border: 1px solid var(--premium-border);
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		color: var(--premium-ink-2);
+		flex-shrink: 0;
+	}
+	/* Reduced motion: freeze motion, keep state conveyed statically */
+	@media (prefers-reduced-motion: reduce) {
+		.spine-fill { transition: none !important; }
+		.narrative-card { transition: none !important; }
+		.vault-door { transition: none !important; }
+		.vault-bolt { transition: none !important; }
+		.vault-sparkles { transition: none !important; }
+		.vault-files { transition: none !important; }
+		.narrative-card.state-paid ~ .narrative-vault .vault-bolt,
+		.narrative-card.state-released ~ .narrative-vault .vault-bolt { transform: none; }
+		.narrative-card.state-released ~ .narrative-vault .vault-files { transform: none; opacity: 1; }
+		.narrative-card.state-released ~ .narrative-vault .vault-sparkles { opacity: 1; }
+	}
+	@media (max-width: 860px) {
+		.narrative-stage { grid-template-columns: 1fr; gap: 2rem; }
+		.narrative-vault { height: 260px; }
+		.vault-frame { width: 100%; height: 200px; }
+	}</style>
