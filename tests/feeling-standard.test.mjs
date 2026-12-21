@@ -39,11 +39,11 @@ describe('feeling standard · motion system', () => {
 		assert.match(page, /\}, 1400\);/);
 	});
 
-	it('fee math reveals in place on the house curve, copy untouched', () => {
+	it('fee math reveals in place on the house curve, copy reflects plan-specific rates', () => {
 		assert.match(page, /class="fee-math" class:open=\{feeMathOpen\}/);
 		assert.match(page, /aria-expanded=\{feeMathOpen\}/);
 		assert.match(page, /\.fee-math\.open \.fm-body \{ grid-template-rows: 1fr; \}/);
-		assert.ok(page.includes('On a $5,000 invoice, Mise costs $150'));
+		assert.ok(page.includes('Mise charges a transaction fee only when a client pays — 3% on Solo and Studio, 2% on White-Label'));
 	});
 });
 

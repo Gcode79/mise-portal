@@ -50,7 +50,7 @@ describe('static numerals — public copy agrees with source config', () => {
 	it('the "About the 3%" arithmetic is true (fee on $5,000 at the standard rate)', () => {
 		const fee = Math.round(5000 * (TAKE_RATE_BPS.standard / 10000));
 		assert.ok(home.includes(`About the ${TAKE_RATE_BPS.standard / 100}%.`), 'heading carries the standard rate');
-		assert.ok(home.includes(`On a $5,000 invoice, Mise costs $${fee}`), `worked example = $${fee}`);
+		assert.ok(home.includes(`On a $5,000 invoice, that's $${fee}`), `worked example = $${fee} at the standard rate`);
 	});
 	it('landing storage lines derive from PLAN_VAULT_BYTES — no literals remain', () => {
 		for (const key of ['solo', 'studio', 'whitelabel']) {

@@ -77,14 +77,16 @@
 	// Drives a shared-element vault door (SVG choreography) + FLIP state card + scroll-driven spine.
 	/** @type {'created' | 'agreed' | 'invoiced' | 'paid' | 'released'} */
 	let narrativeState = $state('created');
+	/** @type {boolean} — once the user taps an advance button, stop scroll from overriding their choice */
+	let userAdvanced = $state(false);
 	/** @type {number} */
 	let narrativeScroll = $state(0);
 	const NARRATIVE_STATES = [
-		{ state: 'created', number: '01', eyebrow: 'Step one', title: 'Project created', body: 'The studio uploads final files and sends one portal link. Finals land in the vault — locked, not delivered.', action: 'Send link' },
-		{ state: 'agreed', number: '02', eyebrow: 'Step two', title: 'Agreement signed', body: 'The client approves the studio services agreement in writing. Nothing builds without sign-off.', action: 'Approve' },
-		{ state: 'invoiced', number: '03', eyebrow: 'Step three', title: 'Invoice issued', body: '$2,000 is due. The vault holds the finals until payment clears — no chasing, no hoping.', action: 'Pay invoice' },
-		{ state: 'paid', number: '04', eyebrow: 'Step four', title: 'Payment clears', body: 'The client pays through Stripe. The moment the payment lands, the vault is triggered to open.', action: 'Release vault' },
-		{ state: 'released', number: '05', eyebrow: 'Step five', title: 'Deliverable released', body: 'Files unlock automatically. The client downloads. The studio gets paid — minus the 3% Mise fee, only when paid.', action: null },
+		{ state: 'created', number: '01', eyebrow: 'Demo · Step one', title: 'Project created', body: 'The studio uploads final files and sends one portal link. Finals land in the vault — locked, not delivered.', action: 'Send link' },
+		{ state: 'agreed', number: '02', eyebrow: 'Demo · Step two', title: 'Agreement signed', body: 'The client approves the studio services agreement in writing. Nothing builds without sign-off.', action: 'Approve' },
+		{ state: 'invoiced', number: '03', eyebrow: 'Demo · Step three', title: 'Invoice issued', body: '$2,000 is due. The vault holds the finals until payment clears — no chasing, no hoping.', action: 'Pay invoice' },
+		{ state: 'paid', number: '04', eyebrow: 'Demo · Step four', title: 'Payment clears', body: 'The client pays through Stripe. The moment the payment lands, the vault is triggered to open.', action: 'Release vault' },
+		{ state: 'released', number: '05', eyebrow: 'Demo · Step five', title: 'Deliverable released', body: 'Files unlock automatically. The client downloads. The studio gets paid — minus the plan transaction fee, only when paid.', action: null },
 	];
 	const NAI = $derived(NARRATIVE_STATES.findIndex((s) => s.state === narrativeState));
 	const narrativeItem = $derived(NARRATIVE_STATES[NAI]);
@@ -100,6 +102,7 @@
 	let narrativeAction = $derived(narrativeItem.action);
 
 	function advanceNarrative() {
+		userAdvanced = true;
 		const next = NARRATIVE_STATES[NAI + 1];
 		if (!next) return;
 		narrativeState = /** @type {'created' | 'agreed' | 'invoiced' | 'paid' | 'released'} */ (next.state);
@@ -121,12 +124,19 @@
 				const progress = Math.min(1, Math.max(0, (viewH - rect.top) / (viewH + rect.height)));
 				narrativeScroll = progress;
 				fill.style.width = `${Math.round(progress * 100)}%`;
-				// Advance the narrative dot in lockstep with scroll (5 states)
+				// Advance the narrative dot in lockstep with scroll (5 states).
+				// Only move state forward via scroll; never override a user's deliberate tap.
 				const activeIndex = Math.min(4, Math.floor(progress * 5));
-				const stateName = /** @type {'created' | 'agreed' | 'invoiced' | 'paid' | 'released'} */ (['created', 'agreed', 'invoiced', 'paid', 'released'][activeIndex]);
-				if (narrativeState !== stateName) narrativeState = stateName;
+				if (!userAdvanced) {
+					const stateName = /** @type {'created' | 'agreed' | 'invoiced' | 'paid' | 'released'} */ (['created', 'agreed', 'invoiced', 'paid', 'released'][activeIndex]);
+					if (narrativeState !== stateName) narrativeState = stateName;
+				}
 				dots.forEach((dot, i) => {
-					if (dot) dot.classList.toggle('is-active', i <= activeIndex);
+					if (dot) {
+						dot.classList.toggle('is-active', i <= activeIndex);
+						const step = dot.parentElement;
+						if (step) step.classList.toggle('is-active', i <= activeIndex);
+					}
 				});
 			},
 			{ threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] },
@@ -134,6 +144,15 @@
 		io.observe(section);
 		return () => io.disconnect();
 	});
+
+	// SMIL <animate> is not governed by CSS prefers-reduced-motion; pause sparkles manually.
+	if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		const sparkles = document.querySelector('.vault-sparkles');
+		if (sparkles) {
+			sparkles.setAttribute('opacity', '0');
+			sparkles.querySelectorAll('animate').forEach((a) => a.setAttribute('repeatCount', '0'));
+		}
+	}
 	/** @type {number | undefined} */
 	let calcAmt = $state(1200);
 	let calcRate = $state(0.03);
@@ -1056,8 +1075,8 @@
 <section class="premium-motion-narrative" aria-label="Product narrative in motion">
 	<div class="wrap">
 		<div class="premium-scroll-reveal" style="transition-delay:60ms">
-			<p class="kicker">Advanced motion — the product narrative</p>
-			<h2 class="premium-scroll-reveal" style="transition-delay:100ms">Project creation → agreement → invoice → payment → deliverable release</h2>
+			<p class="kicker">How your project moves</p>
+			<h2 class="premium-scroll-reveal" style="transition-delay:100ms">From first upload to final delivery — files release when payment clears.</h2>
 		</div>
 
 		<!-- Scroll-driven progress spine -->
@@ -1076,7 +1095,7 @@
 
 		<div class="narrative-stage premium-scroll-reveal" style="transition-delay:180ms">
 			<!-- Left: state card (FLIP + shared element) -->
-			<div class="narrative-card" id="narrative-card" class:state={narrativeState}>
+			<div class={`narrative-card state-${narrativeState}`} id="narrative-card">
 				<div class="card-eyebrow sofrito-kicker" id="card-eyebrow">{narrativeEyebrow}</div>
 				<div class="card-number">{narrativeNumber}</div>
 				<h3 class="card-title">{narrativeTitle}</h3>
@@ -1124,11 +1143,10 @@
 		</div>
 
 		<div class="narrative-notes premium-scroll-reveal" style="transition-delay:220ms">
-			<p class="note"><span class="note-chip">FLIP</span> First/Last/Invert/Play on state flips — contract → invoice → vault.</p>
-			<p class="note"><span class="note-chip">Shared element</span> The vault door is the same node across all states; only its path, bolt, and contents morph.</p>
-			<p class="note"><span class="note-chip">Scroll-driven</span> The progress spine fills as the section scrolls into view.</p>
-			<p class="note"><span class="note-chip">Spring</span> Door open/close uses a spring ease, not a linear ease.</p>
-			<p class="note"><span class="note-chip">Reduced motion</span> All animation honors prefers-reduced-motion; the vault state is still conveyed statically.</p>
+			<p class="note"><span class="note-chip">How it works</span> Each step moves your project forward — files are locked until payment clears, then release automatically.</p>
+			<p class="note"><span class="note-chip">What you see</span> The vault door reflects where your project is in the flow. Closed when awaiting payment, open when released.</p>
+			<p class="note"><span class="note-chip">Your control</span> Tap through the steps or scroll — the state follows your project, not a timer.</p>
+			<p class="note"><span class="note-chip">Reduced motion</span> All motion respects your system preference. The vault state is always clear without animation.</p>
 		</div>
 	</div>
 </section>
@@ -1220,7 +1238,7 @@
 			<div class="fee-math" class:open={feeMathOpen}>
 				<button type="button" class="fm-toggle" aria-expanded={feeMathOpen} onclick={() => (feeMathOpen = !feeMathOpen)}><h3>About the 3%.</h3><span class="fm-chev" aria-hidden="true">+</span></button>
 				<div class="fm-body"><div class="fm-inner">
-					<p>On a $5,000 invoice, Mise costs $150 — only when you get paid, plus Stripe's 2.9% + 30¢. Subscriptions are separate: the transaction fee applies only to client payments processed through Mise. $0 in fees when you don't. No setup fees, and no minimums on the 3% — the fee only exists when a client pays.</p>
+					<p>Mise charges a transaction fee only when a client pays — 3% on Solo and Studio, 2% on White-Label. $0 in fees when you don't. On a $5,000 invoice, that's $150 (Solo/Studio) or $100 (White-Label), plus Stripe's 2.9% + 30¢. Subscriptions are separate: the transaction fee applies only to client payments processed through Mise. No setup fees, and no minimums — the fee only exists when a client pays.</p>
 					<p>Keep control of final deliverables until payment clears—with approvals, payment, and handoff in one place. You're not buying software. You're buying the end of chasing payments.</p>
 				</div></div>
 			</div>
@@ -1492,7 +1510,11 @@
 	.vault-door {
 		transition: d 0.7s var(--premium-ease-expo), fill 0.4s var(--premium-ease), stroke 0.4s var(--premium-ease);
 	}
-	/* Door state is conveyed via the shared vault-bolt and vault-files above; the door path itself is a static frame. */
+	/* Door swings open when the vault is released */
+	.narrative-card.state-released ~ .narrative-vault .vault-door {
+		d: path("M 80 80 L 150 80 L 150 200 L 80 200 Z");
+	}
+	/* Door state is conveyed via the shared vault-bolt and vault-files above. */
 	.vault-bolt {
 		transition: transform 0.5s var(--premium-ease-expo), fill 0.3s var(--premium-ease);
 		transform-origin: 160px 150px;
