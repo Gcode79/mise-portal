@@ -142,17 +142,30 @@
 			{ threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] },
 		);
 		io.observe(section);
-		return () => io.disconnect();
-	});
-
-	// SMIL <animate> is not governed by CSS prefers-reduced-motion; pause sparkles manually.
-	if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-		const sparkles = document.querySelector('.vault-sparkles');
-		if (sparkles) {
+		// SMIL <animate> is not governed by CSS prefers-reduced-motion; pause sparkles manually.
+		// Client-only, handles preference changes, with cleanup.
+		const reducedMotionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+		function suppressSparkles() {
+			const sparkles = document.querySelector('.vault-sparkles');
+			if (!sparkles) return;
 			sparkles.setAttribute('opacity', '0');
 			sparkles.querySelectorAll('animate').forEach((a) => a.setAttribute('repeatCount', '0'));
 		}
-	}
+		function restoreSparkles() {
+			const sparkles = document.querySelector('.vault-sparkles');
+			if (!sparkles) return;
+			sparkles.removeAttribute('opacity');
+			sparkles.querySelectorAll('animate').forEach((a) => a.removeAttribute('repeatCount'));
+		}
+		if (reducedMotionMedia.matches) suppressSparkles();
+		reducedMotionMedia.addEventListener('change', (e) => (e.matches ? suppressSparkles() : restoreSparkles()));
+		return () => {
+			io.disconnect();
+			reducedMotionMedia.removeEventListener('change', (e) => (e.matches ? suppressSparkles() : restoreSparkles()));
+			restoreSparkles();
+		};
+	});
+
 	/** @type {number | undefined} */
 	let calcAmt = $state(1200);
 	let calcRate = $state(0.03);
