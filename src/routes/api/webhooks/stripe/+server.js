@@ -75,6 +75,11 @@ import { applyBoundCheckoutGrant } from '$lib/entitlement.js';
 //                 state; when such an event syncs a non-canceled
 //                 status the branches also clear canceled_at so
 //                 later ordering stays coherent).
+/**
+ * @param {any} admin Supabase admin client (getAdminClient())
+ * @param {string} customerId Stripe customer id
+ * @returns {Promise<{ id: string, canceled_at: string | null, stripe_subscription_id: string | null } | null>}
+ */
 async function readCancellationState(admin, customerId) {
 	const { data, error } = await admin
 		.from('users')

@@ -21,6 +21,7 @@ export const PROD_SUPABASE_REF = 'zhfpvkiqumzemknpfitp';
 export const STAGING_SUPABASE_REF = 'zglgvfnhsrhobhimudrm';
 
 export class EnvConsistencyError extends Error {
+	/** @param {string[]} violations */
 	constructor(violations) {
 		super(`Environment consistency refused: ${violations.join('; ')}`);
 		this.name = 'EnvConsistencyError';
@@ -76,7 +77,7 @@ export function environmentViolations(env) {
  * Guard for payment and auth-write paths. Throws EnvConsistencyError
  * (status 503) on any violation; returns the declared environment when
  * consistent.
- * @param {Record<string, any>} env @returns {'production'|'staging'}
+ * @param {Record<string, any>} env @returns {'production'|'staging'|null}
  */
 export function assertEnvironmentConsistency(env) {
 	const violations = environmentViolations(env);
