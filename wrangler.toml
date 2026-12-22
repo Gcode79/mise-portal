@@ -37,6 +37,8 @@ queue = "portal-events-queue"
 # SvelteKit surfaces these at runtime via `$env/dynamic/public`.
 # SUPABASE_SERVICE_ROLE_KEY is a secret (server-only) — set via `wrangler secret put SUPABASE_SERVICE_ROLE_KEY`.
 [vars]
+STRIPE_MODE = "live"
+ENVIRONMENT_NAME = "production"
 PUBLIC_SUPABASE_URL = "https://zhfpvkiqumzemknpfitp.supabase.co"
 PUBLIC_SITE_URL = "https://miseportal.com"
 PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpoZnB2a2lxdW16ZW1rbnBmaXRwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk3NjQxNTcsImV4cCI6MjEwNTM0MDE1N30.382c44lFxaUPZ7u_g7Kfg1ZXgtxzXRHZU-QH_Qpcd7g"
@@ -75,6 +77,8 @@ binding = "PORTAL_EVENTS_QUEUE"
 queue = "portal-events-staging"
 
 [env.staging.vars]
+STRIPE_MODE = "test"
+ENVIRONMENT_NAME = "staging"
 PUBLIC_SUPABASE_URL = "https://zglgvfnhsrhobhimudrm.supabase.co"
 PUBLIC_SITE_URL = "https://mise-portal-staging.j-ortiz1148.workers.dev"
 PUBLIC_SUPABASE_ANON_KEY = "sb_publishable_TnVXmirxpWtSbt3jXNFbFQ_zKEzwHSP"

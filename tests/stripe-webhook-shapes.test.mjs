@@ -27,10 +27,11 @@ async function deliver(type, object, lookupFails = false) {
  }
  const dependencies = {
   ...plans, Stripe, json: (body, init) => new Response(JSON.stringify(body), init),
-  serverEnv: () => ({ env: { STRIPE_SECRET_KEY: 'synthetic', STRIPE_WEBHOOK_SECRET: 'synthetic', STRIPE_PRICE_STUDIO_ANNUAL: 'annual_studio' } }),
+  serverEnv: () => ({ env: { STRIPE_SECRET_KEY: 'sk_test_synthetic', STRIPE_MODE: 'test', STRIPE_WEBHOOK_SECRET: 'synthetic', STRIPE_PRICE_STUDIO_ANNUAL: 'annual_studio' } }),
   getAdminClient: () => ({ from: () => query }), claimStripeEvent: async () => true,
   isFeatureEnabled: async () => true, FLAG_MISE_PARTNERS: 'mise_partners', ROLE_ADMIN: 'admin',
   normalizeRefCode: () => null, notifyStudioPaymentFailed: async () => {}, notifyStudioPaymentRecovered: async () => {},
+  getStripe: () => new Stripe(), assertEventMode: () => true,
   recordAttributionForFirstPayment: async (_, row) => { attributions.push(row); return null; },
   clawbackAttribution: async (_, customer) => { clawbacks.push(customer); return true; }
  };
