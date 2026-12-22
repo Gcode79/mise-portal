@@ -11,7 +11,7 @@
 //
 // Never import from client code: this module constructs the Stripe client
 // from the platform secret key.
-import Stripe from 'stripe';
+import { getStripe } from '$lib/stripeMode.js';
 import { serverEnv } from '$lib/serverEnv.js';
 
 /** Platform Stripe client (secret key). Throws when billing is unconfigured. */
@@ -20,7 +20,7 @@ export function platformStripe() {
 	if (!env.STRIPE_SECRET_KEY) {
 		throw new Error('Billing is not configured yet (STRIPE_SECRET_KEY).');
 	}
-	return new Stripe(env.STRIPE_SECRET_KEY);
+	return getStripe();
 }
 
 /**

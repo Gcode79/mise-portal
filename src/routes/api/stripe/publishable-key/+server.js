@@ -6,11 +6,14 @@
 // account but cannot create charges. No auth required.
 import { json } from '@sveltejs/kit';
 import { serverEnv } from '$lib/serverEnv.js';
+import { publishableKeyForMode } from '$lib/stripeMode.js';
 
 /** @type {import('./$types').RequestHandler} */
 export const GET = async () => {
 	const { env } = serverEnv();
-	const key = env.STRIPE_PUBLISHABLE_KEY;
+	// Crossover control (2026-12-05): only a publishable key whose mode
+	// pairs with this environment's declared mode is ever served.
+	const key = publishableKeyForMode(env);
 	if (!key) {
 		return json({ key: null }, { status: 503 });
 	}

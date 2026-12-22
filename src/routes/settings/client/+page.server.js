@@ -9,6 +9,7 @@
 // lands there is redirected here; an agency/admin who lands here is sent back.
 import { fail, redirect, error } from '@sveltejs/kit';
 import Stripe from 'stripe';
+import { getStripe } from '$lib/stripeMode.js';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
@@ -18,9 +19,7 @@ import { loadClientPayments } from '$lib/clientPayments.js';
 const AVATAR_BUCKET = 'avatars';
 
 function clientStripe() {
- const key = serverEnv().env.STRIPE_SECRET_KEY;
- if (!key) throw error(503, 'Payments are not configured.');
- return new Stripe(key);
+ return getStripe();
 }
 
 /** @type {import('./$types').PageServerLoad} */

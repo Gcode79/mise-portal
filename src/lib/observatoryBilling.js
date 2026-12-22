@@ -13,7 +13,7 @@
 // caller falls back to the listed-price basis it used before — an
 // observatory that errors out on a Stripe hiccup serves no one.
 
-import Stripe from 'stripe';
+import { getStripe } from '$lib/stripeMode.js';
 import { serverEnv } from '$lib/serverEnv.js';
 import { collectedMonthlyCents, subscriptionComped } from '$lib/stripePlans.js';
 
@@ -26,7 +26,7 @@ export async function collectedByUserId(users) {
 	const out = new Map();
 	const { env } = serverEnv();
 	if (!env.STRIPE_SECRET_KEY) return out;
-	const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+	const stripe = getStripe();
 	for (const u of users ?? []) {
 		if (u.subscription_status !== 'active' || !u.stripe_customer_id) continue;
 		try {

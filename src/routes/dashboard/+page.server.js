@@ -1,5 +1,6 @@
 import { redirect, error, fail } from '@sveltejs/kit';
 import Stripe from 'stripe';
+import { getStripe } from '$lib/stripeMode.js';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
@@ -452,7 +453,7 @@ export const actions = {
                 console.error('Dashboard: missing STRIPE_SECRET_KEY env var');
                 return fail(500, { error: 'Billing is not configured yet.' });
             }
-            const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+            const stripe = getStripe();
 
             let customerId = null;
 

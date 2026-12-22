@@ -30,6 +30,7 @@
 //     transaction) and is best-effort: a failed send never rolls back money.
 import { json } from '@sveltejs/kit';
 import Stripe from 'stripe';
+import { getStripe, assertEventMode } from '$lib/stripeMode.js';
 import { serverEnv } from '$lib/serverEnv.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getProjectInvoice, countReleasableFiles } from '$lib/invoices.js';
@@ -64,7 +65,7 @@ export const POST = async ({ request }) => {
 		return json({ error: 'Connect webhook is not configured yet.' }, { status: 500 });
 	}
 
-	const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+	const stripe = getStripe();
 	let event;
 	try {
 		const body = await request.text();
@@ -76,6 +77,12 @@ export const POST = async ({ request }) => {
 		}
 		console.error('Connect webhook verification error:', err);
 		return json({ error: 'Webhook verification error' }, { status: 500 });
+	}
+
+	// Crossover gate (2026-12-05): see the main webhook handler.
+	if (!assertEventMode(env, event)) {
+		console.error('Connect webhook mode crossover refused: event livemode does not match the declared mode for this environment.');
+		return json({ received: true, dropped: 'mode_crossover' });
 	}
 
 	let admin;
