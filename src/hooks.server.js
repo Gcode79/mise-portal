@@ -130,7 +130,7 @@ export async function handle({ event, resolve }) {
 					// use the app at all. The session is destroyed here so
 					// every route and API action below sees a logged-out
 					// user — one enforcement point, whole app covered.
-					console.log(`deleted account blocked at login: ${sessionUser.email}`);
+					console.log('deleted account blocked at login: user', sessionUser.id);
 					try {
 						await supabase.auth.signOut();
 					} catch (signOutError) {
@@ -149,7 +149,7 @@ export async function handle({ event, resolve }) {
 					// billing, and its clients keep portal access; only
 					// the studio's own sign-in stops, until an admin
 					// reinstates it from the drill-down controls.
-					console.log(`suspended account blocked at login: ${sessionUser?.email}`);
+					console.log('suspended account blocked at login: user', sessionUser?.id);
 					try {
 						await supabase.auth.signOut();
 					} catch (signOutError) {
