@@ -99,8 +99,13 @@ describe('PR-C — the redirects (routes retire, data paths stay)', () => {
 	});
 	it('/vault/[projectId] redirects to the Files panel; byte routes are separate routes, untouched', () => {
 		assert.match(vaultServer, /throw redirect\(303, `\/project\/\$\{params\.projectId\}#vault`\);/);
-		assert.match(vaultServer, /upload: async/);
-		assert.match(vaultServer, /release: async/);
+		// AC-5 completed (findings #3): the retired page's upload/release
+		// actions and unreachable load body are DELETED — form actions are a
+		// separate entry path from load, so the redirect never gated them.
+		// The live copies are ?/uploadFile and ?/releaseFile on /project/[id]
+		// (pinned above); byte/preview routes are separate files, untouched.
+		assert.ok(!/export const actions/.test(vaultServer), 'vault page exports no form actions');
+		assert.ok(!/upload: async|release: async/.test(vaultServer), 'no upload/release action remains');
 	});
 	it('the dashboard Action-required list finally has its styles (no UA bullets)', () => {
 		assert.match(dashPage, /\.action-list \{ list-style: none;/);
