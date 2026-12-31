@@ -8,6 +8,8 @@
 // Tight v1 scope: paid invoices only (refunds/adjustments not included),
 // UTC day boundaries (stated in the UI), no accounting integrations, no PDF.
 
+import { csvField as csvCell } from './messages.js';
+
 export const TAX_CSV_HEADERS = [
 	'Paid date',
 	'Invoice ID',
@@ -150,13 +152,10 @@ export function toCsv(rows) {
 	return lines.join('\r\n') + '\r\n';
 }
 
-/** @param {any} value @returns {string} */
-function csvCell(value) {
-	let s = value == null ? '' : String(value);
-	if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-	if (/[",\r\n]/.test(s)) s = `"${s.replace(/"/g, '""')}"`;
-	return s;
-}
+// csvCell is imported from ./messages.js (findings #6): the transcript
+// export and this tax export share ONE cell escaper — RFC 4180 quoting
+// plus the spreadsheet formula-injection guard — so the two CSV
+// surfaces can never drift apart again. Behaviour is unchanged.
 
 /** Safe download filename for the range label. @param {any} label @returns {string} */
 export function exportFilename(label) {
