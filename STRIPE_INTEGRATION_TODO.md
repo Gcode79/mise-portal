@@ -128,8 +128,8 @@ Declines: `4000 0000 0000 0002` · Insufficient funds: `4000 0000 0000 9995`
 
 ### Still open
 
-- **Vault lock is application-layer only.** `migrations/036_storage_vault_lock_enforcement.sql` is unapplied pending audit — it lacks soft-delete handling, `client_suspended` enforcement, and delete-policy tightening. Until it lands, a client can bypass the UI and download vault-locked files via the Storage API directly.
-- `migrations/035_revoke_stripe_customer_id_write.sql` also unapplied.
+- **Vault lock RLS corrected (2026-12-31, Astro production verification):** migrations `036` (storage vault-lock enforcement) and its follow-ups `038` (soft-delete deny fix), `040` (vault write-path soft-delete fix) and `041` (trashed readable by studio) **were applied in production on 2026-10-05/06**. The earlier claim here that 036 was unapplied and the lock application-layer-only is **stale/wrong** — storage-level enforcement is live. (This supersedes the "Blockers" item above wherever it repeats the old claim.)
+- `migrations/035_revoke_stripe_customer_id_write.sql` — status not re-verified in the 2026-12-31 pass; check the migration ledger (`npm run migrate:status`) before relying on it either way.
 - Cloudflare Worker invocation logging is still disabled (`logpush: false`). Use `npx wrangler tail` for live visibility — it works without the persistent observability config.
 
 ### Resources
