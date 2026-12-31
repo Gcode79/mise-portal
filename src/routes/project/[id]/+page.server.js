@@ -39,6 +39,7 @@ import { validateProjectDeletion } from '$lib/projectDeletion.js';
 import { foundingPillLabel } from '$lib/billing.js';
 import { sweepStorageCleanup } from '$lib/storageCleanup.js';
 import { releaseVaultFile } from '$lib/vaultRelease.js';
+import { getClientIp } from '$lib/clientIp.js';
 
 /**
  * Entitlement for this project is decided by canAccessProject() in
@@ -1542,7 +1543,7 @@ export const actions = {
 				projectId: project.id,
 				signerName: /** @type {string} */ (signerName),
 				signerEmail: /** @type {any} */ (locals.user).email,
-				ip: request.headers.get('cf-connecting-ip') ?? getClientAddress(),
+				ip: getClientIp(request, getClientAddress()),
 				userAgent: request.headers.get('user-agent'),
 				signatureImage: signatureImage || null
 			});
