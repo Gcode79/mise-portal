@@ -15,7 +15,8 @@
     "migrate": "node scripts/migrate.mjs",
     "migrate:status": "node scripts/migrate.mjs --status",
     "deploy": "npm run migrate && npx wrangler deploy",
-    "seed:staging": "node scripts/seed-staging.mjs"
+    "seed:staging": "node scripts/seed-staging.mjs",
+    "generate:link": "node scripts/generate-link.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
