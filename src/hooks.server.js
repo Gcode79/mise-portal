@@ -31,23 +31,43 @@ export async function handle({ event, resolve }) {
 		} = await supabase.auth.getUser();
 		sessionUser = user ?? null;
 		if (sessionUser) {
-			// deleted_at only exists once migration 030 is applied; fall
-			// back to the role-only select pre-migration (fail-open: no
-			// deleted accounts can exist before the column does).
+			// Account gate lookup (findings #7): keyed by the immutable
+			// auth user id — never by email, whose case/format is not
+			// guaranteed to match public.users.email (production's
+			// trigger inserts NEW.email as-is). .maybeSingle() because
+			// "no row yet" is a legitimate state (brand-new user before
+			// the trigger row lands), not an error.
+			//
+			// Fail CLOSED on lookup error (findings #7): this lookup is
+			// what enforces the deleted/suspended gates below, so a
+			// failed lookup must refuse the request (503) rather than
+			// wave the session through as a client. The one tolerated
+			// error is the pre-migration-030 schema (deleted_at /
+			// suspended_at columns absent — no deleted accounts can
+			// exist before the column does), which falls back to the
+			// role-only select, still by id, still fail-closed if that
+			// also errors.
 			/** @type {{ role: any, deleted_at?: string | null, suspended_at?: string | null } | null} */
 			let userRecord = null;
 			const withDeleted = await supabase
 				.from('users')
 				.select('role, deleted_at, suspended_at')
-				.eq('email', sessionUser.email)
-				.single();
+				.eq('id', sessionUser.id)
+				.maybeSingle();
 			if (withDeleted.error && /deleted_at|suspended_at/i.test(withDeleted.error.message || '')) {
-				const { data } = await supabase
+				const { data, error: roleError } = await supabase
 					.from('users')
 					.select('role')
-					.eq('email', sessionUser.email)
-					.single();
+					.eq('id', sessionUser.id)
+					.maybeSingle();
+				if (roleError) {
+					console.error('account gate lookup failed (fail closed):', roleError.message);
+					return new Response('Temporarily unavailable. Please try again shortly.', { status: 503 });
+				}
 				userRecord = data ?? null;
+			} else if (withDeleted.error) {
+				console.error('account gate lookup failed (fail closed):', withDeleted.error.message);
+				return new Response('Temporarily unavailable. Please try again shortly.', { status: 503 });
 			} else {
 				userRecord = withDeleted.data ?? null;
 			}
