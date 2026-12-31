@@ -52,7 +52,7 @@ describe('landing L1 — bindings preserved (audit inventory)', () => {
 		assert.ok(pricing.includes('For growing studios'));
 	});
 	it('CP-3: the step-03 one-liner is verbatim (it moves in L2, unchanged)', () => {
-		assert.ok(home.includes('Lock finals in the vault — they release automatically when the client pays.'));
+		assert.ok(home.includes('Lock finals in the vault — your final files stay locked until you are paid.'));
 	});
 	it('hex ratchet for this file: census at or below the audit count (35)', () => {
 		// Re-based 2026-10-29 (baseline repair) at 57 when the Leak Check

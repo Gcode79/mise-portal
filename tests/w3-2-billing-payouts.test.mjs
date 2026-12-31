@@ -151,9 +151,9 @@ describe('RENDER: PayoutsSummary (the real component, real payloads)', () => {
 		const C = await loadComponent('../src/lib/components/PayoutsSummary.svelte', 'PayoutsSummary');
 		// The real producer (payoutScheduleLabel) ends its label with a
 		// period; the component must not add a second one.
-		const real = { ...summary, scheduleLabel: 'Payouts run daily, about 2 days after a payment clears.' };
+		const real = { ...summary, scheduleLabel: 'Payouts run daily, about 2 days after payment.' };
 		const { body } = render(C, { props: { summary: real, takeRateLabel: '2%', payoutsHref: '/payouts', dashboardHref: '/dashboard' } });
-		assert.match(body, /after a payment clears\./);
+		assert.match(body, /after payment\./);
 		assert.ok(!body.includes('clears..'), 'no double period after the schedule label');
 	});
 });

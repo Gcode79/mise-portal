@@ -1,5 +1,7 @@
 <script>
     import { inkForBrand } from '$lib/contrast.js';
+    import FormShell from '$lib/components/FormShell.svelte';
+    import StatePanel from '$lib/components/StatePanel.svelte';
     let { data, form } = $props();
     // White-label: client-facing title carries the studio name, never Mise.
     const brandSuffix = $derived(data.whiteLabel && data.studioName ? data.studioName : 'Mise Portal');
@@ -16,12 +18,24 @@
     <div class="invite-card">
         {#if !data.valid}
             <p class="eyebrow">Invite</p>
-            <h1>This link isn't valid</h1>
-            <p class="lede">
-                It may have expired, been revoked, or already reached its join limit. Ask the
-                studio for a fresh invite link.
-            </p>
-            <a href="/" class="btn btn-primary">Back to home</a>
+            <!-- Premium V2 B3: StatePanel — the invalid state now carries
+                 its recovery actions (a fresh-link request path via
+                 support), not copy alone. -->
+            <StatePanel
+                kind="expired"
+                title="This link isn't valid"
+                class="invite-state"
+                actions={[
+                    { label: 'Back to home', href: '/', primary: true },
+                    { label: 'Contact support', href: 'mailto:support@miseportal.com' }
+                ]}
+            >
+                <p>
+                    It may have expired, been revoked, or already reached its join limit. Ask the
+                    studio for a fresh invite link — or contact support and we'll help you reach
+                    the studio.
+                </p>
+            </StatePanel>
         {:else}
             <p class="eyebrow">You're invited</p>
             <h1>{data.projectName}</h1>
@@ -35,9 +49,7 @@
             {/if}
 
             {#if data.signedIn}
-                <form method="POST" action="?/accept">
-                    <button type="submit" class="btn btn-primary btn-large">Join project</button>
-                </form>
+                <FormShell action="?/accept" surface="invite-accept" submitLabel="Join project" pendingLabel="Joining…" submitClass="btn btn-primary btn-large" />
             {:else}
                 <a href={data.loginHref} class="btn btn-primary btn-large">Sign in to join</a>
                 <p class="fine-print">New here? You'll create an account as part of signing in.</p>
@@ -153,6 +165,27 @@
         background: var(--err-quiet);
         border: 1px solid var(--err-line);
         color: var(--err);
+    }
+
+    /* StatePanel renders inside the invite card on the invalid state:
+       the card is the surface, so the panel's own chrome flattens and
+       its type matches the card's scale. */
+    .invite-card :global(.invite-state) {
+        border: 0;
+        background: transparent;
+        padding: 0;
+        text-align: center;
+    }
+    .invite-card :global(.invite-state .sp-title) {
+        font-size: var(--text-2xl);
+        font-weight: 700;
+        letter-spacing: -0.02em;
+    }
+    .invite-card :global(.invite-state .sp-body) {
+        font-size: var(--text-base);
+    }
+    .invite-card :global(.invite-state .sp-actions) {
+        justify-content: center;
     }
 
     /* C1: the landing speaks the client portal's language —

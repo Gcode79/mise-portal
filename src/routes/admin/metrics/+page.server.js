@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
-import { calculateMRR, calculateGrossMargin, PLAN_MRR_CENTS } from '$lib/metrics.js';
+import { calculateMRR, calculateGrossMargin, PLAN_MRR_CENTS, revFunnel, volFunnel } from '$lib/metrics.js';
 import { collectedByUserId } from '$lib/observatoryBilling.js';
 
 /** @type {import('./$types').PageServerLoad} */
@@ -44,7 +44,24 @@ export async function load({ locals }) {
 	const infraCostsCents = 2500; // $25/mo estimate
 	const grossMargin = calculateGrossMargin(mrrCents, stripeFeesCents, infraCostsCents);
 
+	// Commercial-journey funnels (Premium V2 B4): two SEPARATE families
+	// (INSTRUMENTATION.md invariant) — rev_ from users + the webhook
+	// ledger, vol_ from invoices + released files. Fetched and returned
+	// separately; the page renders separate panels with separate
+	// totals, and nothing anywhere sums across the families.
+	const FUNNEL_DAYS = 30;
+	const windowStart = new Date(Date.now() - FUNNEL_DAYS * 86400000).toISOString();
+	const [{ data: ledgerEvents }, { data: funnelInvoices }, { data: releasedFiles }] = await Promise.all([
+		admin.from('processed_stripe_events').select('type, created_at').gte('created_at', windowStart),
+		admin.from('invoices').select('sent_at, paid_at, amount_cents, take_rate_bps').or(`sent_at.gte.${windowStart},paid_at.gte.${windowStart}`),
+		admin.from('project_files').select('released_at').not('released_at', 'is', null).is('deleted_at', null).gte('released_at', windowStart)
+	]);
+	const revFunnelData = revFunnel(users || [], ledgerEvents || [], { days: FUNNEL_DAYS });
+	const volFunnelData = volFunnel(funnelInvoices || [], releasedFiles || [], { days: FUNNEL_DAYS });
+
 	return {
+		revFunnel: revFunnelData,
+		volFunnel: volFunnelData,
 		mrrCents,
 		arrCents,
 		activeCustomers: activeUsers.length,

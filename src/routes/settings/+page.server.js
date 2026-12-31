@@ -8,6 +8,7 @@ import { shapeBillingInvoices, shapePaymentMethod, defaultPaymentMethodRef } fro
 import { platformStripe } from '$lib/connect.js';
 import { balanceByCurrency, summarizePayouts, payoutScheduleLabel } from '$lib/payouts.js';
 import { formatCents as formatMoneyCents } from '$lib/planChange.js';
+import { createSubscribeCheckoutSession } from '$lib/subscribeSession.js';
 import { supportSessionDurationLabel, isSessionLive } from '$lib/supportAccess.js';
 import { validatePlanChange, assertSubscriptionChangeable, pendingScheduleId, subscriptionPeriodEnd, formatBillingDate, buildImmediateUpdateParams, buildDowngradeScheduleParams, downgradeMetadata, planChangeMessage, PRORATION_EXPLAINER } from '$lib/planChange.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
@@ -24,11 +25,16 @@ import { getQboConnection } from '$lib/quickbooks.js';
 // Public storage bucket for studio profile photos (see migration 017).
 const AVATAR_BUCKET = 'avatars';
 
+// Expired-session threading (Premium V2 B3): every bounce to /login
+// from this route carries the destination, so re-authentication lands
+// the user back on Settings (login's safeNext validates the path).
+const LOGIN_NEXT = '/login?next=%2Fsettings';
+
 /** @type {import('./$types').PageServerLoad} */
-export const load = async ({ locals, platform }) => {
+export const load = async ({ locals, platform, url }) => {
 	const { env } = serverEnv();
 	const user = locals.user;
-	if (!user) throw redirect(303, '/login');
+	if (!user) throw redirect(303, LOGIN_NEXT);
 
 	// The studio's local timezone for Billing-panel dates (W3-2 walk
 	// Finding 2, 2026-10-31): Cloudflare carries the visitor's IANA
@@ -453,6 +459,12 @@ export const load = async ({ locals, platform }) => {
 	return {
 		user,
 		role,
+		// Stripe Checkout return (Premium V2 B3 — fixes the dead banners):
+		// the subscribe action returns to /settings?success=true or
+		// ?canceled=true. The flag only tells the page WHICH return
+		// happened; the success banner's wording derives from the live
+		// subscription state (PendingConfirm polls it), never the flag.
+		checkoutReturn: url.searchParams.get('success') === 'true' ? 'success' : url.searchParams.get('canceled') === 'true' ? 'canceled' : null,
 		plans: PLANS,
 		planOrder: PLAN_ORDER,
 		drive,
@@ -610,7 +622,7 @@ async function getPlanChangeContext(locals, requestedPlan) {
 /** @type {import('./$types').Actions} */
 export const actions = {
 	updateSupportAccess: async ({ request, locals }) => {
-		if (!locals.user) throw redirect(303, '/login');
+		if (!locals.user) throw redirect(303, LOGIN_NEXT);
 		const role = await getUserRole(locals.supabase, locals.user);
 		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
 		const formData = await request.formData();
@@ -628,7 +640,7 @@ export const actions = {
 	},
 
 	updateBranding: async ({ request, locals }) => {
-		if (!locals.user) throw redirect(303, '/login');
+		if (!locals.user) throw redirect(303, LOGIN_NEXT);
 		const role = await getUserRole(locals.supabase, locals.user);
 		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
 		const formData = await request.formData();
@@ -718,7 +730,7 @@ export const actions = {
 	},
 
 	updateWhiteLabel: async ({ request, locals }) => {
-		if (!locals.user) throw redirect(303, '/login');
+		if (!locals.user) throw redirect(303, LOGIN_NEXT);
 		const role = await getUserRole(locals.supabase, locals.user);
 		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
 		const admin = getAdminClient();
@@ -750,7 +762,7 @@ export const actions = {
 	// avatars/<uid>/avatar with upsert so re-uploads replace the old photo.
 	// SVG/HTML are rejected outright — they can carry scripts.
 	uploadAvatar: async ({ request, locals }) => {
-		if (!locals.user) throw redirect(303, '/login');
+		if (!locals.user) throw redirect(303, LOGIN_NEXT);
 		const role = await getUserRole(locals.supabase, locals.user);
 		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
 		const formData = await request.formData();
@@ -789,7 +801,7 @@ export const actions = {
 	},
 
 	removeAvatar: async ({ locals }) => {
-		if (!locals.user) throw redirect(303, '/login');
+		if (!locals.user) throw redirect(303, LOGIN_NEXT);
 		const role = await getUserRole(locals.supabase, locals.user);
 		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
 		const admin = getAdminClient();
@@ -814,7 +826,7 @@ export const actions = {
 	},
 
 	updatePreferences: async ({ request, locals }) => {
-		if (!locals.user) throw redirect(303, '/login');
+		if (!locals.user) throw redirect(303, LOGIN_NEXT);
 		const role = await getUserRole(locals.supabase, locals.user);
 		requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY]);
 		const formData = await request.formData();
@@ -833,7 +845,7 @@ export const actions = {
 	},
 
 	subscribe: async ({ request, locals, url }) => {
-		if (!locals.user) throw redirect(303, '/login');
+		if (!locals.user) throw redirect(303, LOGIN_NEXT);
 		const { env } = serverEnv();
 		const user = locals.user;
 		const role = await getUserRole(locals.supabase, user);
@@ -841,12 +853,12 @@ export const actions = {
 
 		const formData = await request.formData();
 		const planKey = (formData.get('plan') || '').toString();
-		if (!PLANS[/** @type {keyof typeof PLANS} */ (planKey)]) return fail(400, { error: 'Choose a valid plan.' });
+		if (!PLANS[/** @type {keyof typeof PLANS} */ (planKey)]) return fail(400, { subscribe: true, error: 'Choose a valid plan.' });
 
 		const priceId = env[PLAN_PRICE_ENV[/** @type {keyof typeof PLAN_PRICE_ENV} */ (planKey)]];
 		if (!priceId) {
 			console.error(`Missing ${PLAN_PRICE_ENV[/** @type {keyof typeof PLAN_PRICE_ENV} */ (planKey)]} env var`);
-			return fail(500, { error: 'Billing is not configured for this plan yet.' });
+			return fail(500, { subscribe: true, error: 'Billing is not configured for this plan yet.' });
 		}
 
 		// Constructed inside the action (not at module scope) so a missing
@@ -854,7 +866,7 @@ export const actions = {
 		// crashing the whole route at import time.
 		if (!env.STRIPE_SECRET_KEY) {
 			console.error('Subscribe: missing STRIPE_SECRET_KEY env var');
-			return fail(500, { error: 'Billing is not configured yet.' });
+			return fail(500, { subscribe: true, error: 'Billing is not configured yet.' });
 		}
 		const stripe = getStripe();
 
@@ -871,38 +883,39 @@ export const actions = {
 			// bind a customer here; first bindings are made only through the
 			// documented admin verification process.
 			if (!customerId) {
-				return fail(400, { error: 'Billing is not linked to your account yet. Contact support so we can verify and link your purchase.' });
+				return fail(400, { subscribe: true, error: 'Billing is not linked to your account yet. Contact support so we can verify and link your purchase.' });
 			}
 
-			const session = await stripe.checkout.sessions.create({
-				customer: customerId,
-				mode: 'subscription',
-				ui_mode: 'hosted_page',
-				billing_address_collection: 'auto',
-				phone_number_collection: { enabled: false },
-				automatic_tax: { enabled: false },
-				allow_promotion_codes: true,
-				payment_method_collection: 'always',
-				submit_type: 'auto',
-				integration_identifier: 'hosted_web_0001',
-				origin_context: 'web',
-				line_items: [{ price: priceId, quantity: 1 }],
-				success_url: `${url.origin}/settings?success=true`,
-				cancel_url: `${url.origin}/settings?canceled=true`,
-				metadata: { plan: planKey, email: /** @type {string} */ (user.email) },
-				subscription_data: { metadata: { plan: planKey, email: /** @type {string} */ (user.email) } }
+			// Idempotency (Premium V2 B3): session creation lives in
+			// $lib/subscribeSession.js with the deterministic house key
+			// (subscribe-<userId>-<priceId>) — a repeat submit inside
+			// Stripe's window replays THIS session instead of minting
+			// an orphan.
+			const session = await createSubscribeCheckoutSession(stripe, {
+				customerId,
+				userId: user.id,
+				email: /** @type {string} */ (user.email),
+				planKey,
+				priceId,
+				origin: url.origin
 			});
 
 			throw redirect(303, /** @type {string} */ (session.url));
 		} catch (err) {
 			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
+			// Same posture as invoices.js: a concurrent request is using
+			// this idempotency key right now — never mint another session
+			// blindly; the in-flight one will redirect when it lands.
+			if ((/** @type {any} */ (err))?.code === 'idempotency_key_in_use') {
+				return fail(409, { subscribe: true, error: 'Your checkout is already being prepared — give it a moment, then continue.' });
+			}
 			console.error('Subscribe error:', err);
-			return fail(500, { error: 'Failed to create checkout session.' });
+			return fail(500, { subscribe: true, error: 'Failed to create checkout session.' });
 		}
 	},
 
 	customerPortal: async ({ locals, url }) => {
-		if (!locals.user) throw redirect(303, '/login');
+		if (!locals.user) throw redirect(303, LOGIN_NEXT);
 		const { env } = serverEnv();
 		const user = locals.user;
 		const role = await getUserRole(locals.supabase, user);
@@ -963,7 +976,7 @@ export const actions = {
 	// and fetches the live Stripe subscription. Returns { ok: true, ...ctx }
 	// or { ok: false, response } where response is a fail() payload.
 	previewPlanChange: async ({ request, locals }) => {
-		if (!locals.user) throw redirect(303, '/login');
+		if (!locals.user) throw redirect(303, LOGIN_NEXT);
 		const formData = await request.formData();
 		const requestedPlan = (formData.get('plan') || '').toString();
 		const ctx = await getPlanChangeContext(locals, requestedPlan);
@@ -1024,7 +1037,7 @@ export const actions = {
 	// via a subscription schedule; users.plan flips only when the new
 	// phase starts, through the customer.subscription.updated webhook.
 	changePlan: async ({ request, locals }) => {
-		if (!locals.user) throw redirect(303, '/login');
+		if (!locals.user) throw redirect(303, LOGIN_NEXT);
 		const formData = await request.formData();
 		const requestedPlan = (formData.get('plan') || '').toString();
 		const ctx = await getPlanChangeContext(locals, requestedPlan);
@@ -1146,9 +1159,9 @@ export const actions = {
 	// while a billable subscription is live — deletion must never
 	// silently keep charging someone who can no longer log in to cancel.
 	deleteAccount: async ({ request, locals }) => {
-		if (!locals.user) throw redirect(303, '/login');
+		if (!locals.user) throw redirect(303, LOGIN_NEXT);
 		const user = locals.user;
-		if (!user) throw redirect(303, '/login');
+		if (!user) throw redirect(303, LOGIN_NEXT);
 		const formData = await request.formData();
 		const confirmEmail = (formData.get('confirm_email') || '').toString().trim().toLowerCase();
 		if (!confirmEmail || confirmEmail !== (user.email || '').toLowerCase()) {

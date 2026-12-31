@@ -1,6 +1,8 @@
 <script>
 	import { untrack } from 'svelte';
 	import PublicHeader from '$lib/components/PublicHeader.svelte';
+	import FormShell from '$lib/components/FormShell.svelte';
+	import { track } from '$lib/track.js';
 	import { slideover } from '$lib/slideover.svelte.js';
 
 	/** @type {{ data: any, form: any }} */
@@ -27,17 +29,30 @@
 			<p class="signup-subtitle">Pick a plan, enter your work email, and check out securely with Stripe.</p>
 		{/if}
 
-		<form method="POST" action="?/signup" class="signup-form">
+		<FormShell
+			action="?/signup"
+			class="signup-form"
+			surface="signup"
+			onintent={(kind) => track('prd_trial_intent', { plan, card_required: kind === 'primary' })}
+			disabled={!agreed}
+			submitLabel="Continue to secure checkout"
+			pendingLabel="Opening checkout…"
+			submitClass="cta-btn"
+			secondaryAction={noCardTrial ? '?/startTrial' : undefined}
+			secondaryLabel={noCardTrial ? 'Start the 7-day Studio trial — no card' : undefined}
+			secondaryClass="cta-btn trial-btn"
+		>
 			<div class="plan-grid">
 				{#each planOrder as key}
 					{@const p = plans[/** @type {keyof typeof plans} */ (key)]}
 					{@const comingSoon = key === 'whitelabel' && !whitelabelLive}
 					<label class="plan-card" class:selected={plan === key} class:disabled={comingSoon} class:hot={key === 'studio'}>
 						{#if key === 'studio'}<span class="plan-tag">MOST POPULAR</span>{/if}
-						<input type="radio" name="plan" value={key} checked={plan === key} onchange={() => (plan = key)} disabled={comingSoon} />
+						<input type="radio" name="plan" value={key} checked={plan === key} onchange={() => { plan = key; track('prd_plan_selected', { plan: key }); }} disabled={comingSoon} />
 						<span class="plan-name">{p.name}</span>
 						<span class="plan-price tnum">${p.price}<span class="per">/mo</span></span>
 						<span class="plan-tagline">{comingSoon ? 'Coming soon' : p.tagline}</span>
+						<span class="plan-fee">{key === 'whitelabel' ? '2%' : '3%'} transaction fee — only when a client pays you</span>
 					</label>
 				{/each}
 			</div>
@@ -52,7 +67,7 @@
 			/>
 
 			{#if form?.error}
-				<p class="error-text">{form.error}</p>
+				<p class="error-text" role="alert">{form.error}</p>
 			{/if}
 
 			{#if partnersOn}
@@ -71,12 +86,8 @@
 				<input type="checkbox" name="terms_agreed" bind:checked={agreed} required />
 				<span>I agree to the <a href="/terms" use:slideover={{ title: 'Terms of Service' }}>Terms of Service</a> and <a href="/privacy" use:slideover={{ title: 'Privacy Policy' }}>Privacy Policy</a>.</span>
 			</label>
-
-			<button type="submit" class="cta-btn" disabled={!agreed}>Continue to secure checkout</button>
-			{#if noCardTrial}
-				<button type="submit" formaction="?/startTrial" class="cta-btn trial-btn" disabled={!agreed}>Start the 7-day Studio trial — no card</button>
-			{/if}
-		</form>
+			<p class="fee-line">Transaction fees apply only when a client pays: 3% for Solo and Studio, 2% for White-Label.</p>
+		</FormShell>
 
 		<ul class="assurances">
 			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>7-day free trial</li>
@@ -91,6 +102,8 @@
 			<li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>Cancel anytime</li>
 		</ul>
 
+		<p class="next-steps">What happens next: secure checkout, then straight into your portal — no separate account step. You'll create your first project in about a minute.</p>
+
 		<p class="fine-print">
 			Already have an account?
 			<a href="/login">Sign in</a>
@@ -104,6 +117,9 @@
 	.signup-title { font-size: var(--text-2xl); font-weight: 700; letter-spacing: -0.03em; margin: 0 0 0.5rem; color: var(--ink); text-align: center; }
 	.signup-subtitle { color: var(--ink-3); margin: 0 0 1.5rem; font-size: var(--text-base); line-height: 1.5; text-align: center; }
 	.signup-form { display: flex; flex-direction: column; gap: 1rem; }
+	.plan-fee { font-size: var(--text-xs); color: var(--ink-3); line-height: 1.4; }
+	.fee-line { text-align: center; font-size: var(--text-sm); color: var(--ink-3); margin: 0; }
+	.next-steps { text-align: center; font-size: var(--text-sm); color: var(--ink-3); line-height: 1.5; margin: 1rem 0 0; }
 	.plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
 	.plan-card { position: relative; display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius-card); cursor: pointer; transition: border-color var(--dur-press) var(--ease-out), background var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out); }
 	.plan-card:hover { border-color: var(--border-2); }
@@ -132,14 +148,16 @@
 	.error-text { color: var(--err); font-size: var(--text-sm); margin: 0; text-align: center; }
 	.clickwrap { display: flex; align-items: flex-start; gap: 0.625rem; cursor: pointer; font-size: var(--text-md); color: var(--ink-3); line-height: 1.5; }
 	.clickwrap input[type="checkbox"] { margin-top: 0.2rem; accent-color: var(--accent); width: 1rem; height: 1rem; flex: none; cursor: pointer; }
-	.clickwrap a { color: var(--accent); text-decoration: none; }
+	/* Premium V2 B1: in-text links take --accent-text and an underline
+	   (axe link-in-text-block + color-contrast on the light theme). */
+	.clickwrap a { color: var(--accent-text); text-decoration: underline; }
 	.cta-btn:disabled { background: var(--surface-2); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--border-2); cursor: not-allowed; transform: none; }
-	.trial-btn { background: transparent; color: var(--accent); border: 1px solid var(--accent-line); }
+	.trial-btn { background: transparent; color: var(--accent-text); border: 1px solid var(--accent-line); }
 	.assurances { list-style: none; display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 1.25rem 0 0; padding: 0; }
 	.assurances li { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--ink-3); font-size: var(--text-sm); font-weight: 500; }
 	.assurances svg { color: var(--ok); flex: none; }
 	.fine-print { color: var(--ink-4); font-size: var(--text-sm); text-align: center; margin: 1.25rem 0 0; }
-	.fine-print a { color: var(--accent); text-decoration: none; }
+	.fine-print a { color: var(--accent-text); text-decoration: underline; }
 	.fine-print a:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-control); }
 	@media (max-width: 520px) { .plan-grid { grid-template-columns: 1fr; } }
 </style>

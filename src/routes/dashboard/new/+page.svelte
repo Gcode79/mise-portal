@@ -1,6 +1,7 @@
 <script>
     import { enhance } from '$app/forms';
     import { untrack } from 'svelte';
+    import { track } from '$lib/track.js';
 
     let { data, form } = $props();
     let isSubmitting = $state(false);
@@ -26,7 +27,13 @@
 
         <form method="POST" action="?/create" class="project-form" use:enhance={() => {
             isSubmitting = true;
-            return async ({ update }) => {
+            return async ({ result, update }) => {
+                // prd_project_created (INSTRUMENTATION.md §2.3): the
+                // create action answers success with a redirect to the
+                // new project — that redirect IS the success signal.
+                if (result.type === 'redirect') {
+                    track('prd_project_created', { studio_id: data.user?.id });
+                }
                 await update();
                 isSubmitting = false;
             };

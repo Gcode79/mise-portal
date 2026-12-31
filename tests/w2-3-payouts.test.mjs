@@ -49,7 +49,7 @@ describe('balance + payout shaping', () => {
 	it('schedule label derives from the account settings', () => {
 		assert.equal(
 			payoutScheduleLabel({ settings: { payouts: { schedule: { interval: 'daily', delay_days: 2 } } } }),
-			'Payouts run daily, about 2 days after a payment clears.'
+			'Payouts run daily, about 2 days after payment.'
 		);
 		assert.equal(
 			payoutScheduleLabel({ settings: { payouts: { schedule: { interval: 'manual' } } } }),

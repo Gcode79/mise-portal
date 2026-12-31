@@ -4,6 +4,9 @@
     import { formatBillingDate } from '$lib/planChange.js';
     import { PLAN_VAULT_BYTES, formatVaultCap } from '$lib/vaultCaps.js';
     import CustomDomainPanel from '$lib/components/CustomDomainPanel.svelte';
+    import FormShell from '$lib/components/FormShell.svelte';
+    import PendingConfirm from '$lib/components/PendingConfirm.svelte';
+    import { track } from '$lib/track.js';
     import BillingDocs from '$lib/components/BillingDocs.svelte';
     import PayoutsSummary from '$lib/components/PayoutsSummary.svelte';
     import { DEFAULT_BRAND_COLOR } from '$lib/brandDefaults.js';
@@ -207,8 +210,10 @@
     // svelte-ignore state_referenced_locally -- intentional snapshot (see above).
     let previewLogo = $state(data.branding?.logoUrl ?? '');
 
-    const successMsg = $derived(/** @type {any} */ (data).success === 'true');
-    const canceledMsg = $derived(/** @type {any} */ (data).canceled === 'true');
+    // Checkout return (Premium V2 B3): data.checkoutReturn comes from
+    // the load reading ?success / ?canceled. The flag only selects the
+    // banner; the success wording renders solely on PendingConfirm's
+    // server-confirmed poll of the live subscription state.
 
     // Derived from data (not snapshots): after an action + invalidateAll(),
     // the membership card, usage bars, and billing date must reflect the
@@ -309,13 +314,20 @@
             <h1>Settings</h1>
             <p class="lede">Your membership, brand, and how your studio gets paid.</p>
 
-            {#if successMsg}
-                <div class="banner banner-success">
-                    Subscription active — your workspace is fully operational.
-                </div>
-            {/if}
-            {#if canceledMsg}
-                <div class="banner banner-error">Checkout was canceled. No charges were made.</div>
+            {#if data.checkoutReturn === 'success'}
+                <PendingConfirm
+                    pollUrl="/api/billing/subscription-status"
+                    pendingText="Confirming your subscription…"
+                    confirmedText="Subscription active — your workspace is fully operational."
+                />
+            {:else if data.checkoutReturn === 'canceled'}
+                <PendingConfirm
+                    cancelled
+                    pollUrl="/api/billing/subscription-status"
+                    pendingText=""
+                    confirmedText=""
+                    cancelledText="Checkout was canceled. No charges were made."
+                />
             {/if}
 
             <!-- Section nav — the house scheme (Oct 31 consistency ruling):
@@ -413,7 +425,17 @@
                             <button type="submit" class="btn btn-primary">Manage billing</button>
                         </form>
                     {:else}
-                        <form method="POST" action="?/subscribe" class="subscribe-form">
+                        <FormShell
+                            action="?/subscribe"
+                            class="subscribe-form"
+                            surface="settings-subscribe"
+                            submitLabel="Start subscription"
+                            pendingLabel="Opening checkout…"
+                            submitClass="btn btn-primary btn-subscribe-cta"
+                        >
+                            {#if form?.error && form?.subscribe}
+                                <div class="banner banner-error" role="alert">{form.error}</div>
+                            {/if}
                             <input type="hidden" name="action" value="subscribe" />
                             <label class="field-label" for="plan">Plan</label>
                             <select id="plan" name="plan" class="plan-select">
@@ -424,10 +446,7 @@
                                     </option>
                                 {/each}
                             </select>
-                            <button type="submit" class="btn btn-primary btn-subscribe-cta">
-                                Start subscription
-                            </button>
-                        </form>
+                        </FormShell>
                     {/if}
                 </div>
                 {#if form?.error && form?.planChange}
@@ -694,7 +713,11 @@
                     class="brand-form"
                     use:enhance={() => {
                         isBranding = true;
-                        return async ({ update }) => {
+                        return async ({ result, update }) => {
+                            // prd_branding_saved (INSTRUMENTATION.md §2.3).
+                            if (result.type === 'success') {
+                                track('prd_branding_saved', { studio_id: data.user?.id });
+                            }
                             await update();
                             nameDraft = undefined;
                             isBranding = false;
@@ -1283,10 +1306,10 @@
         gap: 0.75rem;
     }
 
+    /* FormShell carries the layout now (its fieldset is the column);
+       this class sets the shell's gap + the form's floor width. */
     .subscribe-form {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
+        --fs-gap: 0.5rem;
         min-width: 240px;
     }
 

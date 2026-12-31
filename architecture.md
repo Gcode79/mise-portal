@@ -43,6 +43,20 @@
 - **Payments:** Stripe Checkout + Stripe Connect
 - **PDF:** pdf-lib (edge-safe, pure JS — no Puppeteer/headless Chrome)
 
+## Interaction States
+
+Forms, empty/failure panels, and money-return confirmations follow one
+contract, implemented by the shared components `FormShell`,
+`StatePanel`, and `PendingConfirm` in `src/lib/components/`: pending
+states disable resubmission, failed submits preserve every entered
+value, and a success state for money renders only on a
+server-confirmed state flip — a return URL parameter starts the
+confirmation poll, it never asserts the outcome. Stripe-mutating
+actions carry deterministic idempotency keys
+(`<action>-<entityId>-<intentFingerprint>`). The full contract —
+state list, component rules, duplicate-prevention, expired-session
+`?next=` threading — lives in `docs/interaction-states.md`.
+
 ## E-Signature Flow
 
 1. Studio creates draft contract → `contracts` table (status: `draft`)

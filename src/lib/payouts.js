@@ -93,6 +93,6 @@ export function payoutScheduleLabel(account) {
 						? 'Payouts are manual on this account'
 						: `Payouts run ${schedule.interval}`;
 	return delay !== null && schedule.interval !== 'manual'
-		? `${base}, about ${delay} day${delay === 1 ? '' : 's'} after a payment clears.`
+		? `${base}, about ${delay} day${delay === 1 ? '' : 's'} after payment.`
 		: `${base}.`;
 }

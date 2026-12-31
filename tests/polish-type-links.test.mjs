@@ -35,7 +35,11 @@ describe('VH-2 — homepage eyebrows clear WCAG AA on white', () => {
 		assert.match(home, /\.eyebrow \{[^}]*color: var\(--champ\);/);
 	});
 	it('the shared Champagne tokens replaced cyan/indigo (buttons/gradients keep them)', () => {
-		assert.match(home, /--champ: #9A7B3F;/);
+		// Premium V2 B1 (2026-12-18): #9A7B3F measured 3.3–3.5:1 as
+		// eyebrow/kicker text on ivory — it never actually met this
+		// block's AA purpose. Deepened to #6E5522 (≈6.2:1); the pin now
+		// records the value that satisfies the AA claim above it.
+		assert.match(home, /--champ: #6E5522;/);
 	});
 });
 

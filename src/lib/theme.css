@@ -67,6 +67,14 @@ input, button, select, textarea { font: inherit; }
     --ink-4: rgba(245, 240, 230, 0.5);
     --color-scheme: dark;
     --accent: #C8A66A; /* Champagne — settled brand accent (audit M-2, 2026-10-27) */
+    /* Premium V2 B1 (2026-12-18): --accent as TEXT. On dark surfaces
+       Champagne itself clears 4.5:1, so the text token is the accent. In
+       the light theme the accent stays #C8A66A for fills/borders (buttons
+       carry coal text) but fails as text on ivory (1.9:1) — there the
+       text token is the deepened champagne defined in the light block.
+       Text that names an action in words uses --accent-text; fills,
+       borders, and gradient stops keep --accent. */
+    --accent-text: #C8A66A;
     --gold: #C8A66A; /* Champagne (logo mark, endcard) — constant across themes */
     --stone: #B8ADA0; /* Warm Stone — settled brand support tone */
     --cream: #F5F0E6; /* Ivory — hero overlay light (approved hero mock, 2026-10-15) */
@@ -153,12 +161,22 @@ input, button, select, textarea { font: inherit; }
     --border-2: rgba(17, 17, 17, 0.16);
     --ink: #111111; /* Midnight as ink on Ivory */
     --ink-2: rgba(17, 17, 17, 0.72);
-    --ink-3: rgba(17, 17, 17, 0.55);
+    /* Premium V2 B1 (2026-12-18): .55 measured 3.96:1 on the card
+       surface (axe color-contrast, /signup + /login) — below the 4.5:1
+       AA floor. Raised to .66 (≈5.6:1 on the card surface, ≈5.3:1 on
+       --bg-raise); hierarchy preserved (ink-2 .72 > ink-3 .66). */
+    --ink-3: rgba(17, 17, 17, 0.66);
     /* Q3-1 parity: raised .38 → .55 (the light --ink-3 alpha) so the
-       faintest text token stays readable on the light ladder too. */
-    --ink-4: rgba(17, 17, 17, 0.55);
+       faintest text token stays readable on the light ladder too.
+       Premium V2 B1 (2026-12-18): raised again .55 → .62 (≈4.9:1 on
+       --bg, ≈4.7:1 on --bg-raise) under the same floor. */
+    --ink-4: rgba(17, 17, 17, 0.62);
     --color-scheme: light;
     --accent: #C8A66A; /* Champagne — settled brand accent */
+    /* Premium V2 B1: accent as TEXT on ivory — deepened champagne,
+       ≈6.2:1 on --bg, ≈5.2:1 on --bg-raise (see the dark block's
+       --accent-text note). */
+    --accent-text: #6E5522;
     --gold: #C8A66A;
     --stone: #B8ADA0;
     --cream: #F5F0E6;
@@ -198,27 +216,35 @@ input, button, select, textarea { font: inherit; }
     --fx-s2: #eae1ce;
     --fx-s3: #e0d4ba;
     --fx-line: rgba(17, 17, 17, 0.1);
-    --fx-amber: #b45309;
-    --fx-amber-line: rgba(180, 83, 9, 0.45);
+    /* Premium V2 B1: #b45309 measured ≈3.9:1 as badge text on the light
+       fx panels — deepened to amber-800 (same hue, AA-clearing value). */
+    --fx-amber: #92400e;
+    --fx-amber-line: rgba(146, 64, 14, 0.45);
     --fx-mut: #65604f;
     --fx-thumb-a: #c9bba3;
     --fx-thumb-b: #e7ddc8;
     --fx-thumb-ink: #4a4238;
     --accent-quiet: rgba(200, 166, 106, 0.08);
     --accent-line: rgba(200, 166, 106, 0.3);
-    --ok: #16a34a;
-    --ok-quiet: rgba(22, 163, 74, 0.08);
-    --ok-line: rgba(22, 163, 74, 0.3);
-    --warn: #b45309;
-    --warn-quiet: rgba(180, 83, 9, 0.08);
-    --warn-line: rgba(180, 83, 9, 0.32);
-    --err: #dc2626;
-    --err-quiet: rgba(220, 38, 38, 0.08);
-    --err-line: rgba(220, 38, 38, 0.32);
+    /* Premium V2 B1 (2026-12-18): the light semantic text values were
+       all under the 4.5:1 floor on ivory surfaces — --ok #16a34a
+       measured 2.5–2.8:1 (axe, /), --warn #b45309 ≈4.4:1, --err
+       #dc2626 ≈4.3:1. Each is deepened one step in its own hue family
+       (green-800 / amber-800 / red-700); the dark values already clear
+       the floor and are unchanged. */
+    --ok: #166534;
+    --ok-quiet: rgba(22, 101, 52, 0.08);
+    --ok-line: rgba(22, 101, 52, 0.3);
+    --warn: #92400e;
+    --warn-quiet: rgba(146, 64, 14, 0.08);
+    --warn-line: rgba(146, 64, 14, 0.32);
+    --err: #b91c1c;
+    --err-quiet: rgba(185, 28, 28, 0.08);
+    --err-line: rgba(185, 28, 28, 0.32);
     /* Q3-3: --success-* hooks (see dark block) — the --ok family, light values. */
-    --success-bg: rgba(22, 163, 74, 0.08);
-    --success-border: rgba(22, 163, 74, 0.3);
-    --success-ink: #16a34a;
+    --success-bg: rgba(22, 101, 52, 0.08);
+    --success-border: rgba(22, 101, 52, 0.3);
+    --success-ink: #166534;
 }
 
 /* Premium utilities — global, available to every route.

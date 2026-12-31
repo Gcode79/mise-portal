@@ -15,7 +15,8 @@ const MAX_EMAIL = 254;
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ locals }) => {
     const user = locals.user;
-    if (!user) throw redirect(303, '/login');
+    // Expired-session threading (Premium V2 B3): see dashboard load.
+    if (!user) throw redirect(303, '/login?next=%2Fdashboard%2Fnew');
 
     // Fail closed before rendering the form. The action repeats this check,
     // since a load guard alone does not protect the write.

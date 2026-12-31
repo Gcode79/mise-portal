@@ -27,7 +27,7 @@ describe('landing L2 — consolidation', () => {
 	it('stepper carries the three brief labels in order', () => {
 		const a = stage.indexOf('1. Approve Contract');
 		const b = stage.indexOf('2. Pay Invoice');
-		const c = stage.indexOf('3. Auto-Unlock Vault');
+		const c = stage.indexOf('3. Locked Until Paid');
 		assert.ok(a > 0 && b > a && c > b, 'labels ordered');
 	});
 	it('the Studio | Client pill flips one surface in place', () => {
@@ -35,10 +35,10 @@ describe('landing L2 — consolidation', () => {
 		assert.match(home, /let stageView = \$state\('studio'\)/);
 	});
 	it('CP-3 one-liner is verbatim in tab 3 (the stage lede)', () => {
-		assert.ok(stage.includes('Lock finals in the vault — they release automatically when the client pays.'));
+		assert.ok(stage.includes('Lock finals in the vault — your final files stay locked until you are paid.'));
 	});
 	it('vault copy preserved: milestone line, vault note, closing line', () => {
-		assert.ok(stage.includes('Split large projects into milestones — each payment unlocks the next batch.'));
+		assert.ok(stage.includes('Split large projects into milestones — final files for each milestone release only when that invoice is paid.'));
 		assert.ok(stage.includes('Vault locking is live now.'));
 		assert.ok(stage.includes('You set the terms. The vault enforces them.'));
 	});

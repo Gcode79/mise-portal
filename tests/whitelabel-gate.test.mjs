@@ -57,7 +57,8 @@ test('landing: the whitelabel CTA and price claims render only when the flag is 
 	assert.ok(cta > -1, 'the Choose White-Label CTA exists');
 	const gateIf = page.lastIndexOf('{#if data.whitelabelLive}', cta);
 	assert.ok(gateIf > -1 && gateIf < cta, 'the CTA sits inside the whitelabelLive branch');
-	assert.match(page, /Custom domain — on the roadmap/, 'flag-off branch carries the roadmap wording, not the live claim');
+	assert.match(page, /Coming soon — custom domain/, 'roadmap item sits in a labeled coming-soon line, not the purchasable feature list (F-02/P-3)');
+	assert.doesNotMatch(page, /<li>Custom domain/, 'no custom-domain line inside any purchasable feature list');
 });
 
 test('landing: the custom-domain line is roadmap-only in BOTH flag states (landmine pin, 2026-10-27)', () => {
@@ -66,8 +67,11 @@ test('landing: the custom-domain line is roadmap-only in BOTH flag states (landm
 	// the string is gone from the page source entirely, so no render state
 	// (flag on or off) can produce it. Custom domains are not in this launch.
 	assert.doesNotMatch(page, /Custom domain for your client portal/, 'the live custom-domain claim exists nowhere in the landing source');
-	// The roadmap line renders unconditionally (outside the flag branch).
-	assert.match(page, /<li>Custom domain — on the roadmap<\/li>/, 'the roadmap line is the only domain line');
+	// F-02/P-3 (2026-12-31): the roadmap item renders as a labeled
+	// coming-soon line beneath the plan cards, never inside the
+	// purchasable White-Label feature list.
+	assert.match(page, /Coming soon — custom domain/, 'the coming-soon line is the only domain line');
+	assert.doesNotMatch(page, /<li>Custom domain/, 'no custom-domain feature-list item in either flag state');
 	// Flag-on MUST contain the purchase CTA: the /signup?plan=whitelabel
 	// anchor sits inside the whitelabelLive branch.
 	const href = page.indexOf('href="/signup?plan=whitelabel"');
