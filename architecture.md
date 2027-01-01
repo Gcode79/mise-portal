@@ -34,6 +34,9 @@
 | `/api/founding-interest` | Public (honeypot + ceilings) | Landing lead capture; global hourly ceiling + owner-notify throttle |
 | `/api/partners/*` | Flag-gated (`mise_partners`); click/signup anonymous with hourly ceilings | Affiliate enrollment + click beacons (stats only, never payout) |
 | `/api/zapier/*`, `/api/drive/*`, `/api/gmail/*`, `/api/quickbooks/*`, `/api/whitelabel/*` | Per-integration bearer/session + feature flags | Third-party integrations; Zapier actions require bearer token + matching scope |
+| `/api/connect/*` | Session (agency/admin role; own-row Connect state only) | Stripe Connect onboarding, account-link refresh, and return handling |
+| `/api/invoices/[id]/checkout` | Project-scoped session (`canAccessProject`) | Stripe Checkout session creation for an invoice (idempotency-keyed, existing-session reuse) |
+| `/api/tax-export` | Session (agency/admin; agency-scoped rows) | CSV tax export; `Cache-Control: no-store` |
 
 ## Security Principles
 
@@ -49,7 +52,7 @@
 
 6. **IP capture:** Client IP read from `CF-Connecting-IP` header (Cloudflare, edge-set) first, then the platform request address. Client-supplied `x-forwarded-for` is **never** trusted (`src/lib/clientIp.js`).
 
-7. **Security headers:** `X-Frame-Options: SAMEORIGIN`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, and HSTS (HTTPS only) are set centrally in `src/hooks.server.js`; CSP is **report-only** (`Content-Security-Policy-Report-Only`) with violations collected at `/api/csp-report` — flipping to an enforcing policy still requires a live-traffic tuning pass.
+7. **Security headers:** `X-Frame-Options: SAMEORIGIN`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: private, no-cache, must-revalidate` (set-if-absent — endpoints with stricter values like the vault byte routes' `no-store` keep theirs), and HSTS (HTTPS only) are set centrally in `src/hooks.server.js`; CSP is **report-only** (`Content-Security-Policy-Report-Only`) with violations collected at `/api/csp-report` — flipping to an enforcing policy still requires a live-traffic tuning pass.
 
 ## Stack
 
