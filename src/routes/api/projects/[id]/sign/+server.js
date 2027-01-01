@@ -6,6 +6,7 @@ import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { signContract } from '$lib/contracts.js';
 import { loadProjectForUser } from '$lib/vault.js';
+import { getClientIp } from '$lib/clientIp.js';
 
 /** @type {import('./$types').RequestHandler} */
 export async function POST({ params, request, locals }) {
@@ -40,8 +41,9 @@ export async function POST({ params, request, locals }) {
 	if (!signerEmail?.trim()) throw error(400, 'Signer email is required.');
 	if (!consentGiven) throw error(400, 'Electronic consent is required.');
 
-	// IP from Cloudflare header (per spec — not Node request objects)
-	const ipAddress = request.headers.get('CF-Connecting-IP') ?? null;
+	// Audit IP via the central helper: CF-Connecting-IP only, never a
+	// client-supplied x-forwarded-for entry (findings #13).
+	const ipAddress = getClientIp(request);
 	const userAgent = request.headers.get('user-agent') ?? null;
 
 	try {

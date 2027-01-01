@@ -15,6 +15,7 @@ import { TRIAL_INTENT_COOKIE, TRIAL_PLAN } from '$lib/noCardTrial.js';
 import { normalizeRefCode, findAffiliateByCode, REF_COOKIE_NAME } from '$lib/affiliates.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { resolveSignupBinding } from '$lib/entitlement.js';
+import { getClientIp } from '$lib/clientIp.js';
 
 // Preventive containment of the paid signup action (owner Executive Ruling
 // 2026-12-03 21:30 HST). While true, the signup action refuses before any
@@ -73,7 +74,7 @@ export const actions = {
 				email,
 				tos_version: '2026-10-05',
 				privacy_version: '2026-09-30',
-				consent_ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('cf-connecting-ip') || 'unknown',
+				consent_ip: getClientIp(request) ?? 'unknown',
 				consent_ua: (request.headers.get('user-agent') || '').slice(0, 500),
 				consent_at: new Date().toISOString()
 			}),
@@ -247,7 +248,7 @@ export const actions = {
 					...(refCode ? { ref_code: refCode } : {}),
 					tos_version: '2026-10-05',
 					privacy_version: '2026-09-30',
-					consent_ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('cf-connecting-ip') || 'unknown',
+					consent_ip: getClientIp(request) ?? 'unknown',
 					consent_ua: (request.headers.get('user-agent') || '').slice(0, 500),
 					consent_at: new Date().toISOString()
 				},

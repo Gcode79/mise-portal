@@ -86,7 +86,7 @@ export async function softDeleteUser(admin, userId) {
 	const { error: revokeError } = await admin.from('zapier_connections')
 		.update({ revoked_at: new Date().toISOString() }).eq('agency_id', userId);
 	if (revokeError) console.error('Deleted-account token revocation failed:', revokeError.message);
-	console.log(`account soft-deleted: user ${userId} (${data.email})`);
+	console.log('account soft-deleted: user', userId);
 	return data;
 }
 
@@ -105,7 +105,7 @@ export async function restoreUser(admin, userId) {
 		.maybeSingle();
 	if (error) throw new Error(`Could not restore account: ${error.message}`);
 	if (!data) throw new Error('Account not found or not deleted.');
-	console.log(`account restored: user ${userId} (${data.email})`);
+	console.log('account restored: user', userId);
 	return data;
 }
 

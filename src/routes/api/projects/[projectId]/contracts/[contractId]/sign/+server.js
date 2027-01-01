@@ -12,6 +12,7 @@ import { getUserRole, ROLE_CLIENT } from '$lib/roles.js';
 import { signContract, getContract } from '$lib/contracts.js';
 import { notifyStudioContractSigned } from '$lib/email.js';
 import { getInvoiceAgency } from '$lib/invoices.js';
+import { getClientIp } from '$lib/clientIp.js';
 
 export const POST = async ({ params, locals, request, getClientAddress }) => {
 	const user = locals.user;
@@ -43,7 +44,7 @@ export const POST = async ({ params, locals, request, getClientAddress }) => {
 			projectId: params.projectId,
 			signerName: body.signerName,
 			signerEmail: user.email,
-			ip: getClientAddress(),
+			ip: getClientIp(request, getClientAddress()),
 			userAgent: request.headers.get('user-agent')
 		});
 

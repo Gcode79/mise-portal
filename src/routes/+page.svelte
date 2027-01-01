@@ -36,7 +36,7 @@
 			operatingSystem: 'Web',
 			url: 'https://miseportal.com/',
 			description:
-				'The client portal for creative studios: share work, collect approvals, and lock final files in a vault — your final files stay locked until you are paid. No client logins.',
+				'The client portal for creative studios: share work, collect approvals, and lock final files in a vault — your final files stay locked until you are paid. Clients sign in by magic link — no client passwords.',
 			offers: [
 				{ '@type': 'Offer', name: 'Solo', price: '29', priceCurrency: 'USD' },
 				{ '@type': 'Offer', name: 'Studio', price: '49', priceCurrency: 'USD' },
@@ -438,17 +438,17 @@
 
 <svelte:head>
 	<title>Mise — The client portal for creative studios</title>
-	<meta name="description" content="The client portal for creative studios: share work, collect approvals, and lock final files in a vault — your final files stay locked until you are paid. No client logins." />
+	<meta name="description" content="The client portal for creative studios: share work, collect approvals, and lock final files in a vault — your final files stay locked until you are paid. Clients sign in by magic link — no client passwords." />
 	<link rel="canonical" href="https://miseportal.com/" />
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="Mise" />
 	<meta property="og:title" content="Mise — The client portal for creative studios" />
-	<meta property="og:description" content="Share work, collect approvals, and lock final files in a vault — your final files stay locked until you are paid. No client logins — just a magic link." />
+	<meta property="og:description" content="Share work, collect approvals, and lock final files in a vault — your final files stay locked until you are paid. Clients sign in by magic link — no passwords for them to manage." />
 	<meta property="og:url" content="https://miseportal.com/" />
 	<meta property="og:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:title" content="Mise — The client portal for creative studios" />
-	<meta name="twitter:description" content="Share work, collect approvals, and lock final files in a vault — your final files stay locked until you are paid. No client logins — just a magic link." />
+	<meta name="twitter:description" content="Share work, collect approvals, and lock final files in a vault — your final files stay locked until you are paid. Clients sign in by magic link — no passwords for them to manage." />
 	<meta name="twitter:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
 	<script type="application/ld+json">
 		{
@@ -547,7 +547,7 @@
 	      "name": "How hard is it to switch?",
 	      "acceptedAnswer": {
 	        "@type": "Answer",
-	        "text": "No migration project, no export rituals. Download your files from Drive or Dropbox, drag them into your vault, and send each client a magic link — you can be running the same afternoon. Your clients install nothing; they open a link."
+	        "text": "No migration project, no export rituals. Download your files from Drive or Dropbox, drag them into your vault, and send each client an invite link — they sign in by magic link (a quick email code or Google), no password to remember. You can be running the same afternoon; your clients install nothing."
 	      }
 	    },
 	    {
@@ -1009,7 +1009,7 @@
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-switch'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-switch'} onclick={() => (openQa = openQa === 'qa-switch' ? null : 'qa-switch')}>How hard is it to switch?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
-					{#if openQa === 'qa-switch'}<div class="qa-a"><p>No migration project, no export rituals. Download your files from Drive or Dropbox, drag them into your vault, and send each client a magic link — you can be running the same afternoon. Your clients install nothing; they open a link.</p></div>{/if}
+					{#if openQa === 'qa-switch'}<div class="qa-a"><p>No migration project, no export rituals. Download your files from Drive or Dropbox, drag them into your vault, and send each client an invite link — they sign in by magic link (a quick email code or Google), no password to remember. You can be running the same afternoon; your clients install nothing.</p></div>{/if}
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-live'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-live'} onclick={() => (openQa = openQa === 'qa-live' ? null : 'qa-live')}>Is Mise live?<span class="qa-chev" aria-hidden="true">+</span></button></h3>

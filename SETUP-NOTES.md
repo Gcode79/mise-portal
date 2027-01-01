@@ -1,5 +1,11 @@
 # Mise changes — setup notes
 
+> **Historical (2026-09).** This describes the original Solo/Studio/White-Label
+> pricing change. Two instructions below are superseded and corrected inline:
+> migrations are applied by the tracked runner (`npm run migrate`), never by
+> hand in the SQL editor — see `migrations/README.md` — and env names/homes
+> are inventoried in `.env.example` + `README.md`.
+
 What changed and what you need to do to ship it.
 
 ## Code changes
