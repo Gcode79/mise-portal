@@ -8,13 +8,14 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 import {
 	parseMigrationFile,
 	listMigrationFiles,
 	isRecorded,
 	planRun,
+	findMigrationConflicts,
 	RECORD_ONLY_PREFIXES
 } from '../scripts/migrateLogic.mjs';
 
@@ -100,6 +101,38 @@ describe('planRun', () => {
 			{ version: '059', name: '059_delete_project_owner_only' }
 		]);
 		assert.ok(plan.every((p) => p.action === 'skip'));
+	});
+});
+
+describe('findMigrationConflicts / planRun guard', () => {
+	it('rejects duplicate numeric versions across zero paddings (066 vs 66)', () => {
+		const files = listMigrationFiles(['066_a.sql', '66_b.sql']);
+		assert.equal(findMigrationConflicts(files).length, 1);
+		assert.throws(() => planRun(files, []), /duplicate migration version 66/);
+	});
+	it('rejects duplicate exact versions (066_a + 066_b)', () => {
+		const files = listMigrationFiles(['066_a.sql', '066_b.sql']);
+		assert.throws(() => planRun(files, []), /duplicate migration version 66/);
+	});
+	it('rejects duplicate stems — the phantom-skip shape (066_foo + 067_foo)', () => {
+		const files = listMigrationFiles(['066_foo.sql', '067_foo.sql']);
+		assert.throws(() => planRun(files, []), /duplicate migration stem 'foo'/);
+	});
+	it('exempts the legacy zero-prefixed base trio (0_/00_/000_)', () => {
+		const files = listMigrationFiles([
+			'000_base_schema.sql',
+			'00_base_functions_align.sql',
+			'0_base_functions.sql',
+			'001_next.sql'
+		]);
+		assert.deepEqual(findMigrationConflicts(files), []);
+		assert.equal(planRun(files, []).length, 4);
+	});
+	it('the real migrations/ set is conflict-free (regression pin)', () => {
+		const dir = new URL('../migrations/', import.meta.url);
+		const files = listMigrationFiles(readdirSync(dir));
+		assert.ok(files.length >= 60, `expected the real set, got ${files.length}`);
+		assert.deepEqual(findMigrationConflicts(files), []);
 	});
 });
 
