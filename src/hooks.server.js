@@ -71,16 +71,23 @@ export async function handle({ event, resolve }) {
 	let sessionUser = null;
 
 	// White-label tenant resolution: a verified custom domain maps the
-	// request to its studio. Canonical hosts skip the lookup entirely, so
-	// the hot path pays nothing. Best-effort — a failed lookup never blocks
-	// the request.
+	// request to its studio. Canonical/platform hosts skip the lookup
+	// entirely (isReservedTenantHost), and API/asset paths skip it too
+	// — the only consumer today is page rendering (login branding);
+	// webhooks/cron/beacons neither need nor may depend on a tenant.
+	// Best-effort — a failed lookup never blocks the request.
 	event.locals.tenant = null;
-	try {
-		const host = event.request.headers.get('host') || event.url.host;
-		const admin = getAdminClient();
-		event.locals.tenant = await resolveTenantByHost(admin, host);
-	} catch (e) {
-		console.error('tenant resolution failed:', /** @type {any} */ (e)?.message);
+	{
+		const { pathname } = event.url;
+		if (!pathname.startsWith('/api/') && !pathname.startsWith('/_app/')) {
+			try {
+				const host = event.request.headers.get('host') || event.url.host;
+				const admin = getAdminClient();
+				event.locals.tenant = await resolveTenantByHost(admin, host);
+			} catch (e) {
+				console.error('tenant resolution failed:', /** @type {any} */ (e)?.message);
+			}
+		}
 	}
 
 	try {
