@@ -108,6 +108,19 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 		if (msError || !ms) throw new Error('Milestone not found on this project.');
 		if (ms.paid_at) throw new Error(`Milestone "${ms.title}" is already paid.`);
 		milestoneTitle = ms.title;
+		// One open invoice per milestone. Migration 014's partial unique
+		// index (invoices_active_milestone_uidx) is the race-proof
+		// backstop; this pre-check returns the friendly error the
+		// migration promised, and the insert-error translation below
+		// covers the concurrent-submit loser.
+		const { data: openInvoices, error: openError } = await admin
+			.from('invoices')
+			.select('id')
+			.eq('milestone_id', milestoneId)
+			.in('status', ['sent', 'overdue'])
+			.limit(1);
+		if (openError) { console.error('open milestone invoice lookup failed:', errorText(openError)); throw new Error('invoice issue failed.'); }
+		if (openInvoices?.length) throw new Error('This milestone already has an open invoice. Collect it or void it before issuing another.');
 	}
 
 	const takeBps = takeRateBpsForAgency(agency);
@@ -135,7 +148,15 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 		.select('*')
 		.single();
 
-	if (error) { console.error('invoice issue failed:', errorText(error)); throw new Error('invoice issue failed.'); }
+	if (error) {
+		// Concurrent double-issue: both passed the pre-check, the loser
+		// hit the partial unique index — same friendly words (mirrors
+		// the retainer-create translation).
+		if (milestoneId && /invoices_active_milestone_uidx/i.test(error.message || '')) {
+			throw new Error('This milestone already has an open invoice. Collect it or void it before issuing another.');
+		}
+		console.error('invoice issue failed:', errorText(error)); throw new Error('invoice issue failed.');
+	}
 
 	await admin.from('project_activities').insert({
 		project_id: project.id,
