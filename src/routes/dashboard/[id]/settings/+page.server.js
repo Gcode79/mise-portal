@@ -44,7 +44,12 @@ export const actions = {
         const brand = resolveBrandColor(formData, '#171717');
         if (brand.error) return fail(400, { error: brand.error });
         const brand_color = brand.color;
-        const logo_url = formData.get('logo_url') || null;
+        const logo_url = (formData.get('logo_url') || '').toString().trim() || null;
+        if (logo_url) {
+            if (logo_url.length > 500) return fail(400, { error: 'Logo link too long.' });
+            if (!/^https:\/\//i.test(logo_url))
+                return fail(400, { error: 'Logo link must start with https://' });
+        }
         const booking_url = (formData.get('booking_url') || '').toString().trim() || null;
         if (booking_url) {
             if (booking_url.length > 500) return fail(400, { error: 'Booking link too long.' });
