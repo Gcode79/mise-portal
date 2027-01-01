@@ -67,7 +67,7 @@ export const load = async ({ locals, platform, url }) => {
 	const userRecordP = locals.supabase
 		.from('users')
 		.select('subscription_status, stripe_customer_id, plan, is_founding, founding_take_rate_bps, take_rate_bps')
-		.eq('email', user.email)
+		.eq('id', user.id)
 		.single();
 	const brandP = getAdminClient()
 		.from('users')
@@ -81,7 +81,7 @@ export const load = async ({ locals, platform, url }) => {
 		.order('created_at', { ascending: false })
 		.limit(1)
 		.maybeSingle();
-	const connectP = getConnectState(getAdminClient(), user.email);
+	const connectP = getConnectState(getAdminClient(), user.id);
 	const driveTask = (async () => {
 			if (!(await isFeatureEnabled(FLAG_DRIVE_IMPORT))) return { enabled: false, connected: false };
 			const { env } = serverEnv();
@@ -564,7 +564,7 @@ async function getPlanChangeContext(locals, requestedPlan) {
 	const { data: userRecord } = await locals.supabase
 		.from('users')
 		.select('stripe_customer_id, plan')
-		.eq('email', user.email)
+		.eq('id', user.id)
 		.single();
 
 	const customerId = userRecord?.stripe_customer_id;
@@ -874,7 +874,7 @@ export const actions = {
 			const { data: userRecord } = await locals.supabase
 				.from('users')
 				.select('stripe_customer_id')
-				.eq('email', user.email)
+				.eq('id', user.id)
 				.single();
 
 			let customerId = userRecord?.stripe_customer_id;
@@ -934,7 +934,7 @@ export const actions = {
 			const { data: userRecord } = await locals.supabase
 				.from('users')
 				.select('stripe_customer_id')
-				.eq('email', user.email)
+				.eq('id', user.id)
 				.single();
 
 			let customerId = userRecord?.stripe_customer_id;

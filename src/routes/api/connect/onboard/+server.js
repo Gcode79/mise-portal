@@ -13,7 +13,7 @@ export const POST = async ({ locals, url }) => {
 	requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY], 'Connect onboarding is for agency accounts.');
 
 	const admin = getAdminClient();
-	const agency = await getConnectState(admin, locals.user.email);
+	const agency = await getConnectState(admin, locals.user.id);
 	if (!agency) throw error(404, 'Account not found.');
 
 	try {

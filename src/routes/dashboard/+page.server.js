@@ -56,7 +56,7 @@ export const load = async ({ locals, cookies }) => {
             const withColumn = await locals.supabase
                 .from('users')
                 .select('subscription_status, stripe_customer_id, role, plan, email, created_at, subscription_past_due_since, trial_ends_at, studio_name, avatar_url, is_founding, founding_take_rate_bps')
-                .eq('email', user.email)
+                .eq('id', user.id)
                 .single();
             if (!withColumn.error) {
                 userProfile = withColumn.data;
@@ -65,7 +65,7 @@ export const load = async ({ locals, cookies }) => {
                 const withoutColumn = await locals.supabase
                     .from('users')
                     .select('subscription_status, stripe_customer_id, role, plan, email, created_at, studio_name, avatar_url, is_founding, founding_take_rate_bps')
-                    .eq('email', user.email)
+                    .eq('id', user.id)
                     .single();
                 if (withoutColumn.error && withoutColumn.error.code !== 'PGRST116') {
                     console.error('Dashboard profile load error:', withoutColumn.error);
@@ -462,7 +462,7 @@ export const actions = {
             const { data: userRecord } = await locals.supabase
                 .from('users')
                 .select('stripe_customer_id')
-                .eq('email', user.email)
+                .eq('id', user.id)
                 .single();
 
             if (userRecord?.stripe_customer_id) {

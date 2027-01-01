@@ -14,7 +14,7 @@ export const GET = async ({ locals }) => {
 	requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY], 'Connect onboarding is for agency accounts.');
 
 	const admin = getAdminClient();
-	const agency = await getConnectState(admin, locals.user.email);
+	const agency = await getConnectState(admin, locals.user.id);
 
 	if (agency?.stripe_connect_account_id) {
 		try {
