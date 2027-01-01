@@ -25,7 +25,8 @@ function clientStripe() {
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ locals }) => {
 	const user = locals.user;
-	if (!user) throw redirect(303, '/login');
+	// Expired-session threading (Premium V2 B3): see settings load.
+	if (!user) throw redirect(303, '/login?next=%2Fsettings%2Fclient');
 
 	const role = await getUserRole(locals.supabase, user);
 	if (role === ROLE_ADMIN || role === ROLE_AGENCY) {

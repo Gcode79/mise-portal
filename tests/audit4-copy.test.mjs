@@ -31,9 +31,9 @@ describe('audit #4 · copy', () => {
 	it('CP-3: step 03 keeps the mechanic in one line; the stage vault tab owns the detail', () => {
 		// L2 (landing compression): the one-liner moved verbatim into the
 		// stage's Auto-Unlock Vault tab as its lede; text unchanged.
-		assert.ok(home.includes('<p class="stage-lede">Lock finals in the vault — they release automatically when the client pays.</p>'));
+		assert.ok(home.includes('<p class="stage-lede">Lock finals in the vault — your final files stay locked until you are paid.</p>'));
 		assert.ok(!home.includes('Split big projects into payment milestones'));
-		assert.ok(home.includes('Split large projects into milestones — each payment unlocks the next batch.'));
+		assert.ok(home.includes('Split large projects into milestones — final files for each milestone release only when that invoice is paid.'));
 	});
 
 	it('AC-6: the vault release dot uses the one success green', () => {

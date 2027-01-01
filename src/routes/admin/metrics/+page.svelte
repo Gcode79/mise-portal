@@ -55,6 +55,71 @@
 		</table>
 	</section>
 
+	<!-- Commercial-journey funnels (Premium V2 B4). Two families, two
+	     panels, two totals — rev_ (Mise revenue journey) and vol_
+	     (client-payment volume) are never combined into one number. -->
+	<section>
+		<h2>Revenue Journey — last 30 days (rev_)</h2>
+		<p class="note">Mise's own funnel, derived from account rows and the Stripe webhook ledger. Money figure for this family is MRR above.</p>
+		<table>
+			<thead>
+				<tr><th>Day</th><th>Accounts</th><th>Checkouts completed</th><th>Checkouts abandoned</th><th>Payments failed</th><th>Subscriptions cancelled</th></tr>
+			</thead>
+			<tbody>
+				{#each data.revFunnel.days as d}
+					<tr>
+						<td>{d.day}</td>
+						<td>{d.accountsCreated}</td>
+						<td>{d.checkoutsCompleted}</td>
+						<td>{d.checkoutsAbandoned}</td>
+						<td>{d.paymentsFailed}</td>
+						<td>{d.subscriptionsCancelled}</td>
+					</tr>
+				{/each}
+				<tr>
+					<td><strong>Total</strong></td>
+					<td><strong>{data.revFunnel.totals.accountsCreated}</strong></td>
+					<td><strong>{data.revFunnel.totals.checkoutsCompleted}</strong></td>
+					<td><strong>{data.revFunnel.totals.checkoutsAbandoned}</strong></td>
+					<td><strong>{data.revFunnel.totals.paymentsFailed}</strong></td>
+					<td><strong>{data.revFunnel.totals.subscriptionsCancelled}</strong></td>
+				</tr>
+			</tbody>
+		</table>
+	</section>
+
+	<section>
+		<h2>Client-Payment Volume — last 30 days (vol_)</h2>
+		<p class="note">Money studios collect from their clients through Connect. Not Mise revenue — the accrued fee is a property of the volume and is reported inside this family only.</p>
+		<table>
+			<thead>
+				<tr><th>Day</th><th>Invoices issued</th><th>Issued</th><th>Invoices paid</th><th>Collected volume</th><th>Fee accrued</th><th>Files released</th></tr>
+			</thead>
+			<tbody>
+				{#each data.volFunnel.days as d}
+					<tr>
+						<td>{d.day}</td>
+						<td>{d.invoicesIssued}</td>
+						<td>{formatMoney(d.issuedCents)}</td>
+						<td>{d.invoicesPaid}</td>
+						<td>{formatMoney(d.paidCents)}</td>
+						<td>{formatMoney(d.feeAccruedCents)}</td>
+						<td>{d.filesReleased}</td>
+					</tr>
+				{/each}
+				<tr>
+					<td><strong>Total</strong></td>
+					<td><strong>{data.volFunnel.totals.invoicesIssued}</strong></td>
+					<td><strong>{formatMoney(data.volFunnel.totals.issuedCents)}</strong></td>
+					<td><strong>{data.volFunnel.totals.invoicesPaid}</strong></td>
+					<td><strong>{formatMoney(data.volFunnel.totals.paidCents)}</strong></td>
+					<td><strong>{formatMoney(data.volFunnel.totals.feeAccruedCents)}</strong></td>
+					<td><strong>{data.volFunnel.totals.filesReleased}</strong></td>
+				</tr>
+			</tbody>
+		</table>
+	</section>
+
 	<section>
 		<h2>Post-Launch Metrics</h2>
 		<p class="note">These require historical data and populate as it accumulates:</p>

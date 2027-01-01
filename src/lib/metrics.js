@@ -82,6 +82,123 @@ export function calculateGrossMargin(revenueCents, stripeFeesCents, infraCostsCe
 }
 
 /**
+ * Commercial-journey funnels (Premium V2 B4 — INSTRUMENTATION.md §2/§4).
+ *
+ * THE INVARIANT: Mise revenue (rev_) and client-payment volume (vol_)
+ * are different measures and are NEVER summed, averaged, or displayed
+ * as one number. The separation is structural: two functions, two
+ * input families, two result objects, two admin panels. revFunnel
+ * reads only users + the webhook ledger; volFunnel reads only
+ * invoices + released-file rows. Neither accepts the other's inputs.
+ *
+ * Both return a dense per-day series (UTC days, zero-filled) for the
+ * window ending at `now`, plus window totals of THEIR family only.
+ */
+
+/** @param {string} iso @returns {string} UTC day key YYYY-MM-DD */
+function dayKey(iso) {
+	return new Date(iso).toISOString().slice(0, 10);
+}
+
+/**
+ * @param {number} days
+ * @param {Date} now
+ * @returns {string[]} ascending UTC day keys for the window
+ */
+function windowDays(days, now) {
+	const out = [];
+	const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+	for (let i = days - 1; i >= 0; i--) {
+		out.push(new Date(end - i * 86400000).toISOString().slice(0, 10));
+	}
+	return out;
+}
+
+/**
+ * rev_ funnel — Mise's own commercial journey, derived from
+ * webhook-written state (users rows + processed_stripe_events claims).
+ * Counts only; the family's money figure is MRR (calculateMRR), which
+ * this view deliberately does not restate or extend.
+ *
+ * @param {Array<{ created_at: string }>} users
+ * @param {Array<{ type: string, created_at: string }>} ledgerEvents
+ * @param {{ days?: number, now?: Date }} [opts]
+ * @returns {{ days: Array<{ day: string, accountsCreated: number, checkoutsCompleted: number, checkoutsAbandoned: number, paymentsFailed: number, subscriptionsCancelled: number }>, totals: { accountsCreated: number, checkoutsCompleted: number, checkoutsAbandoned: number, paymentsFailed: number, subscriptionsCancelled: number } }}
+ */
+export function revFunnel(users, ledgerEvents, opts = {}) {
+	const days = opts.days ?? 30;
+	const now = opts.now ?? new Date();
+	const keys = windowDays(days, now);
+	const blank = () => ({ accountsCreated: 0, checkoutsCompleted: 0, checkoutsAbandoned: 0, paymentsFailed: 0, subscriptionsCancelled: 0 });
+	const byDay = new Map(keys.map((k) => [k, { day: k, ...blank() }]));
+	const bump = (/** @type {string} */ iso, /** @type {string} */ field) => {
+		if (!iso) return;
+		const row = byDay.get(dayKey(iso));
+		if (row) row[/** @type {keyof ReturnType<typeof blank>} */ (field)] += 1;
+	};
+	for (const u of users ?? []) bump(u.created_at, 'accountsCreated');
+	for (const e of ledgerEvents ?? []) {
+		if (e.type === 'checkout.session.completed') bump(e.created_at, 'checkoutsCompleted');
+		else if (e.type === 'checkout.session.expired') bump(e.created_at, 'checkoutsAbandoned');
+		else if (e.type === 'invoice.payment_failed') bump(e.created_at, 'paymentsFailed');
+		else if (e.type === 'customer.subscription.deleted') bump(e.created_at, 'subscriptionsCancelled');
+	}
+	const series = [...byDay.values()];
+	const totals = blank();
+	for (const row of series) {
+		for (const k of /** @type {Array<keyof ReturnType<typeof blank>>} */ (Object.keys(totals))) totals[k] += row[k];
+	}
+	return { days: series, totals };
+}
+
+/**
+ * vol_ funnel — client-payment volume through Connect, derived from
+ * invoice rows + released-file rows. feeAccruedCents is the take-rate
+ * fee accrued ON the volume (a property of the volume events); it is
+ * not Mise revenue and is never added to any rev_ figure.
+ *
+ * @param {Array<{ sent_at?: string | null, paid_at?: string | null, amount_cents?: number | null, take_rate_bps?: number | null }>} invoices
+ * @param {Array<{ released_at?: string | null }>} releasedFiles
+ * @param {{ days?: number, now?: Date }} [opts]
+ * @returns {{ days: Array<{ day: string, invoicesIssued: number, issuedCents: number, invoicesPaid: number, paidCents: number, feeAccruedCents: number, filesReleased: number }>, totals: { invoicesIssued: number, issuedCents: number, invoicesPaid: number, paidCents: number, feeAccruedCents: number, filesReleased: number } }}
+ */
+export function volFunnel(invoices, releasedFiles, opts = {}) {
+	const days = opts.days ?? 30;
+	const now = opts.now ?? new Date();
+	const keys = windowDays(days, now);
+	const blank = () => ({ invoicesIssued: 0, issuedCents: 0, invoicesPaid: 0, paidCents: 0, feeAccruedCents: 0, filesReleased: 0 });
+	const byDay = new Map(keys.map((k) => [k, { day: k, ...blank() }]));
+	for (const inv of invoices ?? []) {
+		if (inv.sent_at) {
+			const row = byDay.get(dayKey(inv.sent_at));
+			if (row) {
+				row.invoicesIssued += 1;
+				row.issuedCents += inv.amount_cents ?? 0;
+			}
+		}
+		if (inv.paid_at) {
+			const row = byDay.get(dayKey(inv.paid_at));
+			if (row) {
+				row.invoicesPaid += 1;
+				row.paidCents += inv.amount_cents ?? 0;
+				row.feeAccruedCents += Math.round(((inv.amount_cents ?? 0) * (inv.take_rate_bps ?? 0)) / 10000);
+			}
+		}
+	}
+	for (const f of releasedFiles ?? []) {
+		if (!f.released_at) continue;
+		const row = byDay.get(dayKey(f.released_at));
+		if (row) row.filesReleased += 1;
+	}
+	const series = [...byDay.values()];
+	const totals = blank();
+	for (const row of series) {
+		for (const k of /** @type {Array<keyof ReturnType<typeof blank>>} */ (Object.keys(totals))) totals[k] += row[k];
+	}
+	return { days: series, totals };
+}
+
+/**
  * Format cents as dollars for display.
  * @param {number|null} cents
  * @returns {string}

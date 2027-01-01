@@ -17,7 +17,7 @@
 	<p class="vs-lede">
 		Send a transfer link and the delivery is finished — the client has the files, and the invoice
 		becomes a separate errand, paid on trust. Mise keeps the two in one place: the client watches
-		previews in their portal, and the final files unlock the moment the invoice clears.
+		previews in their portal, and your final files stay locked until you are paid.
 	</p>
 
 	<section class="vs-table" aria-label="Comparison">
@@ -47,7 +47,7 @@
 			</div>
 			<div class="vs-cell vs-cell-mise">
 				<span class="vs-who">Mise</span>
-				<p>When the invoice clears. Delivery and payment are the same event.</p>
+				<p>Final files release only when the invoice is paid.</p>
 			</div>
 		</div>
 
@@ -97,7 +97,7 @@
 
 	<p class="vs-fine">
 		WeTransfer facts checked against wetransfer.com on October 23, 2026. Mise is the client portal
-		where final files unlock only when the invoice is paid.
+		where final files release only when the invoice is paid.
 	</p>
 </main>
 

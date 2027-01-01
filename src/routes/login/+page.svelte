@@ -2,6 +2,7 @@
 <script>
 	import { goto } from '$app/navigation';
 	import PublicHeader from '$lib/components/PublicHeader.svelte';
+	import FormShell from '$lib/components/FormShell.svelte';
 
 	/** @type {{ data: any, form: any }} */
 	let { data, form } = $props();
@@ -33,7 +34,7 @@
 			<div class="success-banner">{form.message}</div>
 		{:else if form?.success && form?.requireOtp}
 			<p class="login-subtitle">We emailed <strong>{form.email}</strong> a sign-in link and a 6-digit code. Enter the code below, or open the link.</p>
-			<form method="POST" action="?/verify" class="login-form">
+			<FormShell action="?/verify" class="login-form" surface="login-verify" submitLabel="Verify Code" pendingLabel="Verifying…" submitClass="cta-btn">
 				<input type="hidden" name="email" value={form.email} />
 				<input
 					type="text"
@@ -47,10 +48,9 @@
 					class="login-input mono"
 				/>
 				{#if form?.error}
-					<p class="error-text">{form.error}</p>
+					<p class="error-text" role="alert">{form.error}</p>
 				{/if}
-				<button type="submit" class="cta-btn">Verify Code</button>
-			</form>
+			</FormShell>
 		{:else}
 			<p class="login-subtitle">Enter your email to receive a sign-in link and a 6-digit code.</p>
 			<form method="POST" action="?/googleAuth" class="oauth-form">
@@ -60,7 +60,17 @@
 				</button>
 			</form>
 			<div class="divider"><span>or continue with email</span></div>
-			<form method="POST" class="login-form">
+			<FormShell
+				class="login-form"
+				surface="login"
+				submitAction="?/login"
+				submitLabel="Send Code"
+				pendingLabel="Sending…"
+				submitClass="cta-btn"
+				secondaryAction="?/createAccount"
+				secondaryLabel="Create account"
+				secondaryClass="secondary-btn"
+			>
 				<input
 					type="email"
 					name="email"
@@ -69,12 +79,12 @@
 					class="login-input"
 				/>
 				{#if form?.error}
-					<p class="error-text">{form.error}</p>
+					<p class="error-text" role="alert">{form.error}</p>
 				{/if}
-				<button type="submit" formaction="?/login" class="cta-btn">Send Code</button>
-				<button type="submit" formaction="?/createAccount" class="secondary-btn">Create account</button>
-				<p class="hint-text">Just paid? Create your account with the same email — your access is applied automatically.</p>
-			</form>
+				{#snippet footer()}
+					<p class="hint-text">Just paid? Once signups reopen, create your account with the same email to claim your access.</p>
+				{/snippet}
+			</FormShell>
 		{/if}
 	</div>
 </div>
@@ -103,7 +113,8 @@
     .cta-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
     .cta-btn:disabled { background: var(--surface-3); color: var(--ink-4); cursor: not-allowed; transform: none; }
 
-    .secondary-btn { background: transparent; color: var(--accent); padding: 0.75rem 2rem; border-radius: var(--radius-control); font-weight: 600; font-size: var(--text-lg); transition: transform var(--dur-press) var(--ease-out), background var(--dur-press) var(--ease-out); border: none; cursor: pointer; }
+    /* Premium V2 B1: button-label text takes --accent-text (AA on ivory). */
+    .secondary-btn { background: transparent; color: var(--accent-text); padding: 0.75rem 2rem; border-radius: var(--radius-control); font-weight: 600; font-size: var(--text-lg); transition: transform var(--dur-press) var(--ease-out), background var(--dur-press) var(--ease-out); border: none; cursor: pointer; }
     .secondary-btn:hover { background: var(--accent-quiet); transform: scale(1.02); }
     .secondary-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 

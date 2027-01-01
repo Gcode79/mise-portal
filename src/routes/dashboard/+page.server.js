@@ -13,7 +13,9 @@ import { daysOverdue, foundingPillLabel } from '$lib/billing.js';
 /** @type {import('./$types').PageServerLoad} */
 export const load = async ({ locals, cookies }) => {
     const user = locals.user;
-    if (!user) throw redirect(303, '/login');
+    // Expired-session threading (Premium V2 B3): carry the destination
+    // so re-authentication returns here (login's safeNext validates it).
+    if (!user) throw redirect(303, '/login?next=%2Fdashboard');
 
     // Promote brand-new agencies whose grant is waiting (paid before first login).
     try {
