@@ -31,6 +31,33 @@ describe('csvField', () => {
 		assert.equal(csvField(null), '');
 		assert.equal(csvField(undefined), '');
 	});
+	// Findings #6 — spreadsheet formula injection. Message bodies and
+	// sender names are user-controlled and the transcript is opened in
+	// Excel/Sheets by the other party, so a leading formula trigger
+	// must be neutralized with the text-marker single quote (shared
+	// with the tax export's csvCell, now the same function).
+	it('neutralizes leading formula triggers (= + - @ tab CR)', () => {
+		assert.equal(csvField("=cmd|'/C calc'!A0"), "'=cmd|'/C calc'!A0");
+		assert.equal(csvField('=2+5+cmd'), "'=2+5+cmd");
+		assert.equal(csvField('+2+5'), "'+2+5");
+		assert.equal(csvField('-2+5'), "'-2+5");
+		assert.equal(csvField('@SUM(1+1)'), "'@SUM(1+1)");
+		assert.equal(csvField('\t=cmd'), "'\t=cmd");
+		assert.equal(csvField('\r=cmd'), '"\'\r=cmd"');
+	});
+	it('only guards the FIRST character — triggers mid-text are untouched', () => {
+		assert.equal(csvField('a = b'), 'a = b');
+		assert.equal(csvField('well - done'), 'well - done');
+	});
+	it('buildTranscriptCsv neutralizes a formula body end to end', () => {
+		const rows = [
+			{ created_at: '2026-10-11T10:00:00Z', sender_role: 'client', sender_name: '=Evil', sender_email: '', body: '=cmd|calc', read_at: null }
+		];
+		const csv = buildTranscriptCsv(rows);
+		assert.ok(csv.includes("'=Evil"), 'sender_name formula neutralized');
+		assert.ok(csv.includes("'=cmd|calc"), 'body formula neutralized');
+		assert.ok(!csv.includes(',=cmd'), 'no raw formula cell remains');
+	});
 });
 
 describe('buildTranscriptCsv', () => {

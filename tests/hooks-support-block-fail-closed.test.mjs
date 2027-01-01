@@ -28,7 +28,8 @@ export function getSupabase() {
 		from: () => ({
 			select: () => ({
 				eq: () => ({
-					single: async () => ({ data: { role: 'admin', deleted_at: null, suspended_at: null }, error: null })
+					single: async () => ({ data: { role: 'admin', deleted_at: null, suspended_at: null }, error: null }),
+					maybeSingle: async () => ({ data: { role: 'admin', deleted_at: null, suspended_at: null }, error: null })
 				})
 			})
 		})

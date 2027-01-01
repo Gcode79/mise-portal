@@ -20,7 +20,7 @@ export async function applyPendingGrants(admin, user) {
 	// function applies nothing, writes nothing, and deletes nothing. A grant
 	// row's presence is evidence of a purchase claim, not verified ownership.
 	if (user?.email) {
-		console.log(`applyPendingGrants: containment freeze — any grant for ${user.email} is preserved for admin review, not auto-consumed`);
+		console.log('applyPendingGrants: containment freeze — any grant for user', user.id, 'is preserved for admin review, not auto-consumed');
 	}
 	return null;
 }

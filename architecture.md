@@ -20,6 +20,14 @@
 | `/invite/[token]` | Public (token-gated) | Client invite acceptance |
 | `/dashboard` | Studio only | Studio dashboard |
 | `/settings` | Studio only | Workspace settings |
+| `/vault/[projectId]/f/[fileId]` | Studio or entitled client (released files only for clients) | Vault file bytes (the only byte path; locked originals refused) |
+| `/vault/[projectId]/preview/[fileId]` | Studio or entitled client | Downsized preview of locked images (plan-tiered cap) |
+| `/vault/[projectId]` | — | Retired: redirects to `/project/[id]#vault` (no actions) |
+| `/admin/*` | Platform admin only | Observatory: studios, flags, partners, dunning, metrics, webhooks, pulse |
+| `/payouts` | Studio only | Connected-account balance/payouts mirror |
+| `/api/webhooks/stripe*` | Stripe signature-verified | Billing + Connect payment webhooks (idempotent, mode-gated) |
+| `/api/cron/*` | `CRON_SECRET` Bearer | Invoice reminders, retainers, message digests, storage cleanup |
+| `/api/projects/[id]/*` | Project-scoped session | Messages, invites/members, contract sign, transcript CSV |
 
 ## Security Principles
 

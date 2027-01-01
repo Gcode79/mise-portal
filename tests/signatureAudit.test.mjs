@@ -54,14 +54,14 @@ describe('signature_audit_log migration', () => {
 });
 
 describe('CF-Connecting-IP extraction', () => {
-	it('API endpoint reads CF-Connecting-IP first', () => {
+	it('API endpoint reads CF-Connecting-IP first (via the central getClientIp, findings #13)', () => {
 		const endpoint = readFileSync(
 			join(__dirname, '../src/routes/api/projects/[id]/sign/+server.js'),
 			'utf8'
 		);
 		assert.ok(
-			endpoint.includes("request.headers.get('CF-Connecting-IP')"),
-			'Must read IP from CF-Connecting-IP header'
+			endpoint.includes("from '$lib/clientIp.js'") && endpoint.includes('getClientIp(request)'),
+			'Must read the audit IP through getClientIp (CF-Connecting-IP first, never client-supplied x-forwarded-for)'
 		);
 	});
 

@@ -5,6 +5,58 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { resolveTenantByHost } from '$lib/studioDomains.js';
 import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 
+// ---------------------------------------------------------------------------
+// Security headers (findings #4), applied centrally to every response
+// this hook returns or resolves. Set-if-absent: endpoints that set
+// stricter per-response values (the vault byte routes set
+// X-Frame-Options: DENY + a sandbox CSP for file downloads) keep theirs.
+//
+//   X-Frame-Options: SAMEORIGIN — cross-origin clickjacking is
+//     refused, while the app's own SlideOver iframe (same-origin
+//     pages only, src/lib/slideover.js) keeps working.
+//   Content-Security-Policy-Report-Only — REPORT ONLY, deliberately:
+//     an enforcing policy needs the inventory below verified against
+//     live violation reports first (inline pre-paint script in
+//     app.html, SvelteKit hydration, dynamically loaded Stripe.js in
+//     settings/client, the Umami analytics script, Supabase REST /
+//     realtime / storage, self-hosted fonts, blob: media). Flipping
+//     this to an enforcing Content-Security-Policy without that pass
+//     could break the app; report-only cannot.
+//   Strict-Transport-Security — HTTPS requests only.
+// ---------------------------------------------------------------------------
+const CSP_REPORT_ONLY = [
+	"default-src 'self'",
+	"script-src 'self' 'unsafe-inline' https://js.stripe.com https://umami-jet-alpha.vercel.app",
+	"style-src 'self' 'unsafe-inline'",
+	"img-src 'self' data: blob: https:",
+	"font-src 'self' data:",
+	"connect-src 'self' https://*.supabase.co wss://*.supabase.co https://js.stripe.com https://umami-jet-alpha.vercel.app",
+	"frame-src 'self' https://js.stripe.com https://connect.stripe.com",
+	"frame-ancestors 'self'",
+	"base-uri 'self'",
+	"form-action 'self'"
+].join('; ');
+
+/**
+ * @param {Response} response
+ * @param {URL} url
+ * @returns {Response}
+ */
+function withSecurityHeaders(response, url) {
+	const h = response.headers;
+	if (!h.has('X-Frame-Options')) h.set('X-Frame-Options', 'SAMEORIGIN');
+	if (!h.has('X-Content-Type-Options')) h.set('X-Content-Type-Options', 'nosniff');
+	if (!h.has('Referrer-Policy')) h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+	if (!h.has('Permissions-Policy')) h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+	if (!h.has('Content-Security-Policy-Report-Only')) {
+		h.set('Content-Security-Policy-Report-Only', CSP_REPORT_ONLY);
+	}
+	if (url.protocol === 'https:' && !h.has('Strict-Transport-Security')) {
+		h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+	}
+	return response;
+}
+
 /** @type {import('@sveltejs/kit').Handle} */
 export async function handle({ event, resolve }) {
 	let supabase;
@@ -31,23 +83,43 @@ export async function handle({ event, resolve }) {
 		} = await supabase.auth.getUser();
 		sessionUser = user ?? null;
 		if (sessionUser) {
-			// deleted_at only exists once migration 030 is applied; fall
-			// back to the role-only select pre-migration (fail-open: no
-			// deleted accounts can exist before the column does).
+			// Account gate lookup (findings #7): keyed by the immutable
+			// auth user id — never by email, whose case/format is not
+			// guaranteed to match public.users.email (production's
+			// trigger inserts NEW.email as-is). .maybeSingle() because
+			// "no row yet" is a legitimate state (brand-new user before
+			// the trigger row lands), not an error.
+			//
+			// Fail CLOSED on lookup error (findings #7): this lookup is
+			// what enforces the deleted/suspended gates below, so a
+			// failed lookup must refuse the request (503) rather than
+			// wave the session through as a client. The one tolerated
+			// error is the pre-migration-030 schema (deleted_at /
+			// suspended_at columns absent — no deleted accounts can
+			// exist before the column does), which falls back to the
+			// role-only select, still by id, still fail-closed if that
+			// also errors.
 			/** @type {{ role: any, deleted_at?: string | null, suspended_at?: string | null } | null} */
 			let userRecord = null;
 			const withDeleted = await supabase
 				.from('users')
 				.select('role, deleted_at, suspended_at')
-				.eq('email', sessionUser.email)
-				.single();
+				.eq('id', sessionUser.id)
+				.maybeSingle();
 			if (withDeleted.error && /deleted_at|suspended_at/i.test(withDeleted.error.message || '')) {
-				const { data } = await supabase
+				const { data, error: roleError } = await supabase
 					.from('users')
 					.select('role')
-					.eq('email', sessionUser.email)
-					.single();
+					.eq('id', sessionUser.id)
+					.maybeSingle();
+				if (roleError) {
+					console.error('account gate lookup failed (fail closed):', roleError.message);
+					return withSecurityHeaders(new Response('Temporarily unavailable. Please try again shortly.', { status: 503 }), event.url);
+				}
 				userRecord = data ?? null;
+			} else if (withDeleted.error) {
+				console.error('account gate lookup failed (fail closed):', withDeleted.error.message);
+				return withSecurityHeaders(new Response('Temporarily unavailable. Please try again shortly.', { status: 503 }), event.url);
 			} else {
 				userRecord = withDeleted.data ?? null;
 			}
@@ -58,7 +130,7 @@ export async function handle({ event, resolve }) {
 					// use the app at all. The session is destroyed here so
 					// every route and API action below sees a logged-out
 					// user — one enforcement point, whole app covered.
-					console.log(`deleted account blocked at login: ${sessionUser.email}`);
+					console.log('deleted account blocked at login: user', sessionUser.id);
 					try {
 						await supabase.auth.signOut();
 					} catch (signOutError) {
@@ -77,7 +149,7 @@ export async function handle({ event, resolve }) {
 					// billing, and its clients keep portal access; only
 					// the studio's own sign-in stops, until an admin
 					// reinstates it from the drill-down controls.
-					console.log(`suspended account blocked at login: ${sessionUser?.email}`);
+					console.log('suspended account blocked at login: user', sessionUser?.id);
 					try {
 						await supabase.auth.signOut();
 					} catch (signOutError) {
@@ -140,7 +212,7 @@ export async function handle({ event, resolve }) {
 							.gt('expires_at', new Date().toISOString())
 							.limit(1);
 						if (sess && sess.length > 0) {
-							return new Response(SUPPORT_VIEW_BLOCK_REASON, { status: 403 });
+							return withSecurityHeaders(new Response(SUPPORT_VIEW_BLOCK_REASON, { status: 403 }), event.url);
 						}
 					}
 				}
@@ -151,7 +223,7 @@ export async function handle({ event, resolve }) {
 				// cannot run, a non-GET project-keyed request is refused
 				// rather than waved through on a logged error. The
 				// healthy path above is unchanged.
-				return new Response(SUPPORT_VIEW_BLOCK_REASON, { status: 403 });
+				return withSecurityHeaders(new Response(SUPPORT_VIEW_BLOCK_REASON, { status: 403 }), event.url);
 			}
 		}
 	}
@@ -188,5 +260,5 @@ export async function handle({ event, resolve }) {
 		}
 	}
 
-	return await resolve(event);
+	return withSecurityHeaders(await resolve(event), event.url);
 }

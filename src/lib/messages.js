@@ -193,13 +193,22 @@ export async function getTranscript(admin, projectId) {
 }
 
 /**
- * CSV-escape one field (RFC 4180). Pure — unit tested.
+ * CSV-escape one field (RFC 4180) + spreadsheet formula-injection
+ * guard. This is the ONE shared cell escaper for every CSV download
+ * (transcript here, tax export via taxExport.js): fields containing
+ * comma/quote/newline are quoted with internal quotes doubled, and
+ * text starting with = + - @ (or tab/CR) gets a leading single quote,
+ * which Excel/Sheets treat as a text marker — a client-supplied
+ * message body can never execute as a formula in the studio's
+ * spreadsheet. Pure — unit tested (tests/transcript.test.mjs).
  * @param {any} value
  * @returns {string}
  */
 export function csvField(value) {
-	const s = String(value ?? '');
-	return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+	let s = value == null ? '' : String(value);
+	if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+	if (/[",\r\n]/.test(s)) s = `"${s.replace(/"/g, '""')}"`;
+	return s;
 }
 
 /**

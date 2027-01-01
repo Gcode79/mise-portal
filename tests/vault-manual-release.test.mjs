@@ -135,15 +135,12 @@ describe('manual release controls — no native-dialog gate (ENG-11)', () => {
 		assert.ok(block.includes('Mark paid &amp; release'), 'the designed control label is unchanged');
 	});
 
-	it('vault page: release form carries no confirm() gate and uses the armed in-page confirmation', async () => {
+	it('vault page: retired (AC-5 completed) — no release form remains; the project page copy above is the live one', async () => {
 		const src = await readFile(new URL('../src/routes/vault/[projectId]/+page.svelte', import.meta.url), 'utf8');
-		assert.ok(!src.includes('This is permanent — the client can download it immediately.`)) e.preventDefault()'), 'old confirm handler is gone');
-		const formStart = src.indexOf('action="?/release"');
-		assert.ok(formStart > -1, 'release form still posts to its action');
-		const block = src.slice(formStart, src.indexOf('</form>', formStart));
-		assert.ok(!block.includes('confirm('), 'no confirm() on the release form');
-		assert.ok(block.includes('releaseConfirmId === f.id'), 'armed state gates the real submit');
-		assert.ok(block.includes('Confirm release'), 'explicit confirm step is rendered in-page');
+		const server = await readFile(new URL('../src/routes/vault/[projectId]/+page.server.js', import.meta.url), 'utf8');
+		assert.ok(!src.includes('action="?/release"'), 'vault page no longer posts a release form');
+		assert.ok(!server.includes('export const actions'), 'vault server exports no actions');
+		assert.ok(server.includes('/project/${params.projectId}#vault'), 'vault server only redirects to the Files panel');
 	});
 
 	it('project server: releaseFile failures are marked for panel display', async () => {
