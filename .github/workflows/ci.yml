@@ -13,6 +13,9 @@ on:
   # gate on THIS job — one definition of "green", three callers.
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

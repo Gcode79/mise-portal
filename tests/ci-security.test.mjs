@@ -157,6 +157,15 @@ describe('CI supply chain — every action SHA-pinned (security.yml law, all lan
 		}
 	});
 
+	it('every workflow declares least-privilege GITHUB_TOKEN permissions (contents: read)', () => {
+		const dir = new URL('../.github/workflows/', import.meta.url);
+		for (const name of readdirSync(dir).filter((f) => f.endsWith('.yml'))) {
+			const yml = readFileSync(new URL(name, dir), 'utf8');
+			assert.match(yml, /^permissions:\s*\n\s*contents: read/m, `${name} must declare top-level permissions`);
+			assert.ok(!/^permissions:\s*write-all/m.test(yml), `${name} must never use write-all`);
+		}
+	});
+
 	it('Dependabot watches github-actions so the pins do not rot unreviewed', () => {
 		const dep = readFileSync(new URL('../.github/dependabot.yml', import.meta.url), 'utf8');
 		assert.match(dep, /package-ecosystem:\s*"github-actions"/);
