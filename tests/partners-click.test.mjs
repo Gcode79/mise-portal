@@ -34,6 +34,12 @@ beforeEach(() => {
 		}
 		if (url.pathname.endsWith('/affiliate_clicks')) {
 			if (method === 'HEAD') {
+				// Schema fidelity (2026-12-31 audit regression): the real
+				// table's timestamp is `clicked_at` (migration 042); a
+				// created_at filter is a PostgREST 400 in production.
+				if (url.searchParams.has('created_at')) {
+					return json({ code: '42703', message: 'column affiliate_clicks.created_at does not exist' }, 400);
+				}
 				const n = url.searchParams.has('affiliate_id') ? affiliateCount : globalCount;
 				return new Response(null, { status: 200, headers: { 'content-range': `0-0/${n}` } });
 			}

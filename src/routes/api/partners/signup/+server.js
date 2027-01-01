@@ -6,9 +6,22 @@ import { json } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { isFeatureEnabled, FLAG_MISE_PARTNERS } from '$lib/features.js';
 import { generateUniqueCode, normalizeRefCode } from '$lib/affiliates.js';
+import { errorText } from '$lib/log.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PAYOUT_METHODS = ['cashapp', 'venmo', 'zelle', 'bank', 'other'];
+
+// Global hourly ceiling on new affiliate rows (audit item): this
+// endpoint is anonymous and stores payout details, so without a cap
+// anyone can flood the table (and probe the returning-code lookup
+// below) at unlimited rate while the flag is on. Partner signups are
+// rare next to founding captures; 60/hour is far above legitimate
+// launch volume. The returning-code behavior itself (handing the
+// code back to whoever supplies the email) is a product decision —
+// codes are attribution links, not credentials, and payout details
+// never change on this path — but an emailed recovery link or edge
+// rate-limit should replace it long-term (see docs/audit notes).
+const GLOBAL_HOURLY_CEILING = 60;
 
 export const POST = async ({ request }) => {
 	if (!(await isFeatureEnabled(FLAG_MISE_PARTNERS))) {
@@ -32,6 +45,22 @@ export const POST = async ({ request }) => {
 	}
 
 	const admin = getAdminClient();
+
+	const hourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
+	const { count: recentCount, error: countError } = await admin
+		.from('affiliates')
+		.select('id', { count: 'exact', head: true })
+		.gte('created_at', hourAgo);
+	if (countError) {
+		// Fail open on the count read (the insert below still gates on
+		// the DB actually working) — a signup must not die because a
+		// stats query hiccuped. Logged message-only.
+		console.error('partners signup ceiling check failed:', errorText(countError));
+	} else if ((recentCount ?? 0) >= GLOBAL_HOURLY_CEILING) {
+		console.log('partners signup: global ceiling suppression');
+		return json({ error: 'Too many signups right now. Please try again later.' }, { status: 429 });
+	}
+
 	// Re-signup with the same email hands back the existing code — never
 	// mints a second affiliate row for one person.
 	const { data: existing } = await admin.from('affiliates').select('code').eq('email', email).maybeSingle();
