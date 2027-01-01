@@ -9,7 +9,7 @@ import { serverEnv } from './serverEnv.js';
 
 /** @type {any} */
 let cached = null;
-/** Cache key for `cached`: the url + key it was built from. */
+/** @type {string | null} Cache key for `cached`: the url + key it was built from. */
 let cachedFor = null;
 
 export function getAdminClient() {
