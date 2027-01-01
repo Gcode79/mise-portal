@@ -234,7 +234,12 @@ export const actions = {
             const brand = resolveBrandColor(formData, '#171717');
             if (brand.error) return fail(400, { error: brand.error });
             const brandColor = brand.color;
-            const logoUrl = formData.get('logo_url');
+            const logoUrl = (formData.get('logo_url') || '').toString().trim() || null;
+            if (logoUrl) {
+                if (logoUrl.length > 500) return fail(400, { error: 'Logo link too long.' });
+                if (!/^https:\/\//i.test(logoUrl))
+                    return fail(400, { error: 'Logo link must start with https://' });
+            }
 
             const { data: newProject, error } = await locals.supabase.from('projects').insert({
                 project_name: projectName,

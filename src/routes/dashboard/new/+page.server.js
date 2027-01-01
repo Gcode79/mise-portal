@@ -86,8 +86,11 @@ export const actions = {
             return fail(400, { ...values, error: "The client email can't be your own address." });
         }
 
-        if (logoUrl && !/^https?:\/\//i.test(logoUrl)) {
-            return fail(400, { ...values, error: 'Logo URL must start with http:// or https://' });
+        if (logoUrl.length > 500) {
+            return fail(400, { ...values, error: 'Logo link too long.' });
+        }
+        if (logoUrl && !/^https:\/\//i.test(logoUrl)) {
+            return fail(400, { ...values, error: 'Logo link must start with https://' });
         }
 
         let newProject;

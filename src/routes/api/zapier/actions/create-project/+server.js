@@ -62,6 +62,7 @@ export const POST = async ({ request }) => {
 	if (clientEmail === String(auth.studioEmail || '').toLowerCase()) {
 		return fail400('client_email_is_self');
 	}
+	if (logoUrl.length > 500) return fail400('invalid_logo_url');
 	if (logoUrl && !/^https?:\/\//i.test(logoUrl)) return fail400('invalid_logo_url');
 
 	const admin = getAdminClient();
