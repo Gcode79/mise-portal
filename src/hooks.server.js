@@ -54,6 +54,11 @@ function withSecurityHeaders(response, url) {
 	if (!h.has('X-Content-Type-Options')) h.set('X-Content-Type-Options', 'nosniff');
 	if (!h.has('Referrer-Policy')) h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
 	if (!h.has('Permissions-Policy')) h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+	// Authenticated HTML/API responses must never sit in a shared or
+	// heuristic cache. Set-if-absent: stricter endpoint values (vault
+	// files' no-store, tax-export/zapier no-store) and immutable static
+	// asset caching keep theirs.
+	if (!h.has('Cache-Control')) h.set('Cache-Control', 'private, no-cache, must-revalidate');
 	if (!h.has('Content-Security-Policy-Report-Only')) {
 		h.set('Content-Security-Policy-Report-Only', CSP_REPORT_ONLY);
 	}

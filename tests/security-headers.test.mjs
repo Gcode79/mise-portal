@@ -64,6 +64,7 @@ describe('security headers — resolved responses', () => {
 		assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
 		assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
 		assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+		assert.equal(res.headers.get('cache-control'), 'private, no-cache, must-revalidate', 'authenticated responses are never shared-cacheable');
 		assert.match(res.headers.get('permissions-policy') ?? '', /camera=\(\)/);
 		assert.match(res.headers.get('strict-transport-security') ?? '', /max-age=31536000/);
 		const cspRo = res.headers.get('content-security-policy-report-only') ?? '';
@@ -75,6 +76,15 @@ describe('security headers — resolved responses', () => {
 			/csp-endpoint="https:\/\/[^"]*\/api\/csp-report"/,
 			'Reporting-Endpoints names the absolute collector URL'
 		);
+	});
+
+	it('preserves an endpoint-set Cache-Control (vault/tax no-store)', async () => {
+		globalThis.__hdrMode = 'anon';
+		const res = await handle({
+			event: makeEvent(),
+			resolve: async () => new Response('file', { headers: { 'Cache-Control': 'no-store' } })
+		});
+		assert.equal(res.headers.get('cache-control'), 'no-store');
 	});
 
 	it('never emits an ENFORCING Content-Security-Policy', async () => {
