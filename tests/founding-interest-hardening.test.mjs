@@ -23,13 +23,14 @@ import assert from 'node:assert/strict';
 import { POST } from '../src/routes/api/founding-interest/+server.js';
 
 const originalFetch = globalThis.fetch;
-let rows, writes, fetchCalls;
+let rows, writes, fetchCalls, globalRows;
 
 const response = (data, status = 200) =>
 	new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
 beforeEach(() => {
 	rows = [];
+	globalRows = [];
 	writes = [];
 	fetchCalls = 0;
 	globalThis.__sentEmails = [];
@@ -42,7 +43,11 @@ beforeEach(() => {
 		const url = new URL(String(input));
 		const method = init.method || 'GET';
 		if (!url.pathname.endsWith('/founding_interest')) throw new Error(`Unexpected request ${url}`);
-		if (method === 'GET') return response(rows);
+		// The handler runs two reads: the per-email suppression query
+		// (has an `email` filter) and the global ceiling/throttle read
+		// (no email filter). Serve each from its own fixture so the
+		// global ceilings are testable in isolation.
+		if (method === 'GET') return response(url.searchParams.has('email') ? rows : globalRows);
 		writes.push({ method, body: init.body });
 		return response(null, 201);
 	};
@@ -108,6 +113,25 @@ test('five captures inside an hour rate-suppress the next one silently', async (
 	assert.equal(res.status, 200);
 	assert.equal(writes.length, 0);
 	assert.equal(globalThis.__sentEmails.length, 0);
+});
+
+test('global hourly ceiling: over-ceiling answers ok, persists nothing, sends nothing', async () => {
+	rows = [];
+	globalRows = Array.from({ length: 125 }, () => ({ created_at: ago(10 * 60 * 1000) }));
+	const res = await POST({ request: req({ name: 'Fixture', email: 'fresh@example.test', challenge: 'tools' }) });
+	assert.equal(res.status, 200);
+	assert.deepEqual(await res.json(), { ok: true });
+	assert.equal(writes.length, 0);
+	assert.equal(globalThis.__sentEmails.length, 0);
+});
+
+test('notify throttle: a capture inside the gap is saved but the owner email is skipped', async () => {
+	rows = [];
+	globalRows = [{ created_at: ago(60 * 1000) }];
+	const res = await POST({ request: req({ name: 'Fixture', email: 'fresh@example.test', challenge: 'tools' }) });
+	assert.equal(res.status, 200);
+	assert.equal(writes.length, 1, 'the lead is still captured');
+	assert.equal(globalThis.__sentEmails.length, 0, 'but the owner inbox is not flooded');
 });
 
 test('validation is unchanged: a bad email still earns a 400 and writes nothing', async () => {
