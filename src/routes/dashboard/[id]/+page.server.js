@@ -973,7 +973,7 @@ export const actions = {
         const { id } = params;
 
         const { data: archivedRows, error } = await locals.supabase.from('projects').update({ is_archived: true }).eq('id', id).select('id');
-        if (error) return fail(500, { error: error.message });
+        if (error) { console.error('project archive failed:', errorText(error)); return fail(500, { error: 'Could not archive the project. Please try again.' }); }
         if (!archivedRows?.length) return fail(500, { error: 'Archive did not take effect — nothing was changed.' });
 
         throw redirect(303, '/dashboard');
@@ -985,7 +985,7 @@ export const actions = {
         const { id } = params;
 
         const { error } = await locals.supabase.from('projects').update({ client_suspended: true }).eq('id', id);
-        if (error) return fail(500, { error: error.message });
+        if (error) { console.error('client suspension failed:', errorText(error)); return fail(500, { error: 'Could not suspend client access. Please try again.' }); }
 
         // Every important state change leaves a record — no silent failures.
         const { error: actError } = await getAdminClient().from('project_activities').insert({
@@ -1004,7 +1004,7 @@ export const actions = {
         const { id } = params;
 
         const { error } = await locals.supabase.from('projects').update({ client_suspended: false }).eq('id', id);
-        if (error) return fail(500, { error: error.message });
+        if (error) { console.error('client reinstatement failed:', errorText(error)); return fail(500, { error: 'Could not reinstate client access. Please try again.' }); }
 
         const { error: actError } = await getAdminClient().from('project_activities').insert({
             project_id: id,

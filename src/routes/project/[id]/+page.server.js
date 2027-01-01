@@ -814,7 +814,7 @@ export const actions = {
 		const block = await p1DestructiveBlock(supabase, locals.user, project);
 		if (block) return fail(403, { error: block });
 		const { data: archivedRows, error: upErr } = await supabase.from('projects').update({ is_archived: true }).eq('id', params.id).select('id');
-		if (upErr) return fail(500, { error: upErr.message });
+		if (upErr) { console.error('project archive failed:', errorText(upErr)); return fail(500, { error: 'Could not archive the project. Please try again.' }); }
 		if (!archivedRows?.length) return fail(500, { error: 'Archive did not take effect — nothing was changed.' });
 		throw redirect(303, '/dashboard');
 	},
@@ -824,7 +824,7 @@ export const actions = {
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
 		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 		const { error: upErr } = await supabase.from('projects').update({ client_suspended: true }).eq('id', params.id);
-		if (upErr) return fail(500, { error: upErr.message });
+		if (upErr) { console.error('client suspension failed:', errorText(upErr)); return fail(500, { error: 'Could not suspend client access. Please try again.' }); }
 		// Every important state change leaves a record — no silent failures.
 		const { error: actError } = await getAdminClient().from('project_activities').insert({
 			project_id: params.id,
@@ -840,7 +840,7 @@ export const actions = {
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
 		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 		const { error: upErr } = await supabase.from('projects').update({ client_suspended: false }).eq('id', params.id);
-		if (upErr) return fail(500, { error: upErr.message });
+		if (upErr) { console.error('client reinstatement failed:', errorText(upErr)); return fail(500, { error: 'Could not reinstate client access. Please try again.' }); }
 		const { error: actError } = await getAdminClient().from('project_activities').insert({
 			project_id: params.id,
 			action_type: 'client_reinstated',
@@ -883,7 +883,8 @@ export const actions = {
 			if (/booking_url/i.test(upErr.message)) {
 				return fail(500, { error: 'Booking links need migration 010 applied first — nothing was saved. Apply 010, then retry.' });
 			}
-			return fail(500, { error: upErr.message });
+			console.error('project settings save failed:', errorText(upErr));
+			return fail(500, { error: 'Could not save settings. Please try again.' });
 		}
 		throw redirect(303, `/project/${params.id}`);
 	},

@@ -13,6 +13,7 @@
 // from the platform secret key.
 import { getStripe } from '$lib/stripeMode.js';
 import { serverEnv } from '$lib/serverEnv.js';
+import { errorText } from '$lib/log.js';
 
 /** Platform Stripe client (secret key). Throws when billing is unconfigured. */
 export function platformStripe() {
@@ -39,7 +40,7 @@ export async function getConnectState(admin, userId) {
 		.select('id, email, stripe_connect_account_id, stripe_connect_onboarded')
 		.eq('id', userId)
 		.maybeSingle();
-	if (error) throw new Error(`connect state lookup failed: ${error.message}`);
+	if (error) { console.error('connect state lookup failed:', errorText(error)); throw new Error('connect state lookup failed.'); }
 	return data ?? null;
 }
 
@@ -109,7 +110,7 @@ export async function ensureConnectAccount({ admin, agency }) {
 			.from('users')
 			.update({ stripe_connect_account_id: account.id })
 			.eq('id', agency.id);
-		if (error) throw new Error(`could not save Connect account: ${error.message}`);
+		if (error) { console.error('could not save Connect account:', errorText(error)); throw new Error('could not save Connect account.'); }
 		accountId = account.id;
 	}
 
@@ -144,6 +145,6 @@ export async function refreshOnboardedFlag({ admin, agencyId, accountId }) {
 		.from('users')
 		.update({ stripe_connect_onboarded: enabled })
 		.eq('id', agencyId);
-	if (error) throw new Error(`could not save onboarding state: ${error.message}`);
+	if (error) { console.error('could not save onboarding state:', errorText(error)); throw new Error('could not save onboarding state.'); }
 	return enabled;
 }

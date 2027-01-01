@@ -11,6 +11,7 @@
 // SHA-256 hash; Zapier holds the plaintext. A database leak therefore cannot be
 // replayed against the API.
 import { isFeatureEnabled, FLAG_ZAPIER_API } from './features.js';
+import { errorText } from './log.js';
 
 export const ZAPIER_SCOPES = ['read', 'write'];
 
@@ -163,7 +164,7 @@ export async function issueConnection({ admin, agencyId, clientId, redirectUri, 
 		scopes,
 		expires_at: new Date(Date.now() + AUTH_CODE_TTL_SECONDS * 1000).toISOString()
 	});
-	if (codeErr) throw new Error(`could not store authorization code: ${codeErr.message}`);
+	if (codeErr) { console.error('could not store authorization code:', errorText(codeErr)); throw new Error('could not store authorization code.'); }
 
 	const { error: connErr } = await admin.from('zapier_connections').upsert(
 		{
@@ -178,7 +179,7 @@ export async function issueConnection({ admin, agencyId, clientId, redirectUri, 
 		},
 		{ onConflict: 'agency_id' }
 	);
-	if (connErr) throw new Error(`could not store connection: ${connErr.message}`);
+	if (connErr) { console.error('could not store connection:', errorText(connErr)); throw new Error('could not store connection.'); }
 
 	return { code, token };
 }

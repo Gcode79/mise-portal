@@ -256,7 +256,7 @@ export const actions = {
                 if (/CLIENT_CAP_EXCEEDED/.test(error.message || '')) {
                     return fail(400, { error: 'Client cap reached for this studio (migration 015).' });
                 }
-                return fail(500, { error: `Database Error: ${error.message} (Code: ${error.code})` });
+                return fail(500, { error: 'Could not create the project. Please try again.' });
             }
 
             await logAdminAction(getAdminClient(), {
@@ -276,7 +276,7 @@ export const actions = {
             if (actionErr?.status === 303) throw actionErr;
 
             console.error('Unhandled Action Error:', errorText(actionErr));
-            return fail(500, { error: `Server Crash: ${actionErr.message}` });
+            return fail(500, { error: 'Something went wrong. Please try again.' });
         }
     },
 
@@ -291,7 +291,7 @@ export const actions = {
             const { data, error } = await admin.rpc('reconcile_paid_unreleased', { p_dry_run: false });
             if (error) {
                 console.error('reconcile fix failed:', errorText(error));
-                return fail(500, { error: `Reconciliation failed: ${error.message}` });
+                return fail(500, { error: 'Reconciliation failed. Please try again.' });
             }
             await logAdminAction(getAdminClient(), {
                 adminId: locals.user?.id,
@@ -303,7 +303,7 @@ export const actions = {
             /** @type {any} */
             const reconcileErr = err;
             console.error('Unhandled reconcile error:', errorText(reconcileErr));
-            return fail(500, { error: `Server Crash: ${reconcileErr.message}` });
+            return fail(500, { error: 'Something went wrong. Please try again.' });
         }
     },
 

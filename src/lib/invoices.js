@@ -49,7 +49,7 @@ export async function getInvoiceAgency(admin, agencyId) {
 		)
 		.eq('id', agencyId)
 		.maybeSingle();
-	if (error) throw new Error(`agency lookup failed: ${error.message}`);
+	if (error) { console.error('agency lookup failed:', errorText(error)); throw new Error('agency lookup failed.'); }
 	return data;
 }
 
@@ -135,7 +135,7 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 		.select('*')
 		.single();
 
-	if (error) throw new Error(`invoice issue failed: ${error.message}`);
+	if (error) { console.error('invoice issue failed:', errorText(error)); throw new Error('invoice issue failed.'); }
 
 	await admin.from('project_activities').insert({
 		project_id: project.id,
@@ -229,7 +229,7 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
 		.eq('project_id', projectId)
 		.in('status', ['sent', 'overdue'])
 		.select('id');
-	if (error) throw new Error(`invoice void failed: ${error.message}`);
+	if (error) { console.error('invoice void failed:', errorText(error)); throw new Error('invoice void failed.'); }
 	if (!voided || voided.length === 0) {
 		// The guarded update matched nothing: the invoice changed under us
 		// between the read above and this write (most likely the webhook just
@@ -496,7 +496,8 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 		// Do NOT expire it — a retry with the same idempotency key recovers
 		// this exact session from Stripe and can persist it. Fail loudly
 		// instead of handing the client an untracked URL.
-		throw new Error(`Could not record the checkout session: ${error.message}`);
+		console.error('Could not record the checkout session:', errorText(error));
+		throw new Error('Could not record the checkout session.');
 	}
 	if (!updated || updated.length === 0) {
 		// The invoice stopped being payable between session creation and the
@@ -610,6 +611,6 @@ export async function getProjectInvoice(admin, invoiceId, projectId) {
 		.eq('id', invoiceId)
 		.eq('project_id', projectId)
 		.maybeSingle();
-	if (error) throw new Error(`invoice lookup failed: ${error.message}`);
+	if (error) { console.error('invoice lookup failed:', errorText(error)); throw new Error('invoice lookup failed.'); }
 	return data;
 }

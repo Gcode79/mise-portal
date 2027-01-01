@@ -4,6 +4,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { validateProjectDeletion } from '$lib/projectDeletion.js';
 import { canRunDestructiveControls, SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 import { resolveBrandColor } from '$lib/brandColor.js';
+import { errorText } from '$lib/log.js';
 import { sweepStorageCleanup } from '$lib/storageCleanup.js';
 
 export const load = async ({ params, locals: { supabase, user } }) => {
@@ -67,7 +68,8 @@ export const actions = {
                     error: 'Booking links need migration 010 applied first — nothing was saved. Apply 010, then retry.'
                 });
             }
-            return fail(500, { error: error.message });
+            console.error('project settings save failed:', errorText(error));
+            return fail(500, { error: 'Could not save settings. Please try again.' });
         }
         throw redirect(303, `/dashboard/${params.id}`);
     },

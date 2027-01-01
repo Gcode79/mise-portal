@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // src/lib/messages.js
 //
 // Phase 30: In-portal messaging — pure logic + DB helpers.
@@ -77,7 +78,7 @@ export async function getMessages(admin, projectId, { before = null, since = nul
 	}
 
 	const { data, error } = await query;
-	if (error) throw new Error(`message fetch failed: ${error.message}`);
+	if (error) { console.error('message fetch failed:', errorText(error)); throw new Error('message fetch failed.'); }
 	return data ?? [];
 }
 
@@ -112,7 +113,7 @@ export async function sendMessage(admin, { projectId, senderId, senderRole, send
 		.select()
 		.single();
 
-	if (error) throw new Error(`message send failed: ${error.message}`);
+	if (error) { console.error('message send failed:', errorText(error)); throw new Error('message send failed.'); }
 	return data;
 }
 
@@ -137,7 +138,7 @@ export async function recordThreadRead(admin, { projectId, readerId, upTo }) {
 		.eq('project_id', projectId)
 		.neq('sender_id', readerId)
 		.lte('created_at', upTo);
-	if (fetchError) throw new Error(`read-receipt fetch failed: ${fetchError.message}`);
+	if (fetchError) { console.error('read-receipt fetch failed:', errorText(fetchError)); throw new Error('read-receipt fetch failed.'); }
 	if (!msgs?.length) return 0;
 
 	const rows = msgs.map((/** @type {{ id: string }} */ m) => ({
@@ -149,7 +150,7 @@ export async function recordThreadRead(admin, { projectId, readerId, upTo }) {
 		.from('project_message_reads')
 		.upsert(rows, { onConflict: 'message_id,reader_id', ignoreDuplicates: true })
 		.select('id');
-	if (error) throw new Error(`read-receipt write failed: ${error.message}`);
+	if (error) { console.error('read-receipt write failed:', errorText(error)); throw new Error('read-receipt write failed.'); }
 	return data?.length ?? 0;
 }
 
@@ -167,14 +168,14 @@ export async function getTranscript(admin, projectId) {
 		.select('id, sender_id, sender_role, sender_name, body, created_at')
 		.eq('project_id', projectId)
 		.order('created_at', { ascending: true });
-	if (msgError) throw new Error(`transcript fetch failed: ${msgError.message}`);
+	if (msgError) { console.error('transcript fetch failed:', errorText(msgError)); throw new Error('transcript fetch failed.'); }
 	if (!msgs?.length) return [];
 
 	const { data: reads, error: readError } = await admin
 		.from('project_message_reads')
 		.select('message_id, reader_id, read_at')
 		.eq('project_id', projectId);
-	if (readError) throw new Error(`receipt fetch failed: ${readError.message}`);
+	if (readError) { console.error('receipt fetch failed:', errorText(readError)); throw new Error('receipt fetch failed.'); }
 
 	const byMessage = new Map();
 	for (const r of reads ?? []) {

@@ -73,7 +73,7 @@ export async function studioUsage(admin, agencyId) {
 		.from('project_files')
 		.select('file_size, projects!inner(agency_id)')
 		.eq('projects.agency_id', agencyId);
-	if (error) throw new Error(`studio usage lookup failed: ${error.message}`);
+	if (error) { console.error('studio usage lookup failed:', errorText(error)); throw new Error('studio usage lookup failed.'); }
 	return (data || []).reduce(
 		/** @param {number} sum @param {{file_size: number}} r */
 		(sum, r) => sum + Number(r.file_size || 0),

@@ -66,7 +66,7 @@ export async function releaseVaultFile({ project, fileId, releasedBy, reason }) 
 		.is('deleted_at', null)
 		.select('id');
 
-	if (relErr) throw new Error(`vault release failed: ${relErr.message}`);
+	if (relErr) { console.error('vault release failed:', errorText(relErr)); throw new Error('vault release failed.'); }
 
 	// updated is empty when the row was already released — idempotent no-op.
 	if (!updated || updated.length === 0) {

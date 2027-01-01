@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // src/lib/invites.js
 //
 // Magic invite links. Server-only: every helper takes the admin client
@@ -86,7 +87,7 @@ export async function createInvite(
 		.insert({ project_id: projectId, token_hash, expires_at, max_uses: maxUses, created_by: createdBy })
 		.select('id, project_id, expires_at, max_uses, uses, created_at')
 		.single();
-	if (error) throw new Error(`createInvite failed: ${error.message}`);
+	if (error) { console.error('createInvite failed:', errorText(error)); throw new Error('createInvite failed.'); }
 	return { invite: data, token };
 }
 
@@ -102,7 +103,7 @@ export async function getInviteByToken(admin, token) {
 		.select('id, project_id, expires_at, revoked_at, max_uses, uses, created_at')
 		.eq('token_hash', token_hash)
 		.maybeSingle();
-	if (error) throw new Error(`getInviteByToken failed: ${error.message}`);
+	if (error) { console.error('getInviteByToken failed:', errorText(error)); throw new Error('getInviteByToken failed.'); }
 	return data;
 }
 
@@ -199,7 +200,7 @@ export async function revokeInvite(admin, inviteId, projectId) {
 		.is('revoked_at', null)
 		.select('id')
 		.maybeSingle();
-	if (error) throw new Error(`revokeInvite failed: ${error.message}`);
+	if (error) { console.error('revokeInvite failed:', errorText(error)); throw new Error('revokeInvite failed.'); }
 	return !!data;
 }
 
@@ -214,7 +215,7 @@ export async function listInvites(admin, projectId) {
 		.select('id, expires_at, revoked_at, max_uses, uses, created_at')
 		.eq('project_id', projectId)
 		.order('created_at', { ascending: false });
-	if (error) throw new Error(`listInvites failed: ${error.message}`);
+	if (error) { console.error('listInvites failed:', errorText(error)); throw new Error('listInvites failed.'); }
 	return data ?? [];
 }
 
@@ -228,7 +229,7 @@ export async function listMembers(admin, projectId) {
 		.select('user_id, email, joined_at')
 		.eq('project_id', projectId)
 		.order('joined_at', { ascending: true });
-	if (error) throw new Error(`listMembers failed: ${error.message}`);
+	if (error) { console.error('listMembers failed:', errorText(error)); throw new Error('listMembers failed.'); }
 	return data ?? [];
 }
 
@@ -245,6 +246,6 @@ export async function removeMember(admin, projectId, userId) {
 		.eq('user_id', userId)
 		.select('user_id')
 		.maybeSingle();
-	if (error) throw new Error(`removeMember failed: ${error.message}`);
+	if (error) { console.error('removeMember failed:', errorText(error)); throw new Error('removeMember failed.'); }
 	return !!data;
 }

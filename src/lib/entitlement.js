@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // ============================================================
 // entitlement.js — the permanent payment-to-entitlement correction.
 //
@@ -96,7 +97,8 @@ export async function applyBoundCheckoutGrant(admin, grant) {
 
 	const { error: updateErr } = await admin.from('users').update(update).eq('id', userId);
 	if (updateErr) {
-		throw new Error(`bound grant: users update failed: ${updateErr.message}`);
+		console.error('bound grant: users update failed:', errorText(updateErr));
+		throw new Error('bound grant: users update failed.');
 	}
 
 	if (consent?.tos_version) {

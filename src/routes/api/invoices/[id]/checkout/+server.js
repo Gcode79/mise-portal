@@ -78,7 +78,7 @@ export const POST = async ({ params, request, locals, url }) => {
 			/^Invoice not found on this project\.$/.test(msg) ||
 			/^Could not verify the existing checkout session/.test(msg) ||
 			/^A payment for this invoice is already processing/.test(msg) ||
-			/^Could not record the checkout session:/.test(msg) ||
+			/^Could not record the checkout session\.$/.test(msg) ||
 			/^Could not start checkout — please try again/.test(msg);
 		throw error(400, safe ? msg : 'Could not start checkout — please try again, or contact your studio if it keeps failing.');
 	}
