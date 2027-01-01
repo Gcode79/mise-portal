@@ -79,45 +79,6 @@ export async function releaseVaultFile({ project, fileId, releasedBy, reason }) 
 	return { released: true, fileName: file.file_name };
 }
 
-/**
- * Release every locked vault file on a project. Used by the payment path:
- * a paid invoice releases the project's finals.
- *
- * Single UPDATE...RETURNING statement (no select-then-update gap), so
- * concurrent releasers cannot double-count or mis-report: only still-locked
- * rows move, and the returned rows are exactly the rows that moved.
- *
- * @param {{ project: any, releasedBy?: string | null, reason?: string }} args
- * @returns {Promise<{ releasedCount: number, fileNames: string[] }>}
- */
-export async function releaseLockedVaultFiles({ project, releasedBy = null, reason }) {
-	const admin = getAdminClient();
-
-	const now = new Date().toISOString();
-	const { data: released, error: relErr } = await admin
-		.from('project_files')
-		.update({ released_at: now, released_by: releasedBy })
-		.eq('project_id', project.id)
-		.eq('is_vault', true)
-		.is('released_at', null)
-		.is('deleted_at', null)
-		.select('id, file_name');
-
-	if (relErr) throw new Error(`vault release failed: ${relErr.message}`);
-
-	const names = (released || []).map(/** @param {{ file_name: string }} f */ (f) => f.file_name);
-	if (names.length === 0) return { releasedCount: 0, fileNames: [] };
-
-	await logRelease(
-		admin,
-		project.id,
-		reason ??
-			`Released ${names.length} file${names.length === 1 ? '' : 's'} (${names.join(', ')}) — the client can now download`
-	);
-	await notifyClient(project, names);
-
-	return { releasedCount: names.length, fileNames: names };
-}
 
 /** @param {any} admin @param {string} projectId @param {string} description */
 async function logRelease(admin, projectId, description) {

@@ -15,10 +15,10 @@ export const QUESTION_TEXTAREA = 'textarea';
 export const QUESTION_SELECT = 'select';
 export const QUESTION_TYPES = [QUESTION_TEXT, QUESTION_TEXTAREA, QUESTION_SELECT];
 
-export const MAX_QUESTION_LENGTH = 500;
+const MAX_QUESTION_LENGTH = 500;
 export const MAX_ANSWER_LENGTH = 5000;
-export const MAX_OPTIONS = 20;
-export const MIN_OPTIONS = 2;
+const MAX_OPTIONS = 20;
+const MIN_OPTIONS = 2;
 
 /**
  * Parse a comma-separated options string into a clean array.

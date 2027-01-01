@@ -15,7 +15,7 @@
  * while one of these is live so deletion can never silently keep charging
  * a user who can no longer log in to cancel. Admin delete bypasses this
  * (billing is coordinated separately). */
-export const BILLABLE_STATUSES = new Set(['active', 'trialing']);
+const BILLABLE_STATUSES = new Set(['active', 'trialing']);
 
 /** True when the user row is soft-deleted. Pure. @param {any} userRow @returns {boolean} */
 export function isDeleted(userRow) {
@@ -57,7 +57,7 @@ export function purgeRefusal({ invoiceCount, retainerCount }) {
  * @param {string} userId
  * @returns {Promise<{invoiceCount: number, retainerCount: number}>}
  */
-export async function countMoneyReferences(admin, userId) {
+async function countMoneyReferences(admin, userId) {
 	const [{ count: invoices, error: invError }, { count: retainers, error: retError }] =
 		await Promise.all([
 			admin.from('invoices').select('id', { count: 'exact', head: true }).eq('agency_id', userId),

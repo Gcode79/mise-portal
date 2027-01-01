@@ -29,44 +29,8 @@ export function calculateMRR(users, collectedOverrides) {
 		);
 }
 
-/**
- * Calculate customer churn rate for a period.
- * @param {number} customersStart - customers at period start
- * @param {number} customersLost - customers churned during period
- * @returns {number|null} churn rate as decimal (0.05 = 5%), null if no data
- */
-export function calculateChurnRate(customersStart, customersLost) {
-	if (!customersStart || customersStart === 0) return null;
-	return customersLost / customersStart;
-}
 
-/**
- * Calculate Net Revenue Retention.
- * NRR = (Starting MRR + Expansion - Contraction - Churned) / Starting MRR
- * @param {number} startMRR - MRR at period start (cents)
- * @param {number} expansionMRR - expansion revenue (cents)
- * @param {number} contractionMRR - contraction from downgrades (cents)
- * @param {number} churnedMRR - MRR lost to churn (cents)
- * @returns {number|null} NRR as decimal (1.05 = 105%), null if no data
- */
-export function calculateNRR(startMRR, expansionMRR, contractionMRR, churnedMRR) {
-	if (!startMRR || startMRR === 0) return null;
-	return (startMRR + expansionMRR - contractionMRR - churnedMRR) / startMRR;
-}
 
-/**
- * Calculate LTV:CAC ratio.
- * @param {number} avgMRR - average MRR per customer (cents)
- * @param {number} grossMargin - gross margin as decimal (0.85 = 85%)
- * @param {number} churnRate - monthly churn as decimal
- * @param {number} cac - customer acquisition cost (cents)
- * @returns {number|null} ratio, null if insufficient data
- */
-export function calculateLTVCAC(avgMRR, grossMargin, churnRate, cac) {
-	if (!avgMRR || !churnRate || !cac || churnRate === 0) return null;
-	const ltv = (avgMRR * grossMargin) / churnRate;
-	return ltv / cac;
-}
 
 /**
  * Estimate gross margin.

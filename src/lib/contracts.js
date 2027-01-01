@@ -412,52 +412,6 @@ export async function voidContract(admin, contractId, projectId = null) {
 	return data;
 }
 
-/**
- * Update a draft contract's title/body. Rejected for any non-draft status —
- * the body is frozen once sent (and the signature covers it once signed).
- * @param {any} admin
- * @param {string} contractId
- * @param {{ title?: string, body?: string }} params
- */
-export async function updateDraftContract(admin, contractId, { title, body }) {
-	const { data: contract, error: lookupError } = await admin
-		.from('contracts')
-		.select('id, project_id, status')
-		.eq('id', contractId)
-		.maybeSingle();
-	if (lookupError) throw new Error(`contract lookup failed: ${lookupError.message}`);
-	if (!contract) throw new Error('Contract not found.');
-	if (contract.status !== CONTRACT_DRAFT) {
-		throw new Error(`Only draft contracts can be edited (current: ${contract.status}).`);
-	}
-	await loadWritableProject(admin, contract.project_id);
-
-	const patch = {};
-	if (title !== undefined) {
-		const cleanTitle = String(title).trim();
-		if (!cleanTitle) throw new Error('Contract title is required.');
-		if (cleanTitle.length > 200) throw new Error('Contract title is too long (max 200 characters).');
-		patch.title = cleanTitle;
-	}
-	if (body !== undefined) {
-		const cleanBody = String(body).trim();
-		if (!cleanBody) throw new Error('Contract body is required.');
-		if (cleanBody.length > 50000) throw new Error('Contract body is too long (max 50,000 characters).');
-		patch.body = cleanBody;
-	}
-	if (Object.keys(patch).length === 0) throw new Error('Nothing to update.');
-
-	const { data, error } = await admin
-		.from('contracts')
-		.update(patch)
-		.eq('id', contractId)
-		.eq('status', CONTRACT_DRAFT)
-		.select()
-		.single();
-	if (error) throw new Error(`contract update failed: ${error.message}`);
-	if (!data) throw new Error('Contract was modified concurrently; please retry.');
-	return data;
-}
 
 /** List a project's contracts, newest first. Includes the body so the client
  * can read before signing (access is gated by canAccessProject in the

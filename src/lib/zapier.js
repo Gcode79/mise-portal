@@ -29,9 +29,6 @@ export function isRedirectUriAllowed(registered, presented) {
 	return registered.includes(presented);
 }
 
-/** Bearer tokens are long-lived but revocable; Zapier does not refresh them. */
-export const TOKEN_TTL_DAYS = 90;
-
 /**
  * SHA-256 hex digest. Used for both bearer tokens and auth codes so neither
  * plaintext ever reaches the database.

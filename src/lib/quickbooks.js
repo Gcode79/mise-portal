@@ -25,7 +25,7 @@ export const QBO_SCOPES = ['com.intuit.quickbooks.accounting'];
 export const QBO_MINOR_VERSION = 75;
 
 /** @type {Record<string, string>} */
-export const QBO_HOSTS = {
+const QBO_HOSTS = {
 	sandbox: 'https://sandbox-quickbooks.api.intuit.com',
 	production: 'https://quickbooks.api.intuit.com'
 };
@@ -96,7 +96,7 @@ export async function exchangeIntuitCode(cfg, code) {
  * caller must persist it or the studio is locked out.
  * @param {{clientId: string, clientSecret: string}} cfg @param {string} refreshToken
  */
-export async function refreshIntuitTokens(cfg, refreshToken) {
+async function refreshIntuitTokens(cfg, refreshToken) {
 	const res = await fetch(TOKEN_URL, {
 		method: 'POST',
 		headers: {

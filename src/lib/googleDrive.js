@@ -15,7 +15,7 @@ const USERINFO = 'https://www.googleapis.com/oauth2/v2/userinfo';
 const DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files';
 
 /** Table holding this user's Drive tokens. */
-export const DRIVE_TABLE = 'drive_connections';
+const DRIVE_TABLE = 'drive_connections';
 /** Table holding this user's Gmail tokens. */
 export const GMAIL_TABLE = 'gmail_connections';
 

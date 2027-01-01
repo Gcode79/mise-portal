@@ -149,7 +149,7 @@ export async function createRetainer({ admin, project, agency, amountCents, desc
  * @param {any} args.agency
  * @param {any} args.retainer
  */
-export async function issueRetainerInvoice({ admin, project, agency, retainer }) {
+async function issueRetainerInvoice({ admin, project, agency, retainer }) {
 	const dueAt = new Date(Date.now() + RETAINER_DUE_DAYS * 24 * 60 * 60 * 1000).toISOString();
 	const invoice = await issueInvoice({
 		admin,

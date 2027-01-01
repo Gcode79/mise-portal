@@ -17,8 +17,8 @@
 // key class).
 import { declaredStripeMode, keyMode } from '$lib/stripeMode.js';
 
-export const PROD_SUPABASE_REF = 'zhfpvkiqumzemknpfitp';
-export const STAGING_SUPABASE_REF = 'zglgvfnhsrhobhimudrm';
+const PROD_SUPABASE_REF = 'zhfpvkiqumzemknpfitp';
+const STAGING_SUPABASE_REF = 'zglgvfnhsrhobhimudrm';
 
 export class EnvConsistencyError extends Error {
 	/** @param {string[]} violations */

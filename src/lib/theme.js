@@ -6,7 +6,7 @@ import { writable } from 'svelte/store';
 
 const KEY = 'mise-theme';
 
-export function getTheme() {
+function getTheme() {
     if (typeof document === 'undefined') return 'dark';
     return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 }
