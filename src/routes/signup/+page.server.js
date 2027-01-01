@@ -220,12 +220,17 @@ export const actions = {
 				origin_context: 'web',
 				line_items: [{ price: priceId, quantity: 1 }],
 				...(discounts.length > 0 ? { discounts } : {}),
-				// Land on /dashboard, not /login. The entitlement itself is
-				// applied by the Stripe webhook against the bound user id;
-				// the dashboard is simply where the buyer lands to see it.
-				// A returning user with an active session is redirected to
-				// /login by hooks.server.js and ends up back here.
-				success_url: `${url.origin}/dashboard?welcome=agency`,
+				// Land on the first-session exchange (Premium V2 B5),
+				// not directly on /dashboard: the exchange verifies the
+				// bound session server-side and issues the buyer's first
+				// session through the magic-link machinery, landing them
+				// on /dashboard?welcome=agency already signed in. Any
+				// refusal falls back to /login?next=/dashboard — the
+				// ordinary ceremony, after which the dashboard applies
+				// the webhook's grant as before. The entitlement itself
+				// is still applied by the Stripe webhook against the
+				// bound user id; this changes only the return journey.
+				success_url: `${url.origin}/auth/first-session?session_id={CHECKOUT_SESSION_ID}`,
 				cancel_url: `${url.origin}/signup?plan=${planKey}`,
 				metadata: {
 					plan: planKey,

@@ -416,6 +416,29 @@ export const POST = async ({ request }) => {
 				break;
 			}
 
+			case 'checkout.session.expired': {
+				const session = event.data.object;
+				// Ledger-only (Premium V2 B4 — the rev_checkout_abandoned
+				// record). An expired Mise checkout is abandonment data:
+				// nothing was bought, so there are NO state writes here.
+				// The handled-event claim below stamps the event into
+				// processed_stripe_events (the ledger schema carries no
+				// payload columns; plan + session ride the log line, and
+				// the full session stays retrievable in Stripe by id).
+				// Invoice checkouts belong to the Connect webhook (see
+				// the completed case) — never claim those here; sessions
+				// without plan metadata are not Mise plan purchases.
+				if (session.metadata?.invoice_id || !session.metadata?.plan) {
+					handled = false;
+					break;
+				}
+				console.log(
+					'checkout.session.expired: plan checkout abandoned (ledger only, no state writes)',
+					JSON.stringify({ event: event.id, session: session.id, plan: session.metadata.plan })
+				);
+				break;
+			}
+
 			case 'invoice.payment_failed': {
 				const invoice = event.data.object;
 				const customerId = typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;

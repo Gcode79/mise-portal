@@ -66,13 +66,13 @@
 	</section>
 
 	<p class="up-mech">
-		Mise keeps that number at zero — final files stay locked in the vault until the invoice clears.
+		Mise keeps that number at zero — your final files stay locked until you are paid.
 	</p>
 
 	<a class="up-cta" href="/signup">Start the 7-day free trial — card required, cancel anytime</a>
 
 	<p class="up-fine">
-		Mise is the client portal where final files unlock only when the invoice is paid.
+		Mise is the client portal where final files release only when the invoice is paid.
 	</p>
 </main>
 

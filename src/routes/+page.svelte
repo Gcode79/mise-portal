@@ -36,7 +36,7 @@
 			operatingSystem: 'Web',
 			url: 'https://miseportal.com/',
 			description:
-				'The client portal for creative studios: share work, collect approvals, and lock final files in a vault that releases when clients pay. No client logins.',
+				'The client portal for creative studios: share work, collect approvals, and lock final files in a vault — your final files stay locked until you are paid. No client logins.',
 			offers: [
 				{ '@type': 'Offer', name: 'Solo', price: '29', priceCurrency: 'USD' },
 				{ '@type': 'Offer', name: 'Studio', price: '49', priceCurrency: 'USD' },
@@ -349,8 +349,8 @@
 		/** @type {{ q: string, a: [string, number][], fact: string }[]} */
 		const QUESTIONS = [
 			{ q: 'When do your clients get their final files?',
-				a: [['Only after their invoice clears', 2], ['When they ask for them', 1], ['Whenever I get around to sending them', 0]],
-				fact: '<b>The fix that pays:</b> gate the finals behind the invoice. When paying is how a client unlocks their gallery, invoices stop aging \u2014 and chasing stops being your job.' },
+				a: [['Only when the invoice is paid', 2], ['When they ask for them', 1], ['Whenever I get around to sending them', 0]],
+				fact: '<b>The fix that pays:</b> gate the finals behind the invoice. Final files release only when the invoice is paid, so invoices stop aging \u2014 and chasing stops being your job.' },
 			{ q: 'How do your files reach clients today?',
 				a: [['One client portal, always the same address', 2], ['Cloud drive links', 1], ['WeTransfer and email threads', 0]],
 				fact: '<b>The hard truth:</b> transfer links expire and threads bury files. Three months from now, your client will ask you to resend \u2014 and you will do it for free, again.' },
@@ -424,7 +424,7 @@
 				const total = picks.reduce((sum, ai, i) => sum + QUESTIONS[i].a[ai][1], 0);
 				let v, body;
 				if (total >= 8) { v = 'Your studio runs tight.'; body = 'The back half of your business is already a system, not a scramble. Mise would mostly polish it \u2014 one branded home for the portal, invoices, and delivery you are already disciplined about.'; }
-				else if (total >= 4) { v = 'You are leaking hours every week.'; body = 'Nothing above is a talent problem \u2014 it is a plumbing problem. Finals that unlock on payment, one portal address, a progress view: those three fixes are exactly what Mise was built to be.'; }
+				else if (total >= 4) { v = 'You are leaking hours every week.'; body = 'Nothing above is a talent problem \u2014 it is a plumbing problem. Final files that release only when the invoice is paid, one portal address, a progress view: those three fixes are exactly what Mise was built to be.'; }
 				else { v = 'You are leaking money, not just time.'; body = 'Ungated finals, expiring links, invoices in a spreadsheet \u2014 that is revenue walking out between the shoot and the delivery. Put the back half in one place and the leaks close in order.'; }
 				el('mq-r-score').textContent = 'Your score: ' + total + ' of 10';
 				el('mq-r-verdict').textContent = v;
@@ -438,17 +438,17 @@
 
 <svelte:head>
 	<title>Mise — The client portal for creative studios</title>
-	<meta name="description" content="The client portal for creative studios: share work, collect approvals, and lock final files in a vault that releases when clients pay. No client logins." />
+	<meta name="description" content="The client portal for creative studios: share work, collect approvals, and lock final files in a vault — your final files stay locked until you are paid. No client logins." />
 	<link rel="canonical" href="https://miseportal.com/" />
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="Mise" />
 	<meta property="og:title" content="Mise — The client portal for creative studios" />
-	<meta property="og:description" content="Share work, collect approvals, and lock final files in a vault that releases when clients pay. No client logins — just a magic link." />
+	<meta property="og:description" content="Share work, collect approvals, and lock final files in a vault — your final files stay locked until you are paid. No client logins — just a magic link." />
 	<meta property="og:url" content="https://miseportal.com/" />
 	<meta property="og:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:title" content="Mise — The client portal for creative studios" />
-	<meta name="twitter:description" content="Share work, collect approvals, and lock final files in a vault that releases when clients pay. No client logins — just a magic link." />
+	<meta name="twitter:description" content="Share work, collect approvals, and lock final files in a vault — your final files stay locked until you are paid. No client logins — just a magic link." />
 	<meta name="twitter:image" content="https://miseportal.com/images/mise-tunnel-3d-hero-cropped.png" />
 	<script type="application/ld+json">
 		{
@@ -539,7 +539,7 @@
 	      "name": "What if a client won't pay?",
 	      "acceptedAnswer": {
 	        "@type": "Answer",
-	        "text": "That's the point. The vault holds their files until payment clears. No more sending finals and hoping."
+	        "text": "That's the point. Your final files stay locked until you are paid. No more sending finals and hoping."
 	      }
 	    },
 	    {
@@ -563,7 +563,7 @@
 	      "name": "What does the 3% cover?",
 	      "acceptedAnswer": {
 	        "@type": "Answer",
-	        "text": "Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 in fees when clients don't pay."
+	        "text": "Payment processing through the vault, final files release only when the invoice is paid, dunning for overdue invoices, and milestone management. You pay $0 in fees when clients don't pay."
 	      }
 	    },
 	    {
@@ -666,7 +666,7 @@
 		<div class="hero-copy">
 			<span class="eyebrow enter enter-s" style="animation-delay:.05s">BUILT FOR CREATIVE STUDIOS</span>
 			<h1 class="enter enter-h" style="animation-delay:.18s">The client portal creative studios deserve.</h1>
-			<p class="hero-sub enter enter-s" style="animation-delay:.55s">Bookings, contracts, payments, and client files — one calm workspace, from first hello to final delivery.</p>
+			<p class="hero-sub enter enter-s" style="animation-delay:.55s">Contracts, payments, client files, and external booking links — one calm workspace, from first hello to final delivery.</p>
 			<div class="cta-row enter enter-s" style="animation-delay:.85s">
 				<a class="btn hero-cta-pri" href="/signup" onclick={(e) => cardTrigger(e, 'trial')}>Get started</a>
 				<a class="btn hero-cta-sec" href="#product">See how it works</a>
@@ -720,7 +720,7 @@
 			{#if fxView === 'studio'}
 				<div>
 					<h3>Your side: send it and stop chasing.</h3>
-					<p>Upload the finals, send one link, and get on with the next job. The portal holds the files until the invoice clears — then it lets go on its own.</p>
+					<p>Upload the finals, send one link, and get on with the next job. Your final files stay locked until you are paid.</p>
 				</div>
 				<div class="fx-rows">
 					<div><span>Invoice INV-2026-089</span><b>$1,200.00</b></div>
@@ -731,13 +731,13 @@
 			{:else}
 				<div>
 					<h3>Their side: one link, no accounts, no digging.</h3>
-					<p>Your client opens the link, sees the previews, signs, and pays in one sitting. The finals unlock the moment the payment lands — nothing to install, nothing to hunt for.</p>
+					<p>Your client opens the link, sees the previews, signs, and pays in one sitting. Final files release only when the invoice is paid — nothing to install, nothing to hunt for.</p>
 				</div>
 				<div class="fx-rows">
 					<div><span>Project</span><b>Koto Studio</b></div>
 					<div><span>Previews</span><b>Ready to view</b></div>
 					<div><span>Invoice due</span><b>$1,200.00</b></div>
-					<div><span>Final files</span><b>Unlock on payment</b></div>
+					<div><span>Final files</span><b>Locked until you are paid</b></div>
 				</div>
 			{/if}
 		</div>
@@ -750,13 +750,14 @@
 		<h2 class="fx-h" use:reveal>Three steps from scope to settled.</h2>
 		<div class="fx-steps" use:reveal>
 			<div class="fx-step"><p class="fx-sn">Step 01</p><h3>Send one link</h3><p>Your client gets a single portal link — bookings, contract, invoice, and the files, all behind it.</p></div>
-			<div class="fx-step"><p class="fx-sn">Step 02</p><h3>Client pays through Stripe</h3><p>The invoice is paid by card through Stripe. Until it clears, the final files stay locked.</p></div>
-			<div class="fx-step"><p class="fx-sn">Step 03</p><h3>Files unlock on their own</h3><p>The moment payment lands, the portal releases the files. No follow-up email. No “just checking in.”</p></div>
+			<div class="fx-step"><p class="fx-sn">Step 02</p><h3>Client pays through Stripe</h3><p>The invoice is paid by card through Stripe. Your final files stay locked until you are paid.</p></div>
+			<div class="fx-step"><p class="fx-sn">Step 03</p><h3>Files release when paid</h3><p>Final files release only when the invoice is paid. No follow-up email. No “just checking in.”</p></div>
 		</div>
 		<div class="fx-console" use:reveal>
 			<div class="fx-chead"><span>Client portal — Koto Studio</span><b>{fxPaid ? 'Paid — files released' : 'Awaiting payment'}</b></div>
 			<div class="fx-frow">
-				<div class="fx-thumb"><img src="/images/mise-vault-paid-first.webp" alt="" /><span>JPG</span></div>
+				<!-- Premium V2 B2: 299 KB asset in a 38px thumb — lazy + fixed box (was eager, dimensionless) -->
+				<div class="fx-thumb"><img src="/images/mise-vault-paid-first.webp" alt="" width="38" height="38" loading="lazy" decoding="async" /><span>JPG</span></div>
 				<div class="fx-fmeta"><b>FINAL_Gallery_042.jpg</b><span>Full-resolution deliverable · 24.1 MB</span></div>
 				<div class="fx-badge" class:open={fxPaid}>{fxPaid ? 'Released' : 'Locked'}</div>
 			</div>
@@ -772,7 +773,7 @@
 			</div>
 			<div class="fx-simrow">
 				<button type="button" class="fx-sim" class:done={fxPaid} onclick={() => (fxPaid = true)}>{fxPaid ? 'Payment received' : 'Simulate client payment'}</button>
-				<p class="fx-simnote">{fxPaid ? 'That is the whole trick: the files let go by themselves, the moment the money lands.' : 'Watch the locks. Nothing here moves until the invoice clears.'}</p>
+				<p class="fx-simnote">{fxPaid ? 'That is the whole trick: final files release only when the invoice is paid.' : 'Watch the locks. Your final files stay locked until you are paid.'}</p>
 			</div>
 			<div class="fx-settle">
 				<div><span>Invoice</span><b>$1,200.00</b></div>
@@ -795,7 +796,7 @@
 	<div class="wrap" use:reveal>
 		<p class="kicker">WHO IT'S NOT FOR</p>
 		<h2>If you <em>like</em> the chaos, keep it.</h2>
-		<p class="lede">Mise isn't a chat app, an inbox, or another bloated project manager. It's the opposite of a Slack channel where finals go to die, an email thread nobody can search, and a Monday board your clients will never open. If your clients already pay on time and never lose a file — you genuinely don't need us. On Net-30 or POs? Set the terms; the vault holds finals until the invoice clears, on your schedule.</p>
+		<p class="lede">Mise isn't a chat app, an inbox, or another bloated project manager. It's the opposite of a Slack channel where finals go to die, an email thread nobody can search, and a Monday board your clients will never open. If your clients already pay on time and never lose a file — you genuinely don't need us. On Net-30 or POs? Set the terms; your final files stay locked until you are paid, on your schedule.</p>
 	</div>
 </section>
 
@@ -807,7 +808,7 @@
 			<div class="stepper" role="tablist" aria-label="The workflow, step by step">
 				<button type="button" class="stage-tab" class:active={stageStep === 1} role="tab" aria-selected={stageStep === 1} onclick={() => (stageStep = 1)}>1. Approve Contract</button>
 				<button type="button" class="stage-tab" class:active={stageStep === 2} role="tab" aria-selected={stageStep === 2} onclick={() => (stageStep = 2)}>2. Pay Invoice</button>
-				<button type="button" class="stage-tab" class:active={stageStep === 3} role="tab" aria-selected={stageStep === 3} onclick={() => (stageStep = 3)}>3. Auto-Unlock Vault</button>
+				<button type="button" class="stage-tab" class:active={stageStep === 3} role="tab" aria-selected={stageStep === 3} onclick={() => (stageStep = 3)}>3. Locked Until Paid</button>
 			</div>
 			<div class="view-pill" role="group" aria-label="Point of view">
 				<button type="button" class:active={stageView === 'studio'} aria-pressed={stageView === 'studio'} onclick={() => (stageView = 'studio')}>Studio View</button>
@@ -850,18 +851,18 @@
 								<span class="bar-note">Paid — your files are released in the vault.</span>
 							{:else}
 								<button type="button" class="btn btn-pri btn-sm" onclick={() => { invoicePaid = true; stageStep = 3; }}>Pay now</button>
-								<span class="bar-note">Paying releases the locked files this invoice covers.</span>
+								<span class="bar-note">Final files release only when the invoice is paid.</span>
 							{/if}
 						{:else}
-							<span class="bar-note">{invoicePaid ? 'Paid in full — the vault released the finals automatically.' : 'Your client pays right here — the vault holds the finals until it clears.'}</span>
+							<span class="bar-note">{invoicePaid ? 'Paid in full — final files released.' : 'Your client pays right here — your final files stay locked until you are paid.'}</span>
 						{/if}
 					</div>
 				</div>
 			{:else}
 				<div class="mock-vault">
 					<div class="mock-vault-copy">
-						<p class="stage-lede">Lock finals in the vault — they release automatically when the client pays.</p>
-						<p class="stage-sub">Split large projects into milestones — each payment unlocks the next batch.</p>
+						<p class="stage-lede">Lock finals in the vault — your final files stay locked until you are paid.</p>
+						<p class="stage-sub">Split large projects into milestones — final files for each milestone release only when that invoice is paid.</p>
 						<div class="vault-states">
 							<div class="vstate is-locked">
 								<div class="vicon locked"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg></div>
@@ -871,14 +872,14 @@
 							<div class="varrow" aria-hidden="true">→</div>
 							<div class="vstate is-paying">
 								<div class="vicon paying"><svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2" /><line x1="1" y1="10" x2="23" y2="10" /></svg></div>
-								<p class="vlabel">Payment clears</p>
+								<p class="vlabel">Invoice paid</p>
 								<p class="vdesc">Client pays through the portal</p>
 							</div>
 							<div class="varrow" aria-hidden="true">→</div>
 							<div class="vstate is-open" class:active={invoicePaid}>
 								<div class="vicon open"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2" /><path d="M7 11V7a5 5 0 0 1 9.9-1" /></svg><span class="vrelease" aria-hidden="true"><i></i><i></i><i></i></span></div>
 								<p class="vlabel">Released</p>
-								<p class="vdesc">Files unlock automatically</p>
+								<p class="vdesc">Released only when the invoice is paid</p>
 							</div>
 						</div>
 						{#if stageView === 'client' && invoicePaid}
@@ -957,7 +958,6 @@
 					<li>{formatVaultCap(PLAN_VAULT_BYTES.whitelabel)} file vault</li>
 					<li>Unlimited payment milestones</li>
 					<li>Remove Mise branding from your client portal</li>
-					<li>Custom domain — on the roadmap</li>
 				</ul>
 				{#if data.whitelabelLive}
 					<a class="btn btn-pri" href="/signup?plan=whitelabel" onclick={(e) => cardTrigger(e, 'trial', 'whitelabel')}>Choose White-Label</a>
@@ -967,6 +967,7 @@
 				<p class="fee-under">2% fee when clients pay — $0 fee when they don’t</p>
 			</div>
 		</div>
+			<p class="coming-soon-line">Coming soon — custom domain for White-Label portals.</p>
 						<div class="fx-calc" use:reveal>
 				<div>
 					<label for="calc-amt">Invoice amount ($)</label>
@@ -986,7 +987,7 @@
 			<button type="button" class="fm-toggle" aria-expanded={feeMathOpen} onclick={() => (feeMathOpen = !feeMathOpen)}><h3>About the 3%.</h3><span class="fm-chev" aria-hidden="true">+</span></button>
 			<div class="fm-body"><div class="fm-inner">
 			<p>On a $5,000 invoice, Mise costs $150 — only when you get paid, plus Stripe's 2.9% + 30¢. Subscriptions are separate: the transaction fee applies only to client payments processed through Mise. $0 in fees when you don't. No setup fees, and no minimums on the 3% — the fee only exists when a client pays.</p>
-			<p>Keep control of final deliverables until payment clears—with approvals, payment, and handoff in one place. You're not buying software. You're buying the end of chasing payments.</p>
+			<p>Keep control of final deliverables until you are paid—with approvals, payment, and handoff in one place. You're not buying software. You're buying the end of chasing payments.</p>
 			</div></div>
 		</div>
 			</div>
@@ -1004,7 +1005,7 @@
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-wontpay'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-wontpay'} onclick={() => (openQa = openQa === 'qa-wontpay' ? null : 'qa-wontpay')}>What if a client won't pay?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
-					{#if openQa === 'qa-wontpay'}<div class="qa-a"><p>That's the point. The vault holds their files until payment clears. No more sending finals and hoping.</p></div>{/if}
+					{#if openQa === 'qa-wontpay'}<div class="qa-a"><p>That's the point. Your final files stay locked until you are paid. No more sending finals and hoping.</p></div>{/if}
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-switch'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-switch'} onclick={() => (openQa = openQa === 'qa-switch' ? null : 'qa-switch')}>How hard is it to switch?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
@@ -1016,7 +1017,7 @@
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-cover'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-cover'} onclick={() => (openQa = openQa === 'qa-cover' ? null : 'qa-cover')}>What does the 3% cover?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
-					{#if openQa === 'qa-cover'}<div class="qa-a"><p>Payment processing through the vault, automatic file release on payment, dunning for overdue invoices, and milestone management. You pay $0 in fees when clients don't pay.</p></div>{/if}
+					{#if openQa === 'qa-cover'}<div class="qa-a"><p>Payment processing through the vault, final files release only when the invoice is paid, dunning for overdue invoices, and milestone management. You pay $0 in fees when clients don't pay.</p></div>{/if}
 				</div>
 				<div class="qa-item" class:open={openQa === 'qa-trial'}>
 					<h3 class="qa-h"><button type="button" class="qa-q" aria-expanded={openQa === 'qa-trial'} onclick={() => (openQa = openQa === 'qa-trial' ? null : 'qa-trial')}>How does the 7-day free trial work?<span class="qa-chev" aria-hidden="true">+</span></button></h3>
@@ -1194,7 +1195,7 @@
 						{#if siError}<p class="card-error">{siError}</p>{/if}
 						<button type="submit" formaction="/login?/login" class="card-cta" disabled={siBusy}>Send Code</button>
 						<button type="submit" formaction="/login?/createAccount" class="card-secondary" disabled={siBusy}>Create account</button>
-						<p class="card-hint">Just paid? Create your account with the same email — your access is applied automatically.</p>
+						<p class="card-hint">Just paid? Once signups reopen, create your account with the same email to claim your access.</p>
 					</form>
 				{/if}
 			</div>
@@ -1283,8 +1284,10 @@
 		--pill-bg: rgba(17, 17, 17, 0.8);
 		--faint: rgba(245, 240, 230, 0.18);
 		--placeholder: rgba(245, 240, 230, 0.38);
-		--foot-hi: rgba(245, 240, 230, 0.45);
-		--foot-lo: rgba(245, 240, 230, 0.35);
+		/* Premium V2 B1 (2026-12-18): footer text alphas raised to clear
+		   4.5:1 on their bases (was 4.11 / 2.96 measured). */
+		--foot-hi: rgba(245, 240, 230, 0.58);
+		--foot-lo: rgba(245, 240, 230, 0.52);
 		--foot-border: rgba(255, 255, 255, 0.06);
 		--band-bg: #111111;
 		/* Q3-4 (cycle 3): the hero top-scrim color as a token (RGB triplet)
@@ -1300,14 +1303,20 @@
 		--panel: #FFFFFF;
 		--ink: #111111;
 		--champ-hi: #C8A66A;
-		--champ: #9A7B3F;
+		/* Premium V2 B1 (2026-12-18): the previous value measured
+		   3.3–3.5:1 as kicker/eyebrow text on ivory — deepened within
+		   the champagne family (≈6.2:1 on --abyss, ≈5.4:1 on the fx
+		   panels). Fills/gradients keep the same hue direction. */
+		--champ: #6E5522;
 		--muted: rgba(17, 17, 17, 0.64);
 		--nav-bg: rgba(245, 240, 230, 0.78);
 		--pill-bg: rgba(17, 17, 17, 0.05);
 		--faint: rgba(17, 17, 17, 0.16);
 		--placeholder: rgba(17, 17, 17, 0.4);
-		--foot-hi: rgba(17, 17, 17, 0.52);
-		--foot-lo: rgba(17, 17, 17, 0.42);
+		/* Premium V2 B1: footer text alphas raised to clear 4.5:1
+		   (was 3.67 / 2.72 measured). */
+		--foot-hi: rgba(17, 17, 17, 0.68);
+		--foot-lo: rgba(17, 17, 17, 0.62);
 		--foot-border: rgba(17, 17, 17, 0.1);
 		--band-bg: #efe8d8;
 	}
@@ -1466,7 +1475,9 @@
 	.story-card { background: var(--fx-s1); border: 1px solid var(--fx-line); border-radius: 12px; padding: 0.95rem 1.1rem; }
 	.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 0.55rem; }
 	.story-card .lang { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 1.3rem; margin: 0; }
-	.story-card .pron { font-size: 0.78rem; color: var(--champ-hi); margin: 0; letter-spacing: 0.04em; text-align: right; }
+	/* Premium V2 B1: .pron is text — it takes --champ (the text-safe
+	   champagne); --champ-hi stays a fill/gradient value. */
+	.story-card .pron { font-size: 0.78rem; color: var(--champ); margin: 0; letter-spacing: 0.04em; text-align: right; }
 	.story-card p { color: var(--muted); font-size: 0.95rem; }
 	.story-head .fusion { font-family: 'Cormorant Garamond', serif; font-size: 1.12rem; font-style: italic; color: var(--ink); margin: 0.8rem 0 0; line-height: 1.5; }
 	.story-head h2 { margin: 0; font-size: clamp(1.9rem, 3vw, 2.3rem); }
@@ -1545,7 +1556,9 @@
 	.card-field label { display: block; font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 0.45rem; }
 	.card-field input { width: 100%; background: var(--abyss2); border: 1px solid var(--fx-line); border-radius: 10px; color: var(--ink); font: inherit; padding: 0.7rem 0.85rem; }
 	.card-field input:focus { border-color: var(--champ); outline: none; }
-	.card-cta { width: 100%; background: linear-gradient(135deg, var(--champ-hi), var(--champ)); color: var(--abyss); border: 0; font: inherit; font-weight: 700; padding: 0.8rem; border-radius: 11px; cursor: pointer; transition: transform 0.32s var(--ease-cinema), filter 0.32s var(--ease-cinema); }
+	/* Premium V2 B1: CTA text on the champagne gradient is coal in both
+	   themes (mirrors .btn-pri); --abyss flips to ivory in light. */
+	.card-cta { width: 100%; background: linear-gradient(135deg, var(--champ-hi), var(--champ)); color: var(--coal); border: 0; font: inherit; font-weight: 700; padding: 0.8rem; border-radius: 11px; cursor: pointer; transition: transform 0.32s var(--ease-cinema), filter 0.32s var(--ease-cinema); }
 	.card-cta:hover { transform: translateY(-1px); filter: brightness(1.06); }
 	.card-cta:disabled { filter: saturate(0.3) brightness(0.8); cursor: not-allowed; transform: none; }
 	.card-secondary { width: 100%; background: transparent; color: var(--ink); border: 1px solid var(--faint); font: inherit; font-weight: 600; padding: 0.75rem; border-radius: 11px; cursor: pointer; }
@@ -1772,7 +1785,9 @@
 	   preview's system carried on the fx theme tokens. */
 	.fx-persp, .fx-how { padding: 4.5rem 0; border-top: 1px solid var(--fx-line); }
 	.fx-persp { border-top: 0; }
-	.fx-kick { font-family: var(--font-ledger); font-size: 0.75rem; font-weight: 500; letter-spacing: 0.22em; color: var(--gold); text-transform: uppercase; margin-bottom: 1.1rem; }
+	/* Premium V2 B1: kicker text takes --champ (text-safe in both
+	   themes; identical to --gold in the dark theme). */
+	.fx-kick { font-family: var(--font-ledger); font-size: 0.75rem; font-weight: 500; letter-spacing: 0.22em; color: var(--champ); text-transform: uppercase; margin-bottom: 1.1rem; }
 	.fx-h { font-family: 'Cormorant Garamond', serif; font-weight: 500; font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1.12; letter-spacing: -0.02em; max-width: 640px; }
 	.fx-switch { display: inline-flex; margin-top: 2.1rem; border: 1px solid var(--fx-line); border-radius: 999px; overflow: hidden; }
 	.fx-switch button { appearance: none; border: 0; background: transparent; color: var(--fx-mut); font: inherit; font-weight: 600; font-size: 0.9rem; min-height: 44px; padding: 0.7rem 1.5rem; cursor: pointer; }
@@ -1789,7 +1804,9 @@
 	.fx-rows b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
 	.fx-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; margin-top: 2.5rem; }
 	.fx-step { background: var(--fx-s1); border: 1px solid var(--fx-line); border-radius: 16px; padding: 1.6rem; }
-	.fx-sn { font-family: var(--font-ledger); color: var(--accent); font-size: 0.8rem; letter-spacing: 0.18em; text-transform: uppercase; }
+	/* Premium V2 B1: step-number text takes --champ (text-safe in both
+	   themes; identical to --accent in the dark theme). */
+	.fx-sn { font-family: var(--font-ledger); color: var(--champ); font-size: 0.8rem; letter-spacing: 0.18em; text-transform: uppercase; }
 	.fx-step h3 { font-family: 'Cormorant Garamond', serif; font-weight: 500; font-size: 1.3rem; margin: 0.85rem 0 0.6rem; }
 	.fx-step p { color: var(--ink-2); line-height: 1.6; font-size: 0.97rem; }
 	.fx-console { margin-top: 2.5rem; background: var(--fx-s2); border: 1px solid var(--fx-line); border-radius: 18px; overflow: hidden; }
@@ -1847,7 +1864,9 @@
 	.stage-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 2rem 0 1rem; }
 	.stepper { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 	.stage-tab { min-height: 44px; padding: 0.6rem 1.1rem; border-radius: 999px; border: 1px solid var(--accent-line); background: transparent; color: var(--ink-2); font: inherit; font-weight: 600; cursor: pointer; }
-	.stage-tab.active { background: var(--accent); border-color: transparent; color: var(--abyss, #06090f); }
+	/* Premium V2 B1: text on the accent fill is always coal — --abyss
+	   flips to ivory in the light theme, which measured 2.02:1 here. */
+	.stage-tab.active { background: var(--accent); border-color: transparent; color: var(--coal); }
 	.view-pill { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--accent-line); border-radius: 999px; }
 	.view-pill button { min-height: 44px; padding: 0.5rem 1rem; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-weight: 600; cursor: pointer; }
 	.view-pill button.active { background: var(--accent-quiet); color: var(--ink); }
@@ -1856,7 +1875,8 @@
 	.stage-foot { margin-top: 1.25rem; text-align: center; color: var(--ink-2); font-weight: 600; }
 	.mock-contract, .mock-invoice { max-width: 760px; margin: 0 auto; }
 	.paper { background: rgba(250, 250, 250, 0.97); color: rgba(20, 22, 25, 0.88); border-radius: 12px; padding: 2rem; text-align: left; }
-	.paper-kicker { font-size: var(--text-2xs); letter-spacing: 0.14em; font-weight: 700; color: rgba(20, 22, 25, 0.5); }
+	/* Premium V2 B1: 0.5 measured 3.4:1 on the paper card — 0.66 clears 4.5:1. */
+	.paper-kicker { font-size: var(--text-2xs); letter-spacing: 0.14em; font-weight: 700; color: rgba(20, 22, 25, 0.66); }
 	.paper-title { font-size: var(--text-2lg); font-weight: 700; margin: 0.5rem 0 0.25rem; }
 	.paper-sub { color: rgba(20, 22, 25, 0.62); }
 	.paper-lines { display: grid; gap: 0.6rem; margin: 1.5rem 0; }
