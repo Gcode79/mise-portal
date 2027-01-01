@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // No-card trial (flag: no_card_trial) — the local trial behind the test
 // decided 2026-10-25. A studio that enters through the no-card path gets
 // Studio-tier access for TRIAL_DAYS with no card on file; the card is
@@ -128,7 +129,7 @@ export async function applyNoCardTrial(admin, user, consent) {
 		}
 		return true;
 	} catch (err) {
-		console.error('applyNoCardTrial failed:', err);
+		console.error('applyNoCardTrial failed:', errorText(err));
 		return false;
 	}
 }

@@ -13,6 +13,7 @@
 //
 // Never import from client code: this module reaches the service_role client
 // and the platform Stripe secret.
+import { errorText } from './log.js';
 import { platformStripe } from '$lib/connect.js';
 import { createHash } from 'node:crypto';
 import { takeRateBpsForAgency, applicationFeeFor, canTransitionInvoice } from '$lib/billing.js';
@@ -290,7 +291,7 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
 				agency?.id ?? project.agency_id ?? null
 			);
 		} catch (err) {
-			console.error('invoice void email failed:', err);
+			console.error('invoice void email failed:', errorText(err));
 		}
 	}
 
@@ -351,10 +352,10 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 				(/** @type {any} */ (err).code === 'resource_missing' ||
 					/no such/i.test(/** @type {any} */ (err).message ?? ''));
 			if (!gone) {
-				console.error('in-flight checkout session lookup failed; refusing to mint fresh:', err);
+				console.error('in-flight checkout session lookup failed; refusing to mint fresh:', errorText(err));
 				throw new Error('Could not verify the existing checkout session — please try again.');
 			}
-			console.error('in-flight checkout session gone; minting fresh:', err);
+			console.error('in-flight checkout session gone; minting fresh:', errorText(err));
 		}
 		if (existing) {
 			if (existing.status === 'open' && existing.url) {
@@ -476,7 +477,7 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 		// must never reach the client. Log fully server-side; the client
 		// gets a generic message. Business-logic errors thrown above keep
 		// their specific (safe, hand-written) messages.
-		console.error('Stripe checkout session create failed:', err);
+		console.error('Stripe checkout session create failed:', errorText(err));
 		throw new Error("Could not start checkout — please try again, or contact your studio if it keeps failing.");
 	}
 

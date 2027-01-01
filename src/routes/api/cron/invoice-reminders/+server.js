@@ -10,6 +10,7 @@
 // Cadence: at most REMINDER_MAX reminders per invoice, at least
 // REMINDER_MIN_GAP_MS apart. A sent invoice past due flips to overdue on the
 // first sweep that sees it.
+import { errorText } from '../../../../lib/log.js';
 import { json } from '@sveltejs/kit';
 import { serverEnv } from '$lib/serverEnv.js';
 import { requireCronSecret } from '$lib/cron.js';
@@ -59,7 +60,7 @@ export const POST = async ({ request }) => {
 		.in('status', ['sent', 'overdue'])
 		.or(`due_at.lt.${now.toISOString()},due_at.is.null`);
 	if (error) {
-		console.error('invoice-reminders: lookup failed:', error);
+		console.error('invoice-reminders: lookup failed:', errorText(error));
 		return json({ error: 'Lookup failed.' }, { status: 500 });
 	}
 
@@ -253,7 +254,7 @@ export const POST = async ({ request }) => {
 		try {
 			await sendEmail(project.client_email, dunning.subject, dunning.body, dunning.fromName, replyTo, project.agency_id ?? null);
 		} catch (err) {
-			console.error('invoice-reminders: email failed:', err);
+			console.error('invoice-reminders: email failed:', errorText(err));
 			continue;
 		}
 
@@ -350,7 +351,7 @@ async function escalateColdDebt(admin, inv) {
 				`Review it here:\n${portalBaseUrl()}/dashboard/${project.id}\n`
 		);
 	} catch (err) {
-		console.error('invoice-reminders: escalation email failed:', err);
+		console.error('invoice-reminders: escalation email failed:', errorText(err));
 		return false;
 	}
 	await insertMarker();

@@ -8,6 +8,7 @@
 // to ROLE_CLIENT so an agency or admin can never ride it into someone else's
 // project. Both of those routes now call canAccessProject() so the rule is
 // defined once.
+import { errorText } from './log.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from './roles.js';
 import { findActiveSupportSession } from './supportAccess.js';
 // NOTE: supabaseAdmin.js is imported lazily inside the functions that need
@@ -200,7 +201,7 @@ export async function canAccessProject(supabase, user, project, adminOverride = 
 				studioName
 			};
 		} catch (e) {
-			console.error('support access check failed:', e);
+			console.error('support access check failed:', errorText(e));
 			return {
 				allowed: false,
 				role,
@@ -236,7 +237,7 @@ export async function canAccessProject(supabase, user, project, adminOverride = 
 			.maybeSingle();
 		if (membership) return { allowed: true, role: ROLE_CLIENT, reason: 'project member' };
 	} catch (e) {
-		console.error('canAccessProject membership check failed:', e);
+		console.error('canAccessProject membership check failed:', errorText(e));
 	}
 	return { allowed: false, role, reason: 'not entitled to this project' };
 }
@@ -334,7 +335,7 @@ export async function loadProjectForUser(supabase, user, projectId, adminOverrid
 		if (projErr || !proj) return { project: null, viaMemberFallback: false };
 		return { project: proj, viaMemberFallback: true };
 	} catch (e) {
-		console.error('loadProjectForUser member fallback failed:', e);
+		console.error('loadProjectForUser member fallback failed:', errorText(e));
 		return { project: null, viaMemberFallback: false };
 	}
 }

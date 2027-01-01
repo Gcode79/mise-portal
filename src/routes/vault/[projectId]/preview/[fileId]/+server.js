@@ -13,6 +13,7 @@
 //   CLOSED with a 502 - it must never silently fall back to full resolution.
 // - Non-image files have no preview: metadata-only until release, as before.
 
+import { errorText } from '../../../../../lib/log.js';
 import { error, redirect } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, isClientSuspended, loadProjectForUser, previewImageCapForPlan, previewImageLabel } from '$lib/vault.js';
@@ -87,7 +88,7 @@ export const GET = async ({ params, locals }) => {
 			.maybeSingle();
 		plan = agency?.plan ?? null;
 	} catch (err) {
-		console.error('preview plan lookup failed, using lowest rung:', err);
+		console.error('preview plan lookup failed, using lowest rung:', errorText(err));
 	}
 	const capPx = previewImageCapForPlan(plan);
 

@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // src/lib/dunningLedger.js
 //
 // The write side of the W2-2 dunning ledger (migration 061). The
@@ -77,12 +78,12 @@ export async function recordDunningEvent(admin, row) {
 			.from('platform_dunning_events')
 			.upsert(row, { onConflict: 'stripe_event_id', ignoreDuplicates: true });
 		if (error) {
-			console.error('dunning ledger write failed:', error);
+			console.error('dunning ledger write failed:', errorText(error));
 			return false;
 		}
 		return true;
 	} catch (e) {
-		console.error('dunning ledger write failed:', e);
+		console.error('dunning ledger write failed:', errorText(e));
 		return false;
 	}
 }

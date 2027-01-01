@@ -1,4 +1,5 @@
 // src/routes/project/[id]/+page.server.js
+import { errorText } from '../../../lib/log.js';
 import { fail, error, redirect } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
@@ -139,7 +140,7 @@ export const load = async ({ params, cookies, locals }) => {
 			try {
 				remaining = Math.max(0, cap - (await studioUsage(admin, proj.agency_id)));
 			} catch (e) {
-				console.error('intake allowance failed:', e);
+				console.error('intake allowance failed:', errorText(e));
 			}
 			return {
 				// The page shell reads project.brand_color while it
@@ -401,7 +402,7 @@ export const load = async ({ params, cookies, locals }) => {
 				whiteLabel = agencyRow.hide_mise_branding === true && agencyRow.plan === 'whitelabel';
 			}
 		} catch (err) {
-			console.error('agency branding lookup failed:', err);
+			console.error('agency branding lookup failed:', errorText(err));
 		}
 	})();
 	const failedTask = (async () => {
@@ -521,7 +522,7 @@ export const load = async ({ params, cookies, locals }) => {
 				.order('deleted_at', { ascending: false });
 			trashedRows = data || [];
 		} catch (e) {
-			console.error('trash load failed:', e);
+			console.error('trash load failed:', errorText(e));
 		}
 	})();
 	const usageTask = (async () => {
@@ -538,7 +539,7 @@ export const load = async ({ params, cookies, locals }) => {
 			const used = await studioUsage(admin, project.agency_id);
 			usageObj = { used, cap, plan, usedLabel: formatBytes(used), capLabel: formatBytes(cap) };
 		} catch (e) {
-			console.error('vault usage load failed:', e);
+			console.error('vault usage load failed:', errorText(e));
 		}
 		// Drive picker availability, same rule as the vault page: shown
 		// to vault managers behind the drive_import flag.
@@ -567,7 +568,7 @@ export const load = async ({ params, cookies, locals }) => {
 			try {
 				projectInvites = await listInvites(getAdminClient(), project.id);
 			} catch (e) {
-				console.error('invites load failed:', e);
+				console.error('invites load failed:', errorText(e));
 			}
 		}
 	})();
@@ -587,7 +588,7 @@ export const load = async ({ params, cookies, locals }) => {
 				.order('created_at', { ascending: false });
 			intakeFileRows = data || [];
 		} catch (e) {
-			console.error('intake files load failed:', e);
+			console.error('intake files load failed:', errorText(e));
 		}
 	})();
 
@@ -976,7 +977,7 @@ export const actions = {
 			.single();
 
 		if (error || !deliverable) {
-			console.error('DB Update Error:', error);
+			console.error('DB Update Error:', errorText(error));
 			return fail(500, { error: 'Failed to approve deliverable.' });
 		}
 
@@ -1179,7 +1180,7 @@ export const actions = {
 				);
 			}
 		} catch (err) {
-			console.error('revision notification failed:', err);
+			console.error('revision notification failed:', errorText(err));
 		}
 
 		return { success: true, revisionSent: true };
@@ -1305,7 +1306,7 @@ export const actions = {
 					: 'No releasable files for a general invoice — every locked file is assigned to a milestone, or the vault is empty. Invoice the milestone instead.';
 			}
 		} catch (e) {
-			console.error('vault guardrail check failed:', e);
+			console.error('vault guardrail check failed:', errorText(e));
 		}
 
 		// Zero-release confirm gate: paying an invoice that releases nothing
@@ -2074,7 +2075,7 @@ export const actions = {
 			await resendInvoiceLib({ admin: getAdminClient(), invoiceId, projectId: params.id });
 			return { success: true, resent: true };
 		} catch (e) {
-			console.error('resendInvoice failed:', e);
+			console.error('resendInvoice failed:', errorText(e));
 			return fail(400, { error: e instanceof Error ? e.message : 'Could not re-send the invoice.' });
 		}
 	},
@@ -2092,7 +2093,7 @@ export const actions = {
 			await voidInvoiceLib({ admin: getAdminClient(), invoiceId, projectId: params.id });
 			return { success: true, voided: true };
 		} catch (e) {
-			console.error('voidInvoice failed:', e);
+			console.error('voidInvoice failed:', errorText(e));
 			return fail(400, { error: e instanceof Error ? e.message : 'Could not void the invoice.' });
 		}
 	},
@@ -2183,7 +2184,7 @@ export const actions = {
 		try {
 			used = await studioUsage(admin, project.agency_id);
 		} catch (e) {
-			console.error('intake usage check failed:', e);
+			console.error('intake usage check failed:', errorText(e));
 			return fail(500, { error: 'Upload failed. Please try again.', intakeFailed: true });
 		}
 		const plan = planIntakeBatch(/** @type {File[]} */ (files), { usedBytes: used, capBytes: cap });
@@ -2210,7 +2211,7 @@ export const actions = {
 			}
 		} catch (e) {
 			await admin.storage.from('workspace_files').remove(written.map((w) => w.objectPath));
-			console.error('intake storage write failed:', e);
+			console.error('intake storage write failed:', errorText(e));
 			return fail(500, { error: 'Upload failed. Please try again.', intakeFailed: true });
 		}
 

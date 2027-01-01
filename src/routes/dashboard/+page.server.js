@@ -1,3 +1,4 @@
+import { errorText } from '../../lib/log.js';
 import { redirect, error, fail } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { getStripe } from '$lib/stripeMode.js';
@@ -21,7 +22,7 @@ export const load = async ({ locals, cookies }) => {
     try {
         await applyPendingGrants(getAdminClient(), user);
     } catch (e) {
-        console.error('grant apply failed:', e);
+        console.error('grant apply failed:', errorText(e));
     }
 
     // No-card trial: apply a pending intent carried from /signup in a
@@ -37,7 +38,7 @@ export const load = async ({ locals, cookies }) => {
                 await applyNoCardTrial(getAdminClient(), user, consent);
             }
         } catch (e) {
-            console.error('no-card trial apply failed:', e);
+            console.error('no-card trial apply failed:', errorText(e));
         }
     }
 
@@ -218,7 +219,7 @@ export const load = async ({ locals, cookies }) => {
                 }
                 onboarding = byProject;
             } catch (e) {
-                console.error('onboarding progress failed:', e);
+                console.error('onboarding progress failed:', errorText(e));
             }
         }
     })();
@@ -254,7 +255,7 @@ export const load = async ({ locals, cookies }) => {
                 }
                 money = { pendingCents, overdueCents, paidCents, overdueCount, recoveredCents };
             } catch (e) {
-                console.error('dashboard money glance failed:', e);
+                console.error('dashboard money glance failed:', errorText(e));
             }
         }
     })();
@@ -315,7 +316,7 @@ export const load = async ({ locals, cookies }) => {
                 // Sort by priority
                 actionItems.sort((a, b) => (a.priority === 'high' ? 0 : 1) - (b.priority === 'high' ? 0 : 1));
             } catch (e) {
-                console.error('dashboard action inbox failed:', e);
+                console.error('dashboard action inbox failed:', errorText(e));
             }
         }
     })();
@@ -336,7 +337,7 @@ export const load = async ({ locals, cookies }) => {
                 if (archErr) throw archErr;
                 archivedProjects = archived || [];
             } catch (e) {
-                console.error('archived projects load failed:', e);
+                console.error('archived projects load failed:', errorText(e));
             }
         }
     })();
@@ -373,7 +374,7 @@ export const load = async ({ locals, cookies }) => {
                     due_date: inv.due_date || null,
                 }));
             } catch (e) {
-                console.error('dashboard outstanding invoices failed:', e);
+                console.error('dashboard outstanding invoices failed:', errorText(e));
             }
         }
     })();

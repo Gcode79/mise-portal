@@ -1,3 +1,4 @@
+import { errorText } from '../../../lib/log.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
@@ -117,7 +118,7 @@ export const load = async ({ params, locals }) => {
                             .createSignedUrl(f.file_path, 3600);
                         previewUrl = signed?.signedUrl ?? null;
                     } catch (err) {
-                        console.error('preview URL failed for', f.id, err);
+                        console.error('preview URL failed for', f.id, errorText(err));
                     }
                 }
                 return { ...f, previewUrl, lockedForClient };
@@ -253,7 +254,7 @@ const loadMediaLightboxPref = async (agencyId) => {
         if (error) return true;
         return data?.pref_media_lightbox !== false;
     } catch (e) {
-        console.error('lightbox pref load failed:', e);
+        console.error('lightbox pref load failed:', errorText(e));
         return true;
     }
 };
@@ -272,7 +273,7 @@ const loadStudioName = async (agencyId) => {
         if (error) return null;
         return data?.studio_name || null;
     } catch (e) {
-        console.error('studio name load failed:', e);
+        console.error('studio name load failed:', errorText(e));
         return null;
     }
 };
@@ -297,7 +298,7 @@ const loadAvatarUrl = async (user) => {
             ''
         );
     } catch (e) {
-        console.error('avatar load failed:', e);
+        console.error('avatar load failed:', errorText(e));
         return '';
     }
 };
@@ -309,7 +310,7 @@ const loadInvites = async (projectId) => {
     try {
         return await listInvites(getAdminClient(), projectId);
     } catch (e) {
-        console.error('invites load failed:', e);
+        console.error('invites load failed:', errorText(e));
         return [];
     }
 };
@@ -318,7 +319,7 @@ const loadMembers = async (/** @type {string} */ projectId) => {
     try {
         return await listMembers(getAdminClient(), projectId);
     } catch (e) {
-        console.error('members load failed:', e);
+        console.error('members load failed:', errorText(e));
         return [];
     }
 };
@@ -484,7 +485,7 @@ export const actions = {
                     .single();
                 recipientEmail = agency?.email ?? null;
             } catch (e) {
-                console.error('agency email lookup failed:', e);
+                console.error('agency email lookup failed:', errorText(e));
             }
         }
 
@@ -511,7 +512,7 @@ export const actions = {
                     owner ? brand.ownerEmail : null
                 );
             } catch (err) {
-                console.error('upload notification email failed:', err);
+                console.error('upload notification email failed:', errorText(err));
             }
         }
 
@@ -551,7 +552,7 @@ export const actions = {
             .createSignedUrl(path, 60, { download: fileName });
 
         if (error || !data) {
-            console.error('Download error:', error);
+            console.error('Download error:', errorText(error));
             return fail(500, { error: 'Failed to generate secure link.' });
         }
 
@@ -606,7 +607,7 @@ export const actions = {
             if (error.message && error.message.includes('MILESTONE_CAP_EXCEEDED')) {
                 return fail(400, { error: 'Your plan has reached its milestone limit for this project. Upgrade for more.' });
             }
-            console.error('addMilestone failed:', error);
+            console.error('addMilestone failed:', errorText(error));
             return fail(500, { error: 'Failed to add milestone' });
         }
 
@@ -1027,7 +1028,7 @@ export const actions = {
             await resendInvoice({ admin: getAdminClient(), invoiceId, projectId: params.id });
             return { success: true, resent: true };
         } catch (e) {
-            console.error('resendInvoice failed:', e);
+            console.error('resendInvoice failed:', errorText(e));
             return fail(400, { error: e instanceof Error ? e.message : 'Could not re-send the invoice.' });
         }
     },
@@ -1044,7 +1045,7 @@ export const actions = {
             await voidInvoice({ admin: getAdminClient(), invoiceId, projectId: params.id });
             return { success: true, voided: true };
         } catch (e) {
-            console.error('voidInvoice failed:', e);
+            console.error('voidInvoice failed:', errorText(e));
             return fail(400, { error: e instanceof Error ? e.message : 'Could not void the invoice.' });
         }
     }

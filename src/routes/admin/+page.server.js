@@ -1,3 +1,4 @@
+import { errorText } from '../../lib/log.js';
 import { resolveBrandColor } from '$lib/brandColor.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
@@ -145,7 +146,7 @@ export const load = async ({ locals }) => {
         const liveFor = new Set((liveSessions || []).map(/** @param {{ agency_id: string }} s */ (s) => s.agency_id));
         for (const r of rows) if (liveFor.has(r.id)) r.supportSessionActive = true;
     } catch (e) {
-        console.error('support session state load failed:', e);
+        console.error('support session state load failed:', errorText(e));
     }
 
     // W2-4b: the admin action audit log (recent 20, actor-resolved).
@@ -172,7 +173,7 @@ export const load = async ({ locals }) => {
             })
         );
     } catch (e) {
-        console.error('admin actions load failed:', e);
+        console.error('admin actions load failed:', errorText(e));
     }
 
     const reconcile = await dryRunReconcile();
@@ -246,7 +247,7 @@ export const actions = {
             }).select().single();
 
             if (error) {
-                console.error('Project Insert Error:', error);
+                console.error('Project Insert Error:', errorText(error));
                 if (/CLIENT_CAP_EXCEEDED/.test(error.message || '')) {
                     return fail(400, { error: 'Client cap reached for this studio (migration 015).' });
                 }
@@ -284,7 +285,7 @@ export const actions = {
             const admin = getAdminClient();
             const { data, error } = await admin.rpc('reconcile_paid_unreleased', { p_dry_run: false });
             if (error) {
-                console.error('reconcile fix failed:', error);
+                console.error('reconcile fix failed:', errorText(error));
                 return fail(500, { error: `Reconciliation failed: ${error.message}` });
             }
             await logAdminAction(getAdminClient(), {

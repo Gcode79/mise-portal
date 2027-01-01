@@ -1,4 +1,5 @@
 // src/hooks.server.js
+import { errorText } from './lib/log.js';
 import { redirect, isRedirect } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
@@ -232,7 +233,7 @@ export async function handle({ event, resolve }) {
 					}
 				}
 			} catch (e) {
-				console.error('support-view mutation block failed:', e);
+				console.error('support-view mutation block failed:', errorText(e));
 				// A02: fail CLOSED. This block exists to refuse mutations
 				// during a live support session; when its own checks
 				// cannot run, a non-GET project-keyed request is refused
@@ -264,7 +265,7 @@ export async function handle({ event, resolve }) {
 					.maybeSingle();
 				intakeOpen = data?.intake_enabled === true;
 			} catch (e) {
-				console.error('intake guard check failed:', e);
+				console.error('intake guard check failed:', errorText(e));
 			}
 		}
 		if (!intakeOpen) {

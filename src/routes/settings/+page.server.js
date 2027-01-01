@@ -1,3 +1,4 @@
+import { errorText } from '../../lib/log.js';
 import { fail, redirect, error } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { getStripe } from '$lib/stripeMode.js';
@@ -46,7 +47,7 @@ export const load = async ({ locals, platform, url }) => {
 	try {
 		await applyPendingGrants(getAdminClient(), user);
 	} catch (e) {
-		console.error('grant apply failed:', e);
+		console.error('grant apply failed:', errorText(e));
 	}
 
 	const role = await getUserRole(locals.supabase, user);
@@ -183,7 +184,7 @@ export const load = async ({ locals, platform, url }) => {
 			}
 		}
 	} catch (err) {
-		console.error('branding lookup failed:', err);
+		console.error('branding lookup failed:', errorText(err));
 	}
 
 	// Current studio-wide brand color/logo for the form's initial values.
@@ -197,7 +198,7 @@ export const load = async ({ locals, platform, url }) => {
 			branding.logoUrl = projRow.logo_url ?? null;
 		}
 	} catch (err) {
-		console.error('branding project lookup failed:', err);
+		console.error('branding project lookup failed:', errorText(err));
 	}
 
 	/** @type {string | null} */
@@ -236,7 +237,7 @@ export const load = async ({ locals, platform, url }) => {
 					currentPlan = resolveSubscriptionPlan(subscription, env) ?? currentPlan;
 				}
 			} catch (err) {
-				console.error('Stripe subscription lookup failed:', err);
+				console.error('Stripe subscription lookup failed:', errorText(err));
 			}
 		}
 	})();
@@ -293,7 +294,7 @@ export const load = async ({ locals, platform, url }) => {
 					paymentMethod: shapePaymentMethod(pm)
 				};
 			} catch (err) {
-				console.error('billing docs lookup failed:', err);
+				console.error('billing docs lookup failed:', errorText(err));
 			}
 		}
 	})();
@@ -311,7 +312,7 @@ export const load = async ({ locals, platform, url }) => {
 			};
 		}
 	} catch (err) {
-		console.error('connect state lookup failed:', err);
+		console.error('connect state lookup failed:', errorText(err));
 	}
 
 	// Payout summary (Wave 3 item 2): the studio's Connect money for
@@ -348,7 +349,7 @@ export const load = async ({ locals, platform, url }) => {
 					};
 				}
 			} catch (err) {
-				console.error('payout summary lookup failed:', err);
+				console.error('payout summary lookup failed:', errorText(err));
 			}
 		}
 	})();
@@ -383,7 +384,7 @@ export const load = async ({ locals, platform, url }) => {
 			}
 			usage = { clients: emails.size, storageBytes };
 		} catch (err) {
-			console.error('settings usage lookup failed:', err);
+			console.error('settings usage lookup failed:', errorText(err));
 		}
 	})();
 
@@ -452,7 +453,7 @@ export const load = async ({ locals, platform, url }) => {
 			)
 		};
 	} catch (e) {
-		console.error('support access load failed:', e);
+		console.error('support access load failed:', errorText(e));
 	}
 
 
@@ -592,7 +593,7 @@ async function getPlanChangeContext(locals, requestedPlan) {
 		const subs = await stripe.subscriptions.list({ customer: customerId, limit: 1 });
 		subscription = subs.data[0] ?? null;
 	} catch (err) {
-		console.error('planChange: subscription lookup failed:', err);
+		console.error('planChange: subscription lookup failed:', errorText(err));
 		return { ok: false, response: fail(500, { error: 'Could not reach the billing provider. Try again.', planChange: true }) };
 	}
 
@@ -633,7 +634,7 @@ export const actions = {
 			.update({ allow_support_access: allowed })
 			.eq('id', locals.user.id);
 		if (error) {
-			console.error('support access toggle failed:', error);
+			console.error('support access toggle failed:', errorText(error));
 			return fail(500, { error: 'Could not save the support access setting.', supportAccess: true });
 		}
 		return { supportAccessSaved: true };
@@ -909,7 +910,7 @@ export const actions = {
 			if ((/** @type {any} */ (err))?.code === 'idempotency_key_in_use') {
 				return fail(409, { subscribe: true, error: 'Your checkout is already being prepared — give it a moment, then continue.' });
 			}
-			console.error('Subscribe error:', err);
+			console.error('Subscribe error:', errorText(err));
 			return fail(500, { subscribe: true, error: 'Failed to create checkout session.' });
 		}
 	},
@@ -961,7 +962,7 @@ export const actions = {
 			throw redirect(303, session.url);
 		} catch (err) {
 			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
-			console.error('Portal error:', err);
+			console.error('Portal error:', errorText(err));
 			const stripeMsg = /** @type {any} */ (err)?.message;
 			return fail(500, {
 				error: stripeMsg
@@ -999,7 +1000,7 @@ export const actions = {
 					}
 				});
 			} catch (err) {
-				console.error('previewPlanChange: proration preview failed:', err);
+				console.error('previewPlanChange: proration preview failed:', errorText(err));
 				return fail(500, { error: 'Could not preview the billing effect. Try again.', planChange: true });
 			}
 			return {

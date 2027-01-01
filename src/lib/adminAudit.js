@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // src/lib/adminAudit.js
 //
 // W2-4b: the admin action audit log. Admin mutations on admin
@@ -23,8 +24,8 @@ export async function logAdminAction(admin, { adminId, action, target = null }) 
 			action,
 			target
 		});
-		if (error) console.error('admin action audit write failed:', error);
+		if (error) console.error('admin action audit write failed:', errorText(error));
 	} catch (e) {
-		console.error('admin action audit write failed:', e);
+		console.error('admin action audit write failed:', errorText(e));
 	}
 }

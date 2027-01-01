@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // src/lib/intake.js — Client intake questionnaires, v1.
 //
 // One questionnaire per project. The studio defines questions (text /
@@ -302,6 +303,6 @@ async function logProjectActivity(admin, { projectId, action, details }) {
 			description: detailStr ? `${action} — ${detailStr}` : action
 		});
 	} catch (err) {
-		console.error('intake activity log failed:', err);
+		console.error('intake activity log failed:', errorText(err));
 	}
 }

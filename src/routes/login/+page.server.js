@@ -1,4 +1,5 @@
 // src/routes/login/+page.server.js
+import { errorText } from '../../lib/log.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { resolveContextBrand } from '$lib/loginBrand.js';
@@ -111,7 +112,7 @@ export const actions = {
 
 			return { success: true, message: 'Check your email — click the sign-in link or enter the 6-digit code.', email, requireOtp: true };
 		} catch (err) {
-			console.error('Login action failed:', err);
+			console.error('Login action failed:', errorText(err));
 			return fail(500, { error: 'Something went wrong. Please try again.' });
 		}
 	},
@@ -155,7 +156,7 @@ export const actions = {
 			// already falls back to type:'signup' and the code card can return.
 			return { success: true, signupLinkSent: true, email, message: 'Account created — check your email and click the confirmation link to verify and sign in.' };
 		} catch (err) {
-			console.error('CreateAccount action failed:', err);
+			console.error('CreateAccount action failed:', errorText(err));
 			return fail(500, { error: 'Something went wrong. Please try again.' });
 		}
 	},
@@ -193,7 +194,7 @@ export const actions = {
 
 			return { success: true, session: data };
 		} catch (err) {
-			console.error('Verify action failed:', err);
+			console.error('Verify action failed:', errorText(err));
 			return fail(500, { error: 'Something went wrong. Please try again.' });
 		}
 	},

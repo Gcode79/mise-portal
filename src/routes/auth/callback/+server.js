@@ -1,4 +1,5 @@
 // src/routes/auth/callback/+server.js
+import { errorText } from '../../../lib/log.js';
 import { redirect } from '@sveltejs/kit';
 
 /**
@@ -46,7 +47,7 @@ export const GET = async ({ url, locals: { supabase } }) => {
         if (!error) {
             throw redirect(303, next);
         }
-        console.error('OAuth exchange failed:', error);
+        console.error('OAuth exchange failed:', errorText(error));
         // A code arrived but would not redeem — almost always a missing
         // code_verifier cookie from opening the link in another browser.
         throw redirect(303, '/login?error=link-failed&reason=exchange');

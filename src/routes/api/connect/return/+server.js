@@ -2,6 +2,7 @@
 // Stripe redirects here after the studio finishes (or abandons) Express
 // onboarding. We re-read the live account state and persist the onboarded
 // flag, then send the studio back to settings.
+import { errorText } from '../../../../lib/log.js';
 import { redirect, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
@@ -24,7 +25,7 @@ export const GET = async ({ locals }) => {
 				accountId: agency.stripe_connect_account_id
 			});
 		} catch (err) {
-			console.error('connect return refresh failed:', err);
+			console.error('connect return refresh failed:', errorText(err));
 		}
 	}
 
