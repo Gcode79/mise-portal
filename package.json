@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260918.1",
-    "@sveltejs/adapter-cloudflare": "^7.2.10",
+    "@sveltejs/adapter-cloudflare": "^10.1.0",
     "@sveltejs/kit": "^2.70.4",
     "@sveltejs/vite-plugin-svelte": "^7.1.2",
     "@types/node": "^22.20.5",
