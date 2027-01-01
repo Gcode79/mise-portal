@@ -83,7 +83,7 @@ export const POST = async ({ request }) => {
 				.eq('id', inv.id)
 				.eq('status', 'sent');
 			if (flipErr) {
-				console.error('invoice-reminders: status flip failed:', flipErr);
+				console.error('invoice-reminders: status flip failed:', errorText(flipErr));
 				continue;
 			}
 			flipped += 1;
@@ -191,7 +191,7 @@ export const POST = async ({ request }) => {
 					.select('amount_cents, late_fee_cents')
 					.maybeSingle();
 				if (feeErr) {
-					console.error('invoice-reminders: late fee application failed:', feeErr);
+					console.error('invoice-reminders: late fee application failed:', errorText(feeErr));
 					continue;
 				}
 				if (feeRow) {
@@ -269,7 +269,7 @@ export const POST = async ({ request }) => {
 		if (!inv.dunning_entered_at) bookkeeping.dunning_entered_at = now.toISOString();
 		const { error: updErr } = await admin.from('invoices').update(bookkeeping).eq('id', inv.id);
 		if (updErr) {
-			console.error('invoice-reminders: reminder bookkeeping failed:', updErr);
+			console.error('invoice-reminders: reminder bookkeeping failed:', errorText(updErr));
 			continue;
 		}
 		reminded += 1;

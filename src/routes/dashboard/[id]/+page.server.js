@@ -95,7 +95,7 @@ export const load = async ({ params, locals }) => {
             .order('created_at', { ascending: false });
 
         if (filesError) {
-            console.error('Files load error:', filesError);
+            console.error('Files load error:', errorText(filesError));
         }
 
         // Premium touch: every file name opens an instant preview. The bucket is
@@ -138,7 +138,7 @@ export const load = async ({ params, locals }) => {
                 .not('deleted_at', 'is', null)
                 .order('deleted_at', { ascending: false });
             if (trashError) {
-                console.error('Trash load error:', trashError);
+                console.error('Trash load error:', errorText(trashError));
             } else {
                 trashedFiles = trash || [];
             }
@@ -152,7 +152,7 @@ export const load = async ({ params, locals }) => {
             .order('created_at', { ascending: true });
 
         if (milestonesError) {
-            console.error('Milestones load error:', milestonesError);
+            console.error('Milestones load error:', errorText(milestonesError));
         }
         milestonesData = milestones;
     })();
@@ -172,7 +172,7 @@ export const load = async ({ params, locals }) => {
                 .in('status', ['sent', 'overdue'])
                 .not('milestone_id', 'is', null);
             if (liveInvError) {
-                console.error('live invoice lookup failed:', liveInvError);
+                console.error('live invoice lookup failed:', errorText(liveInvError));
             } else {
                 liveInvoiceMilestoneIds = [...new Set((liveInvs || []).map(/** @param {any} r */ (r) => r.milestone_id))];
             }
@@ -192,7 +192,7 @@ export const load = async ({ params, locals }) => {
                 .eq('project_id', id)
                 .order('created_at', { ascending: false });
             if (invError) {
-                console.error('project invoices lookup failed:', invError);
+                console.error('project invoices lookup failed:', errorText(invError));
             } else {
                 invoices = invs || [];
             }
@@ -214,7 +214,7 @@ export const load = async ({ params, locals }) => {
             .order('created_at', { ascending: false });
 
         if (activitiesError) {
-            console.error('Activities load error:', activitiesError);
+            console.error('Activities load error:', errorText(activitiesError));
         }
         activitiesData = activities;
     })();
@@ -432,7 +432,7 @@ export const actions = {
             });
 
         if (dbError) {
-            console.error('Metadata error:', dbError);
+            console.error('Metadata error:', errorText(dbError));
             // The trg_storage_cap trigger is the atomic backstop behind the
             // pre-check above; a concurrent upload may have filled the cap
             // between the check and this insert.
@@ -447,7 +447,7 @@ export const actions = {
             .upload(filePath, file);
 
         if (uploadError) {
-            console.error('Storage error:', uploadError);
+            console.error('Storage error:', errorText(uploadError));
             // Best-effort cleanup: the metadata row was created but bytes
             // failed, so remove the row rather than leaving an orphan.
             const { error: cleanupError } = await locals.supabase
@@ -455,7 +455,7 @@ export const actions = {
                 .delete()
                 .eq('project_id', id)
                 .eq('file_path', filePath);
-            if (cleanupError) console.error('Orphan row cleanup failed:', cleanupError);
+            if (cleanupError) console.error('Orphan row cleanup failed:', errorText(cleanupError));
             return fail(500, { error: 'Failed to vault file.' });
         }
 
@@ -468,7 +468,7 @@ export const actions = {
                     ? `Agency uploaded document: ${file.name}${vaultLocked ? ' — locked until paid' : ''}`
                     : `Client uploaded document: ${file.name}`
             });
-            if (actError) console.error('upload activity log failed:', actError);
+            if (actError) console.error('upload activity log failed:', errorText(actError));
         }
 
         // 2. Smart Email Routing via Resend:
@@ -655,7 +655,7 @@ export const actions = {
             .is('deleted_at', null)
             .maybeSingle();
         if (fileError) {
-            console.error('assignFileMilestone file lookup failed:', fileError);
+            console.error('assignFileMilestone file lookup failed:', errorText(fileError));
             return fail(500, { error: 'Could not verify the file. Try again.' });
         }
         if (!file) return fail(404, { error: 'File not found on this project.' });
@@ -673,7 +673,7 @@ export const actions = {
                 .eq('project_id', params.id)
                 .maybeSingle();
             if (msError) {
-                console.error('assignFileMilestone milestone lookup failed:', msError);
+                console.error('assignFileMilestone milestone lookup failed:', errorText(msError));
                 return fail(500, { error: 'Could not verify the milestone. Try again.' });
             }
             if (!ms) return fail(400, { error: 'Milestone not found on this project.' });
@@ -699,7 +699,7 @@ export const actions = {
                     ? `Assigned a file to milestone "${milestoneTitle}".`
                     : 'Removed a file from its milestone.'
             });
-            if (actError) console.error('assignFileMilestone activity log failed:', actError);
+            if (actError) console.error('assignFileMilestone activity log failed:', errorText(actError));
         }
 
         return { success: true };
@@ -765,7 +765,7 @@ export const actions = {
                     .limit(1)
                     .maybeSingle();
                 if (liveInvError) {
-                    console.error('updateMilestone live-invoice lookup failed:', liveInvError);
+                    console.error('updateMilestone live-invoice lookup failed:', errorText(liveInvError));
                     return fail(500, { error: 'Could not verify the milestone\u2019s invoices. Try again.' });
                 }
                 if (liveInv) {
@@ -800,7 +800,7 @@ export const actions = {
                 action_type: 'update_milestone',
                 description: `Updated milestone "${ms.title}" (${changes.join(', ')})`
             });
-            if (actError) console.error('updateMilestone activity log failed:', actError);
+            if (actError) console.error('updateMilestone activity log failed:', errorText(actError));
         }
 
         return { success: true };
@@ -829,7 +829,7 @@ export const actions = {
             .maybeSingle();
 
         if (lookupError) {
-            console.error('Trash lookup failed:', lookupError);
+            console.error('Trash lookup failed:', errorText(lookupError));
             return fail(500, { error: 'Could not move file to trash.' });
         }
         if (!file) return fail(404, { error: 'File not found on this project.' });
@@ -843,7 +843,7 @@ export const actions = {
             .is('deleted_at', null);
 
         if (trashError) {
-            console.error('Trash update failed:', trashError);
+            console.error('Trash update failed:', errorText(trashError));
             return fail(500, { error: 'Could not move file to trash.' });
         }
 
@@ -876,7 +876,7 @@ export const actions = {
             .maybeSingle();
 
         if (lookupError) {
-            console.error('Restore lookup failed:', lookupError);
+            console.error('Restore lookup failed:', errorText(lookupError));
             return fail(500, { error: 'Could not restore file.' });
         }
         if (!file) return fail(404, { error: 'File not found on this project.' });
@@ -890,7 +890,7 @@ export const actions = {
             .not('deleted_at', 'is', null);
 
         if (restoreError) {
-            console.error('Restore update failed:', restoreError);
+            console.error('Restore update failed:', errorText(restoreError));
             return fail(500, { error: 'Could not restore file.' });
         }
 
@@ -925,7 +925,7 @@ export const actions = {
             .maybeSingle();
 
         if (lookupError) {
-            console.error('Permanent delete lookup failed:', lookupError);
+            console.error('Permanent delete lookup failed:', errorText(lookupError));
             return fail(500, { error: 'Could not delete file.' });
         }
         if (!file) return fail(404, { error: 'File not found on this project.' });
@@ -938,7 +938,7 @@ export const actions = {
             .remove([file.file_path]);
 
         if (storageError) {
-            console.error('Storage Deletion Error:', storageError);
+            console.error('Storage Deletion Error:', errorText(storageError));
             return fail(500, { error: 'Failed to remove file from vault.' });
         }
 
@@ -949,7 +949,7 @@ export const actions = {
             .not('deleted_at', 'is', null);
 
         if (dbError) {
-            console.error('Database Deletion Error:', dbError);
+            console.error('Database Deletion Error:', errorText(dbError));
             return fail(500, { error: 'File removed, but metadata cleanup failed.' });
         }
 
@@ -993,7 +993,7 @@ export const actions = {
             action_type: 'client_suspended',
             description: `Client access suspended for ${project?.project_name ?? 'the project'} — the studio keeps working, the client sees a suspended wall.`
         });
-        if (actError) console.error('suspend activity log failed:', actError);
+        if (actError) console.error('suspend activity log failed:', errorText(actError));
 
         return { success: true, clientSuspended: true };
     },
@@ -1011,7 +1011,7 @@ export const actions = {
             action_type: 'client_reinstated',
             description: `Client access reinstated for ${project?.project_name ?? 'the project'}.`
         });
-        if (actError) console.error('resume activity log failed:', actError);
+        if (actError) console.error('resume activity log failed:', errorText(actError));
 
         return { success: true, clientSuspended: false };
     },

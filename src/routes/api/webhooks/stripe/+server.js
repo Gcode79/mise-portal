@@ -599,7 +599,7 @@ export const POST = async ({ request }) => {
 							}
 						}
 					} catch (noticeErr) {
-						console.error('payment_failed notice failed (non-fatal)', noticeErr);
+						console.error('payment_failed notice failed (non-fatal)', errorText(noticeErr));
 					}
 					// W2-2 ledger: record the failure WITH its detail
 					// (amount due, attempt count, next attempt, decline

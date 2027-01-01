@@ -275,7 +275,7 @@ export const actions = {
             const actionErr = err;
             if (actionErr?.status === 303) throw actionErr;
 
-            console.error('Unhandled Action Error:', actionErr);
+            console.error('Unhandled Action Error:', errorText(actionErr));
             return fail(500, { error: `Server Crash: ${actionErr.message}` });
         }
     },
@@ -302,7 +302,7 @@ export const actions = {
         } catch (err) {
             /** @type {any} */
             const reconcileErr = err;
-            console.error('Unhandled reconcile error:', reconcileErr);
+            console.error('Unhandled reconcile error:', errorText(reconcileErr));
             return fail(500, { error: `Server Crash: ${reconcileErr.message}` });
         }
     },

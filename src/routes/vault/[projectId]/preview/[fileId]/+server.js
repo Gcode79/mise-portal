@@ -60,7 +60,7 @@ export const GET = async ({ params, locals }) => {
 			.from(BUCKET)
 			.createSignedUrl(file.file_path, PREVIEW_TTL_SECONDS);
 		if (signError || !signed?.signedUrl) {
-			console.error('preview full-res sign failed:', signError);
+			console.error('preview full-res sign failed:', errorText(signError));
 			throw error(502, 'Could not prepare the preview. Try again.');
 		}
 		throw redirect(302, signed.signedUrl);

@@ -13,6 +13,7 @@ import { error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
 import { PLANS } from '$lib/pricing.js';
+import { errorText } from '$lib/log.js';
 import { summarizeStudioInvoices, invoiceFeeCents, effectiveTakeRateBps } from '$lib/studioMoney.js';
 import { takeRateBpsForAgency } from '$lib/billing.js';
 import { collectedByUserId } from '$lib/observatoryBilling.js';
@@ -312,7 +313,7 @@ export const actions = {
 
 		// Optimistic plan write (the webhook confirms from metadata).
 		const { error: dbErr } = await admin.from('users').update({ plan: validation.planKey }).eq('id', studio.id);
-		if (dbErr) console.error('admin changePlan: plan write failed, webhook will sync:', dbErr);
+		if (dbErr) console.error('admin changePlan: plan write failed, webhook will sync:', errorText(dbErr));
 
 		await logAdminAction(admin, {
 			adminId: user.id,

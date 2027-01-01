@@ -150,7 +150,7 @@ export async function handle({ event, resolve }) {
 					try {
 						await supabase.auth.signOut();
 					} catch (signOutError) {
-						console.error('deleted-account sign-out failed:', signOutError);
+						console.error('deleted-account sign-out failed:', errorText(signOutError));
 					}
 					sessionUser = null;
 					event.locals.user = null;
@@ -169,7 +169,7 @@ export async function handle({ event, resolve }) {
 					try {
 						await supabase.auth.signOut();
 					} catch (signOutError) {
-						console.error('suspended-account sign-out failed:', signOutError);
+						console.error('suspended-account sign-out failed:', errorText(signOutError));
 					}
 					sessionUser = null;
 					event.locals.user = null;
@@ -187,7 +187,7 @@ export async function handle({ event, resolve }) {
 		// thrown as exceptions — rethrow them, only real auth failures land
 		// in the log.
 		if (isRedirect(authError)) throw authError;
-		console.error('Auth session lookup failed:', authError);
+		console.error('Auth session lookup failed:', errorText(authError));
 	}
 
 	// Support-view mutation block (Ruling 2, 2026-10-29): while an

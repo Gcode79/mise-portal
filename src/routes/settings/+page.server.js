@@ -720,7 +720,7 @@ export const actions = {
 				.update({ studio_name: before.studio_name ?? null })
 				.eq('id', locals.user.id);
 			if (revertErr) {
-				console.error('updateBranding rollback failed:', revertErr);
+				console.error('updateBranding rollback failed:', errorText(revertErr));
 				return fail(500, {
 					error: 'Branding partially saved (studio name updated, project colors/logos not). Please retry.'
 				});
@@ -1097,7 +1097,7 @@ export const actions = {
 				.update({ plan: validation.planKey })
 				.eq('id', ctx.user.id);
 			if (dbErr) {
-				console.error('changePlan: plan write failed, webhook will sync:', dbErr);
+				console.error('changePlan: plan write failed, webhook will sync:', errorText(dbErr));
 			}
 
 			return {
@@ -1207,7 +1207,7 @@ export const actions = {
 		try {
 			await locals.supabase.auth.signOut();
 		} catch (signOutError) {
-			console.error('post-delete sign-out failed:', signOutError);
+			console.error('post-delete sign-out failed:', errorText(signOutError));
 		}
 		throw redirect(303, '/login?error=account-deleted');
 	}

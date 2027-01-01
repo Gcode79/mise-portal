@@ -120,7 +120,7 @@ export const POST = async ({ request }) => {
 					await notifyClientVoidPayment({ project: voidProject, invoice, payerEmail: invoice.paid_by_email ?? payerEmail ?? null });
 				}
 			} catch (alertErr) {
-				console.error('connect webhook: void-payment alert failed:', alertErr);
+				console.error('connect webhook: void-payment alert failed:', errorText(alertErr));
 			}
 		};
 
@@ -228,7 +228,7 @@ export const POST = async ({ request }) => {
 						await notifyOwnerDuplicatePayment({ project, invoice });
 						await notifyClientDuplicatePayment({ project, invoice, payerEmail: invoice.paid_by_email ?? payerEmail ?? null });
 					} catch (flagErr) {
-						console.error('connect webhook: duplicate-payment flag failed:', flagErr);
+						console.error('connect webhook: duplicate-payment flag failed:', errorText(flagErr));
 					}
 				} else {
 					console.log(`connect webhook: invoice ${invoiceId} was already paid (race resolved)`);
@@ -364,7 +364,7 @@ export const POST = async ({ request }) => {
 								await notifyClientDuplicatePayment({ project: dupProject, invoice, payerEmail: invoice.paid_by_email ?? eventPayerEmail(event) ?? null });
 							}
 						} catch (flagErr) {
-							console.error('connect webhook: duplicate-payment flag failed:', flagErr);
+							console.error('connect webhook: duplicate-payment flag failed:', errorText(flagErr));
 						}
 					}
 					break; // Already paid — nothing to do.
@@ -655,7 +655,7 @@ export const POST = async ({ request }) => {
 							}
 						}
 					} catch (fallbackErr) {
-						console.error('connect webhook: refund fallback failed:', fallbackErr);
+						console.error('connect webhook: refund fallback failed:', errorText(fallbackErr));
 					}
 				}
 				break;
@@ -786,7 +786,7 @@ export const POST = async ({ request }) => {
 							});
 						}
 					} catch (fallbackErr) {
-						console.error('connect webhook: dispute fallback failed:', fallbackErr);
+						console.error('connect webhook: dispute fallback failed:', errorText(fallbackErr));
 					}
 				}
 				break;

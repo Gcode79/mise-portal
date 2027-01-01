@@ -131,7 +131,7 @@ export const load = async ({ locals, cookies }) => {
             projectsError = retryRes.error;
         }
         if (projectsError) {
-            console.error('Dashboard projects query failed:', projectsError);
+            console.error('Dashboard projects query failed:', errorText(projectsError));
         }
     })();
 
