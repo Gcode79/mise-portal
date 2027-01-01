@@ -1,0 +1,61 @@
+# SQL/RLS harness lane — MANUAL DISPATCH ONLY (see docs/sql-harness-ci.md).
+#
+# The behavioural SQL harnesses in tests/*.sql prove the RLS guarantees
+# the app depends on (vault lock, RPC behaviour) against a real
+# Postgres with the full migration set applied. They have never run
+# in CI: the JS suite (tests/**/*.mjs) cannot express them, and a
+# clean replay of migrations 000-065 on a fresh local Supabase stack
+# has not yet been proven. This lane exists so a maintainer can run
+# that spike on demand without it ever false-redding a PR. Promotion
+# to a required check is documented in docs/sql-harness-ci.md.
+name: SQL harness (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sql-harness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+        with:
+          version: latest
+      - name: Start local Supabase and apply migrations/ from scratch
+        run: |
+          set -euo pipefail
+          supabase init
+          rm -f supabase/migrations/*.sql
+          cp migrations/*.sql supabase/migrations/
+          supabase start
+      - name: Install psql
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+      - name: Seed harness QA accounts (agency + client)
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          mkuser() {
+            curl -s -X POST "$API_URL/auth/v1/admin/users" \
+              -H "apikey: $SERVICE_ROLE_KEY" \
+              -H "Authorization: Bearer $SERVICE_ROLE_KEY" \
+              -H "Content-Type: application/json" \
+              -d "{\"email\":\"$1\",\"password\":\"harness-password-123\",\"email_confirm\":true}"
+          }
+          agency_id=$(mkuser harness-agency@example.test | python3 -c "import sys,json;print(json.load(sys.stdin)['id'])")
+          client_id=$(mkuser harness-client@example.test | python3 -c "import sys,json;print(json.load(sys.stdin)['id'])")
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -c \
+            "INSERT INTO public.users (id, email, role) VALUES ('$agency_id','harness-agency@example.test','agency'),('$client_id','harness-client@example.test','client') ON CONFLICT (id) DO NOTHING;"
+      - name: Run SQL harnesses
+        run: |
+          set -euo pipefail
+          DB=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          for f in tests/harness-007-invoice-payment.sql tests/harness-019-trash-exclusion.sql tests/harness-021-refund-dispute.sql tests/harness-022-accept-invite.sql tests/storage_vault_rls.sql; do
+            echo "== $f"
+            psql "$DB" -v ON_ERROR_STOP=1 -f "$f"
+          done

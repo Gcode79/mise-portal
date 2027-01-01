@@ -168,4 +168,15 @@ describe('CI supply chain — every action SHA-pinned (security.yml law, all lan
 		assert.match(deploy, /vars\.SMOKE_PROJECT_ID/);
 		assert.match(deploy, /project\/\$\{SMOKE_PROJECT_ID\}/);
 	});
+
+	it('the SQL harness lane exists but is manual-dispatch only until its replay spike passes', () => {
+		const lane = readFileSync(new URL('../.github/workflows/sql-harness.yml', import.meta.url), 'utf8');
+		assert.match(lane, /workflow_dispatch:/, 'maintainer-run on demand');
+		assert.ok(!/pull_request:|push:/.test(lane), 'never a PR trigger while unproven (docs/sql-harness-ci.md)');
+		for (const f of ['harness-007-invoice-payment', 'harness-019-trash-exclusion', 'harness-021-refund-dispute', 'harness-022-accept-invite', 'storage_vault_rls']) {
+			assert.match(lane, new RegExp(f), `${f} runs in the lane`);
+			assert.ok(existsSync(new URL(`../tests/${f}.sql`, import.meta.url)), `${f}.sql exists`);
+		}
+		assert.ok(existsSync(new URL('../docs/sql-harness-ci.md', import.meta.url)), 'promotion criteria documented');
+	});
 });
