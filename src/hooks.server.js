@@ -1,4 +1,5 @@
 // src/hooks.server.js
+import { errorText } from './lib/log.js';
 import { redirect, isRedirect } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
@@ -21,7 +22,11 @@ import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 //     settings/client, the Umami analytics script, Supabase REST /
 //     realtime / storage, self-hosted fonts, blob: media). Flipping
 //     this to an enforcing Content-Security-Policy without that pass
-//     could break the app; report-only cannot.
+//     could break the app; report-only cannot. Reports now land at
+//     POST /api/csp-report (directive `report-to csp-endpoint` +
+//     Reporting-Endpoints header below) as bounded, credential-free
+//     log lines (`csp-violation` in Worker logs) — the tuning data
+//     source for any future enforcing flip.
 //   Strict-Transport-Security — HTTPS requests only.
 // ---------------------------------------------------------------------------
 const CSP_REPORT_ONLY = [
@@ -34,7 +39,8 @@ const CSP_REPORT_ONLY = [
 	"frame-src 'self' https://js.stripe.com https://connect.stripe.com",
 	"frame-ancestors 'self'",
 	"base-uri 'self'",
-	"form-action 'self'"
+	"form-action 'self'",
+	'report-to csp-endpoint'
 ].join('; ');
 
 /**
@@ -48,8 +54,16 @@ function withSecurityHeaders(response, url) {
 	if (!h.has('X-Content-Type-Options')) h.set('X-Content-Type-Options', 'nosniff');
 	if (!h.has('Referrer-Policy')) h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
 	if (!h.has('Permissions-Policy')) h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+	// Authenticated HTML/API responses must never sit in a shared or
+	// heuristic cache. Set-if-absent: stricter endpoint values (vault
+	// files' no-store, tax-export/zapier no-store) and immutable static
+	// asset caching keep theirs.
+	if (!h.has('Cache-Control')) h.set('Cache-Control', 'private, no-cache, must-revalidate');
 	if (!h.has('Content-Security-Policy-Report-Only')) {
 		h.set('Content-Security-Policy-Report-Only', CSP_REPORT_ONLY);
+	}
+	if (!h.has('Reporting-Endpoints')) {
+		h.set('Reporting-Endpoints', `csp-endpoint="${url.origin}/api/csp-report"`);
 	}
 	if (url.protocol === 'https:' && !h.has('Strict-Transport-Security')) {
 		h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -63,16 +77,23 @@ export async function handle({ event, resolve }) {
 	let sessionUser = null;
 
 	// White-label tenant resolution: a verified custom domain maps the
-	// request to its studio. Canonical hosts skip the lookup entirely, so
-	// the hot path pays nothing. Best-effort — a failed lookup never blocks
-	// the request.
+	// request to its studio. Canonical/platform hosts skip the lookup
+	// entirely (isReservedTenantHost), and API/asset paths skip it too
+	// — the only consumer today is page rendering (login branding);
+	// webhooks/cron/beacons neither need nor may depend on a tenant.
+	// Best-effort — a failed lookup never blocks the request.
 	event.locals.tenant = null;
-	try {
-		const host = event.request.headers.get('host') || event.url.host;
-		const admin = getAdminClient();
-		event.locals.tenant = await resolveTenantByHost(admin, host);
-	} catch (e) {
-		console.error('tenant resolution failed:', /** @type {any} */ (e)?.message);
+	{
+		const { pathname } = event.url;
+		if (!pathname.startsWith('/api/') && !pathname.startsWith('/_app/')) {
+			try {
+				const host = event.request.headers.get('host') || event.url.host;
+				const admin = getAdminClient();
+				event.locals.tenant = await resolveTenantByHost(admin, host);
+			} catch (e) {
+				console.error('tenant resolution failed:', /** @type {any} */ (e)?.message);
+			}
+		}
 	}
 
 	try {
@@ -134,7 +155,7 @@ export async function handle({ event, resolve }) {
 					try {
 						await supabase.auth.signOut();
 					} catch (signOutError) {
-						console.error('deleted-account sign-out failed:', signOutError);
+						console.error('deleted-account sign-out failed:', errorText(signOutError));
 					}
 					sessionUser = null;
 					event.locals.user = null;
@@ -153,7 +174,7 @@ export async function handle({ event, resolve }) {
 					try {
 						await supabase.auth.signOut();
 					} catch (signOutError) {
-						console.error('suspended-account sign-out failed:', signOutError);
+						console.error('suspended-account sign-out failed:', errorText(signOutError));
 					}
 					sessionUser = null;
 					event.locals.user = null;
@@ -171,7 +192,7 @@ export async function handle({ event, resolve }) {
 		// thrown as exceptions — rethrow them, only real auth failures land
 		// in the log.
 		if (isRedirect(authError)) throw authError;
-		console.error('Auth session lookup failed:', authError);
+		console.error('Auth session lookup failed:', errorText(authError));
 	}
 
 	// Support-view mutation block (Ruling 2, 2026-10-29): while an
@@ -217,7 +238,7 @@ export async function handle({ event, resolve }) {
 					}
 				}
 			} catch (e) {
-				console.error('support-view mutation block failed:', e);
+				console.error('support-view mutation block failed:', errorText(e));
 				// A02: fail CLOSED. This block exists to refuse mutations
 				// during a live support session; when its own checks
 				// cannot run, a non-GET project-keyed request is refused
@@ -249,7 +270,7 @@ export async function handle({ event, resolve }) {
 					.maybeSingle();
 				intakeOpen = data?.intake_enabled === true;
 			} catch (e) {
-				console.error('intake guard check failed:', e);
+				console.error('intake guard check failed:', errorText(e));
 			}
 		}
 		if (!intakeOpen) {

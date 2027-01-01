@@ -1,0 +1,20 @@
+# EditorConfig — matches the repo's existing dominant styles so new
+# files and edits stop drifting (there is no formatter/linter pass
+# over the legacy tree; this is the cheap, zero-churn guard).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+
+[*.{js,mjs,svelte}]
+indent_style = tab
+tab_width = 4
+
+[*.{json,yml,yaml,md,sql,html,css}]
+indent_style = space
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false

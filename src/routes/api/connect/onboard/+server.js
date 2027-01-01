@@ -1,6 +1,7 @@
 // POST /api/connect/onboard
 // Agency-only. Ensures a Connect Express account exists, then returns a
 // fresh onboarding link URL. The client redirects the browser there.
+import { errorText } from '../../../../lib/log.js';
 import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, requireRoles, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
@@ -13,7 +14,7 @@ export const POST = async ({ locals, url }) => {
 	requireRoles(role, [ROLE_ADMIN, ROLE_AGENCY], 'Connect onboarding is for agency accounts.');
 
 	const admin = getAdminClient();
-	const agency = await getConnectState(admin, locals.user.email);
+	const agency = await getConnectState(admin, locals.user.id);
 	if (!agency) throw error(404, 'Account not found.');
 
 	try {
@@ -21,7 +22,7 @@ export const POST = async ({ locals, url }) => {
 		const link = await createOnboardingLink(accountId, url.origin);
 		return json({ url: link.url });
 	} catch (err) {
-		console.error('connect onboard failed:', err);
+		console.error('connect onboard failed:', errorText(err));
 		throw error(500, 'Could not start Stripe onboarding. Please try again.');
 	}
 };

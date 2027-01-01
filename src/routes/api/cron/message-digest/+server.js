@@ -20,6 +20,7 @@
 // so the next sweep retries instead of the message rotting silently.
 // The stamp update is guarded on notified_at IS NULL so concurrent sweeps
 // cannot double-count.
+import { errorText } from '../../../../lib/log.js';
 import { json } from '@sveltejs/kit';
 import { serverEnv } from '$lib/serverEnv.js';
 import { requireCronSecret } from '$lib/cron.js';
@@ -106,7 +107,7 @@ export const POST = async ({ request }) => {
 					sentIds.push(...ids);
 					digests += 1;
 				} catch (err) {
-					console.error('message-digest: client email failed for project', projectId, err);
+					console.error('message-digest: client email failed for project', projectId, errorText(err));
 				}
 			}
 		}
@@ -128,7 +129,7 @@ export const POST = async ({ request }) => {
 					sentIds.push(...ids);
 					digests += 1;
 				} catch (err) {
-					console.error('message-digest: studio email failed for project', projectId, err);
+					console.error('message-digest: studio email failed for project', projectId, errorText(err));
 				}
 			}
 		}

@@ -20,6 +20,9 @@ on:
     - cron: "*/15 * * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   storage-cleanup:
     runs-on: ubuntu-latest

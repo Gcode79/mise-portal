@@ -13,6 +13,7 @@
 //
 // Never import from client code: this module reaches the service_role client
 // and the platform Stripe secret.
+import { errorText } from './log.js';
 import { platformStripe } from '$lib/connect.js';
 import { createHash } from 'node:crypto';
 import { takeRateBpsForAgency, applicationFeeFor, canTransitionInvoice } from '$lib/billing.js';
@@ -48,7 +49,7 @@ export async function getInvoiceAgency(admin, agencyId) {
 		)
 		.eq('id', agencyId)
 		.maybeSingle();
-	if (error) throw new Error(`agency lookup failed: ${error.message}`);
+	if (error) { console.error('agency lookup failed:', errorText(error)); throw new Error('agency lookup failed.'); }
 	return data;
 }
 
@@ -107,6 +108,19 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 		if (msError || !ms) throw new Error('Milestone not found on this project.');
 		if (ms.paid_at) throw new Error(`Milestone "${ms.title}" is already paid.`);
 		milestoneTitle = ms.title;
+		// One open invoice per milestone. Migration 014's partial unique
+		// index (invoices_active_milestone_uidx) is the race-proof
+		// backstop; this pre-check returns the friendly error the
+		// migration promised, and the insert-error translation below
+		// covers the concurrent-submit loser.
+		const { data: openInvoices, error: openError } = await admin
+			.from('invoices')
+			.select('id')
+			.eq('milestone_id', milestoneId)
+			.in('status', ['sent', 'overdue'])
+			.limit(1);
+		if (openError) { console.error('open milestone invoice lookup failed:', errorText(openError)); throw new Error('invoice issue failed.'); }
+		if (openInvoices?.length) throw new Error('This milestone already has an open invoice. Collect it or void it before issuing another.');
 	}
 
 	const takeBps = takeRateBpsForAgency(agency);
@@ -134,7 +148,15 @@ export async function issueInvoice({ admin, project, agency, amountCents, dueAt 
 		.select('*')
 		.single();
 
-	if (error) throw new Error(`invoice issue failed: ${error.message}`);
+	if (error) {
+		// Concurrent double-issue: both passed the pre-check, the loser
+		// hit the partial unique index — same friendly words (mirrors
+		// the retainer-create translation).
+		if (milestoneId && /invoices_active_milestone_uidx/i.test(error.message || '')) {
+			throw new Error('This milestone already has an open invoice. Collect it or void it before issuing another.');
+		}
+		console.error('invoice issue failed:', errorText(error)); throw new Error('invoice issue failed.');
+	}
 
 	await admin.from('project_activities').insert({
 		project_id: project.id,
@@ -228,7 +250,7 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
 		.eq('project_id', projectId)
 		.in('status', ['sent', 'overdue'])
 		.select('id');
-	if (error) throw new Error(`invoice void failed: ${error.message}`);
+	if (error) { console.error('invoice void failed:', errorText(error)); throw new Error('invoice void failed.'); }
 	if (!voided || voided.length === 0) {
 		// The guarded update matched nothing: the invoice changed under us
 		// between the read above and this write (most likely the webhook just
@@ -290,7 +312,7 @@ export async function voidInvoice({ admin, invoiceId, projectId }) {
 				agency?.id ?? project.agency_id ?? null
 			);
 		} catch (err) {
-			console.error('invoice void email failed:', err);
+			console.error('invoice void email failed:', errorText(err));
 		}
 	}
 
@@ -351,10 +373,10 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 				(/** @type {any} */ (err).code === 'resource_missing' ||
 					/no such/i.test(/** @type {any} */ (err).message ?? ''));
 			if (!gone) {
-				console.error('in-flight checkout session lookup failed; refusing to mint fresh:', err);
+				console.error('in-flight checkout session lookup failed; refusing to mint fresh:', errorText(err));
 				throw new Error('Could not verify the existing checkout session — please try again.');
 			}
-			console.error('in-flight checkout session gone; minting fresh:', err);
+			console.error('in-flight checkout session gone; minting fresh:', errorText(err));
 		}
 		if (existing) {
 			if (existing.status === 'open' && existing.url) {
@@ -476,7 +498,7 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 		// must never reach the client. Log fully server-side; the client
 		// gets a generic message. Business-logic errors thrown above keep
 		// their specific (safe, hand-written) messages.
-		console.error('Stripe checkout session create failed:', err);
+		console.error('Stripe checkout session create failed:', errorText(err));
 		throw new Error("Could not start checkout — please try again, or contact your studio if it keeps failing.");
 	}
 
@@ -495,7 +517,8 @@ export async function createCheckoutSession({ admin, invoice, project, origin, p
 		// Do NOT expire it — a retry with the same idempotency key recovers
 		// this exact session from Stripe and can persist it. Fail loudly
 		// instead of handing the client an untracked URL.
-		throw new Error(`Could not record the checkout session: ${error.message}`);
+		console.error('Could not record the checkout session:', errorText(error));
+		throw new Error('Could not record the checkout session.');
 	}
 	if (!updated || updated.length === 0) {
 		// The invoice stopped being payable between session creation and the
@@ -609,6 +632,6 @@ export async function getProjectInvoice(admin, invoiceId, projectId) {
 		.eq('id', invoiceId)
 		.eq('project_id', projectId)
 		.maybeSingle();
-	if (error) throw new Error(`invoice lookup failed: ${error.message}`);
+	if (error) { console.error('invoice lookup failed:', errorText(error)); throw new Error('invoice lookup failed.'); }
 	return data;
 }

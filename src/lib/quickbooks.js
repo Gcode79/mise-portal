@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // src/lib/quickbooks.js
 // QuickBooks Online (Intuit) — SERVER ONLY.
 //
@@ -25,7 +26,7 @@ export const QBO_SCOPES = ['com.intuit.quickbooks.accounting'];
 export const QBO_MINOR_VERSION = 75;
 
 /** @type {Record<string, string>} */
-export const QBO_HOSTS = {
+const QBO_HOSTS = {
 	sandbox: 'https://sandbox-quickbooks.api.intuit.com',
 	production: 'https://quickbooks.api.intuit.com'
 };
@@ -96,7 +97,7 @@ export async function exchangeIntuitCode(cfg, code) {
  * caller must persist it or the studio is locked out.
  * @param {{clientId: string, clientSecret: string}} cfg @param {string} refreshToken
  */
-export async function refreshIntuitTokens(cfg, refreshToken) {
+async function refreshIntuitTokens(cfg, refreshToken) {
 	const res = await fetch(TOKEN_URL, {
 		method: 'POST',
 		headers: {
@@ -138,7 +139,7 @@ export async function getQboConnection(admin, userId) {
 		.select('id, user_id, realm_id, company_name, token_expires_at, scope, environment, connected_at')
 		.eq('user_id', userId)
 		.maybeSingle();
-	if (error) throw new Error(`quickbooks connection lookup failed: ${error.message}`);
+	if (error) { console.error('quickbooks connection lookup failed:', errorText(error)); throw new Error('quickbooks connection lookup failed.'); }
 	return data ?? null;
 }
 
@@ -174,7 +175,7 @@ export async function saveQboTokens(admin, userId, tokens, realmId, meta = {}) {
 			},
 			{ onConflict: 'user_id' }
 		);
-	if (error) throw new Error(`could not store QuickBooks tokens: ${error.message}`);
+	if (error) { console.error('could not store QuickBooks tokens:', errorText(error)); throw new Error('could not store QuickBooks tokens.'); }
 }
 
 const SKEW_MS = 60_000;
@@ -190,7 +191,7 @@ export async function ensureQboAccessToken(admin, userId, cfg) {
 		.select('access_token, refresh_token, token_expires_at')
 		.eq('user_id', userId)
 		.maybeSingle();
-	if (error) throw new Error(`quickbooks connection lookup failed: ${error.message}`);
+	if (error) { console.error('quickbooks connection lookup failed:', errorText(error)); throw new Error('quickbooks connection lookup failed.'); }
 	if (!data) throw new Error('NOT_CONNECTED');
 
 	const expiry = data.token_expires_at ? Date.parse(data.token_expires_at) : 0;

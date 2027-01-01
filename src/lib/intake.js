@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // src/lib/intake.js — Client intake questionnaires, v1.
 //
 // One questionnaire per project. The studio defines questions (text /
@@ -15,10 +16,10 @@ export const QUESTION_TEXTAREA = 'textarea';
 export const QUESTION_SELECT = 'select';
 export const QUESTION_TYPES = [QUESTION_TEXT, QUESTION_TEXTAREA, QUESTION_SELECT];
 
-export const MAX_QUESTION_LENGTH = 500;
+const MAX_QUESTION_LENGTH = 500;
 export const MAX_ANSWER_LENGTH = 5000;
-export const MAX_OPTIONS = 20;
-export const MIN_OPTIONS = 2;
+const MAX_OPTIONS = 20;
+const MIN_OPTIONS = 2;
 
 /**
  * Parse a comma-separated options string into a clean array.
@@ -138,7 +139,7 @@ export async function addIntakeQuestion(
 		})
 		.select('id')
 		.single();
-	if (error) throw new Error(`Could not add question: ${error.message}`);
+	if (error) { console.error('Could not add question:', errorText(error)); throw new Error('Could not add question.'); }
 
 	await logProjectActivity(admin, {
 		projectId,
@@ -169,7 +170,7 @@ export async function deleteIntakeQuestion(admin, { questionId, projectId, actor
 		.eq('project_id', projectId)
 		.select('id')
 		.maybeSingle();
-	if (error) throw new Error(`Could not delete question: ${error.message}`);
+	if (error) { console.error('Could not delete question:', errorText(error)); throw new Error('Could not delete question.'); }
 	if (!data) throw new Error('Question not found.');
 
 	await logProjectActivity(admin, {
@@ -192,7 +193,7 @@ export async function listIntakeQuestions(admin, projectId) {
 		.eq('project_id', projectId)
 		.order('position', { ascending: true })
 		.order('created_at', { ascending: true });
-	if (error) throw new Error(`Could not load questions: ${error.message}`);
+	if (error) { console.error('Could not load questions:', errorText(error)); throw new Error('Could not load questions.'); }
 	return data || [];
 }
 
@@ -209,7 +210,7 @@ export async function listIntakeResponses(admin, projectId) {
 		.select('question_id, respondent_email, answer_text, updated_at')
 		.eq('project_id', projectId)
 		.order('updated_at', { ascending: false });
-	if (error) throw new Error(`Could not load responses: ${error.message}`);
+	if (error) { console.error('Could not load responses:', errorText(error)); throw new Error('Could not load responses.'); }
 	const byEmail = new Map();
 	for (const a of data || []) {
 		if (!byEmail.has(a.respondent_email)) {
@@ -240,7 +241,7 @@ export async function getRespondentAnswers(admin, projectId, respondentEmail) {
 		.select('question_id, answer_text')
 		.eq('project_id', projectId)
 		.eq('respondent_email', respondentEmail);
-	if (error) throw new Error(`Could not load answers: ${error.message}`);
+	if (error) { console.error('Could not load answers:', errorText(error)); throw new Error('Could not load answers.'); }
 	/** @type {Record<string, any>} */
 	const map = {};
 	for (const a of data || []) map[a.question_id] = a.answer_text;
@@ -302,6 +303,6 @@ async function logProjectActivity(admin, { projectId, action, details }) {
 			description: detailStr ? `${action} — ${detailStr}` : action
 		});
 	} catch (err) {
-		console.error('intake activity log failed:', err);
+		console.error('intake activity log failed:', errorText(err));
 	}
 }

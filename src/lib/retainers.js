@@ -9,6 +9,7 @@
 // new money-movement path (no auto-charging, no Stripe subscriptions).
 
 import { issueInvoice, getInvoiceAgency } from '$lib/invoices.js';
+import { errorText } from '$lib/log.js';
 
 /** Retainer invoices are due this many days after issue. */
 export const RETAINER_DUE_DAYS = 7;
@@ -89,7 +90,7 @@ export async function createRetainer({ admin, project, agency, amountCents, desc
 		.eq('status', 'active')
 		.limit(1)
 		.maybeSingle();
-	if (existingError) throw new Error(`retainer lookup failed: ${existingError.message}`);
+	if (existingError) { console.error('retainer lookup failed:', errorText(existingError)); throw new Error('retainer lookup failed.'); }
 	if (existing) throw new Error('This project already has an active retainer. Cancel it first.');
 
 	const now = new Date();
@@ -115,7 +116,8 @@ export async function createRetainer({ admin, project, agency, amountCents, desc
 		if (/retainers_one_active_per_project/i.test(error.message || '')) {
 			throw new Error('This project already has an active retainer. Cancel it first.');
 		}
-		throw new Error(`retainer creation failed: ${error.message}`);
+		console.error('retainer creation failed:', errorText(error));
+		throw new Error('retainer creation failed.');
 	}
 
 	if (issueNow) {
@@ -149,7 +151,7 @@ export async function createRetainer({ admin, project, agency, amountCents, desc
  * @param {any} args.agency
  * @param {any} args.retainer
  */
-export async function issueRetainerInvoice({ admin, project, agency, retainer }) {
+async function issueRetainerInvoice({ admin, project, agency, retainer }) {
 	const dueAt = new Date(Date.now() + RETAINER_DUE_DAYS * 24 * 60 * 60 * 1000).toISOString();
 	const invoice = await issueInvoice({
 		admin,
@@ -180,7 +182,7 @@ export async function pauseRetainer({ admin, retainerId, projectId }) {
 		.eq('status', 'active')
 		.select('*')
 		.single();
-	if (error) throw new Error(`retainer pause failed: ${error.message}`);
+	if (error) { console.error('retainer pause failed:', errorText(error)); throw new Error('retainer pause failed.'); }
 	await admin.from('project_activities').insert({
 		project_id: projectId,
 		action_type: 'retainer_paused',
@@ -212,7 +214,7 @@ export async function resumeRetainer({ admin, retainerId, projectId }) {
 		.eq('id', retainerId)
 		.select('*')
 		.single();
-	if (error) throw new Error(`retainer resume failed: ${error.message}`);
+	if (error) { console.error('retainer resume failed:', errorText(error)); throw new Error('retainer resume failed.'); }
 	await admin.from('project_activities').insert({
 		project_id: projectId,
 		action_type: 'retainer_resumed',
@@ -233,7 +235,7 @@ export async function cancelRetainer({ admin, retainerId, projectId }) {
 		.in('status', ['active', 'paused'])
 		.select('*')
 		.single();
-	if (error) throw new Error(`retainer cancel failed: ${error.message}`);
+	if (error) { console.error('retainer cancel failed:', errorText(error)); throw new Error('retainer cancel failed.'); }
 	await admin.from('project_activities').insert({
 		project_id: projectId,
 		action_type: 'retainer_cancelled',
@@ -262,7 +264,8 @@ export async function runRetainerSweep(admin, now = new Date()) {
 		.select('id')
 		.eq('is_archived', true);
 	if (archivedError) {
-		throw new Error(`Archived-project lookup failed: ${archivedError.message}`);
+		console.error('Archived-project lookup failed:', errorText(archivedError));
+		throw new Error('Archived-project lookup failed.');
 	}
 	const archivedIds = new Set((archivedProjects ?? []).map(/** @param {any} p */ (p) => p.id));
 
@@ -271,7 +274,7 @@ export async function runRetainerSweep(admin, now = new Date()) {
 		.select('id, agency_id, project_id, amount_cents, description, status, next_run_at')
 		.eq('status', 'active')
 		.lte('next_run_at', now.toISOString());
-	if (error) throw new Error(`Retainer lookup failed: ${error.message}`);
+	if (error) { console.error('Retainer lookup failed:', errorText(error)); throw new Error('Retainer lookup failed.'); }
 
 	let issued = 0;
 	let skipped = 0;

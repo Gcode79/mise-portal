@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -139,5 +139,53 @@ describe('CI security job — secret scanning (2026-10-31)', () => {
 		// findings by path alone, defeating its own regex.
 		const entry = gitleaksToml.slice(gitleaksToml.indexOf('[[allowlists]]'));
 		assert.ok(!/^\s*paths\s*=/m.test(entry), 'no paths condition — it defeats the regex (proven 2026-10-31)');
+	});
+});
+
+describe('CI supply chain — every action SHA-pinned (security.yml law, all lanes)', () => {
+	it('no workflow uses a mutable tag ref; only 40-hex pins or local reusables', () => {
+		const dir = new URL('../.github/workflows/', import.meta.url);
+		for (const name of readdirSync(dir).filter((f) => f.endsWith('.yml'))) {
+			const yml = readFileSync(new URL(name, dir), 'utf8');
+			for (const m of yml.matchAll(/uses:\s*(\S+)/g)) {
+				const ref = m[1];
+				assert.ok(
+					ref.startsWith('./') || /@[0-9a-f]{40}$/.test(ref),
+					`${name}: '${ref}' is not SHA-pinned — mutable tags are a takeover vector`
+				);
+			}
+		}
+	});
+
+	it('every workflow declares least-privilege GITHUB_TOKEN permissions (contents: read)', () => {
+		const dir = new URL('../.github/workflows/', import.meta.url);
+		for (const name of readdirSync(dir).filter((f) => f.endsWith('.yml'))) {
+			const yml = readFileSync(new URL(name, dir), 'utf8');
+			assert.match(yml, /^permissions:\s*\n\s*contents: read/m, `${name} must declare top-level permissions`);
+			assert.ok(!/^permissions:\s*write-all/m.test(yml), `${name} must never use write-all`);
+		}
+	});
+
+	it('Dependabot watches github-actions so the pins do not rot unreviewed', () => {
+		const dep = readFileSync(new URL('../.github/dependabot.yml', import.meta.url), 'utf8');
+		assert.match(dep, /package-ecosystem:\s*"github-actions"/);
+		assert.match(dep, /package-ecosystem:\s*"npm"/);
+	});
+
+	it('deploy smoke guest project is overridable via vars.SMOKE_PROJECT_ID (default retained)', () => {
+		const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
+		assert.match(deploy, /vars\.SMOKE_PROJECT_ID/);
+		assert.match(deploy, /project\/\$\{SMOKE_PROJECT_ID\}/);
+	});
+
+	it('the SQL harness lane exists but is manual-dispatch only until its replay spike passes', () => {
+		const lane = readFileSync(new URL('../.github/workflows/sql-harness.yml', import.meta.url), 'utf8');
+		assert.match(lane, /workflow_dispatch:/, 'maintainer-run on demand');
+		assert.ok(!/pull_request:|push:/.test(lane), 'never a PR trigger while unproven (docs/sql-harness-ci.md)');
+		for (const f of ['harness-007-invoice-payment', 'harness-019-trash-exclusion', 'harness-021-refund-dispute', 'harness-022-accept-invite', 'storage_vault_rls']) {
+			assert.match(lane, new RegExp(f), `${f} runs in the lane`);
+			assert.ok(existsSync(new URL(`../tests/${f}.sql`, import.meta.url)), `${f}.sql exists`);
+		}
+		assert.ok(existsSync(new URL('../docs/sql-harness-ci.md', import.meta.url)), 'promotion criteria documented');
 	});
 });

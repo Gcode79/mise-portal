@@ -13,6 +13,19 @@ const MAX_NAME = 120;
 const MAX_EMAIL = 254;
 const CHALLENGES = new Set(['organized', 'approvals', 'paid-first', 'tools']);
 
+// Global abuse ceilings (review item). The per-email window below is
+// keyed on an attacker-controlled address — rotating emails walks
+// straight past it, and every accepted insert also fires an owner
+// notification. So: (1) a GLOBAL hourly ceiling on captures, answered
+// exactly like a success with nothing persisted; (2) the owner
+// notification is throttled to at most one per NOTIFY_MIN_GAP_MS —
+// leads are still captured, the inbox/quota flood is not. Both ride
+// created_at reads on the same table (no IP column exists and no
+// schema change is bundled with this); a future IP column or edge
+// rate-limit can tighten (1) further.
+const GLOBAL_HOURLY_CEILING = 120;
+const NOTIFY_MIN_GAP_MS = 5 * 60 * 1000;
+
 /** @param {string} error @returns {Response} */
 const bad = (error) => json({ error }, { status: 400 });
 
@@ -48,6 +61,11 @@ export const POST = async ({ request }) => {
 		return bad('Please enter a valid email address.');
 	}
 
+	// False when any suppression/globals CHECK failed or the notify
+	// throttle is active: the lead is still captured, only the owner
+	// email is skipped (fail closed on the notification leg, never on
+	// capture).
+	let mayNotify = true;
 	try {
 		const admin = getAdminClient();
 
@@ -57,7 +75,7 @@ export const POST = async ({ request }) => {
 		// dedupe key is (email, challenge) — the table's capture context; the
 		// rate window is per-email. Both suppressions answer like a success
 		// and persist nothing. A failed CHECK never loses a real lead: it
-		// logs and falls through to the insert.
+		// logs and falls through to the insert (but skips the owner email).
 		const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
 		const hourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
 		const { data: recent, error: recentError } = await admin
@@ -67,6 +85,7 @@ export const POST = async ({ request }) => {
 			.gte('created_at', dayAgo);
 		if (recentError) {
 			console.error('founding-interest suppression check failed:', recentError.message);
+			mayNotify = false;
 		} else if (Array.isArray(recent)) {
 			const inLastHour = recent.filter((r) => r.created_at >= hourAgo).length;
 			if (inLastHour >= 5) {
@@ -76,6 +95,28 @@ export const POST = async ({ request }) => {
 			if (recent.some((r) => (r.challenge ?? null) === challenge)) {
 				console.log('founding-interest: duplicate suppression (no values logged)');
 				return json({ ok: true });
+			}
+		}
+
+		// Global ceiling + notify throttle (see constants above). One
+		// bounded read of the last hour's captures serves both.
+		const { data: lastHour, error: globalError } = await admin
+			.from('founding_interest')
+			.select('created_at')
+			.gte('created_at', hourAgo)
+			.limit(GLOBAL_HOURLY_CEILING + 1);
+		if (globalError) {
+			console.error('founding-interest global check failed:', globalError.message);
+			mayNotify = false;
+		} else if (Array.isArray(lastHour)) {
+			if (lastHour.length >= GLOBAL_HOURLY_CEILING) {
+				console.log('founding-interest: global ceiling suppression (no values logged)');
+				return json({ ok: true });
+			}
+			const notifyGapAgo = new Date(Date.now() - NOTIFY_MIN_GAP_MS).toISOString();
+			if (lastHour.some((r) => r.created_at >= notifyGapAgo)) {
+				console.log('founding-interest: notify throttle active (no values logged)');
+				mayNotify = false;
 			}
 		}
 
@@ -95,18 +136,20 @@ export const POST = async ({ request }) => {
 	// is already saved, so a failed notification logs and never fails the
 	// submission. reply_to is the lead's own address (deliberate, per the
 	// codebase's reply_to convention) so the owner can answer directly.
-	try {
-		const { env } = serverEnv();
-		const notifyTo = env.FOUNDING_NOTIFY_EMAIL || 'hello@miseportal.com';
-		await sendEmail(
-			notifyTo,
-			`New founding interest: ${name}`,
-			`A new founding-interest capture landed on the Mise landing page.\n\nName: ${name}\nEmail: ${email}\nBiggest headache: ${challenge ?? '(not answered)'}\n\nReply to this email to reach them directly.`,
-			'Mise Portal',
-			email
-		);
-	} catch (e) {
-		console.error('founding-interest notify failed:', /** @type {any} */ (e)?.message);
+	if (mayNotify) {
+		try {
+			const { env } = serverEnv();
+			const notifyTo = env.FOUNDING_NOTIFY_EMAIL || 'hello@miseportal.com';
+			await sendEmail(
+				notifyTo,
+				`New founding interest: ${name}`,
+				`A new founding-interest capture landed on the Mise landing page.\n\nName: ${name}\nEmail: ${email}\nBiggest headache: ${challenge ?? '(not answered)'}\n\nReply to this email to reach them directly.`,
+				'Mise Portal',
+				email
+			);
+		} catch (e) {
+			console.error('founding-interest notify failed:', /** @type {any} */ (e)?.message);
+		}
 	}
 
 	return json({ ok: true });

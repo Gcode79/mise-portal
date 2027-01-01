@@ -15,6 +15,7 @@
 
 import { createHash } from 'node:crypto';
 import { isArchivedProject } from '$lib/projectGuards.js';
+import { errorText } from '$lib/log.js';
 
 /** Contract statuses. */
 export const CONTRACT_DRAFT = 'draft';
@@ -78,7 +79,8 @@ export async function logSignatureEvent(admin, {
 		});
 	// Tolerate pre-051 schema (table doesn't exist yet)
 	if (error && !/signature_audit_log/i.test(error.message)) {
-		throw new Error(`signature audit log failed: ${error.message}`);
+		console.error('signature audit log failed:', errorText(error));
+		throw new Error('signature audit log failed.');
 	}
 }
 
@@ -101,7 +103,8 @@ export async function getSignatureEvents(admin, projectId, documentHash) {
 	const { data, error } = await query.order('created_at', { ascending: true });
 	if (error) {
 		if (/signature_audit_log/i.test(error.message)) return [];
-		throw new Error(`audit history failed: ${error.message}`);
+		console.error('audit history failed:', errorText(error));
+		throw new Error('audit history failed.');
 	}
 	return data ?? [];
 }
@@ -166,7 +169,7 @@ async function loadWritableProject(admin, projectId) {
 		.select('id, agency_id, client_email, project_name, is_archived')
 		.eq('id', projectId)
 		.maybeSingle();
-	if (error) throw new Error(`project lookup failed: ${error.message}`);
+	if (error) { console.error('project lookup failed:', errorText(error)); throw new Error('project lookup failed.'); }
 	if (!project) throw new Error('Project not found.');
 	if (isArchivedProject(project)) {
 		/** @type {any} */
@@ -217,7 +220,7 @@ export async function createContract(admin, { projectId, agencyId, title, body }
 		})
 		.select()
 		.single();
-	if (error) throw new Error(`contract creation failed: ${error.message}`);
+	if (error) { console.error('contract creation failed:', errorText(error)); throw new Error('contract creation failed.'); }
 
 	await logActivity(admin, project.id, 'contract_created', `Contract drafted: ${cleanTitle}`);
 	return data;
@@ -235,7 +238,7 @@ export async function sendContract(admin, contractId, projectId = null) {
 		.select('id, project_id, title, status')
 		.eq('id', contractId)
 		.maybeSingle();
-	if (lookupError) throw new Error(`contract lookup failed: ${lookupError.message}`);
+	if (lookupError) { console.error('contract lookup failed:', errorText(lookupError)); throw new Error('contract lookup failed.'); }
 	if (!contract) throw new Error('Contract not found.');
 	if (projectId && contract.project_id !== projectId) {
 		throw new Error('Contract not found.');
@@ -252,7 +255,7 @@ export async function sendContract(admin, contractId, projectId = null) {
 		.eq('status', CONTRACT_DRAFT)
 		.select()
 		.single();
-	if (error) throw new Error(`contract send failed: ${error.message}`);
+	if (error) { console.error('contract send failed:', errorText(error)); throw new Error('contract send failed.'); }
 	if (!data) throw new Error('Contract was modified concurrently; please retry.');
 
 	await logActivity(admin, contract.project_id, 'contract_sent', `Contract sent for signing: ${contract.title}`);
@@ -282,7 +285,7 @@ export async function signContract(admin, { contractId, projectId = null, signer
 		.select('id, project_id, title, body, status')
 		.eq('id', contractId)
 		.maybeSingle();
-	if (lookupError) throw new Error(`contract lookup failed: ${lookupError.message}`);
+	if (lookupError) { console.error('contract lookup failed:', errorText(lookupError)); throw new Error('contract lookup failed.'); }
 	if (!contract) throw new Error('Contract not found.');
 	// Verify the contract belongs to the project in the URL before mutating
 	// anything — a mismatched id is rejected here, never signed-then-rejected.
@@ -341,11 +344,12 @@ export async function signContract(admin, { contractId, projectId = null, signer
 					.eq('status', CONTRACT_SENT)
 					.select()
 					.single();
-				if (retry.error) throw new Error(`contract signing failed: ${retry.error.message}`);
+				if (retry.error) { console.error('contract signing failed:', errorText(retry.error)); throw new Error('contract signing failed.'); }
 				if (!retry.data) throw new Error('Contract was modified concurrently; please retry.');
 				return retry.data;
 			}
-			throw new Error(`contract signing failed: ${error.message}`);
+			console.error('contract signing failed:', errorText(error));
+			throw new Error('contract signing failed.');
 		}
 	if (!data) throw new Error('Contract was modified concurrently; please retry.');
 
@@ -385,7 +389,7 @@ export async function voidContract(admin, contractId, projectId = null) {
 		.select('id, project_id, title, status')
 		.eq('id', contractId)
 		.maybeSingle();
-	if (lookupError) throw new Error(`contract lookup failed: ${lookupError.message}`);
+	if (lookupError) { console.error('contract lookup failed:', errorText(lookupError)); throw new Error('contract lookup failed.'); }
 	if (!contract) throw new Error('Contract not found.');
 	if (projectId && contract.project_id !== projectId) {
 		throw new Error('Contract not found.');
@@ -405,59 +409,13 @@ export async function voidContract(admin, contractId, projectId = null) {
 		.in('status', [CONTRACT_DRAFT, CONTRACT_SENT])
 		.select()
 		.single();
-	if (error) throw new Error(`contract void failed: ${error.message}`);
+	if (error) { console.error('contract void failed:', errorText(error)); throw new Error('contract void failed.'); }
 	if (!data) throw new Error('Contract was modified concurrently; please retry.');
 
 	await logActivity(admin, contract.project_id, 'contract_voided', `Contract voided: ${contract.title}`);
 	return data;
 }
 
-/**
- * Update a draft contract's title/body. Rejected for any non-draft status —
- * the body is frozen once sent (and the signature covers it once signed).
- * @param {any} admin
- * @param {string} contractId
- * @param {{ title?: string, body?: string }} params
- */
-export async function updateDraftContract(admin, contractId, { title, body }) {
-	const { data: contract, error: lookupError } = await admin
-		.from('contracts')
-		.select('id, project_id, status')
-		.eq('id', contractId)
-		.maybeSingle();
-	if (lookupError) throw new Error(`contract lookup failed: ${lookupError.message}`);
-	if (!contract) throw new Error('Contract not found.');
-	if (contract.status !== CONTRACT_DRAFT) {
-		throw new Error(`Only draft contracts can be edited (current: ${contract.status}).`);
-	}
-	await loadWritableProject(admin, contract.project_id);
-
-	const patch = {};
-	if (title !== undefined) {
-		const cleanTitle = String(title).trim();
-		if (!cleanTitle) throw new Error('Contract title is required.');
-		if (cleanTitle.length > 200) throw new Error('Contract title is too long (max 200 characters).');
-		patch.title = cleanTitle;
-	}
-	if (body !== undefined) {
-		const cleanBody = String(body).trim();
-		if (!cleanBody) throw new Error('Contract body is required.');
-		if (cleanBody.length > 50000) throw new Error('Contract body is too long (max 50,000 characters).');
-		patch.body = cleanBody;
-	}
-	if (Object.keys(patch).length === 0) throw new Error('Nothing to update.');
-
-	const { data, error } = await admin
-		.from('contracts')
-		.update(patch)
-		.eq('id', contractId)
-		.eq('status', CONTRACT_DRAFT)
-		.select()
-		.single();
-	if (error) throw new Error(`contract update failed: ${error.message}`);
-	if (!data) throw new Error('Contract was modified concurrently; please retry.');
-	return data;
-}
 
 /** List a project's contracts, newest first. Includes the body so the client
  * can read before signing (access is gated by canAccessProject in the
@@ -484,7 +442,7 @@ export async function listContracts(admin, projectId) {
 		data = retry.data;
 		error = retry.error;
 	}
-	if (error) throw new Error(`contract listing failed: ${error.message}`);
+	if (error) { console.error('contract listing failed:', errorText(error)); throw new Error('contract listing failed.'); }
 	return data ?? [];
 }
 
@@ -498,6 +456,6 @@ export async function getContract(admin, contractId) {
 		.select('*')
 		.eq('id', contractId)
 		.maybeSingle();
-	if (error) throw new Error(`contract lookup failed: ${error.message}`);
+	if (error) { console.error('contract lookup failed:', errorText(error)); throw new Error('contract lookup failed.'); }
 	return data;
 }

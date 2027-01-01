@@ -13,6 +13,7 @@
 // caller falls back to the listed-price basis it used before — an
 // observatory that errors out on a Stripe hiccup serves no one.
 
+import { errorText } from './log.js';
 import { getStripe } from '$lib/stripeMode.js';
 import { serverEnv } from '$lib/serverEnv.js';
 import { collectedMonthlyCents, subscriptionComped } from '$lib/stripePlans.js';
@@ -39,7 +40,7 @@ export async function collectedByUserId(users) {
 			if (cents === null) continue;
 			out.set(u.id, { collectedCents: cents, comped: subscriptionComped(sub) });
 		} catch (err) {
-			console.error('observatory billing lookup failed for user', u.id, err);
+			console.error('observatory billing lookup failed for user', u.id, errorText(err));
 		}
 	}
 	return out;

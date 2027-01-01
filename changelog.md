@@ -1,5 +1,9 @@
 # Mise Portal — Changelog
 
+> **Historical — frozen 2026-10-11.** Not maintained since the
+> readiness release; the git log is the changelog now. Kept for the
+> October 2026 phase history only.
+
 ## 2026-10-11 — Phase 30.5: Transactional Email Digests
 
 ### Added

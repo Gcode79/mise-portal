@@ -21,6 +21,9 @@ on:
     - cron: "0 19 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   send-reminders:
     runs-on: ubuntu-latest

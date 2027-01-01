@@ -97,7 +97,7 @@ describe('the mechanical chain (spec sections 3 + 7)', () => {
 		assert.match(migrateJob, /DATABASE_URL: \$\{\{ secrets\.DATABASE_URL \}\}/);
 		const deployJob = deployYml.slice(deployYml.indexOf('  deploy:'));
 		assert.match(deployJob, /needs: migrate/);
-		assert.match(deployJob, /cloudflare\/wrangler-action@v4/);
+		assert.match(deployJob, /cloudflare\/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4/);
 		assert.match(deployJob, /intake-zone/, 'the in-pipeline smoke check inspects the guest door');
 		// The deployments readout at the end of the smoke step is
 		// diagnostic only (fix 2026-10-31): `curl | head -c 600` died

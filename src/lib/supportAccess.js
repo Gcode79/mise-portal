@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // src/lib/supportAccess.js
 //
 // Support access (Ruling 2 + Architecture Addendum, 2026-10-29).
@@ -104,7 +105,7 @@ export async function createSupportSession(admin, { adminId, agencyId, reason })
 		.select('id, agency_id, admin_user_id, reason, started_at, expires_at, ended_at')
 		.single();
 	if (error || !data) {
-		console.error('support session create failed:', error);
+		console.error('support session create failed:', errorText(error));
 		return { error: 'Could not start the support session. Try again.' };
 	}
 	return { session: data };
@@ -127,7 +128,7 @@ export async function endActiveSupportSession(admin, { adminId, agencyId }) {
 		.eq('id', live.id)
 		.is('ended_at', null);
 	if (error) {
-		console.error('support session end failed:', error);
+		console.error('support session end failed:', errorText(error));
 		return false;
 	}
 	return true;

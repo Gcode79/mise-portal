@@ -8,6 +8,7 @@
 // to ROLE_CLIENT so an agency or admin can never ride it into someone else's
 // project. Both of those routes now call canAccessProject() so the rule is
 // defined once.
+import { errorText } from './log.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from './roles.js';
 import { findActiveSupportSession } from './supportAccess.js';
 // NOTE: supabaseAdmin.js is imported lazily inside the functions that need
@@ -24,7 +25,7 @@ import { PLAN_VAULT_BYTES } from './vaultCaps.js';
 export { PLAN_VAULT_BYTES, formatVaultCap } from './vaultCaps.js';
 
 /** Unknown/absent plan falls back to the lowest cap rather than to unlimited. */
-export const DEFAULT_VAULT_PLAN = 'solo';
+const DEFAULT_VAULT_PLAN = 'solo';
 
 /**
  * Per-plan client cap: distinct client_email values across the studio's
@@ -32,14 +33,14 @@ export const DEFAULT_VAULT_PLAN = 'solo';
  * trigger (migration 015) — never count-then-insert in app code.
  * @type {Record<string, number | null>}
  */
-export const PLAN_CLIENT_CAP = {
+const PLAN_CLIENT_CAP = {
 	solo: 5,
 	studio: 25,
 	whitelabel: null
 };
 
 /** @type {Record<string, string>} */
-export const PLAN_LABEL = {
+const PLAN_LABEL = {
 	solo: 'Solo',
 	studio: 'Studio',
 	whitelabel: 'White-Label'
@@ -72,7 +73,7 @@ export async function studioUsage(admin, agencyId) {
 		.from('project_files')
 		.select('file_size, projects!inner(agency_id)')
 		.eq('projects.agency_id', agencyId);
-	if (error) throw new Error(`studio usage lookup failed: ${error.message}`);
+	if (error) { console.error('studio usage lookup failed:', errorText(error)); throw new Error('studio usage lookup failed.'); }
 	return (data || []).reduce(
 		/** @param {number} sum @param {{file_size: number}} r */
 		(sum, r) => sum + Number(r.file_size || 0),
@@ -97,14 +98,14 @@ export function vaultCapForPlan(plan) {
  * middle tier the top rung - the ceiling is what sells the upgrade.
  */
 /** @type {Record<string, number>} */
-export const PLAN_PREVIEW_IMAGE_PX = {
+const PLAN_PREVIEW_IMAGE_PX = {
 	solo: 1024,
 	studio: 2048,
 	whitelabel: 3840
 };
 
 /** @type {Record<number, string>} */
-export const PREVIEW_PX_LABEL = {
+const PREVIEW_PX_LABEL = {
 	1024: '1K',
 	2048: '2K',
 	3840: '4K'
@@ -200,7 +201,7 @@ export async function canAccessProject(supabase, user, project, adminOverride = 
 				studioName
 			};
 		} catch (e) {
-			console.error('support access check failed:', e);
+			console.error('support access check failed:', errorText(e));
 			return {
 				allowed: false,
 				role,
@@ -236,7 +237,7 @@ export async function canAccessProject(supabase, user, project, adminOverride = 
 			.maybeSingle();
 		if (membership) return { allowed: true, role: ROLE_CLIENT, reason: 'project member' };
 	} catch (e) {
-		console.error('canAccessProject membership check failed:', e);
+		console.error('canAccessProject membership check failed:', errorText(e));
 	}
 	return { allowed: false, role, reason: 'not entitled to this project' };
 }
@@ -263,14 +264,6 @@ export function canWriteProject(access) {
 	return access.allowed && !access.supportView && (access.role === ROLE_ADMIN || access.role === ROLE_AGENCY);
 }
 
-/**
- * Whether this access verdict is a read-only support view.
- * @param {any} access a canAccessProject verdict
- * @returns {boolean}
- */
-export function isSupportView(access) {
-	return !!access?.supportView;
-}
 
 /**
  * True when the caller's CLIENT leg is suspended for this project.
@@ -342,7 +335,7 @@ export async function loadProjectForUser(supabase, user, projectId, adminOverrid
 		if (projErr || !proj) return { project: null, viaMemberFallback: false };
 		return { project: proj, viaMemberFallback: true };
 	} catch (e) {
-		console.error('loadProjectForUser member fallback failed:', e);
+		console.error('loadProjectForUser member fallback failed:', errorText(e));
 		return { project: null, viaMemberFallback: false };
 	}
 }

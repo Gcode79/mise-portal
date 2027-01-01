@@ -81,6 +81,16 @@ If you did intend specific Studio parameters to be *unset*, name them and I'll r
 
 ### Blockers before live payments
 
+> **Re-verify before acting (added 2026-12-31):** this section was
+> written 2026-10-11 and may be partly stale — item 2's divergence
+> (test price IDs in the deployed build vs live IDs in `wrangler.toml`)
+> cannot be verified from the repo alone, and item 3's test-mode
+> customer may since have been migrated. Confirm each item against
+> the live Stripe dashboard + the deployed Worker's config before
+> treating any of it as current. The vault-lock correction further
+> down (036/038/040/041 applied in production 2026-10-05/06) already
+> superseded part of the older picture.
+
 1. **Stripe Connect platform onboarding is incomplete.** Live connected-account creation is refused until the platform questionnaire is done:
    > https://dashboard.stripe.com/connect/accounts/overview
 

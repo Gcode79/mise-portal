@@ -10,6 +10,7 @@
 import { error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, canManageVault, loadProjectForUser, vaultResponseHeaders } from '$lib/vault.js';
+import { errorText } from '$lib/log.js';
 
 const BUCKET = 'workspace_files';
 
@@ -37,7 +38,7 @@ export const GET = async ({ params, locals, setHeaders }) => {
 
 	const { data: blob, error: dlError } = await admin.storage.from(BUCKET).download(file.file_path);
 	if (dlError || !blob) {
-		console.error('intake download failed:', dlError);
+		console.error('intake download failed:', errorText(dlError));
 		throw error(500, 'Could not read that file.');
 	}
 	const buffer = await blob.arrayBuffer();

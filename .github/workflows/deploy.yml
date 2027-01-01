@@ -52,10 +52,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: main
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -72,10 +72,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.ref || github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -91,17 +91,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.ref || github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
       - name: Install dependencies
         run: npm ci
       - name: Deploy the production worker
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -117,7 +117,7 @@ jobs:
           # assertion. Status and body come from one request; a
           # transport failure is an explicit failure. Checks read a
           # temp file - no early-exit pipelines.
-          guest=$(curl -sS -w $'\n%{http_code}' https://miseportal.com/project/4df2f7eb-e958-4114-bf5e-6ad6544a24ae) || { echo 'SMOKE FAIL: guest page request failed (transport error)'; exit 1; }
+          guest=$(curl -sS -w $'\n%{http_code}' "https://miseportal.com/project/${SMOKE_PROJECT_ID}") || { echo 'SMOKE FAIL: guest page request failed (transport error)'; exit 1; }
           guest_code="${guest##*$'\n'}"
           guest_body="${guest%$'\n'*}"
           echo "guest project page -> $guest_code"
@@ -156,3 +156,9 @@ jobs:
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Dedicated canary project for the guest-door check. Set the
+          # repo variable SMOKE_PROJECT_ID to a dedicated canary once
+          # one exists; the default is the long-lived project this
+          # check has always used. If that project is ever deleted,
+          # set the variable — do not weaken the assertions above.
+          SMOKE_PROJECT_ID: ${{ vars.SMOKE_PROJECT_ID || '4df2f7eb-e958-4114-bf5e-6ad6544a24ae' }}

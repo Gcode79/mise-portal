@@ -4,6 +4,7 @@
 // applies the entitlement directly to that account's row on payment
 // ($lib/entitlement.js). The old email-keyed pending-grant flow is frozen
 // permanently — see $lib/grants.js.
+import { errorText } from '../../lib/log.js';
 import { fail, redirect } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { getStripe, declaredStripeMode } from '$lib/stripeMode.js';
@@ -260,7 +261,7 @@ export const actions = {
 			throw redirect(303, /** @type {string} */ (session.url));
 		} catch (err) {
 			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
-			console.error('Signup checkout error:', err);
+			console.error('Signup checkout error:', errorText(err));
 			return fail(500, { email, plan: planKey, error: 'Could not start checkout. Please try again.' });
 		}
 	}

@@ -13,6 +13,7 @@ import { error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, requireRoles, ROLE_ADMIN } from '$lib/roles.js';
 import { PLANS } from '$lib/pricing.js';
+import { errorText } from '$lib/log.js';
 import { summarizeStudioInvoices, invoiceFeeCents, effectiveTakeRateBps } from '$lib/studioMoney.js';
 import { takeRateBpsForAgency } from '$lib/billing.js';
 import { collectedByUserId } from '$lib/observatoryBilling.js';
@@ -202,7 +203,7 @@ export const actions = {
 			.from('users')
 			.update({ suspended_at: new Date().toISOString() })
 			.eq('id', studio.id);
-		if (dbError) return fail(500, { controlError: `Suspension failed: ${dbError.message}` });
+		if (dbError) { console.error('studio suspension failed:', errorText(dbError)); return fail(500, { controlError: 'Suspension failed. Please try again.' }); }
 		await logAdminAction(admin, { adminId: user.id, action: 'Studio suspended', target: `${studioName} (${studio.email})` });
 		return { controlDone: `${studioName} is suspended — their workspace sign-in is blocked.` };
 	},
@@ -213,7 +214,7 @@ export const actions = {
 		const { admin, studio, user, studioName } = ctx;
 		if (!studio.suspended_at) return fail(400, { controlError: `${studioName} is not suspended.` });
 		const { error: dbError } = await admin.from('users').update({ suspended_at: null }).eq('id', studio.id);
-		if (dbError) return fail(500, { controlError: `Reinstate failed: ${dbError.message}` });
+		if (dbError) { console.error('studio reinstatement failed:', errorText(dbError)); return fail(500, { controlError: 'Reinstatement failed. Please try again.' }); }
 		await logAdminAction(admin, { adminId: user.id, action: 'Studio reinstated', target: `${studioName} (${studio.email})` });
 		return { controlDone: `${studioName} is reinstated — their workspace sign-in works again.` };
 	},
@@ -228,7 +229,8 @@ export const actions = {
 			const couponId = await findOrCreateCompCoupon(stripe);
 			await stripe.subscriptions.update(subscription.id, { discounts: [{ coupon: couponId }] });
 		} catch (e) {
-			return fail(500, { controlError: `Comp failed at Stripe: ${/** @type {any} */ (e)?.message ?? e}` });
+			console.error('applyComp Stripe call failed:', errorText(e));
+			return fail(500, { controlError: 'Comp failed. Please try again.' });
 		}
 		await logAdminAction(admin, { adminId: user.id, action: 'Studio comp applied', target: `${studioName} (${studio.email}) coupon ${COMP_COUPON_ID}` });
 		return { controlDone: `${studioName} is comped — 100% off while the comp is on.` };
@@ -243,7 +245,8 @@ export const actions = {
 		try {
 			await stripe.subscriptions.update(subscription.id, { discounts: [] });
 		} catch (e) {
-			return fail(500, { controlError: `Comp removal failed at Stripe: ${/** @type {any} */ (e)?.message ?? e}` });
+			console.error('removeComp Stripe call failed:', errorText(e));
+			return fail(500, { controlError: 'Comp removal failed. Please try again.' });
 		}
 		await logAdminAction(admin, { adminId: user.id, action: 'Studio comp removed', target: `${studioName} (${studio.email})` });
 		return { controlDone: `Comp removed for ${studioName} — normal billing resumes at the next invoice.` };
@@ -312,7 +315,7 @@ export const actions = {
 
 		// Optimistic plan write (the webhook confirms from metadata).
 		const { error: dbErr } = await admin.from('users').update({ plan: validation.planKey }).eq('id', studio.id);
-		if (dbErr) console.error('admin changePlan: plan write failed, webhook will sync:', dbErr);
+		if (dbErr) console.error('admin changePlan: plan write failed, webhook will sync:', errorText(dbErr));
 
 		await logAdminAction(admin, {
 			adminId: user.id,

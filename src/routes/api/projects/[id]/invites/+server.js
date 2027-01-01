@@ -2,6 +2,7 @@
 // GET  /api/projects/[id]/invites — list the project's invites.
 //
 // Agency-only: the caller must own the project (or be admin).
+import { errorText } from '../../../../../lib/log.js';
 import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY } from '$lib/roles.js';
@@ -97,7 +98,7 @@ export const POST = async ({ params, locals, request, url }) => {
 			url: `${url.origin}/invite/${token}`
 		});
 	} catch (e) {
-		console.error('invite create failed:', e);
+		console.error('invite create failed:', errorText(e));
 		throw error(500, 'Could not create invite.');
 	}
 };

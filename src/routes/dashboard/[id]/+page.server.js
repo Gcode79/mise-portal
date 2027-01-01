@@ -1,3 +1,4 @@
+import { errorText } from '../../../lib/log.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { getUserRole, ROLE_ADMIN, ROLE_AGENCY, ROLE_CLIENT } from '$lib/roles.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
@@ -94,7 +95,7 @@ export const load = async ({ params, locals }) => {
             .order('created_at', { ascending: false });
 
         if (filesError) {
-            console.error('Files load error:', filesError);
+            console.error('Files load error:', errorText(filesError));
         }
 
         // Premium touch: every file name opens an instant preview. The bucket is
@@ -117,7 +118,7 @@ export const load = async ({ params, locals }) => {
                             .createSignedUrl(f.file_path, 3600);
                         previewUrl = signed?.signedUrl ?? null;
                     } catch (err) {
-                        console.error('preview URL failed for', f.id, err);
+                        console.error('preview URL failed for', f.id, errorText(err));
                     }
                 }
                 return { ...f, previewUrl, lockedForClient };
@@ -137,7 +138,7 @@ export const load = async ({ params, locals }) => {
                 .not('deleted_at', 'is', null)
                 .order('deleted_at', { ascending: false });
             if (trashError) {
-                console.error('Trash load error:', trashError);
+                console.error('Trash load error:', errorText(trashError));
             } else {
                 trashedFiles = trash || [];
             }
@@ -151,7 +152,7 @@ export const load = async ({ params, locals }) => {
             .order('created_at', { ascending: true });
 
         if (milestonesError) {
-            console.error('Milestones load error:', milestonesError);
+            console.error('Milestones load error:', errorText(milestonesError));
         }
         milestonesData = milestones;
     })();
@@ -171,7 +172,7 @@ export const load = async ({ params, locals }) => {
                 .in('status', ['sent', 'overdue'])
                 .not('milestone_id', 'is', null);
             if (liveInvError) {
-                console.error('live invoice lookup failed:', liveInvError);
+                console.error('live invoice lookup failed:', errorText(liveInvError));
             } else {
                 liveInvoiceMilestoneIds = [...new Set((liveInvs || []).map(/** @param {any} r */ (r) => r.milestone_id))];
             }
@@ -191,7 +192,7 @@ export const load = async ({ params, locals }) => {
                 .eq('project_id', id)
                 .order('created_at', { ascending: false });
             if (invError) {
-                console.error('project invoices lookup failed:', invError);
+                console.error('project invoices lookup failed:', errorText(invError));
             } else {
                 invoices = invs || [];
             }
@@ -213,7 +214,7 @@ export const load = async ({ params, locals }) => {
             .order('created_at', { ascending: false });
 
         if (activitiesError) {
-            console.error('Activities load error:', activitiesError);
+            console.error('Activities load error:', errorText(activitiesError));
         }
         activitiesData = activities;
     })();
@@ -253,7 +254,7 @@ const loadMediaLightboxPref = async (agencyId) => {
         if (error) return true;
         return data?.pref_media_lightbox !== false;
     } catch (e) {
-        console.error('lightbox pref load failed:', e);
+        console.error('lightbox pref load failed:', errorText(e));
         return true;
     }
 };
@@ -272,7 +273,7 @@ const loadStudioName = async (agencyId) => {
         if (error) return null;
         return data?.studio_name || null;
     } catch (e) {
-        console.error('studio name load failed:', e);
+        console.error('studio name load failed:', errorText(e));
         return null;
     }
 };
@@ -297,7 +298,7 @@ const loadAvatarUrl = async (user) => {
             ''
         );
     } catch (e) {
-        console.error('avatar load failed:', e);
+        console.error('avatar load failed:', errorText(e));
         return '';
     }
 };
@@ -309,7 +310,7 @@ const loadInvites = async (projectId) => {
     try {
         return await listInvites(getAdminClient(), projectId);
     } catch (e) {
-        console.error('invites load failed:', e);
+        console.error('invites load failed:', errorText(e));
         return [];
     }
 };
@@ -318,7 +319,7 @@ const loadMembers = async (/** @type {string} */ projectId) => {
     try {
         return await listMembers(getAdminClient(), projectId);
     } catch (e) {
-        console.error('members load failed:', e);
+        console.error('members load failed:', errorText(e));
         return [];
     }
 };
@@ -431,7 +432,7 @@ export const actions = {
             });
 
         if (dbError) {
-            console.error('Metadata error:', dbError);
+            console.error('Metadata error:', errorText(dbError));
             // The trg_storage_cap trigger is the atomic backstop behind the
             // pre-check above; a concurrent upload may have filled the cap
             // between the check and this insert.
@@ -446,7 +447,7 @@ export const actions = {
             .upload(filePath, file);
 
         if (uploadError) {
-            console.error('Storage error:', uploadError);
+            console.error('Storage error:', errorText(uploadError));
             // Best-effort cleanup: the metadata row was created but bytes
             // failed, so remove the row rather than leaving an orphan.
             const { error: cleanupError } = await locals.supabase
@@ -454,7 +455,7 @@ export const actions = {
                 .delete()
                 .eq('project_id', id)
                 .eq('file_path', filePath);
-            if (cleanupError) console.error('Orphan row cleanup failed:', cleanupError);
+            if (cleanupError) console.error('Orphan row cleanup failed:', errorText(cleanupError));
             return fail(500, { error: 'Failed to vault file.' });
         }
 
@@ -467,7 +468,7 @@ export const actions = {
                     ? `Agency uploaded document: ${file.name}${vaultLocked ? ' — locked until paid' : ''}`
                     : `Client uploaded document: ${file.name}`
             });
-            if (actError) console.error('upload activity log failed:', actError);
+            if (actError) console.error('upload activity log failed:', errorText(actError));
         }
 
         // 2. Smart Email Routing via Resend:
@@ -484,7 +485,7 @@ export const actions = {
                     .single();
                 recipientEmail = agency?.email ?? null;
             } catch (e) {
-                console.error('agency email lookup failed:', e);
+                console.error('agency email lookup failed:', errorText(e));
             }
         }
 
@@ -511,7 +512,7 @@ export const actions = {
                     owner ? brand.ownerEmail : null
                 );
             } catch (err) {
-                console.error('upload notification email failed:', err);
+                console.error('upload notification email failed:', errorText(err));
             }
         }
 
@@ -551,7 +552,7 @@ export const actions = {
             .createSignedUrl(path, 60, { download: fileName });
 
         if (error || !data) {
-            console.error('Download error:', error);
+            console.error('Download error:', errorText(error));
             return fail(500, { error: 'Failed to generate secure link.' });
         }
 
@@ -606,7 +607,7 @@ export const actions = {
             if (error.message && error.message.includes('MILESTONE_CAP_EXCEEDED')) {
                 return fail(400, { error: 'Your plan has reached its milestone limit for this project. Upgrade for more.' });
             }
-            console.error('addMilestone failed:', error);
+            console.error('addMilestone failed:', errorText(error));
             return fail(500, { error: 'Failed to add milestone' });
         }
 
@@ -654,7 +655,7 @@ export const actions = {
             .is('deleted_at', null)
             .maybeSingle();
         if (fileError) {
-            console.error('assignFileMilestone file lookup failed:', fileError);
+            console.error('assignFileMilestone file lookup failed:', errorText(fileError));
             return fail(500, { error: 'Could not verify the file. Try again.' });
         }
         if (!file) return fail(404, { error: 'File not found on this project.' });
@@ -672,7 +673,7 @@ export const actions = {
                 .eq('project_id', params.id)
                 .maybeSingle();
             if (msError) {
-                console.error('assignFileMilestone milestone lookup failed:', msError);
+                console.error('assignFileMilestone milestone lookup failed:', errorText(msError));
                 return fail(500, { error: 'Could not verify the milestone. Try again.' });
             }
             if (!ms) return fail(400, { error: 'Milestone not found on this project.' });
@@ -698,7 +699,7 @@ export const actions = {
                     ? `Assigned a file to milestone "${milestoneTitle}".`
                     : 'Removed a file from its milestone.'
             });
-            if (actError) console.error('assignFileMilestone activity log failed:', actError);
+            if (actError) console.error('assignFileMilestone activity log failed:', errorText(actError));
         }
 
         return { success: true };
@@ -764,7 +765,7 @@ export const actions = {
                     .limit(1)
                     .maybeSingle();
                 if (liveInvError) {
-                    console.error('updateMilestone live-invoice lookup failed:', liveInvError);
+                    console.error('updateMilestone live-invoice lookup failed:', errorText(liveInvError));
                     return fail(500, { error: 'Could not verify the milestone\u2019s invoices. Try again.' });
                 }
                 if (liveInv) {
@@ -799,7 +800,7 @@ export const actions = {
                 action_type: 'update_milestone',
                 description: `Updated milestone "${ms.title}" (${changes.join(', ')})`
             });
-            if (actError) console.error('updateMilestone activity log failed:', actError);
+            if (actError) console.error('updateMilestone activity log failed:', errorText(actError));
         }
 
         return { success: true };
@@ -828,7 +829,7 @@ export const actions = {
             .maybeSingle();
 
         if (lookupError) {
-            console.error('Trash lookup failed:', lookupError);
+            console.error('Trash lookup failed:', errorText(lookupError));
             return fail(500, { error: 'Could not move file to trash.' });
         }
         if (!file) return fail(404, { error: 'File not found on this project.' });
@@ -842,7 +843,7 @@ export const actions = {
             .is('deleted_at', null);
 
         if (trashError) {
-            console.error('Trash update failed:', trashError);
+            console.error('Trash update failed:', errorText(trashError));
             return fail(500, { error: 'Could not move file to trash.' });
         }
 
@@ -875,7 +876,7 @@ export const actions = {
             .maybeSingle();
 
         if (lookupError) {
-            console.error('Restore lookup failed:', lookupError);
+            console.error('Restore lookup failed:', errorText(lookupError));
             return fail(500, { error: 'Could not restore file.' });
         }
         if (!file) return fail(404, { error: 'File not found on this project.' });
@@ -889,7 +890,7 @@ export const actions = {
             .not('deleted_at', 'is', null);
 
         if (restoreError) {
-            console.error('Restore update failed:', restoreError);
+            console.error('Restore update failed:', errorText(restoreError));
             return fail(500, { error: 'Could not restore file.' });
         }
 
@@ -924,7 +925,7 @@ export const actions = {
             .maybeSingle();
 
         if (lookupError) {
-            console.error('Permanent delete lookup failed:', lookupError);
+            console.error('Permanent delete lookup failed:', errorText(lookupError));
             return fail(500, { error: 'Could not delete file.' });
         }
         if (!file) return fail(404, { error: 'File not found on this project.' });
@@ -937,7 +938,7 @@ export const actions = {
             .remove([file.file_path]);
 
         if (storageError) {
-            console.error('Storage Deletion Error:', storageError);
+            console.error('Storage Deletion Error:', errorText(storageError));
             return fail(500, { error: 'Failed to remove file from vault.' });
         }
 
@@ -948,7 +949,7 @@ export const actions = {
             .not('deleted_at', 'is', null);
 
         if (dbError) {
-            console.error('Database Deletion Error:', dbError);
+            console.error('Database Deletion Error:', errorText(dbError));
             return fail(500, { error: 'File removed, but metadata cleanup failed.' });
         }
 
@@ -972,7 +973,7 @@ export const actions = {
         const { id } = params;
 
         const { data: archivedRows, error } = await locals.supabase.from('projects').update({ is_archived: true }).eq('id', id).select('id');
-        if (error) return fail(500, { error: error.message });
+        if (error) { console.error('project archive failed:', errorText(error)); return fail(500, { error: 'Could not archive the project. Please try again.' }); }
         if (!archivedRows?.length) return fail(500, { error: 'Archive did not take effect — nothing was changed.' });
 
         throw redirect(303, '/dashboard');
@@ -984,7 +985,7 @@ export const actions = {
         const { id } = params;
 
         const { error } = await locals.supabase.from('projects').update({ client_suspended: true }).eq('id', id);
-        if (error) return fail(500, { error: error.message });
+        if (error) { console.error('client suspension failed:', errorText(error)); return fail(500, { error: 'Could not suspend client access. Please try again.' }); }
 
         // Every important state change leaves a record — no silent failures.
         const { error: actError } = await getAdminClient().from('project_activities').insert({
@@ -992,7 +993,7 @@ export const actions = {
             action_type: 'client_suspended',
             description: `Client access suspended for ${project?.project_name ?? 'the project'} — the studio keeps working, the client sees a suspended wall.`
         });
-        if (actError) console.error('suspend activity log failed:', actError);
+        if (actError) console.error('suspend activity log failed:', errorText(actError));
 
         return { success: true, clientSuspended: true };
     },
@@ -1003,14 +1004,14 @@ export const actions = {
         const { id } = params;
 
         const { error } = await locals.supabase.from('projects').update({ client_suspended: false }).eq('id', id);
-        if (error) return fail(500, { error: error.message });
+        if (error) { console.error('client reinstatement failed:', errorText(error)); return fail(500, { error: 'Could not reinstate client access. Please try again.' }); }
 
         const { error: actError } = await getAdminClient().from('project_activities').insert({
             project_id: id,
             action_type: 'client_reinstated',
             description: `Client access reinstated for ${project?.project_name ?? 'the project'}.`
         });
-        if (actError) console.error('resume activity log failed:', actError);
+        if (actError) console.error('resume activity log failed:', errorText(actError));
 
         return { success: true, clientSuspended: false };
     },
@@ -1027,7 +1028,7 @@ export const actions = {
             await resendInvoice({ admin: getAdminClient(), invoiceId, projectId: params.id });
             return { success: true, resent: true };
         } catch (e) {
-            console.error('resendInvoice failed:', e);
+            console.error('resendInvoice failed:', errorText(e));
             return fail(400, { error: e instanceof Error ? e.message : 'Could not re-send the invoice.' });
         }
     },
@@ -1044,7 +1045,7 @@ export const actions = {
             await voidInvoice({ admin: getAdminClient(), invoiceId, projectId: params.id });
             return { success: true, voided: true };
         } catch (e) {
-            console.error('voidInvoice failed:', e);
+            console.error('voidInvoice failed:', errorText(e));
             return fail(400, { error: e instanceof Error ? e.message : 'Could not void the invoice.' });
         }
     }

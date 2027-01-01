@@ -207,6 +207,26 @@ describe('resolveTenantByHost', () => {
 		}
 		assert.equal(queried, false);
 	});
+	it('skips the DB for platform hosts (workers.dev/pages.dev/preview subdomains, IPs)', async () => {
+		let queried = false;
+		const admin = {
+			from() {
+				queried = true;
+				throw new Error('should not query');
+			}
+		};
+		for (const host of [
+			'mise-portal-staging.j-ortiz1148.workers.dev',
+			'mise-portal.pages.dev',
+			'preview-x.mise-portal.pages.dev',
+			'staging.miseportal.com',
+			'127.0.0.1',
+			'192.168.1.20:5173'
+		]) {
+			assert.equal(await resolveTenantByHost(admin, host), null, host);
+		}
+		assert.equal(queried, false, 'no platform host may reach the studio_domains query');
+	});
 	it('strips ports from the Host header', async () => {
 		const t = await resolveTenantByHost(makeAdmin(domains), 'portal.studio.com:5173');
 		assert.equal(t?.agency_id, 'a1');

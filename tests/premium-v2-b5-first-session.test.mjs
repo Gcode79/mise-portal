@@ -130,6 +130,13 @@ describe('B5 · endpoint + signup wiring (source pins)', () => {
 		assert.ok((endpoint.match(/redirect\(303, FALLBACK\)/g) ?? []).length >= 5, 'all refusal paths use the fallback');
 	});
 
+	it('the single-use claim is ownership-verified (random token + re-retrieval), never logged raw', () => {
+		assert.match(endpoint, /crypto\.randomUUID\(\)/, 'stamp carries a per-exchange random token');
+		assert.ok((endpoint.match(/await claimIsOurs\(\)/g) ?? []).length >= 2, 'claim re-checked after stamping and again before handing out the link');
+		assert.ok(!endpoint.includes('for session ${session.id}'), 'full cs_ id is never logged');
+		assert.match(endpoint, /sessionTag\(session\.id\)/, 'log lines carry only the hashed tag');
+	});
+
 	it('paid-signup containment is untouched (a release control, not UX friction)', () => {
 		assert.match(signup, /const PAID_SIGNUP_CONTAINED = true;/);
 	});

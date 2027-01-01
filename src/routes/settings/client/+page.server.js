@@ -7,6 +7,7 @@
 //
 // Studio admin settings live at /settings (agency/admin only). A client who
 // lands there is redirected here; an agency/admin who lands here is sent back.
+import { errorText } from '../../../lib/log.js';
 import { fail, redirect, error } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { getStripe } from '$lib/stripeMode.js';
@@ -74,7 +75,7 @@ export const load = async ({ locals }) => {
 	try { paidInvoices = await loadClientPayments(admin, user); }
 	catch (e) {
 		paymentHistoryError = true;
-		console.error('client invoice history failed:', e);
+		console.error('client invoice history failed:', errorText(e));
 	}
 
 	return {
