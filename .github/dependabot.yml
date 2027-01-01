@@ -1,8 +1,20 @@
 # Dependabot: automated npm security updates.
 # Opens PRs for outdated dependencies; our CI (tests, edge gate,
 # shadow-apply, svelte-check, build) must go green before merge.
+# The github-actions ecosystem keeps the SHA-pinned workflow actions
+# current — a pin without updates rots into an unreviewed stale SHA.
 version: 2
 updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Pacific/Honolulu"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
