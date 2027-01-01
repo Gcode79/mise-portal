@@ -40,7 +40,14 @@ if (!supabaseUrl || !supabaseAnonKey) {
 			setAll: (cookiesToSet) => {
 				try {
 					cookiesToSet.forEach(({ name, value, options }) =>
-						cookies.set(name, value, { path: '/', ...options })
+						// httpOnly forced AFTER the ssr options spread: @supabase/ssr
+						// defaults httpOnly:false (browser-client parity), which used to
+						// override SvelteKit's httpOnly default and expose the
+						// refresh-token-bearing session cookie (and the PKCE verifier)
+						// to any JS on the page. No browser supabase client exists in
+						// this app — every session read is server-side — so httpOnly
+						// true breaks nothing (nothing reads document.cookie).
+						cookies.set(name, value, { ...options, path: '/', httpOnly: true, sameSite: 'lax' })
 					);
 				} catch {
 					// Called from a context without a writable response (e.g. reading a session).
