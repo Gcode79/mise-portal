@@ -4,6 +4,7 @@
 // The pre-auth page reveals ONLY the project name — never files, amounts,
 // or other members. Joining requires a signed-in user; the token alone
 // grants nothing.
+import { errorText } from '../../../lib/log.js';
 import { redirect } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { getInviteByToken, acceptInvite, isInviteUsable } from '$lib/invites.js';
@@ -15,7 +16,7 @@ export const load = async ({ params, locals }) => {
 	try {
 		invite = await getInviteByToken(admin, params.token);
 	} catch (e) {
-		console.error('invite lookup failed:', e);
+		console.error('invite lookup failed:', errorText(e));
 	}
 
 	if (!invite || !isInviteUsable(invite)) {
@@ -76,7 +77,7 @@ export const actions = {
 		try {
 			await acceptInvite(admin, invite, user);
 		} catch (e) {
-			console.error('invite accept failed:', e);
+			console.error('invite accept failed:', errorText(e));
 			return { valid: true, error: e instanceof Error ? e.message : 'Could not join the project.' };
 		}
 

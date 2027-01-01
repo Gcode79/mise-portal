@@ -19,7 +19,7 @@
 // back to the caller's default. An invalid candidate is an ERROR, never
 // a silent default — the caller fails the form visibly.
 
-export const BRAND_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+const BRAND_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 export const BRAND_COLOR_ERROR = 'Invalid brand color format — use #RRGGBB.';
 
 /**

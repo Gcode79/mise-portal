@@ -1,3 +1,4 @@
+import { errorText } from '../../lib/log.js';
 import { redirect, error, fail } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { getStripe } from '$lib/stripeMode.js';
@@ -21,7 +22,7 @@ export const load = async ({ locals, cookies }) => {
     try {
         await applyPendingGrants(getAdminClient(), user);
     } catch (e) {
-        console.error('grant apply failed:', e);
+        console.error('grant apply failed:', errorText(e));
     }
 
     // No-card trial: apply a pending intent carried from /signup in a
@@ -37,7 +38,7 @@ export const load = async ({ locals, cookies }) => {
                 await applyNoCardTrial(getAdminClient(), user, consent);
             }
         } catch (e) {
-            console.error('no-card trial apply failed:', e);
+            console.error('no-card trial apply failed:', errorText(e));
         }
     }
 
@@ -56,7 +57,7 @@ export const load = async ({ locals, cookies }) => {
             const withColumn = await locals.supabase
                 .from('users')
                 .select('subscription_status, stripe_customer_id, role, plan, email, created_at, subscription_past_due_since, trial_ends_at, studio_name, avatar_url, is_founding, founding_take_rate_bps')
-                .eq('email', user.email)
+                .eq('id', user.id)
                 .single();
             if (!withColumn.error) {
                 userProfile = withColumn.data;
@@ -65,7 +66,7 @@ export const load = async ({ locals, cookies }) => {
                 const withoutColumn = await locals.supabase
                     .from('users')
                     .select('subscription_status, stripe_customer_id, role, plan, email, created_at, studio_name, avatar_url, is_founding, founding_take_rate_bps')
-                    .eq('email', user.email)
+                    .eq('id', user.id)
                     .single();
                 if (withoutColumn.error && withoutColumn.error.code !== 'PGRST116') {
                     console.error('Dashboard profile load error:', withoutColumn.error);
@@ -130,7 +131,7 @@ export const load = async ({ locals, cookies }) => {
             projectsError = retryRes.error;
         }
         if (projectsError) {
-            console.error('Dashboard projects query failed:', projectsError);
+            console.error('Dashboard projects query failed:', errorText(projectsError));
         }
     })();
 
@@ -218,7 +219,7 @@ export const load = async ({ locals, cookies }) => {
                 }
                 onboarding = byProject;
             } catch (e) {
-                console.error('onboarding progress failed:', e);
+                console.error('onboarding progress failed:', errorText(e));
             }
         }
     })();
@@ -254,7 +255,7 @@ export const load = async ({ locals, cookies }) => {
                 }
                 money = { pendingCents, overdueCents, paidCents, overdueCount, recoveredCents };
             } catch (e) {
-                console.error('dashboard money glance failed:', e);
+                console.error('dashboard money glance failed:', errorText(e));
             }
         }
     })();
@@ -315,7 +316,7 @@ export const load = async ({ locals, cookies }) => {
                 // Sort by priority
                 actionItems.sort((a, b) => (a.priority === 'high' ? 0 : 1) - (b.priority === 'high' ? 0 : 1));
             } catch (e) {
-                console.error('dashboard action inbox failed:', e);
+                console.error('dashboard action inbox failed:', errorText(e));
             }
         }
     })();
@@ -336,7 +337,7 @@ export const load = async ({ locals, cookies }) => {
                 if (archErr) throw archErr;
                 archivedProjects = archived || [];
             } catch (e) {
-                console.error('archived projects load failed:', e);
+                console.error('archived projects load failed:', errorText(e));
             }
         }
     })();
@@ -373,7 +374,7 @@ export const load = async ({ locals, cookies }) => {
                     due_date: inv.due_date || null,
                 }));
             } catch (e) {
-                console.error('dashboard outstanding invoices failed:', e);
+                console.error('dashboard outstanding invoices failed:', errorText(e));
             }
         }
     })();
@@ -462,7 +463,7 @@ export const actions = {
             const { data: userRecord } = await locals.supabase
                 .from('users')
                 .select('stripe_customer_id')
-                .eq('email', user.email)
+                .eq('id', user.id)
                 .single();
 
             if (userRecord?.stripe_customer_id) {

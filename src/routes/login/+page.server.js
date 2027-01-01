@@ -1,21 +1,20 @@
 // src/routes/login/+page.server.js
+import { errorText } from '../../lib/log.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { resolveContextBrand } from '$lib/loginBrand.js';
+import { sanitizeNext } from '$lib/authNext.js';
 
 /**
  * Post-login destination. Same-origin paths only — never an absolute URL
- * (open-redirect guard). Accepts `redirect` as an alias because the invite
- * flow links /login?redirect=... — without this, invited clients signed in
- * and were never returned to accept their invite.
+ * (open-redirect guard, $lib/authNext). Accepts `redirect` as an alias
+ * because the invite flow links /login?redirect=... — without this,
+ * invited clients signed in and were never returned to accept their invite.
  * @param {URL} url
  * @returns {string | null}
  */
 function safeNext(url) {
-	const raw = url.searchParams.get('next') ?? url.searchParams.get('redirect');
-	// Single leading slash, never // or /\ (browsers normalize backslashes).
-	// Mirrors the sink validation in auth/callback/+server.js.
-	return raw && /^\/[^/\\]/.test(raw) ? raw : null;
+	return sanitizeNext(url.searchParams.get('next') ?? url.searchParams.get('redirect'));
 }
 
 /** @type {import('./$types').Actions} */
@@ -111,7 +110,7 @@ export const actions = {
 
 			return { success: true, message: 'Check your email — click the sign-in link or enter the 6-digit code.', email, requireOtp: true };
 		} catch (err) {
-			console.error('Login action failed:', err);
+			console.error('Login action failed:', errorText(err));
 			return fail(500, { error: 'Something went wrong. Please try again.' });
 		}
 	},
@@ -155,7 +154,7 @@ export const actions = {
 			// already falls back to type:'signup' and the code card can return.
 			return { success: true, signupLinkSent: true, email, message: 'Account created — check your email and click the confirmation link to verify and sign in.' };
 		} catch (err) {
-			console.error('CreateAccount action failed:', err);
+			console.error('CreateAccount action failed:', errorText(err));
 			return fail(500, { error: 'Something went wrong. Please try again.' });
 		}
 	},
@@ -193,7 +192,7 @@ export const actions = {
 
 			return { success: true, session: data };
 		} catch (err) {
-			console.error('Verify action failed:', err);
+			console.error('Verify action failed:', errorText(err));
 			return fail(500, { error: 'Something went wrong. Please try again.' });
 		}
 	},

@@ -37,7 +37,7 @@ function fakeSupabase(roleById) {
 			return {
 				select: () => ({
 					eq: () => ({
-						single: async () => ({ data: { role: roleById } })
+						maybeSingle: async () => ({ data: { role: roleById }, error: null })
 					})
 				})
 			};

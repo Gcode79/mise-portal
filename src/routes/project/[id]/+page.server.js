@@ -1,4 +1,5 @@
 // src/routes/project/[id]/+page.server.js
+import { errorText } from '../../../lib/log.js';
 import { fail, error, redirect } from '@sveltejs/kit';
 import { getSupabase } from '$lib/supabaseClient.js';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
@@ -139,7 +140,7 @@ export const load = async ({ params, cookies, locals }) => {
 			try {
 				remaining = Math.max(0, cap - (await studioUsage(admin, proj.agency_id)));
 			} catch (e) {
-				console.error('intake allowance failed:', e);
+				console.error('intake allowance failed:', errorText(e));
 			}
 			return {
 				// The page shell reads project.brand_color while it
@@ -401,7 +402,7 @@ export const load = async ({ params, cookies, locals }) => {
 				whiteLabel = agencyRow.hide_mise_branding === true && agencyRow.plan === 'whitelabel';
 			}
 		} catch (err) {
-			console.error('agency branding lookup failed:', err);
+			console.error('agency branding lookup failed:', errorText(err));
 		}
 	})();
 	const failedTask = (async () => {
@@ -521,7 +522,7 @@ export const load = async ({ params, cookies, locals }) => {
 				.order('deleted_at', { ascending: false });
 			trashedRows = data || [];
 		} catch (e) {
-			console.error('trash load failed:', e);
+			console.error('trash load failed:', errorText(e));
 		}
 	})();
 	const usageTask = (async () => {
@@ -538,7 +539,7 @@ export const load = async ({ params, cookies, locals }) => {
 			const used = await studioUsage(admin, project.agency_id);
 			usageObj = { used, cap, plan, usedLabel: formatBytes(used), capLabel: formatBytes(cap) };
 		} catch (e) {
-			console.error('vault usage load failed:', e);
+			console.error('vault usage load failed:', errorText(e));
 		}
 		// Drive picker availability, same rule as the vault page: shown
 		// to vault managers behind the drive_import flag.
@@ -567,7 +568,7 @@ export const load = async ({ params, cookies, locals }) => {
 			try {
 				projectInvites = await listInvites(getAdminClient(), project.id);
 			} catch (e) {
-				console.error('invites load failed:', e);
+				console.error('invites load failed:', errorText(e));
 			}
 		}
 	})();
@@ -587,7 +588,7 @@ export const load = async ({ params, cookies, locals }) => {
 				.order('created_at', { ascending: false });
 			intakeFileRows = data || [];
 		} catch (e) {
-			console.error('intake files load failed:', e);
+			console.error('intake files load failed:', errorText(e));
 		}
 	})();
 
@@ -813,7 +814,7 @@ export const actions = {
 		const block = await p1DestructiveBlock(supabase, locals.user, project);
 		if (block) return fail(403, { error: block });
 		const { data: archivedRows, error: upErr } = await supabase.from('projects').update({ is_archived: true }).eq('id', params.id).select('id');
-		if (upErr) return fail(500, { error: upErr.message });
+		if (upErr) { console.error('project archive failed:', errorText(upErr)); return fail(500, { error: 'Could not archive the project. Please try again.' }); }
 		if (!archivedRows?.length) return fail(500, { error: 'Archive did not take effect — nothing was changed.' });
 		throw redirect(303, '/dashboard');
 	},
@@ -823,14 +824,14 @@ export const actions = {
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
 		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 		const { error: upErr } = await supabase.from('projects').update({ client_suspended: true }).eq('id', params.id);
-		if (upErr) return fail(500, { error: upErr.message });
+		if (upErr) { console.error('client suspension failed:', errorText(upErr)); return fail(500, { error: 'Could not suspend client access. Please try again.' }); }
 		// Every important state change leaves a record — no silent failures.
 		const { error: actError } = await getAdminClient().from('project_activities').insert({
 			project_id: params.id,
 			action_type: 'client_suspended',
 			description: `Client access suspended for ${project.project_name ?? 'the project'} — the studio keeps working, the client sees a suspended wall.`
 		});
-		if (actError) console.error('suspend activity log failed:', actError);
+		if (actError) console.error('suspend activity log failed:', errorText(actError));
 		return { success: true, clientSuspended: true };
 	},
 
@@ -839,13 +840,13 @@ export const actions = {
 		const { project } = await loadProjectForUser(supabase, locals.user, params.id);
 		if (!project || !(await p1CanManage(supabase, locals.user, project))) return fail(403, { error: 'Unauthorized' });
 		const { error: upErr } = await supabase.from('projects').update({ client_suspended: false }).eq('id', params.id);
-		if (upErr) return fail(500, { error: upErr.message });
+		if (upErr) { console.error('client reinstatement failed:', errorText(upErr)); return fail(500, { error: 'Could not reinstate client access. Please try again.' }); }
 		const { error: actError } = await getAdminClient().from('project_activities').insert({
 			project_id: params.id,
 			action_type: 'client_reinstated',
 			description: `Client access reinstated for ${project.project_name ?? 'the project'}.`
 		});
-		if (actError) console.error('resume activity log failed:', actError);
+		if (actError) console.error('resume activity log failed:', errorText(actError));
 		return { success: true, clientSuspended: false };
 	},
 
@@ -863,7 +864,11 @@ export const actions = {
 		const brand = resolveBrandColor(formData, '#171717');
 		if (brand.error) return fail(400, { error: brand.error });
 		const brand_color = brand.color;
-		const logo_url = formData.get('logo_url') || null;
+		const logo_url = (formData.get('logo_url') || '').toString().trim() || null;
+		if (logo_url) {
+			if (logo_url.length > 500) return fail(400, { error: 'Logo link too long.' });
+			if (!/^https:\/\//i.test(logo_url)) return fail(400, { error: 'Logo link must start with https://' });
+		}
 		const booking_url = (formData.get('booking_url') || '').toString().trim() || null;
 		if (booking_url) {
 			if (booking_url.length > 500) return fail(400, { error: 'Booking link too long.' });
@@ -878,7 +883,8 @@ export const actions = {
 			if (/booking_url/i.test(upErr.message)) {
 				return fail(500, { error: 'Booking links need migration 010 applied first — nothing was saved. Apply 010, then retry.' });
 			}
-			return fail(500, { error: upErr.message });
+			console.error('project settings save failed:', errorText(upErr));
+			return fail(500, { error: 'Could not save settings. Please try again.' });
 		}
 		throw redirect(303, `/project/${params.id}`);
 	},
@@ -976,7 +982,7 @@ export const actions = {
 			.single();
 
 		if (error || !deliverable) {
-			console.error('DB Update Error:', error);
+			console.error('DB Update Error:', errorText(error));
 			return fail(500, { error: 'Failed to approve deliverable.' });
 		}
 
@@ -989,9 +995,9 @@ export const actions = {
 				action_type: 'deliverable_approved',
 				description: `Deliverable approved: "${deliverable.title || 'deliverable'}"`
 			});
-			if (activityError) console.error('Approval activity log failed:', activityError);
+			if (activityError) console.error('Approval activity log failed:', errorText(activityError));
 		} catch (activityError) {
-			console.error('Approval activity log failed:', activityError);
+			console.error('Approval activity log failed:', errorText(activityError));
 		}
 
 		// 2. Construct the "Fat Payload" for OpenCode & Zapier
@@ -1011,7 +1017,7 @@ export const actions = {
 			try {
 				await platform.env.PORTAL_EVENTS_QUEUE.send(eventPayload);
 			} catch (queueError) {
-				console.error('Queue delivery failed:', queueError);
+				console.error('Queue delivery failed:', errorText(queueError));
 				// We log the error but don't fail the client's approval action
 			}
 		} else {
@@ -1082,7 +1088,7 @@ export const actions = {
 					previous_attributes: { status: 'approved' }
 				});
 			} catch (queueError) {
-				console.error('Queue delivery failed:', queueError);
+				console.error('Queue delivery failed:', errorText(queueError));
 			}
 		}
 
@@ -1179,7 +1185,7 @@ export const actions = {
 				);
 			}
 		} catch (err) {
-			console.error('revision notification failed:', err);
+			console.error('revision notification failed:', errorText(err));
 		}
 
 		return { success: true, revisionSent: true };
@@ -1235,7 +1241,7 @@ export const actions = {
 				.eq('project_id', params.id)
 				.maybeSingle();
 			if (msError) {
-				console.error('milestone lookup failed:', msError);
+				console.error('milestone lookup failed:', errorText(msError));
 				return fail(500, { error: 'Could not verify the milestone. Try again.' });
 			}
 			if (!ms) return fail(400, { error: 'Milestone not found on this project.' });
@@ -1251,7 +1257,7 @@ export const actions = {
 				.limit(1)
 				.maybeSingle();
 			if (liveError) {
-				console.error('milestone invoice lookup failed:', liveError);
+				console.error('milestone invoice lookup failed:', errorText(liveError));
 				return fail(500, { error: 'Could not verify the milestone. Try again.' });
 			}
 			if (liveInv) {
@@ -1305,7 +1311,7 @@ export const actions = {
 					: 'No releasable files for a general invoice — every locked file is assigned to a milestone, or the vault is empty. Invoice the milestone instead.';
 			}
 		} catch (e) {
-			console.error('vault guardrail check failed:', e);
+			console.error('vault guardrail check failed:', errorText(e));
 		}
 
 		// Zero-release confirm gate: paying an invoice that releases nothing
@@ -1560,7 +1566,7 @@ export const actions = {
 					});
 				}
 			} catch (notifyErr) {
-				console.error('contract-signed studio notify failed:', notifyErr);
+				console.error('contract-signed studio notify failed:', errorText(notifyErr));
 			}
 			return { success: true, contractSigned: true };
 		} catch (err) {
@@ -1663,7 +1669,7 @@ export const actions = {
 					});
 				}
 			} catch (notifyErr) {
-				console.error('intake-submitted studio notify failed:', notifyErr);
+				console.error('intake-submitted studio notify failed:', errorText(notifyErr));
 			}
 			return { success: true, intakeSubmitted: true };
 		} catch (err) {
@@ -1719,7 +1725,7 @@ export const actions = {
 			if (rpcError.message && rpcError.message.includes('MILESTONE_CAP_EXCEEDED')) {
 				return fail(400, { error: 'Your plan has reached its milestone limit for this project. Upgrade for more.' });
 			}
-			console.error('addMilestone failed:', rpcError);
+			console.error('addMilestone failed:', errorText(rpcError));
 			return fail(500, { error: 'Failed to add milestone' });
 		}
 
@@ -1759,7 +1765,7 @@ export const actions = {
 			.is('deleted_at', null)
 			.maybeSingle();
 		if (fileError) {
-			console.error('assignFileMilestone file lookup failed:', fileError);
+			console.error('assignFileMilestone file lookup failed:', errorText(fileError));
 			return fail(500, { error: 'Could not verify the file. Try again.' });
 		}
 		if (!file) return fail(404, { error: 'File not found on this project.' });
@@ -1777,7 +1783,7 @@ export const actions = {
 				.eq('project_id', params.id)
 				.maybeSingle();
 			if (msError) {
-				console.error('assignFileMilestone milestone lookup failed:', msError);
+				console.error('assignFileMilestone milestone lookup failed:', errorText(msError));
 				return fail(500, { error: 'Could not verify the milestone. Try again.' });
 			}
 			if (!ms) return fail(400, { error: 'Milestone not found on this project.' });
@@ -1803,7 +1809,7 @@ export const actions = {
 					? `Assigned a file to milestone "${milestoneTitle}".`
 					: 'Removed a file from its milestone.'
 			});
-			if (actError) console.error('assignFileMilestone activity log failed:', actError);
+			if (actError) console.error('assignFileMilestone activity log failed:', errorText(actError));
 		}
 
 		return { success: true };
@@ -1860,7 +1866,7 @@ export const actions = {
 					.limit(1)
 					.maybeSingle();
 				if (liveInvError) {
-					console.error('updateMilestone live-invoice lookup failed:', liveInvError);
+					console.error('updateMilestone live-invoice lookup failed:', errorText(liveInvError));
 					return fail(500, { error: 'Could not verify the milestone’s invoices. Try again.' });
 				}
 				if (liveInv) {
@@ -1895,7 +1901,7 @@ export const actions = {
 				action_type: 'update_milestone',
 				description: `Updated milestone "${ms.title}" (${changes.join(', ')})`
 			});
-			if (actError) console.error('updateMilestone activity log failed:', actError);
+			if (actError) console.error('updateMilestone activity log failed:', errorText(actError));
 		}
 
 		return { success: true };
@@ -1924,7 +1930,7 @@ export const actions = {
 			.maybeSingle();
 
 		if (lookupError) {
-			console.error('Trash lookup failed:', lookupError);
+			console.error('Trash lookup failed:', errorText(lookupError));
 			return fail(500, { error: 'Could not move file to trash.' });
 		}
 		if (!file) return fail(404, { error: 'File not found on this project.' });
@@ -1938,7 +1944,7 @@ export const actions = {
 			.is('deleted_at', null);
 
 		if (trashError) {
-			console.error('Trash update failed:', trashError);
+			console.error('Trash update failed:', errorText(trashError));
 			return fail(500, { error: 'Could not move file to trash.' });
 		}
 
@@ -1971,7 +1977,7 @@ export const actions = {
 			.maybeSingle();
 
 		if (lookupError) {
-			console.error('Restore lookup failed:', lookupError);
+			console.error('Restore lookup failed:', errorText(lookupError));
 			return fail(500, { error: 'Could not restore file.' });
 		}
 		if (!file) return fail(404, { error: 'File not found on this project.' });
@@ -1985,7 +1991,7 @@ export const actions = {
 			.not('deleted_at', 'is', null);
 
 		if (restoreError) {
-			console.error('Restore update failed:', restoreError);
+			console.error('Restore update failed:', errorText(restoreError));
 			return fail(500, { error: 'Could not restore file.' });
 		}
 
@@ -2024,7 +2030,7 @@ export const actions = {
 			.maybeSingle();
 
 		if (lookupError) {
-			console.error('Permanent delete lookup failed:', lookupError);
+			console.error('Permanent delete lookup failed:', errorText(lookupError));
 			return fail(500, { error: 'Could not delete file.' });
 		}
 		if (!file) return fail(404, { error: 'File not found on this project.' });
@@ -2037,7 +2043,7 @@ export const actions = {
 			.remove([file.file_path]);
 
 		if (storageError) {
-			console.error('Storage Deletion Error:', storageError);
+			console.error('Storage Deletion Error:', errorText(storageError));
 			return fail(500, { error: 'Failed to remove file from vault.' });
 		}
 
@@ -2048,7 +2054,7 @@ export const actions = {
 			.not('deleted_at', 'is', null);
 
 		if (dbError) {
-			console.error('Database Deletion Error:', dbError);
+			console.error('Database Deletion Error:', errorText(dbError));
 			return fail(500, { error: 'File removed, but metadata cleanup failed.' });
 		}
 
@@ -2074,7 +2080,7 @@ export const actions = {
 			await resendInvoiceLib({ admin: getAdminClient(), invoiceId, projectId: params.id });
 			return { success: true, resent: true };
 		} catch (e) {
-			console.error('resendInvoice failed:', e);
+			console.error('resendInvoice failed:', errorText(e));
 			return fail(400, { error: e instanceof Error ? e.message : 'Could not re-send the invoice.' });
 		}
 	},
@@ -2092,7 +2098,7 @@ export const actions = {
 			await voidInvoiceLib({ admin: getAdminClient(), invoiceId, projectId: params.id });
 			return { success: true, voided: true };
 		} catch (e) {
-			console.error('voidInvoice failed:', e);
+			console.error('voidInvoice failed:', errorText(e));
 			return fail(400, { error: e instanceof Error ? e.message : 'Could not void the invoice.' });
 		}
 	},
@@ -2113,7 +2119,7 @@ export const actions = {
 		const admin = getAdminClient();
 		const { error: upErr } = await admin.from('projects').update({ intake_enabled: enabled }).eq('id', project.id);
 		if (upErr) {
-			console.error('setIntake failed:', upErr);
+			console.error('setIntake failed:', errorText(upErr));
 			return fail(500, { error: 'Could not save that setting. Please try again.' });
 		}
 		return { intakeSaved: true, intakeEnabled: enabled };
@@ -2146,7 +2152,7 @@ export const actions = {
 			.update({ deleted_at: new Date().toISOString() })
 			.eq('id', row.id);
 		if (delErr) {
-			console.error('deleteIntakeFile failed:', delErr);
+			console.error('deleteIntakeFile failed:', errorText(delErr));
 			return fail(500, { error: 'Could not remove that file. Please try again.' });
 		}
 		return { intakeFileRemoved: true };
@@ -2183,7 +2189,7 @@ export const actions = {
 		try {
 			used = await studioUsage(admin, project.agency_id);
 		} catch (e) {
-			console.error('intake usage check failed:', e);
+			console.error('intake usage check failed:', errorText(e));
 			return fail(500, { error: 'Upload failed. Please try again.', intakeFailed: true });
 		}
 		const plan = planIntakeBatch(/** @type {File[]} */ (files), { usedBytes: used, capBytes: cap });
@@ -2210,7 +2216,7 @@ export const actions = {
 			}
 		} catch (e) {
 			await admin.storage.from('workspace_files').remove(written.map((w) => w.objectPath));
-			console.error('intake storage write failed:', e);
+			console.error('intake storage write failed:', errorText(e));
 			return fail(500, { error: 'Upload failed. Please try again.', intakeFailed: true });
 		}
 
@@ -2235,7 +2241,7 @@ export const actions = {
 			if (/STORAGE_CAP_EXCEEDED/.test(insErr.message || '')) {
 				return fail(413, { error: intakeLimitMessage(cap - used, studioName), intakeFailed: true });
 			}
-			console.error('intake row insert failed:', insErr);
+			console.error('intake row insert failed:', errorText(insErr));
 			return fail(500, { error: 'Upload could not be recorded. Please try again.', intakeFailed: true });
 		}
 
@@ -2303,7 +2309,7 @@ export const actions = {
 			.from('workspace_files')
 			.upload(objectPath, file, { contentType, upsert: false });
 		if (upErr) {
-			console.error('vault upload failed:', upErr);
+			console.error('vault upload failed:', errorText(upErr));
 			return fail(500, { error: 'Upload failed. Please try again.', uploadFailed: true });
 		}
 
@@ -2326,7 +2332,7 @@ export const actions = {
 		if (insErr) {
 			// Do not leave an orphaned object behind if the row failed.
 			await admin.storage.from('workspace_files').remove([objectPath]);
-			console.error('vault row insert failed:', insErr);
+			console.error('vault row insert failed:', errorText(insErr));
 			// The trg_storage_cap trigger is the atomic backstop behind the
 			// pre-check above; a concurrent upload may have filled the cap
 			// between the check and this insert.

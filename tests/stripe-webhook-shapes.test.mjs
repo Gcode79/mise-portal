@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as plans from '../src/lib/stripePlans.js';
+import { errorText } from '../src/lib/log.js';
 
 // Run the actual route control flow with external dependencies injected.
 // Signature verification and provider transport are separate SDK concerns;
@@ -33,7 +34,8 @@ async function deliver(type, object, lookupFails = false) {
   normalizeRefCode: () => null, notifyStudioPaymentFailed: async () => {}, notifyStudioPaymentRecovered: async () => {},
   getStripe: () => new Stripe(), assertEventMode: () => true,
   recordAttributionForFirstPayment: async (_, row) => { attributions.push(row); return null; },
-  clawbackAttribution: async (_, customer) => { clawbacks.push(customer); return true; }
+  clawbackAttribution: async (_, customer) => { clawbacks.push(customer); return true; },
+  errorText
  };
  const post = new Function(...Object.keys(dependencies), source + '\nreturn POST;')(...Object.values(dependencies));
  const response = await post({ request: new Request('https://example.test/webhook', {

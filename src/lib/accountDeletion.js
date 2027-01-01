@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // src/lib/accountDeletion.js — Account deletion policy, v1.
 //
 // Joshua's policy (2026-09-30):
@@ -15,7 +16,7 @@
  * while one of these is live so deletion can never silently keep charging
  * a user who can no longer log in to cancel. Admin delete bypasses this
  * (billing is coordinated separately). */
-export const BILLABLE_STATUSES = new Set(['active', 'trialing']);
+const BILLABLE_STATUSES = new Set(['active', 'trialing']);
 
 /** True when the user row is soft-deleted. Pure. @param {any} userRow @returns {boolean} */
 export function isDeleted(userRow) {
@@ -57,14 +58,14 @@ export function purgeRefusal({ invoiceCount, retainerCount }) {
  * @param {string} userId
  * @returns {Promise<{invoiceCount: number, retainerCount: number}>}
  */
-export async function countMoneyReferences(admin, userId) {
+async function countMoneyReferences(admin, userId) {
 	const [{ count: invoices, error: invError }, { count: retainers, error: retError }] =
 		await Promise.all([
 			admin.from('invoices').select('id', { count: 'exact', head: true }).eq('agency_id', userId),
 			admin.from('retainers').select('id', { count: 'exact', head: true }).eq('agency_id', userId)
 		]);
-	if (invError) throw new Error(`Could not count invoices: ${invError.message}`);
-	if (retError) throw new Error(`Could not count retainers: ${retError.message}`);
+	if (invError) { console.error('Could not count invoices:', errorText(invError)); throw new Error('Could not count invoices.'); }
+	if (retError) { console.error('Could not count retainers:', errorText(retError)); throw new Error('Could not count retainers.'); }
 	return { invoiceCount: invoices ?? 0, retainerCount: retainers ?? 0 };
 }
 
@@ -81,7 +82,7 @@ export async function softDeleteUser(admin, userId) {
 		.is('deleted_at', null)
 		.select('id, email, deleted_at')
 		.maybeSingle();
-	if (error) throw new Error(`Could not delete account: ${error.message}`);
+	if (error) { console.error('Could not delete account:', errorText(error)); throw new Error('Could not delete account.'); }
 	if (!data) throw new Error('Account not found or already deleted.');
 	const { error: revokeError } = await admin.from('zapier_connections')
 		.update({ revoked_at: new Date().toISOString() }).eq('agency_id', userId);
@@ -103,7 +104,7 @@ export async function restoreUser(admin, userId) {
 		.not('deleted_at', 'is', null)
 		.select('id, email, deleted_at')
 		.maybeSingle();
-	if (error) throw new Error(`Could not restore account: ${error.message}`);
+	if (error) { console.error('Could not restore account:', errorText(error)); throw new Error('Could not restore account.'); }
 	if (!data) throw new Error('Account not found or not deleted.');
 	console.log('account restored: user', userId);
 	return data;
@@ -122,7 +123,7 @@ export async function purgeUser(admin, userId) {
 	const refusal = purgeRefusal({ invoiceCount, retainerCount });
 	if (refusal) throw new Error(refusal);
 	const { error } = await admin.from('users').delete().eq('id', userId);
-	if (error) throw new Error(`Could not purge account: ${error.message}`);
+	if (error) { console.error('Could not purge account:', errorText(error)); throw new Error('Could not purge account.'); }
 	console.log(`account purged: user ${userId}`);
 	return { purged: true };
 }

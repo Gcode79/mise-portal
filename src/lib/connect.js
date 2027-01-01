@@ -13,6 +13,7 @@
 // from the platform secret key.
 import { getStripe } from '$lib/stripeMode.js';
 import { serverEnv } from '$lib/serverEnv.js';
+import { errorText } from '$lib/log.js';
 
 /** Platform Stripe client (secret key). Throws when billing is unconfigured. */
 export function platformStripe() {
@@ -24,19 +25,22 @@ export function platformStripe() {
 }
 
 /**
- * Load the agency's Connect fields. Returns null when there is no email or
- * no row — callers treat that as "not connected".
+ * Load the agency's Connect fields by immutable user id (never by
+ * email: the stored email is inserted as-is at signup, so an
+ * exact-match email lookup can miss on case/format and report a
+ * connected agency as not connected). Returns null when there is no
+ * id or no row — callers treat that as "not connected".
  * @param {any} admin
- * @param {string | undefined} email
+ * @param {string | undefined} userId
  */
-export async function getConnectState(admin, email) {
-	if (!email) return null;
+export async function getConnectState(admin, userId) {
+	if (!userId) return null;
 	const { data, error } = await admin
 		.from('users')
 		.select('id, email, stripe_connect_account_id, stripe_connect_onboarded')
-		.eq('email', email)
+		.eq('id', userId)
 		.maybeSingle();
-	if (error) throw new Error(`connect state lookup failed: ${error.message}`);
+	if (error) { console.error('connect state lookup failed:', errorText(error)); throw new Error('connect state lookup failed.'); }
 	return data ?? null;
 }
 
@@ -106,7 +110,7 @@ export async function ensureConnectAccount({ admin, agency }) {
 			.from('users')
 			.update({ stripe_connect_account_id: account.id })
 			.eq('id', agency.id);
-		if (error) throw new Error(`could not save Connect account: ${error.message}`);
+		if (error) { console.error('could not save Connect account:', errorText(error)); throw new Error('could not save Connect account.'); }
 		accountId = account.id;
 	}
 
@@ -141,6 +145,6 @@ export async function refreshOnboardedFlag({ admin, agencyId, accountId }) {
 		.from('users')
 		.update({ stripe_connect_onboarded: enabled })
 		.eq('id', agencyId);
-	if (error) throw new Error(`could not save onboarding state: ${error.message}`);
+	if (error) { console.error('could not save onboarding state:', errorText(error)); throw new Error('could not save onboarding state.'); }
 	return enabled;
 }

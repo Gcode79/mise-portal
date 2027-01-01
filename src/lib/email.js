@@ -3,6 +3,7 @@
 // vault can reuse it instead of adding a second mail path.
 import { serverEnv, tryServerEnv } from './serverEnv.js';
 import { buildInvoiceEmail as buildInvoiceContent } from './emailContent.js';
+import { logEvent, errorText } from './log.js';
 
 /**
  * Gmail routing helpers. Imported statically here (email.js is server-only)
@@ -133,7 +134,7 @@ export const sendEmail = async (to, subject, text, fromName = 'Mise Portal', rep
 			})
 		});
 	} catch (err) {
-		console.error('Resend fetch error:', err);
+		logEvent('error', 'email.resend_fetch_failed', { message: errorText(err) });
 		throw err;
 	}
 	if (!res.ok) {
@@ -168,7 +169,7 @@ export async function sendInvoiceEmail({ project, agency, invoice, milestoneTitl
 		const { subject, body, fromName } = buildInvoiceEmail({ project, agency, invoice, milestoneTitle, releasableCount, retainerLabel });
 		await sendEmail(project.client_email, subject, body, fromName, agency?.email ?? null, agency?.id ?? null);
 	} catch (err) {
-		console.error('invoice email failed:', err);
+		logEvent('error', 'email.invoice_failed', { message: errorText(err) });
 	}
 }
 
@@ -192,7 +193,7 @@ export async function notifyStudioPaymentFailed({ email, studioName = null, plan
 	try {
 		await sendEmail(email, subject, body);
 	} catch (err) {
-		console.error('studio payment-failed email failed:', err);
+		logEvent('error', 'email.studio_payment_failed', { message: errorText(err) });
 	}
 }
 
@@ -213,7 +214,7 @@ export async function notifyStudioPaymentRecovered({ email, studioName = null })
 	try {
 		await sendEmail(email, subject, body);
 	} catch (err) {
-		console.error('studio payment-recovered email failed:', err);
+		logEvent('error', 'email.studio_payment_recovered', { message: errorText(err) });
 	}
 }
 
@@ -235,7 +236,7 @@ export async function sendContractEmail({ email, projectName = null, contractTit
 	try {
 		await sendEmail(email, subject, body, studio, studioEmail ?? null, agencyId);
 	} catch (err) {
-		console.error('contract email failed:', err);
+		logEvent('error', 'email.contract_failed', { message: errorText(err) });
 	}
 }
 
@@ -257,7 +258,7 @@ export async function notifyStudioIntakeSubmitted({ email, studioName = null, pr
 	try {
 		await sendEmail(email, subject, body);
 	} catch (err) {
-		console.error('studio intake-submitted email failed:', err);
+		logEvent('error', 'email.studio_intake_submitted', { message: errorText(err) });
 	}
 }
 
@@ -273,6 +274,6 @@ export async function notifyStudioContractSigned({ email, studioName = null, con
 	try {
 		await sendEmail(email, subject, body);
 	} catch (err) {
-		console.error('studio contract-signed email failed:', err);
+		logEvent('error', 'email.studio_contract_signed', { message: errorText(err) });
 	}
 }

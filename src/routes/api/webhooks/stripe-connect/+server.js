@@ -28,6 +28,7 @@
 //     Stripe stops retrying something that can never succeed.
 //   - The client email is sent AFTER the RPC commits (never inside the
 //     transaction) and is best-effort: a failed send never rolls back money.
+import { errorText } from '../../../../lib/log.js';
 import { json } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { getStripe, assertEventMode } from '$lib/stripeMode.js';
@@ -75,7 +76,7 @@ export const POST = async ({ request }) => {
 			console.error('Connect webhook signature verification failed:', err.message);
 			return json({ error: 'Invalid signature' }, { status: 400 });
 		}
-		console.error('Connect webhook verification error:', err);
+		console.error('Connect webhook verification error:', errorText(err));
 		return json({ error: 'Webhook verification error' }, { status: 500 });
 	}
 
@@ -119,7 +120,7 @@ export const POST = async ({ request }) => {
 					await notifyClientVoidPayment({ project: voidProject, invoice, payerEmail: invoice.paid_by_email ?? payerEmail ?? null });
 				}
 			} catch (alertErr) {
-				console.error('connect webhook: void-payment alert failed:', alertErr);
+				console.error('connect webhook: void-payment alert failed:', errorText(alertErr));
 			}
 		};
 
@@ -227,7 +228,7 @@ export const POST = async ({ request }) => {
 						await notifyOwnerDuplicatePayment({ project, invoice });
 						await notifyClientDuplicatePayment({ project, invoice, payerEmail: invoice.paid_by_email ?? payerEmail ?? null });
 					} catch (flagErr) {
-						console.error('connect webhook: duplicate-payment flag failed:', flagErr);
+						console.error('connect webhook: duplicate-payment flag failed:', errorText(flagErr));
 					}
 				} else {
 					console.log(`connect webhook: invoice ${invoiceId} was already paid (race resolved)`);
@@ -262,13 +263,13 @@ export const POST = async ({ request }) => {
 					payerEmail: invoice.paid_by_email ?? payerEmail ?? null
 				});
 			} catch (err) {
-				console.error('connect webhook: receipt email failed:', err);
+				console.error('connect webhook: receipt email failed:', errorText(err));
 			}
 			if (row.released_count > 0 && row.file_names?.length > 0) {
 				try {
 					await notifyClient(project, row.file_names, invoice.paid_by_email ?? payerEmail ?? null);
 				} catch (err) {
-					console.error('connect webhook: release email failed:', err);
+					console.error('connect webhook: release email failed:', errorText(err));
 				}
 			}
 			try {
@@ -279,7 +280,7 @@ export const POST = async ({ request }) => {
 					feeCents
 				});
 			} catch (err) {
-				console.error('connect webhook: owner payment email failed:', err);
+				console.error('connect webhook: owner payment email failed:', errorText(err));
 			}
 			console.log(
 				`connect webhook: invoice ${invoiceId} paid, released ${row.released_count} file(s)`
@@ -363,7 +364,7 @@ export const POST = async ({ request }) => {
 								await notifyClientDuplicatePayment({ project: dupProject, invoice, payerEmail: invoice.paid_by_email ?? eventPayerEmail(event) ?? null });
 							}
 						} catch (flagErr) {
-							console.error('connect webhook: duplicate-payment flag failed:', flagErr);
+							console.error('connect webhook: duplicate-payment flag failed:', errorText(flagErr));
 						}
 					}
 					break; // Already paid — nothing to do.
@@ -383,7 +384,7 @@ export const POST = async ({ request }) => {
 							applicationFeeCents = pi.application_fee_amount;
 						}
 					} catch (err) {
-						console.error('connect webhook: payment intent lookup failed:', err);
+						console.error('connect webhook: payment intent lookup failed:', errorText(err));
 					}
 				}
 
@@ -428,7 +429,7 @@ export const POST = async ({ request }) => {
 							description: `Async payment failed for the $${(failedInvoice.amount_cents / 100).toFixed(2)} invoice — the client was not charged.`
 						});
 					} catch (err) {
-						console.error('connect webhook: abandonment activity failed:', err);
+						console.error('connect webhook: abandonment activity failed:', errorText(err));
 					}
 					try {
 						const { data: failedProject } = await admin
@@ -458,7 +459,7 @@ export const POST = async ({ request }) => {
 							});
 						}
 					} catch (err) {
-						console.error('connect webhook: async-failure notify failed:', err);
+						console.error('connect webhook: async-failure notify failed:', errorText(err));
 					}
 				}
 				break;
@@ -488,7 +489,7 @@ export const POST = async ({ request }) => {
 							description: `Checkout expired unpaid for the $${(expiredInvoice.amount_cents / 100).toFixed(2)} invoice — the client left without paying.`
 						});
 					} catch (err) {
-						console.error('connect webhook: abandonment activity failed:', err);
+						console.error('connect webhook: abandonment activity failed:', errorText(err));
 					}
 				}
 				break;
@@ -562,7 +563,7 @@ export const POST = async ({ request }) => {
 						projectId = pi.metadata?.project_id ?? null;
 					} catch (err) {
 						refundLookupFailed = true;
-						console.error('connect webhook: refund PI lookup failed:', err);
+						console.error('connect webhook: refund PI lookup failed:', errorText(err));
 					}
 				}
 				if (refundLookupFailed) {
@@ -614,7 +615,7 @@ export const POST = async ({ request }) => {
 							});
 							await notifyClientInvoiceRefunded({ project, invoice, payerEmail: invoice.paid_by_email ?? eventPayerEmail(event) ?? null });
 						} catch (err) {
-							console.error('connect webhook: refund email failed:', err);
+							console.error('connect webhook: refund email failed:', errorText(err));
 						}
 					} else if (!isFull) {
 						// Partial refund: the RPC wrote the paper trail; the
@@ -622,7 +623,7 @@ export const POST = async ({ request }) => {
 						try {
 							await notifyOwnerPartialRefund({ project, invoice, refundedCents: amountRefunded });
 						} catch (err) {
-							console.error('connect webhook: partial-refund email failed:', err);
+							console.error('connect webhook: partial-refund email failed:', errorText(err));
 						}
 					} else {
 						console.log(`connect webhook: refund event for already-refunded invoice ${invoiceId}`);
@@ -654,7 +655,7 @@ export const POST = async ({ request }) => {
 							}
 						}
 					} catch (fallbackErr) {
-						console.error('connect webhook: refund fallback failed:', fallbackErr);
+						console.error('connect webhook: refund fallback failed:', errorText(fallbackErr));
 					}
 				}
 				break;
@@ -703,7 +704,7 @@ export const POST = async ({ request }) => {
 					}
 				} catch (err) {
 					disputeLookupFailed = true;
-					console.error('connect webhook: dispute charge lookup failed:', err);
+					console.error('connect webhook: dispute charge lookup failed:', errorText(err));
 				}
 				if (disputeLookupFailed) {
 					// Transient failure: 500 so Stripe redelivers. Answering 200
@@ -768,7 +769,7 @@ export const POST = async ({ request }) => {
 							await notifyClientInvoiceRefunded({ project, invoice, payerEmail: invoice.paid_by_email ?? disputePayerEmail ?? null });
 						}
 					} catch (err) {
-						console.error('connect webhook: dispute email failed:', err);
+						console.error('connect webhook: dispute email failed:', errorText(err));
 					}
 				} catch (err) {
 					if (!isMissingRpc(err)) throw err;
@@ -785,7 +786,7 @@ export const POST = async ({ request }) => {
 							});
 						}
 					} catch (fallbackErr) {
-						console.error('connect webhook: dispute fallback failed:', fallbackErr);
+						console.error('connect webhook: dispute fallback failed:', errorText(fallbackErr));
 					}
 				}
 				break;
@@ -855,7 +856,7 @@ export const POST = async ({ request }) => {
 						});
 					}
 				} catch (err) {
-					console.error('connect webhook: payment-failed email failed:', err);
+					console.error('connect webhook: payment-failed email failed:', errorText(err));
 				}
 				break;
 			}
@@ -866,7 +867,7 @@ export const POST = async ({ request }) => {
 
 		return json({ received: true });
 	} catch (err) {
-		console.error('Connect webhook handler error:', err);
+		console.error('Connect webhook handler error:', errorText(err));
 		return json({ error: 'Handler failed' }, { status: 500 });
 	}
 };

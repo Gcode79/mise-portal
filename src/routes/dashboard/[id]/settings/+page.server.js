@@ -4,6 +4,7 @@ import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { validateProjectDeletion } from '$lib/projectDeletion.js';
 import { canRunDestructiveControls, SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 import { resolveBrandColor } from '$lib/brandColor.js';
+import { errorText } from '$lib/log.js';
 import { sweepStorageCleanup } from '$lib/storageCleanup.js';
 
 export const load = async ({ params, locals: { supabase, user } }) => {
@@ -44,7 +45,12 @@ export const actions = {
         const brand = resolveBrandColor(formData, '#171717');
         if (brand.error) return fail(400, { error: brand.error });
         const brand_color = brand.color;
-        const logo_url = formData.get('logo_url') || null;
+        const logo_url = (formData.get('logo_url') || '').toString().trim() || null;
+        if (logo_url) {
+            if (logo_url.length > 500) return fail(400, { error: 'Logo link too long.' });
+            if (!/^https:\/\//i.test(logo_url))
+                return fail(400, { error: 'Logo link must start with https://' });
+        }
         const booking_url = (formData.get('booking_url') || '').toString().trim() || null;
         if (booking_url) {
             if (booking_url.length > 500) return fail(400, { error: 'Booking link too long.' });
@@ -62,7 +68,8 @@ export const actions = {
                     error: 'Booking links need migration 010 applied first — nothing was saved. Apply 010, then retry.'
                 });
             }
-            return fail(500, { error: error.message });
+            console.error('project settings save failed:', errorText(error));
+            return fail(500, { error: 'Could not save settings. Please try again.' });
         }
         throw redirect(303, `/dashboard/${params.id}`);
     },

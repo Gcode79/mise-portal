@@ -30,6 +30,7 @@ import {
 	NATIVE_GOOGLE_TYPES,
 	MAX_IMPORT_BYTES
 } from '$lib/googleDrive.js';
+import { errorText } from '$lib/log.js';
 
 const BUCKET = 'workspace_files';
 const SNIFF_BYTES = 512;
@@ -92,7 +93,7 @@ async function importOne(admin, accessToken, project, userId, fileId, cap, used)
 		.from(BUCKET)
 		.upload(objectPath, bytes, { contentType, upsert: false });
 	if (upErr) {
-		console.error('drive import upload failed:', upErr);
+		console.error('drive import upload failed:', errorText(upErr));
 		return { ok: false, name: meta.name, reason: 'Could not store the file.' };
 	}
 
@@ -115,7 +116,7 @@ async function importOne(admin, accessToken, project, userId, fileId, cap, used)
 	if (insErr) {
 		// Never leave an orphaned object behind when the row fails.
 		await admin.storage.from(BUCKET).remove([objectPath]);
-		console.error('drive import row insert failed:', insErr);
+		console.error('drive import row insert failed:', errorText(insErr));
 		if (/STORAGE_CAP_EXCEEDED/.test(insErr.message || '')) {
 			return { ok: false, name: meta.name, reason: 'Storage full — studio cap reached.' };
 		}

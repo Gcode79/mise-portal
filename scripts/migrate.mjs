@@ -71,7 +71,14 @@ try {
 	process.exit(1);
 }
 
-const plan = planRun(files, ledger);
+let plan;
+try {
+	plan = planRun(files, ledger);
+} catch (e) {
+	console.error(`migrate: ${e.message} Nothing was applied.`);
+	await client.end();
+	process.exit(2);
+}
 
 if (STATUS_ONLY) {
 	console.log(`migrations: ${files.length} files, ${ledger.length} ledger rows`);

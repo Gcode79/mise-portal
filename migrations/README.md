@@ -22,6 +22,20 @@ doctrine, 2026-10-29).
    construction. Paste the migrate output and a `migrate:status`
    read-back into the deploy report.
 
+## Numbering notes
+
+- `020` does not exist and never has in this repo's history (verified
+  against `git log --all`): the sequence runs 019 → 021. The gap is
+  permanent — do not reuse 020 for a future migration.
+- The pre-runner base files `0_base_functions.sql`,
+  `00_base_functions_align.sql` and `000_base_schema.sql` share the
+  numeric value 0 in three zero-padded spellings; they are recorded
+  history predating the conflict guard in `scripts/migrateLogic.mjs`.
+- Every other version number and every stem (the part after `NNN_`)
+  must be unique. `planRun` rejects duplicate stems and duplicate
+  numeric versions (so `066_x` alongside `66_y` halts the run) instead
+  of letting ledger matching silently skip a file.
+
 ## The record-only three
 
 `056_no_card_trial.sql`, `057_feature_flags_seed.sql`,

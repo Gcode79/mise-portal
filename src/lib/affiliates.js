@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // Mise Partners — affiliate program logic.
 // Pure functions (zero imports) so they run in plain node for unit tests.
 // Server handlers live in src/routes/api/partners/ and the Stripe webhook.
@@ -125,7 +126,8 @@ export async function recordAttributionForFirstPayment(admin, { userId, plan, in
 	// Conflict on UNIQUE(user_id) → already attributed; not an error.
 	if (error) {
 		if (/duplicate|unique|conflict/i.test(error.message || '')) return null;
-		throw new Error(`attribution insert failed: ${error.message}`);
+		console.error('attribution insert failed:', errorText(error));
+		throw new Error('attribution insert failed.');
 	}
 	return data ? { id: data.id, commission_cents: data.commission_cents } : null;
 }
@@ -157,6 +159,6 @@ export async function clawbackAttribution(admin, stripeCustomerId) {
 		.update({ status: 'clawed_back' })
 		.eq('user_id', user.id)
 		.eq('status', 'pending');
-	if (error) throw new Error(`clawback update failed: ${error.message}`);
+	if (error) { console.error('clawback update failed:', errorText(error)); throw new Error('clawback update failed.'); }
 	return true;
 }

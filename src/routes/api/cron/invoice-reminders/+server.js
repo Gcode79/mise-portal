@@ -10,6 +10,7 @@
 // Cadence: at most REMINDER_MAX reminders per invoice, at least
 // REMINDER_MIN_GAP_MS apart. A sent invoice past due flips to overdue on the
 // first sweep that sees it.
+import { errorText } from '../../../../lib/log.js';
 import { json } from '@sveltejs/kit';
 import { serverEnv } from '$lib/serverEnv.js';
 import { requireCronSecret } from '$lib/cron.js';
@@ -59,7 +60,7 @@ export const POST = async ({ request }) => {
 		.in('status', ['sent', 'overdue'])
 		.or(`due_at.lt.${now.toISOString()},due_at.is.null`);
 	if (error) {
-		console.error('invoice-reminders: lookup failed:', error);
+		console.error('invoice-reminders: lookup failed:', errorText(error));
 		return json({ error: 'Lookup failed.' }, { status: 500 });
 	}
 
@@ -82,7 +83,7 @@ export const POST = async ({ request }) => {
 				.eq('id', inv.id)
 				.eq('status', 'sent');
 			if (flipErr) {
-				console.error('invoice-reminders: status flip failed:', flipErr);
+				console.error('invoice-reminders: status flip failed:', errorText(flipErr));
 				continue;
 			}
 			flipped += 1;
@@ -190,7 +191,7 @@ export const POST = async ({ request }) => {
 					.select('amount_cents, late_fee_cents')
 					.maybeSingle();
 				if (feeErr) {
-					console.error('invoice-reminders: late fee application failed:', feeErr);
+					console.error('invoice-reminders: late fee application failed:', errorText(feeErr));
 					continue;
 				}
 				if (feeRow) {
@@ -253,7 +254,7 @@ export const POST = async ({ request }) => {
 		try {
 			await sendEmail(project.client_email, dunning.subject, dunning.body, dunning.fromName, replyTo, project.agency_id ?? null);
 		} catch (err) {
-			console.error('invoice-reminders: email failed:', err);
+			console.error('invoice-reminders: email failed:', errorText(err));
 			continue;
 		}
 
@@ -268,7 +269,7 @@ export const POST = async ({ request }) => {
 		if (!inv.dunning_entered_at) bookkeeping.dunning_entered_at = now.toISOString();
 		const { error: updErr } = await admin.from('invoices').update(bookkeeping).eq('id', inv.id);
 		if (updErr) {
-			console.error('invoice-reminders: reminder bookkeeping failed:', updErr);
+			console.error('invoice-reminders: reminder bookkeeping failed:', errorText(updErr));
 			continue;
 		}
 		reminded += 1;
@@ -350,7 +351,7 @@ async function escalateColdDebt(admin, inv) {
 				`Review it here:\n${portalBaseUrl()}/dashboard/${project.id}\n`
 		);
 	} catch (err) {
-		console.error('invoice-reminders: escalation email failed:', err);
+		console.error('invoice-reminders: escalation email failed:', errorText(err));
 		return false;
 	}
 	await insertMarker();

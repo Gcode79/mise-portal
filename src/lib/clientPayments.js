@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 /**
  * Only the recorded payer sees a payment. Legacy invoices without payer
  * attribution fall back to the project's client email; membership alone
@@ -18,7 +19,7 @@ export async function loadClientPayments(admin, user) {
  ]);
  const rows = new Map();
  for (const { data, error } of results) {
-  if (error) throw new Error(`Payment history lookup failed: ${error.message}`);
+  if (error) { console.error('Payment history lookup failed:', errorText(error)); throw new Error('Payment history lookup failed.'); }
   for (const row of data ?? []) rows.set(row.id, row);
  }
  return [...rows.values()].sort((a, b) => String(b.paid_at).localeCompare(String(a.paid_at)))

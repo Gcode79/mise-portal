@@ -6,6 +6,30 @@ import { normalizeDomain, domainDnsRecords } from './whiteLabel.js';
 const RESERVED_HOSTS = new Set(['miseportal.com', 'www.miseportal.com', 'portal.miseportal.com']);
 
 /**
+ * Platform host suffixes that can never be a studio's custom domain:
+ * Cloudflare workers.dev / pages.dev deployments (staging + previews
+ * run there — wrangler.toml `mise-portal-staging.…workers.dev`) and
+ * any *.miseportal.com subdomain (tenant domains are the studio's OWN
+ * external domain via CNAME, never a miseportal subdomain). Checking
+ * these here keeps the hot path off the database for every platform
+ * host instead of only the three canonical names.
+ */
+const RESERVED_HOST_SUFFIXES = ['.workers.dev', '.pages.dev', '.miseportal.com'];
+
+/**
+ * @param {string} host lower-cased host without port
+ * @returns {boolean} true when tenant resolution must be skipped entirely
+ */
+export function isReservedTenantHost(host) {
+	if (!host || host === 'localhost') return true;
+	if (RESERVED_HOSTS.has(host)) return true;
+	if (RESERVED_HOST_SUFFIXES.some((s) => host.endsWith(s))) return true;
+	// Bare IPv4 literals (port protection, health checks) are never tenants.
+	if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true;
+	return false;
+}
+
+/**
  * DNS-over-HTTPS TXT lookup (Cloudflare). Returns the set of TXT strings.
  * @param {string} name
  * @param {(url: string, init?: any) => Promise<any>} fetchImpl
@@ -94,7 +118,7 @@ export async function getVerifiedSendingDomain(admin, agencyId) {
  */
 export async function resolveTenantByHost(admin, host) {
 	const h = String(host || '').toLowerCase().split(':')[0];
-	if (!h || RESERVED_HOSTS.has(h) || h === 'localhost') return null;
+	if (isReservedTenantHost(h)) return null;
 	const { data, error } = await admin
 		.from('studio_domains')
 		.select('agency_id, domain, agency:users!inner(studio_name)')

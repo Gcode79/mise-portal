@@ -1,4 +1,6 @@
 // src/routes/auth/callback/+server.js
+import { errorText } from '../../../lib/log.js';
+import { sanitizeNext } from '../../../lib/authNext.js';
 import { redirect } from '@sveltejs/kit';
 
 /**
@@ -32,10 +34,8 @@ import { redirect } from '@sveltejs/kit';
  */
 export const GET = async ({ url, locals: { supabase } }) => {
     const code = url.searchParams.get('code');
-    // Re-validate: the redirect sink must only ever send same-origin paths.
-    // Single leading slash, never // or /\ (browsers normalize backslashes).
-    const rawNext = url.searchParams.get('next');
-    const next = rawNext && /^\/[^/\\]/.test(rawNext) ? rawNext : '/dashboard';
+    // Re-validate: the redirect sink must only ever send same-origin paths ($lib/authNext).
+    const next = sanitizeNext(url.searchParams.get('next'), '/dashboard') ?? '/dashboard';
     const flowId = url.searchParams.get('sb_flow_id') ?? undefined;
 
     // Supabase reports its own failures here (otp_expired, access_denied, ...).
@@ -46,7 +46,7 @@ export const GET = async ({ url, locals: { supabase } }) => {
         if (!error) {
             throw redirect(303, next);
         }
-        console.error('OAuth exchange failed:', error);
+        console.error('OAuth exchange failed:', errorText(error));
         // A code arrived but would not redeem — almost always a missing
         // code_verifier cookie from opening the link in another browser.
         throw redirect(303, '/login?error=link-failed&reason=exchange');

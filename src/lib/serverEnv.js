@@ -53,13 +53,6 @@ function currentPlatformEnv() {
 	}
 }
 
-/**
- * True when running under a platform that exposes bindings on
- * `platform.env` (Cloudflare Workers via the SvelteKit adapter).
- */
-export function hasPlatformEnv() {
-	return currentPlatformEnv() !== null;
-}
 
 /**
  * Reads a binding as a string. Non-string bindings (Queue, KV, R2, ...) are
@@ -125,27 +118,3 @@ export function tryServerEnv() {
 	}
 }
 
-/**
- * Asserts the bindings this app depends on are present, without revealing any
- * value. Throws listing only the NAMES that are absent.
- *
- * @param {Record<string, string | undefined>} env
- * @param {{ private?: string[], public?: string[] }} [only]
- */
-export function assertBindings(env, only = {}) {
-	const priv = only.private ?? REQUIRED_PRIVATE;
-	const pub = only.public ?? REQUIRED_PUBLIC;
-
-	const missingPrivate = priv.filter((k) => !env?.[k]);
-	const missingPublic = pub.filter((k) => !env?.[k]);
-
-	if (missingPrivate.length || missingPublic.length) {
-		const parts = [];
-		if (missingPrivate.length) parts.push(`private: ${missingPrivate.join(', ')}`);
-		if (missingPublic.length) parts.push(`public: ${missingPublic.join(', ')}`);
-		throw new Error(
-			`Missing Cloudflare binding(s) — ${parts.join(' | ')}. ` +
-				'Set vars in wrangler.toml [vars] and secrets via `wrangler secret put`.'
-		);
-	}
-}

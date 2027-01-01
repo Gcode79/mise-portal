@@ -1,3 +1,4 @@
+import { errorText } from '../../lib/log.js';
 import { fail, redirect, error } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { getStripe } from '$lib/stripeMode.js';
@@ -46,7 +47,7 @@ export const load = async ({ locals, platform, url }) => {
 	try {
 		await applyPendingGrants(getAdminClient(), user);
 	} catch (e) {
-		console.error('grant apply failed:', e);
+		console.error('grant apply failed:', errorText(e));
 	}
 
 	const role = await getUserRole(locals.supabase, user);
@@ -67,7 +68,7 @@ export const load = async ({ locals, platform, url }) => {
 	const userRecordP = locals.supabase
 		.from('users')
 		.select('subscription_status, stripe_customer_id, plan, is_founding, founding_take_rate_bps, take_rate_bps')
-		.eq('email', user.email)
+		.eq('id', user.id)
 		.single();
 	const brandP = getAdminClient()
 		.from('users')
@@ -81,7 +82,7 @@ export const load = async ({ locals, platform, url }) => {
 		.order('created_at', { ascending: false })
 		.limit(1)
 		.maybeSingle();
-	const connectP = getConnectState(getAdminClient(), user.email);
+	const connectP = getConnectState(getAdminClient(), user.id);
 	const driveTask = (async () => {
 			if (!(await isFeatureEnabled(FLAG_DRIVE_IMPORT))) return { enabled: false, connected: false };
 			const { env } = serverEnv();
@@ -183,7 +184,7 @@ export const load = async ({ locals, platform, url }) => {
 			}
 		}
 	} catch (err) {
-		console.error('branding lookup failed:', err);
+		console.error('branding lookup failed:', errorText(err));
 	}
 
 	// Current studio-wide brand color/logo for the form's initial values.
@@ -197,7 +198,7 @@ export const load = async ({ locals, platform, url }) => {
 			branding.logoUrl = projRow.logo_url ?? null;
 		}
 	} catch (err) {
-		console.error('branding project lookup failed:', err);
+		console.error('branding project lookup failed:', errorText(err));
 	}
 
 	/** @type {string | null} */
@@ -236,7 +237,7 @@ export const load = async ({ locals, platform, url }) => {
 					currentPlan = resolveSubscriptionPlan(subscription, env) ?? currentPlan;
 				}
 			} catch (err) {
-				console.error('Stripe subscription lookup failed:', err);
+				console.error('Stripe subscription lookup failed:', errorText(err));
 			}
 		}
 	})();
@@ -293,7 +294,7 @@ export const load = async ({ locals, platform, url }) => {
 					paymentMethod: shapePaymentMethod(pm)
 				};
 			} catch (err) {
-				console.error('billing docs lookup failed:', err);
+				console.error('billing docs lookup failed:', errorText(err));
 			}
 		}
 	})();
@@ -311,7 +312,7 @@ export const load = async ({ locals, platform, url }) => {
 			};
 		}
 	} catch (err) {
-		console.error('connect state lookup failed:', err);
+		console.error('connect state lookup failed:', errorText(err));
 	}
 
 	// Payout summary (Wave 3 item 2): the studio's Connect money for
@@ -348,7 +349,7 @@ export const load = async ({ locals, platform, url }) => {
 					};
 				}
 			} catch (err) {
-				console.error('payout summary lookup failed:', err);
+				console.error('payout summary lookup failed:', errorText(err));
 			}
 		}
 	})();
@@ -383,7 +384,7 @@ export const load = async ({ locals, platform, url }) => {
 			}
 			usage = { clients: emails.size, storageBytes };
 		} catch (err) {
-			console.error('settings usage lookup failed:', err);
+			console.error('settings usage lookup failed:', errorText(err));
 		}
 	})();
 
@@ -452,7 +453,7 @@ export const load = async ({ locals, platform, url }) => {
 			)
 		};
 	} catch (e) {
-		console.error('support access load failed:', e);
+		console.error('support access load failed:', errorText(e));
 	}
 
 
@@ -564,7 +565,7 @@ async function getPlanChangeContext(locals, requestedPlan) {
 	const { data: userRecord } = await locals.supabase
 		.from('users')
 		.select('stripe_customer_id, plan')
-		.eq('email', user.email)
+		.eq('id', user.id)
 		.single();
 
 	const customerId = userRecord?.stripe_customer_id;
@@ -592,7 +593,7 @@ async function getPlanChangeContext(locals, requestedPlan) {
 		const subs = await stripe.subscriptions.list({ customer: customerId, limit: 1 });
 		subscription = subs.data[0] ?? null;
 	} catch (err) {
-		console.error('planChange: subscription lookup failed:', err);
+		console.error('planChange: subscription lookup failed:', errorText(err));
 		return { ok: false, response: fail(500, { error: 'Could not reach the billing provider. Try again.', planChange: true }) };
 	}
 
@@ -633,7 +634,7 @@ export const actions = {
 			.update({ allow_support_access: allowed })
 			.eq('id', locals.user.id);
 		if (error) {
-			console.error('support access toggle failed:', error);
+			console.error('support access toggle failed:', errorText(error));
 			return fail(500, { error: 'Could not save the support access setting.', supportAccess: true });
 		}
 		return { supportAccessSaved: true };
@@ -681,7 +682,8 @@ export const actions = {
 			if (/studio_name/i.test(nameErr.message)) {
 				return fail(500, { error: 'Studio names need migration 011 applied first.' });
 			}
-			return fail(500, { error: nameErr.message });
+			console.error('studio name save failed:', errorText(nameErr));
+			return fail(500, { error: 'Could not save the studio name. Please try again.' });
 		}
 		// Explicit nulls: clearing a field wipes it on every project. The
 		// fields are always present in this form, so the update always runs.
@@ -719,7 +721,7 @@ export const actions = {
 				.update({ studio_name: before.studio_name ?? null })
 				.eq('id', locals.user.id);
 			if (revertErr) {
-				console.error('updateBranding rollback failed:', revertErr);
+				console.error('updateBranding rollback failed:', errorText(revertErr));
 				return fail(500, {
 					error: 'Branding partially saved (studio name updated, project colors/logos not). Please retry.'
 				});
@@ -752,7 +754,8 @@ export const actions = {
 			if (/hide_mise_branding/i.test(error.message)) {
 				return fail(500, { error: 'White-label settings need migration 011 applied first.' });
 			}
-			return fail(500, { error: error.message });
+			console.error('white-label settings save failed:', errorText(error));
+			return fail(500, { error: 'Could not save white-label settings. Please try again.' });
 		}
 		return { success: true, message: 'White-label settings updated!' };
 	},
@@ -780,7 +783,8 @@ export const actions = {
 			.from(AVATAR_BUCKET)
 			.upload(objectPath, bytes, { contentType, upsert: true });
 		if (upErr) {
-			return fail(500, { error: `Photo upload failed: ${upErr.message}` });
+			console.error('avatar upload failed:', errorText(upErr));
+			return fail(500, { error: 'Photo upload failed. Please try again.' });
 		}
 		// Cache-buster so a replaced photo shows up immediately everywhere.
 		const supabaseUrl = serverEnv().env.PUBLIC_SUPABASE_URL;
@@ -795,7 +799,8 @@ export const actions = {
 			if (/avatar_url/i.test(dbErr.message)) {
 				return fail(500, { error: 'Profile photos need migration 017 applied first.' });
 			}
-			return fail(500, { error: dbErr.message });
+			console.error('avatar save failed:', errorText(dbErr));
+			return fail(500, { error: 'Could not save the profile photo. Please try again.' });
 		}
 		return { success: true, message: 'Profile photo updated.' };
 	},
@@ -810,7 +815,7 @@ export const actions = {
 		const paths = (listed ?? []).map(/** @param {{ name: string }} o */ (o) => `${prefix}${o.name}`);
 		if (paths.length > 0) {
 			const { error: delErr } = await admin.storage.from(AVATAR_BUCKET).remove(paths);
-			if (delErr) return fail(500, { error: `Could not remove photo: ${delErr.message}` });
+			if (delErr) { console.error('avatar removal failed:', errorText(delErr)); return fail(500, { error: 'Could not remove photo. Please try again.' }); }
 		}
 		const { error: dbErr } = await admin
 			.from('users')
@@ -820,7 +825,8 @@ export const actions = {
 			if (/avatar_url/i.test(dbErr.message)) {
 				return fail(500, { error: 'Profile photos need migration 017 applied first.' });
 			}
-			return fail(500, { error: dbErr.message });
+			console.error('avatar removal save failed:', errorText(dbErr));
+			return fail(500, { error: 'Could not remove the profile photo. Please try again.' });
 		}
 		return { success: true, message: 'Profile photo removed.' };
 	},
@@ -839,7 +845,8 @@ export const actions = {
 			if (/pref_media_lightbox/i.test(error.message)) {
 				return fail(500, { error: 'Preferences need migration 011 applied first.' });
 			}
-			return fail(500, { error: error.message });
+			console.error('preferences save failed:', errorText(error));
+			return fail(500, { error: 'Could not save preferences. Please try again.' });
 		}
 		return { success: true, message: 'Preferences saved.' };
 	},
@@ -874,7 +881,7 @@ export const actions = {
 			const { data: userRecord } = await locals.supabase
 				.from('users')
 				.select('stripe_customer_id')
-				.eq('email', user.email)
+				.eq('id', user.id)
 				.single();
 
 			let customerId = userRecord?.stripe_customer_id;
@@ -909,7 +916,7 @@ export const actions = {
 			if ((/** @type {any} */ (err))?.code === 'idempotency_key_in_use') {
 				return fail(409, { subscribe: true, error: 'Your checkout is already being prepared — give it a moment, then continue.' });
 			}
-			console.error('Subscribe error:', err);
+			console.error('Subscribe error:', errorText(err));
 			return fail(500, { subscribe: true, error: 'Failed to create checkout session.' });
 		}
 	},
@@ -934,7 +941,7 @@ export const actions = {
 			const { data: userRecord } = await locals.supabase
 				.from('users')
 				.select('stripe_customer_id')
-				.eq('email', user.email)
+				.eq('id', user.id)
 				.single();
 
 			let customerId = userRecord?.stripe_customer_id;
@@ -961,7 +968,7 @@ export const actions = {
 			throw redirect(303, session.url);
 		} catch (err) {
 			if (err && typeof err === 'object' && 'status' in err && err.status === 303) throw err;
-			console.error('Portal error:', err);
+			console.error('Portal error:', errorText(err));
 			const stripeMsg = /** @type {any} */ (err)?.message;
 			return fail(500, {
 				error: stripeMsg
@@ -999,7 +1006,7 @@ export const actions = {
 					}
 				});
 			} catch (err) {
-				console.error('previewPlanChange: proration preview failed:', err);
+				console.error('previewPlanChange: proration preview failed:', errorText(err));
 				return fail(500, { error: 'Could not preview the billing effect. Try again.', planChange: true });
 			}
 			return {
@@ -1096,7 +1103,7 @@ export const actions = {
 				.update({ plan: validation.planKey })
 				.eq('id', ctx.user.id);
 			if (dbErr) {
-				console.error('changePlan: plan write failed, webhook will sync:', dbErr);
+				console.error('changePlan: plan write failed, webhook will sync:', errorText(dbErr));
 			}
 
 			return {
@@ -1206,7 +1213,7 @@ export const actions = {
 		try {
 			await locals.supabase.auth.signOut();
 		} catch (signOutError) {
-			console.error('post-delete sign-out failed:', signOutError);
+			console.error('post-delete sign-out failed:', errorText(signOutError));
 		}
 		throw redirect(303, '/login?error=account-deleted');
 	}

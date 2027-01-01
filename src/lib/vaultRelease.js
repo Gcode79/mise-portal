@@ -12,6 +12,7 @@
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { sendEmail, portalBaseUrl } from '$lib/email.js';
 import { moneyEmailRecipients } from './moneyRecipients.js';
+import { logEvent, errorText } from './log.js';
 
 /**
  * Send a money email to every recipient, one send per address (so neither
@@ -28,7 +29,7 @@ async function sendMoneyEmail(recipients, logLabel, toArgs, agencyId = null) {
 		try {
 			await sendEmail(to, ...toArgs, agencyId);
 		} catch (err) {
-			console.error(`${logLabel} failed for ${to}:`, err);
+			logEvent('error', 'vault_release.money_email_failed', { label: logLabel, message: errorText(err) });
 		}
 	}
 }
@@ -65,7 +66,7 @@ export async function releaseVaultFile({ project, fileId, releasedBy, reason }) 
 		.is('deleted_at', null)
 		.select('id');
 
-	if (relErr) throw new Error(`vault release failed: ${relErr.message}`);
+	if (relErr) { console.error('vault release failed:', errorText(relErr)); throw new Error('vault release failed.'); }
 
 	// updated is empty when the row was already released — idempotent no-op.
 	if (!updated || updated.length === 0) {
@@ -78,45 +79,6 @@ export async function releaseVaultFile({ project, fileId, releasedBy, reason }) 
 	return { released: true, fileName: file.file_name };
 }
 
-/**
- * Release every locked vault file on a project. Used by the payment path:
- * a paid invoice releases the project's finals.
- *
- * Single UPDATE...RETURNING statement (no select-then-update gap), so
- * concurrent releasers cannot double-count or mis-report: only still-locked
- * rows move, and the returned rows are exactly the rows that moved.
- *
- * @param {{ project: any, releasedBy?: string | null, reason?: string }} args
- * @returns {Promise<{ releasedCount: number, fileNames: string[] }>}
- */
-export async function releaseLockedVaultFiles({ project, releasedBy = null, reason }) {
-	const admin = getAdminClient();
-
-	const now = new Date().toISOString();
-	const { data: released, error: relErr } = await admin
-		.from('project_files')
-		.update({ released_at: now, released_by: releasedBy })
-		.eq('project_id', project.id)
-		.eq('is_vault', true)
-		.is('released_at', null)
-		.is('deleted_at', null)
-		.select('id, file_name');
-
-	if (relErr) throw new Error(`vault release failed: ${relErr.message}`);
-
-	const names = (released || []).map(/** @param {{ file_name: string }} f */ (f) => f.file_name);
-	if (names.length === 0) return { releasedCount: 0, fileNames: [] };
-
-	await logRelease(
-		admin,
-		project.id,
-		reason ??
-			`Released ${names.length} file${names.length === 1 ? '' : 's'} (${names.join(', ')}) — the client can now download`
-	);
-	await notifyClient(project, names);
-
-	return { releasedCount: names.length, fileNames: names };
-}
 
 /** @param {any} admin @param {string} projectId @param {string} description */
 async function logRelease(admin, projectId, description) {
@@ -125,7 +87,7 @@ async function logRelease(admin, projectId, description) {
 		action_type: 'vault_release',
 		description
 	});
-	if (error) console.error('vault release activity log failed:', error);
+	if (error) logEvent('error', 'vault_release.activity_log_failed', { message: errorText(error) });
 }
 
 /**
@@ -249,7 +211,7 @@ export async function notifyOwnerPayment({ project, invoice, releasedCount = 0, 
 	try {
 		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
 	} catch (err) {
-		console.error('owner payment email failed:', err);
+		logEvent('error', 'vault_release.owner_payment_email_failed', { message: errorText(err) });
 	}
 }
 
@@ -275,7 +237,7 @@ export async function notifyOwnerDuplicatePayment({ project, invoice }) {
 	try {
 		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
 	} catch (err) {
-		console.error('owner duplicate-payment email failed:', err);
+		logEvent('error', 'vault_release.owner_duplicate_payment_email_failed', { message: errorText(err) });
 	}
 }
 
@@ -298,7 +260,7 @@ export async function notifyOwnerVoidPayment({ project, invoice }) {
 	try {
 		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
 	} catch (err) {
-		console.error('owner void-payment email failed:', err);
+		logEvent('error', 'vault_release.owner_void_payment_email_failed', { message: errorText(err) });
 	}
 }
 
@@ -415,7 +377,7 @@ export async function notifyOwnerPaymentFailed({ project, invoice, reason = null
 	try {
 		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
 	} catch (err) {
-		console.error('owner payment-failed email failed:', err);
+		logEvent('error', 'vault_release.owner_payment_failed_email_failed', { message: errorText(err) });
 	}
 }
 
@@ -446,7 +408,7 @@ export async function notifyOwnerInvoiceRefunded({ project, invoice, relockedCou
 	try {
 		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
 	} catch (err) {
-		console.error('owner refund email failed:', err);
+		logEvent('error', 'vault_release.owner_refund_email_failed', { message: errorText(err) });
 	}
 }
 
@@ -500,7 +462,7 @@ export async function notifyOwnerPartialRefund({ project, invoice, refundedCents
 	try {
 		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
 	} catch (err) {
-		console.error('owner partial-refund email failed:', err);
+		logEvent('error', 'vault_release.owner_partial_refund_email_failed', { message: errorText(err) });
 	}
 }
 
@@ -528,7 +490,7 @@ export async function notifyOwnerDisputeCreated({ project, invoice, reason = nul
 	try {
 		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
 	} catch (err) {
-		console.error('owner dispute-created email failed:', err);
+		logEvent('error', 'vault_release.owner_dispute_created_email_failed', { message: errorText(err) });
 	}
 }
 
@@ -578,7 +540,7 @@ export async function notifyOwnerDisputeWon({ project, invoice }) {
 	try {
 		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
 	} catch (err) {
-		console.error('owner dispute-won email failed:', err);
+		logEvent('error', 'vault_release.owner_dispute_won_email_failed', { message: errorText(err) });
 	}
 }
 
@@ -606,7 +568,7 @@ export async function notifyOwnerDisputeLost({ project, invoice, relockedCount =
 	try {
 		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
 	} catch (err) {
-		console.error('owner dispute-lost email failed:', err);
+		logEvent('error', 'vault_release.owner_dispute_lost_email_failed', { message: errorText(err) });
 	}
 }
 
@@ -634,6 +596,6 @@ export async function notifyOwnerRefundUnprocessed({ project, invoice, refundedC
 	try {
 		await sendEmail(ownerEmail, subject, body, 'Mise Portal');
 	} catch (err) {
-		console.error('owner refund-unprocessed email failed:', err);
+		logEvent('error', 'vault_release.owner_refund_unprocessed_email_failed', { message: errorText(err) });
 	}
 }

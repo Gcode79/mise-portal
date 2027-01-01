@@ -1,5 +1,11 @@
 # Mise Portal — Task Ledger
 
+> **Historical — frozen 2026-10-11.** This ledger is not maintained
+> any more. Current state lives in the git log, `README.md`,
+> `STRIPE_INTEGRATION_TODO.md`, and `migrations/README.md`. Entries
+> below describe the October 2026 phases only; do not treat unchecked
+> or dated items as current work.
+
 ## Completed
 
 ### Phase 30.5: Transactional Email Digests ✅ DONE (2026-10-11)

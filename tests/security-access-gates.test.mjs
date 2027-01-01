@@ -32,6 +32,14 @@ describe('access gates — the fixed routes (PR #76)', () => {
 			assert.match(src, /if \(!project\) \{\s*throw error\(403, 'Access denied\.'\);/);
 		});
 	}
+	it('sign: narrowed to the client leg (a studio/member session cannot sign as the client)', async () => {
+		const src = await read('src/routes/api/projects/[id]/sign/+server.js');
+		assert.match(src, /access\.role !== ROLE_CLIENT/, 'sign must refuse non-client roles');
+		assert.match(src, /Only the project client can sign\./);
+		assert.match(src, /signerEmail: locals\.user\.email/, 'signer identity comes from the session, not the body');
+		assert.doesNotMatch(src, /Signer email is required/, 'a body-supplied signer email must not be trusted');
+	});
+
 	it('no route anywhere still feeds the admin client to the gate', async () => {
 		// Pure Node fs walk — NO external binaries. The first version of
 		// this pin spawned the Unix `grep` binary and died with ENOENT on

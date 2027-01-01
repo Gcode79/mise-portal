@@ -3,6 +3,7 @@
 // Entitlement: the caller must access the invoice's project (studio, owning
 // agency, or the project client). The invoice is looked up scoped to the
 // project id supplied in the body — the URL id alone is never trusted.
+import { errorText } from '../../../../../lib/log.js';
 import { json, error } from '@sveltejs/kit';
 import { getAdminClient } from '$lib/supabaseAdmin.js';
 import { canAccessProject, isClientSuspended, loadProjectForUser } from '$lib/vault.js';
@@ -66,7 +67,7 @@ export const POST = async ({ params, request, locals, url }) => {
 		});
 		return json({ url: checkoutUrl });
 	} catch (err) {
-		console.error('invoice checkout failed:', err);
+		console.error('invoice checkout failed:', errorText(err));
 		// Defense-in-depth: only hand-written, client-safe messages pass
 		// through. Anything unexpected (bugs, network errors, SDK changes)
 		// gets the generic message — raw internals never reach the client.
@@ -77,7 +78,7 @@ export const POST = async ({ params, request, locals, url }) => {
 			/^Invoice not found on this project\.$/.test(msg) ||
 			/^Could not verify the existing checkout session/.test(msg) ||
 			/^A payment for this invoice is already processing/.test(msg) ||
-			/^Could not record the checkout session:/.test(msg) ||
+			/^Could not record the checkout session\.$/.test(msg) ||
 			/^Could not start checkout — please try again/.test(msg);
 		throw error(400, safe ? msg : 'Could not start checkout — please try again, or contact your studio if it keeps failing.');
 	}

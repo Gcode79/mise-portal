@@ -13,6 +13,7 @@ import { signContract, getContract } from '$lib/contracts.js';
 import { notifyStudioContractSigned } from '$lib/email.js';
 import { getInvoiceAgency } from '$lib/invoices.js';
 import { getClientIp } from '$lib/clientIp.js';
+import { errorText } from '$lib/log.js';
 
 export const POST = async ({ params, locals, request, getClientAddress }) => {
 	const user = locals.user;
@@ -61,7 +62,7 @@ export const POST = async ({ params, locals, request, getClientAddress }) => {
 				});
 			}
 		} catch (notifyErr) {
-			console.error('contract-signed studio notify failed:', notifyErr);
+			console.error('contract-signed studio notify failed:', errorText(notifyErr));
 		}
 		return json({ contract });
 	} catch (err) {

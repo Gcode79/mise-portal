@@ -1,3 +1,4 @@
+import { errorText } from './log.js';
 // src/lib/googleDrive.js
 // Google helpers — SERVER ONLY. Every token read/write and every Google API
 // call lives here or in a +server.js route. Nothing in this module may be
@@ -15,7 +16,7 @@ const USERINFO = 'https://www.googleapis.com/oauth2/v2/userinfo';
 const DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files';
 
 /** Table holding this user's Drive tokens. */
-export const DRIVE_TABLE = 'drive_connections';
+const DRIVE_TABLE = 'drive_connections';
 /** Table holding this user's Gmail tokens. */
 export const GMAIL_TABLE = 'gmail_connections';
 
@@ -133,7 +134,7 @@ export async function getConnection(admin, userId, table = DRIVE_TABLE) {
 		.select('id, user_id, google_account_email, google_account_name, token_expires_at, scope, connected_at')
 		.eq('user_id', userId)
 		.maybeSingle();
-	if (error) throw new Error(`google connection lookup failed: ${error.message}`);
+	if (error) { console.error('google connection lookup failed:', errorText(error)); throw new Error('google connection lookup failed.'); }
 	return data ?? null;
 }
 
@@ -174,7 +175,7 @@ export async function saveTokens(admin, userId, tokens, identity, table = DRIVE_
 	const { error } = await admin
 		.from(table)
 		.upsert(row, { onConflict: 'user_id' });
-	if (error) throw new Error(`could not store Google tokens: ${error.message}`);
+	if (error) { console.error('could not store Google tokens:', errorText(error)); throw new Error('could not store Google tokens.'); }
 }
 
 /**
@@ -191,7 +192,7 @@ export async function ensureAccessToken(admin, userId, cfg, table = DRIVE_TABLE)
 		.select('access_token, refresh_token, token_expires_at')
 		.eq('user_id', userId)
 		.maybeSingle();
-	if (error) throw new Error(`google connection lookup failed: ${error.message}`);
+	if (error) { console.error('google connection lookup failed:', errorText(error)); throw new Error('google connection lookup failed.'); }
 	if (!data) throw new Error('NOT_CONNECTED');
 
 	const expiry = data.token_expires_at ? Date.parse(data.token_expires_at) : 0;
@@ -314,7 +315,7 @@ export async function revokeAndDelete(admin, userId, table = DRIVE_TABLE) {
 	}
 
 	const { error } = await admin.from(table).delete().eq('user_id', userId);
-	if (error) throw new Error(`could not clear Google tokens: ${error.message}`);
+	if (error) { console.error('could not clear Google tokens:', errorText(error)); throw new Error('could not clear Google tokens.'); }
 	return { hadConnection: !!data };
 }
 

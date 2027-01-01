@@ -1,3 +1,4 @@
+import { errorText } from '../../../../lib/log.js';
 import { json } from '@sveltejs/kit';
 import Stripe from 'stripe';
 import { getStripe, assertEventMode, declaredStripeMode } from '$lib/stripeMode.js';
@@ -195,7 +196,7 @@ export const POST = async ({ request }) => {
 			console.error('Stripe webhook signature verification failed:', err.message);
 			return json({ error: 'Invalid signature' }, { status: 400 });
 		}
-		console.error('Stripe webhook verification error (not a signature problem):', err);
+		console.error('Stripe webhook verification error (not a signature problem):', errorText(err));
 		return json({ error: 'Webhook verification error' }, { status: 500 });
 	}
 
@@ -277,7 +278,7 @@ export const POST = async ({ request }) => {
 							}
 						}
 					} catch (err) {
-						console.error('plan lookup failed:', err);
+						console.error('plan lookup failed:', errorText(err));
 					}
 				}
 				if (!planKey) {
@@ -598,7 +599,7 @@ export const POST = async ({ request }) => {
 							}
 						}
 					} catch (noticeErr) {
-						console.error('payment_failed notice failed (non-fatal)', noticeErr);
+						console.error('payment_failed notice failed (non-fatal)', errorText(noticeErr));
 					}
 					// W2-2 ledger: record the failure WITH its detail
 					// (amount due, attempt count, next attempt, decline
@@ -762,7 +763,7 @@ export const POST = async ({ request }) => {
 							const sub = await stripe.subscriptions.retrieve(subId);
 							priceId = sub.items?.data?.[0]?.price?.id ?? null;
 						} catch (err) {
-							console.error('attribution subscription lookup failed:', err);
+							console.error('attribution subscription lookup failed:', errorText(err));
 						}
 						const { plan, interval } = planAndIntervalFromPriceId(priceId, env);
 						if (plan && plan !== 'whitelabel') {
@@ -1083,7 +1084,7 @@ export const POST = async ({ request }) => {
 
 		return json({ received: true });
 	} catch (err) {
-		console.error('Stripe webhook handler error:', err);
+		console.error('Stripe webhook handler error:', errorText(err));
 		return json({ error: 'Handler failed' }, { status: 500 });
 	}
 };

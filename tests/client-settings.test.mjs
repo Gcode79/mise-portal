@@ -37,7 +37,7 @@ test('history includes actual payer and legacy client payments, excludes other p
  assert.equal(history[0].projectName,'Project payer');
 });
 test('history reports database failures instead of claiming no payments',async()=>{
- await assert.rejects(loadClientPayments(paymentDb([],{message:'unavailable'}),{email:'me@example.test'}),/unavailable/);
+ await assert.rejects(loadClientPayments(paymentDb([],{message:'unavailable'}),{email:'me@example.test'}),/Payment history lookup failed/); // detail logged server-side via errorText, never in the thrown (client-visible) message
  assert.deepEqual(await loadClientPayments({from(){throw new Error('must not query')}},{}),[]);
 });
 

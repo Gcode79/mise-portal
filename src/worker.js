@@ -1,3 +1,4 @@
+import { errorText } from './lib/log.js';
 // src/worker.js
 // If SvelteKit handles standard HTTP requests, we export its handler first
 // We let the adapter auto-generate the HTTP entry point, but we inject our Queue handler.
@@ -58,7 +59,7 @@ export default {
 				}
 			} catch (error) {
 				// Network failure or timeout during fetch
-				console.error("Worker network error:", error);
+				console.error("Worker network error:", errorText(error));
 				message.retry();
 			}
 		}
