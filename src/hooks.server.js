@@ -21,7 +21,11 @@ import { SUPPORT_VIEW_BLOCK_REASON } from '$lib/projectGuards.js';
 //     settings/client, the Umami analytics script, Supabase REST /
 //     realtime / storage, self-hosted fonts, blob: media). Flipping
 //     this to an enforcing Content-Security-Policy without that pass
-//     could break the app; report-only cannot.
+//     could break the app; report-only cannot. Reports now land at
+//     POST /api/csp-report (directive `report-to csp-endpoint` +
+//     Reporting-Endpoints header below) as bounded, credential-free
+//     log lines (`csp-violation` in Worker logs) — the tuning data
+//     source for any future enforcing flip.
 //   Strict-Transport-Security — HTTPS requests only.
 // ---------------------------------------------------------------------------
 const CSP_REPORT_ONLY = [
@@ -34,7 +38,8 @@ const CSP_REPORT_ONLY = [
 	"frame-src 'self' https://js.stripe.com https://connect.stripe.com",
 	"frame-ancestors 'self'",
 	"base-uri 'self'",
-	"form-action 'self'"
+	"form-action 'self'",
+	'report-to csp-endpoint'
 ].join('; ');
 
 /**
@@ -50,6 +55,9 @@ function withSecurityHeaders(response, url) {
 	if (!h.has('Permissions-Policy')) h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 	if (!h.has('Content-Security-Policy-Report-Only')) {
 		h.set('Content-Security-Policy-Report-Only', CSP_REPORT_ONLY);
+	}
+	if (!h.has('Reporting-Endpoints')) {
+		h.set('Reporting-Endpoints', `csp-endpoint="${url.origin}/api/csp-report"`);
 	}
 	if (url.protocol === 'https:' && !h.has('Strict-Transport-Security')) {
 		h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

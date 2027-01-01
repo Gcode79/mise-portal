@@ -69,6 +69,12 @@ describe('security headers — resolved responses', () => {
 		const cspRo = res.headers.get('content-security-policy-report-only') ?? '';
 		assert.match(cspRo, /frame-ancestors 'self'/);
 		assert.match(cspRo, /default-src 'self'/);
+		assert.match(cspRo, /report-to csp-endpoint/, 'violations are routed to the collector');
+		assert.match(
+			res.headers.get('reporting-endpoints') ?? '',
+			/csp-endpoint="https:\/\/[^"]*\/api\/csp-report"/,
+			'Reporting-Endpoints names the absolute collector URL'
+		);
 	});
 
 	it('never emits an ENFORCING Content-Security-Policy', async () => {
